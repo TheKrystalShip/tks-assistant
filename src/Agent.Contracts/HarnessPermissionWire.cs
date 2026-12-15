@@ -179,6 +179,9 @@ public static class AnswerSources
     /// <summary>The answer came from a button of a push notification.</summary>
     public const string Notification = "a notification";
 
+    /// <summary>The answer was spoken in a voice session and read as a yes or a no.</summary>
+    public const string Voice = "voice";
+
     /// <summary>The longest source the harness records.</summary>
     public const int MaxLength = 64;
 }

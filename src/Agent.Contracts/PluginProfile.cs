@@ -69,6 +69,12 @@ public sealed record PluginProfile
     /// </summary>
     public AgentMount? Mount { get; set; }
 
+    /// <summary>
+    /// What the person may say beside requests in a voice session, matched by the harness with no model. Never read by the
+    /// model, so it is no part of <see cref="ContentHash"/>: changing it does not move the agent to a new prompt family.
+    /// </summary>
+    public IReadOnlyList<VoiceCommand>? VoiceCommands { get; set; }
+
     /// <summary>The data the harness's reply guards are driven by.</summary>
     public ProfileGuards Guards { get; set; } = new();
 
@@ -117,7 +123,7 @@ public sealed record PluginProfile
     /// </summary>
     public string ContentHash()
     {
-        var element = JsonSerializer.SerializeToElement(this, AgentContractsJsonContext.Default.PluginProfile);
+        var element = JsonSerializer.SerializeToElement(this with { VoiceCommands = null }, AgentContractsJsonContext.Default.PluginProfile);
         return Convert.ToHexStringLower(TheKrystalShip.Hashing.Sha256.HashData(Encoding.UTF8.GetBytes(CanonicalJson.Write(element))));
     }
 

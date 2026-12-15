@@ -308,6 +308,9 @@ public sealed class LocalHarness
     /// </summary>
     public void Drive(Monitors.MonitorBook monitors) => _signals.Watch(monitors);
 
+    /// <summary>Has the voice sessions' frames reach <see cref="NextSignalsAsync"/> as <c>voice.*</c> signals, for an app that follows them there.</summary>
+    internal void Hear(Voice.VoiceSessions sessions) => _signals.Watch(sessions);
+
     /// <summary>The time on the harness's clock.</summary>
     public DateTimeOffset Now => _turns.Now;
 

@@ -119,6 +119,10 @@ request could not be read.
 | `inbox.list` | `{ plugin, subject, conversationId }` | `{ inbox: ConversationInbox }` | `GET /people/{subject}/conversations/{id}/inbox` |
 | `inbox.change` | `{ plugin, subject, conversationId, inputId, delivery }` | `{}` | `PATCH .../inbox/{inputId}`; an input the inbox no longer holds is `input-unknown` |
 | `inbox.cancel` | `{ plugin, subject, conversationId, inputId }` | `{}` | `DELETE .../inbox/{inputId}` |
+| `voice.open` | `{ plugin, subject, open: VoiceOpen }` | `{ session: VoiceSession }` | `PUT /people/{subject}/voice`: opens the person's voice session, or moves it (`docs/harness-protocol.md` §12.1) |
+| `voice.get` | `{ plugin, subject }` | `{ session }` | `GET /people/{subject}/voice`; none open is `voice-closed` |
+| `voice.close` | `{ plugin, subject }` | `{}` | `DELETE /people/{subject}/voice` |
+| `voice.utterance` | `{ plugin, subject, utterance: { text, language?, endOfTurn?, continues? } }` | `{ outcome: VoiceOutcome }` | `POST /people/{subject}/voice/utterances` with text: the app hears with its own recogniser, so the harness takes no audio. A turn it opens (`turnId`) is followed with `turns.follow`; no session is `voice-closed`, no `text` is `bad-request` |
 | `approvals.list` | `{ plugin, subject }` | `{ permissions: PermissionList }` | `GET /people/{subject}/permissions` |
 | `approvals.remove` | `{ plugin, subject, id }` | `{}` | `DELETE /people/{subject}/permissions/{id}` |
 | `rules.list` | `{ plugin, subject, conversationId }` | `{ rules: ConversationRuleList }` | `GET /people/{subject}/conversations/{id}/rules` |
@@ -164,9 +168,13 @@ between uses, so a timer in it would be the wrong shape. The app drives the same
   | `work.changed` (`plugin`) | a turn ended, or a wake was held in an inbox | reads `work` and starts what is queued |
   | `clock.changed` | a schedule was made or removed, or a notice with a time ahead was made | calls `clock.tick` and arms the alarm for `nextAt` |
   | `notice.due` (`plugin`, `subject`, `noticeId`, `kind`, `conversationId`, `turnId`) | a notice became due | calls `notices.list`, tells what is due, then `notices.told` |
+  | `voice.opened` (`plugin`, `subject`, `conversationId`, `sessionId`, `session`) | the person's voice session opened | shows the voice overlay |
+  | `voice.closed` (`plugin`, `subject`, `conversationId`, `sessionId`, `reason`) | it ended: `button`, `spoken` or `moved` | closes the overlay |
+  | `voice.heard` (`plugin`, `subject`, `conversationId`, `sessionId`, `outcome`) | an utterance was heard and what it became | shows the exchange |
 
   Signals of a kind wait together while unread: `work.changed` once per agent, `clock.changed` once, `notice.due` once per
-  notice. A signal is a hint to read, never the record: the lists (`work`, `notices.list`) are what to act on.
+  notice. A `voice.*` signal is one frame of the session and carries it (`session`, `reason`, `outcome`), since the session
+  is not a list to read again; the app's process is the session's life, so none ends as `gone`. A signal is a hint to read, never the record: the lists (`work`, `notices.list`) are what to act on.
 - **Notices** are what the harness owes the person: an ask that waits on them, the end of a run that has something to
   say, and a reminder of a memory entry whose proposed day they accepted (`reminder`, `{ key, summary, day }`, of no
   conversation). The harness tells nothing itself; the app is the deliverer, tells what is due (a notification) and

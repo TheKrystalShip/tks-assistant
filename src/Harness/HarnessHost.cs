@@ -133,6 +133,7 @@ public static class HarnessHost
         services.AddSingleton<MemoryReadingSweep>();
         services.AddHostedService(provider => provider.GetRequiredService<MemoryReadingSweep>());
         services.AddHostedService<ImageSweep>();
+        services.AddHostedService<Voice.VoiceSweep>();
         services.AddHostedService<BackendWatchWorker>();
         services.AddHostedService<Harness.Schedules.ScheduleClock>();
         services.AddHostedService<Harness.Notices.NoticeClock>();

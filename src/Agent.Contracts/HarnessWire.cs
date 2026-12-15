@@ -43,6 +43,24 @@ public static class HarnessRoutes
     public static string NoticeTold(string subject, string noticeId) =>
         $"{Notices(subject)}/{Uri.EscapeDataString(noticeId)}/told";
 
+    /// <summary>
+    /// <c>PUT</c> opens or moves the person's voice session (<see cref="VoiceOpen"/>, <see cref="VoiceSession"/>), <c>GET</c> reads
+    /// it, <c>DELETE</c> closes it.
+    /// </summary>
+    public static string Voice(string subject) => $"/people/{Uri.EscapeDataString(subject)}/voice";
+
+    /// <summary><c>POST</c>: the client says it is still there. <c>204</c>, or <c>409 voice-closed</c>.</summary>
+    public static string VoiceAlive(string subject) => $"{Voice(subject)}/alive";
+
+    /// <summary>
+    /// <c>POST</c>: an utterance, as a recording (<c>audio/L16; rate=16000</c>) or as <see cref="VoiceUtterance"/> JSON; answered
+    /// with <see cref="VoiceOutcome"/>.
+    /// </summary>
+    public static string VoiceUtterances(string subject) => $"{Voice(subject)}/utterances";
+
+    /// <summary>The media type of a recording sent to <see cref="VoiceUtterances"/>.</summary>
+    public const string VoiceAudioType = "audio/L16; rate=16000";
+
     /// <summary><c>GET</c>: the harness's backend, scheduler, profiles and per-plugin usage.</summary>
     public const string Status = "/status";
 
@@ -423,6 +441,9 @@ public static class HarnessErrors
     /// <summary>The daemon was asked and could not do it.</summary>
     public const string SpeechFailed = "speech-failed";
 
+    /// <summary>The person has no open voice session: an utterance or a keep-alive reached none.</summary>
+    public const string VoiceClosed = "voice-closed";
+
     /// <summary>The conversation, turn record, memory or command named in the route does not exist for this plugin and person.</summary>
     public const string NotFound = "not-found";
 
@@ -668,6 +689,9 @@ public static class FrameTypes
     public const string ConfirmationResolved = "confirmation.resolved";
     public const string InboxUpdated = "inbox.updated";
     public const string NoticeDue = "notice.due";
+    public const string VoiceOpened = "voice.opened";
+    public const string VoiceClosed = "voice.closed";
+    public const string VoiceHeard = "voice.heard";
 
     // The frames of a picture's job, on a turn's stream when the model asked for it and on the person's event
     // stream when the person did; kept and discarded are always on the person's.

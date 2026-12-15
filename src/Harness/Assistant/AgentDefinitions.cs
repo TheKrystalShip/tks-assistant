@@ -201,6 +201,7 @@ internal sealed class AgentDefinitions(
             Permissions = settings?.Permissions,
             Unattended = settings?.Unattended,
             Mount = settings?.Mount,
+            VoiceCommands = settings?.VoiceCommands,
         }, ttl);
     }
 

@@ -197,6 +197,27 @@ internal sealed class TurnManager : IDisposable
             .OrderBy(t => t.StartedAt),
     ];
 
+    /// <summary>The turn of the person's conversation that is running, or null.</summary>
+    internal HarnessTurn? RunningOn(string plugin, string subject, string conversationId) =>
+        OpenTurnsOf(plugin, subject).FirstOrDefault(t => t.Running && t.Request.ConversationId == conversationId);
+
+    /// <summary>The oldest ask of the person's conversation that waits on them, with the turn it waits in; null when none does.</summary>
+    internal (HarnessTurn Turn, PermissionRequest Ask)? WaitingAsk(string plugin, string subject, string conversationId)
+    {
+        foreach (var turn in OpenTurnsOf(plugin, subject).Where(t => t.Request.ConversationId == conversationId))
+            if (turn.WaitingAsks().FirstOrDefault() is { } ask)
+                return (turn, ask);
+        return null;
+    }
+
+    /// <summary>The newest turn of the person's conversation whose log is still held, ended or not; null when none is.</summary>
+    internal HarnessTurn? LatestOn(string plugin, string subject, string conversationId) =>
+        _byId.Values
+            .Where(t => string.Equals(t.Plugin, plugin, StringComparison.Ordinal) && t.Request.Person.Subject == subject
+                        && t.Request.ConversationId == conversationId)
+            .OrderByDescending(t => t.StartedAt)
+            .FirstOrDefault();
+
     /// <summary>The turn <paramref name="plugin"/> opened for <paramref name="subject"/> with <paramref name="messageId"/>, if its log is still held.</summary>
     public HarnessTurn? FindByMessage(string plugin, string subject, string messageId) =>
         _byMessage.GetValueOrDefault(MessageKey(plugin, subject, messageId));

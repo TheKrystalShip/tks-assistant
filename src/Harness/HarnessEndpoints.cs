@@ -23,6 +23,7 @@ using TheKrystalShip.Harness.Permissions;
 using TheKrystalShip.Harness.Status;
 using TheKrystalShip.Harness.Assistant;
 using TheKrystalShip.Harness.Turns;
+using TheKrystalShip.Harness.Voice;
 using TheKrystalShip.Llm.Context;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
@@ -80,6 +81,7 @@ internal static class HarnessEndpoints
         routes.MapCommands();
         routes.MapStatus();
         routes.MapSpeech();
+        routes.MapVoice();
         routes.MapAttachments();
         routes.MapImages();
         routes.MapPermissions();
@@ -268,6 +270,7 @@ internal static class HarnessEndpoints
         HarnessErrors.TurnUnknown or HarnessErrors.CallUnknown or HarnessErrors.PermissionUnknown or HarnessErrors.NotFound
             or HarnessErrors.ConfirmationUnknown => StatusCodes.Status404NotFound,
         HarnessErrors.ConfirmationForeign => StatusCodes.Status403Forbidden,
+        HarnessErrors.VoiceClosed => StatusCodes.Status409Conflict,
         HarnessErrors.ProfileUnknown or HarnessErrors.QueueFull or HarnessErrors.CallClosed or HarnessErrors.PermissionReplied
             or HarnessErrors.NothingToResume or HarnessErrors.NothingToContinue or HarnessErrors.TurnRunning
             or HarnessErrors.ConfirmationHandled or HarnessErrors.InputUnknown or HarnessErrors.Conflict => StatusCodes.Status409Conflict,

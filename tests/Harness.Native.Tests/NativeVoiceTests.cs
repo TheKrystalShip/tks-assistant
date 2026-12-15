@@ -1,0 +1,156 @@
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
+
+using FluentAssertions;
+
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+
+using TheKrystalShip.Agent.Contracts;
+
+namespace TheKrystalShip.Harness.Native.Tests;
+
+/// <summary>
+/// The voice session as an app drives it: <c>voice.open</c>, <c>voice.get</c>, <c>voice.close</c> and <c>voice.utterance</c> with
+/// text, and the session's frames among <c>signals.next</c>. The app's process is the session's life, so none of it ends by
+/// the clock.
+/// </summary>
+public sealed class NativeVoiceTests : IDisposable
+{
+    private const string Plugin = "pocket";
+    private const string Subject = "owner";
+
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "native-voice-" + Guid.NewGuid().ToString("N"));
+    private readonly NativeCallTests.ScriptedEngine _engine = new();
+    private readonly ServiceProvider _services;
+    private readonly LocalHarness _harness;
+
+    public NativeVoiceTests()
+    {
+        var prompts = Path.Combine(_root, "prompts");
+        Directory.CreateDirectory(prompts);
+        File.WriteAllText(Path.Combine(prompts, "base.generic.md"), "BASE");
+        File.WriteAllText(Path.Combine(prompts, "base.gemma4-12b.md"), "BASE");
+        _engine.ModelFile = Path.Combine(_root, "model.litertlm");
+        File.WriteAllBytes(
+            _engine.ModelFile,
+            Llm.Tests.Tokenizers.TokenizerBytes.LiteRtLmFile([(4, Llm.Tests.Tokenizers.TokenizerFixtures.Model("bpe"))]));
+        _services = NativeCalls.Build(
+            new NativeOpen { StateDirectory = Path.Combine(_root, "state"), PromptsDirectory = prompts, ContextWindow = 8192 },
+            _engine);
+        _harness = _services.GetRequiredService<LocalHarness>();
+        NativeCalls.Voice = _services.GetRequiredService<Voice.VoiceDesk>();
+        NativeCalls.Voice.Listen();
+    }
+
+    public void Dispose()
+    {
+        _services.Dispose();
+        Directory.Delete(_root, recursive: true);
+    }
+
+    private async Task<TReply> CallAsync<TCall, TReply>(string method, TCall call, JsonTypeInfo<TCall> request, JsonTypeInfo<TReply> reply) =>
+        JsonSerializer.Deserialize(await NativeCalls.Dispatch(_harness, method, JsonSerializer.Serialize(call, request)), reply)!;
+
+    private Task<VoiceSessionReply> OpenAsync(string conversation = "c1") =>
+        CallAsync(
+            "voice.open",
+            new VoiceOpenCall(Plugin, Subject, new VoiceOpen { ConversationId = conversation, Opener = VoiceOpeners.Button, Acknowledge = true }),
+            NativeJsonContext.Default.VoiceOpenCall, NativeJsonContext.Default.VoiceSessionReply);
+
+    private Task<VoiceOutcomeReply> HearAsync(string text) =>
+        CallAsync(
+            "voice.utterance", new VoiceUtteranceCall(Plugin, Subject, new VoiceUtterance { Text = text }),
+            NativeJsonContext.Default.VoiceUtteranceCall, NativeJsonContext.Default.VoiceOutcomeReply);
+
+    private async Task<string> RegisterAsync(params VoiceCommand[] commands)
+    {
+        var registered = await CallAsync(
+            "profiles.register",
+            new RegisterProfileCall(Plugin, new PluginProfile
+            {
+                Id = Plugin, Version = "1.0.0", PromptAppendix = "You run on the person's phone.",
+                VoiceCommands = commands.Length > 0 ? commands : null,
+            }),
+            NativeJsonContext.Default.RegisterProfileCall, NativeJsonContext.Default.RegisterProfileReply);
+        registered.Error.Should().BeNull();
+        return registered.Hash!;
+    }
+
+    [Fact]
+    public async Task ASession_IsOpened_Read_AndClosed_WithNoClockOfItsOwn()
+    {
+        await RegisterAsync(new VoiceCommand { Name = "next", Phrases = ["next"] });
+        _services.GetRequiredService<IOptions<HarnessOptions>>().Value.VoiceGone.Should().Be(TimeSpan.Zero);
+
+        var opened = await OpenAsync();
+        opened.Error.Should().BeNull();
+        opened.Session!.Commands.Select(c => c.Name).Should().Equal("close", "stop", "repeat", "cancel", "next");
+
+        var read = await CallAsync("voice.get", new VoiceCall(Plugin, Subject), NativeJsonContext.Default.VoiceCall, NativeJsonContext.Default.VoiceSessionReply);
+        read.Session!.SessionId.Should().Be(opened.Session.SessionId);
+
+        (await CallAsync("voice.close", new VoiceCall(Plugin, Subject), NativeJsonContext.Default.VoiceCall, NativeJsonContext.Default.DoneReply))
+            .Error.Should().BeNull();
+        (await CallAsync("voice.get", new VoiceCall(Plugin, Subject), NativeJsonContext.Default.VoiceCall, NativeJsonContext.Default.VoiceSessionReply))
+            .Error!.Error.Should().Be(HarnessErrors.VoiceClosed);
+        (await HearAsync("hello")).Error!.Error.Should().Be(HarnessErrors.VoiceClosed);
+    }
+
+    [Fact]
+    public async Task AnUtterance_IsReadAsTheHostReadsIt_AndATurnItOpensRunsInTheApp()
+    {
+        await RegisterAsync(new VoiceCommand { Name = "next", Phrases = ["next", "next step"] });
+        await OpenAsync();
+
+        var command = await HearAsync("Next step.");
+        (command.Outcome!.Became, command.Outcome.Command!.Name).Should().Be((VoiceBecame.Command, "next"));
+        (await HearAsync("")).Outcome!.Became.Should().Be(VoiceBecame.Empty);
+        (await HearAsync("stop")).Outcome!.Became.Should().Be(VoiceBecame.Stop);
+
+        _engine.Answers.Enqueue([new(Text: "It is half past nine."), new(Done: true, PromptTokens: 50, ResponseTokens: 6)]);
+        var turn = (await HearAsync("what time is it")).Outcome!;
+        turn.Became.Should().Be(VoiceBecame.Turn);
+        turn.Say.Should().BeOneOf(Voice.SpokenAcknowledgement.Lines);
+
+        var reader = (await CallAsync("turns.follow", new FollowCall(Plugin, turn.TurnId!, 0), NativeJsonContext.Default.FollowCall, NativeJsonContext.Default.FollowReply)).Reader!.Value;
+        var frames = new List<TurnFrame>();
+        while (frames.All(f => f.Event != FrameTypes.TurnFinal))
+            frames.AddRange((await CallAsync("turns.next", new NextCall(reader, 5000), NativeJsonContext.Default.NextCall, NativeJsonContext.Default.NextReply)).Frames!);
+        JsonSerializer.Deserialize(frames.Single(f => f.Event == FrameTypes.TurnFinal).Json, AgentContractsJsonContext.Default.TurnFinalFrame)!
+            .Text.Should().Be("It is half past nine.");
+    }
+
+    [Fact]
+    public async Task AnUtteranceWithNoText_IsABadRequest_AndASpokenClose_EndsTheSession()
+    {
+        await RegisterAsync();
+        await OpenAsync();
+
+        (await CallAsync(
+            "voice.utterance", new VoiceUtteranceCall(Plugin, Subject, new VoiceUtterance()),
+            NativeJsonContext.Default.VoiceUtteranceCall, NativeJsonContext.Default.VoiceOutcomeReply)).Error!.Error.Should().Be(HarnessErrors.BadRequest);
+
+        (await HearAsync("that's all")).Outcome!.Became.Should().Be(VoiceBecame.Close);
+        (await CallAsync("voice.get", new VoiceCall(Plugin, Subject), NativeJsonContext.Default.VoiceCall, NativeJsonContext.Default.VoiceSessionReply))
+            .Error!.Error.Should().Be(HarnessErrors.VoiceClosed);
+    }
+
+    [Fact]
+    public async Task TheSessionsFrames_ArriveAsSignals_WithTheirContent()
+    {
+        await RegisterAsync();
+        var opened = (await OpenAsync()).Session!;
+        await HearAsync("");
+        await CallAsync("voice.close", new VoiceCall(Plugin, Subject), NativeJsonContext.Default.VoiceCall, NativeJsonContext.Default.DoneReply);
+
+        var signals = (await CallAsync("signals.next", new SignalsCall(0), NativeJsonContext.Default.SignalsCall, NativeJsonContext.Default.SignalsReply)).Signals!
+            .Where(s => s.Type.StartsWith("voice.", StringComparison.Ordinal)).ToList();
+
+        signals.Select(s => s.Type).Should().Equal(SignalTypes.VoiceOpened, SignalTypes.VoiceHeard, SignalTypes.VoiceClosed);
+        signals[0].Session!.SessionId.Should().Be(opened.SessionId);
+        signals[1].Outcome!.Became.Should().Be(VoiceBecame.Empty);
+        (signals[2].Reason, signals[2].SessionId).Should().Be((VoiceCloseReasons.Button, opened.SessionId));
+        signals.Should().OnlyContain(s => s.Plugin == Plugin && s.Subject == Subject && s.ConversationId == "c1");
+    }
+}

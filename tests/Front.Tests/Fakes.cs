@@ -114,7 +114,7 @@ internal sealed class FakeAuth(FakeTimeProvider clock) : HttpMessageHandler
 }
 
 /// <summary>One request the front made to the harness.</summary>
-internal sealed record HarnessCall(string Method, string Path, string? Agent, string? Authorization, string Body, string? Operator = null)
+internal sealed record HarnessCall(string Method, string Path, string? Agent, string? Authorization, string Body, string? Operator = null, string? ContentType = null, string? Vocabulary = null)
 {
     public string PathOnly => Path.Split('?')[0];
 }
@@ -196,7 +196,9 @@ internal sealed class FakeHarness : HttpMessageHandler
             request.Headers.TryGetValues(HarnessClient.AgentHeader, out var agent) ? agent.Single() : null,
             request.Headers.Authorization?.ToString(),
             request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken),
-            request.Headers.TryGetValues(HarnessRoutes.OperatorHeader, out var marked) ? marked.Single() : null);
+            request.Headers.TryGetValues(HarnessRoutes.OperatorHeader, out var marked) ? marked.Single() : null,
+            request.Content?.Headers.ContentType?.ToString(),
+            request.Headers.TryGetValues(HarnessRoutes.SpeechVocabularyHeader, out var vocabulary) ? vocabulary.Single() : null);
         lock (_gate)
             _calls.Add(call);
 

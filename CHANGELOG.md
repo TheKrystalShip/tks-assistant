@@ -3,6 +3,32 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 16.3.0, Harness.Native 12.3.0, Agent.Contracts 9.4.0, Agent.Mcp 3.1.0, Assistant.Front 2.3.0: a hands-free voice session
+
+- One open voice session per person and agent, on one conversation: `PUT`, `GET` and `DELETE /people/{subject}/voice`,
+  `POST .../voice/alive` and `POST .../voice/utterances`, which takes a recording (`audio/L16; rate=16000`, transcribed
+  as `/speech/transcribe` is, with `X-Speech-Vocabulary`) or `{ text, language?, endOfTurn?, continues? }`. Opening on
+  another conversation or surface moves the session (the one before ends `moved`); a host session no call reached for
+  `Harness:VoiceGone` (90 s) ends `gone`. Sessions are held in memory. `voice-closed` is `409` (`404` on `GET`).
+- What an utterance becomes is decided in the harness, in `Harness.Core`, with no model: `empty`, `close`, `stop`,
+  `repeat`, `cancel`, `command`, `answer`, `unclear`, `question`, `steer`, `turn`. A command, a yes and a no count
+  only as the whole utterance; numbers are read as digits and as words in English, Spanish and Catalan. Each act goes
+  through the existing mechanism: the inbox, a turn's cancellation, the answer to an ask (`source: "voice"`), a turn's
+  `answers`, a new turn with `voiceStyle` and the session's `speak`.
+- `voice.opened`, `voice.closed` and `voice.heard` on the person's event stream.
+- An agent declares `voiceCommands: [{ name, phrases }]` in `com.thekrystalship/agent` (`AgentSettings` in Agent.Mcp)
+  and on `PluginProfile`; phrases take `{name:number}` and `{name:text}` slots. They are no part of the content hash,
+  so changing them does not move the agent to a new prompt family. A command that cannot be matched is left out with a
+  warning; the rest and the profile stand.
+- The front sets `mayDraw`, `mayManageKnowledge` and `displayName` on `PUT /voice` from the person's tokens (a page cannot
+  grant them), and the session applies them to every turn it opens.
+- Harness.Native: `voice.open`, `voice.get`, `voice.close` and `voice.utterance` (text only), and `voice.*` signals
+  through `signals.next`; the app's session has no gone window.
+- Front: `PUT`, `GET`, `DELETE /voice`, `POST /voice/alive` and `POST /voice/utterances`, relayed for the signed-in
+  person; `voice-closed` is `409`.
+- Agent.Contracts: `VoiceOpen`, `VoiceSession`, `VoiceUtterance`, `VoiceOutcome`, `VoiceCommand`, `VoiceCommandCall`,
+  `VoiceArgument` (a JSON number or string), the three event frames, `HarnessErrors.VoiceClosed`, `AnswerSources.Voice`.
+
 ## Harness 16.2.0: a search's query is embedded on the host's query router
 
 - `Llm:Embedding:Query` (`Endpoint`, and `Model`, `ApiKey`, `TimeoutSeconds`, each the router's when not set): a host

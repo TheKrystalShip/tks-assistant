@@ -190,6 +190,15 @@
                     },
                     {
                       "$ref": "#/components/schemas/TurnStartedEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/VoiceClosedEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/VoiceHeardEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/VoiceOpenedEvent"
                     }
                   ]
                 }
@@ -382,6 +391,15 @@
                     },
                     {
                       "$ref": "#/components/schemas/TurnStartedEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/VoiceClosedEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/VoiceHeardEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/VoiceOpenedEvent"
                     }
                   ]
                 }
@@ -1253,6 +1271,15 @@
                     },
                     {
                       "$ref": "#/components/schemas/TurnStartedEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/VoiceClosedEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/VoiceHeardEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/VoiceOpenedEvent"
                     }
                   ]
                 }
@@ -1561,6 +1588,15 @@
                     },
                     {
                       "$ref": "#/components/schemas/TurnStartedEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/VoiceClosedEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/VoiceHeardEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/VoiceOpenedEvent"
                     }
                   ]
                 }
@@ -2770,6 +2806,245 @@
           },
           "400": {
             "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{subject}/voice": {
+      "put": {
+        "tags": [
+          "voice"
+        ],
+        "operationId": "openVoice",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoiceOpen"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "voice"
+        ],
+        "operationId": "readVoice",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceSession"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "voice"
+        ],
+        "operationId": "closeVoice",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/people/{subject}/voice/alive": {
+      "post": {
+        "tags": [
+          "voice"
+        ],
+        "operationId": "keepVoiceAlive",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{subject}/voice/utterances": {
+      "post": {
+        "tags": [
+          "voice"
+        ],
+        "operationId": "hearVoice",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Speech-Vocabulary",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "*/*": {
+              "schema": {
+                "$ref": "#/components/schemas/VoiceUtterance"
+              }
+            },
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoiceUtterance"
+              }
+            },
+            "audio/L16": {
+              "schema": {
+                "$ref": "#/components/schemas/VoiceUtterance"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
             "content": {
               "application/json": {
                 "schema": {
@@ -12503,6 +12778,359 @@
           }
         },
         "description": "Token accounting for a model call, in tokens."
+      },
+      "VoiceClosedEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "voice.closed"
+            ],
+            "type": "string"
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "conversationId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "description": "One of VoiceCloseReasons."
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
+            "format": "int64"
+          }
+        },
+        "description": "\u0060voice.closed\u0060 \u2014 on a person\u0027s event stream: a session ended."
+      },
+      "VoiceCommand": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "What the command is called; what a match returns as name."
+          },
+          "phrases": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The phrases that say it."
+          }
+        },
+        "description": "One thing the person may say beside a request: the harness\u0027s own quick commands, and an agent\u0027s, declared in its definition as \u0060voiceCommands\u0060 (\u0060com.thekrystalship/agent\u0060). A phrase is a pattern of words with typed slots, \u0060{minutes:number}\u0060 or \u0060{what:text}\u0060; it matches only as the whole utterance."
+      },
+      "VoiceCommandCall": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "args": {
+            "type": "object",
+            "description": "The slots\u0027 values by name; empty for a phrase with none."
+          }
+        },
+        "description": "A command of the agent\u0027s that an utterance matched, for the page to carry out."
+      },
+      "VoiceHeardEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "voice.heard"
+            ],
+            "type": "string"
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "conversationId": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "object",
+            "properties": {
+              "utteranceId": {
+                "type": "string",
+                "description": "Names the utterance; a later one may continue it."
+              },
+              "heard": {
+                "type": "string",
+                "description": "The transcript, or the text as it was sent."
+              },
+              "became": {
+                "type": "string",
+                "description": "One of VoiceBecame."
+              },
+              "turnId": {
+                "type": "string",
+                "description": "The turn opened or steered into, the one stopped, or the one repeat names; absent when none.",
+                "nullable": true
+              },
+              "inputId": {
+                "type": "string",
+                "description": "The inbox row a steer was held as, or the message a cancel withdrew; absent otherwise.",
+                "nullable": true
+              },
+              "requestId": {
+                "type": "string",
+                "description": "The ask a yes or no answered, or the one that waits; absent otherwise.",
+                "nullable": true
+              },
+              "command": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "args": {
+                    "type": "object",
+                    "description": "The slots\u0027 values by name; empty for a phrase with none."
+                  }
+                },
+                "description": "A command of the agent\u0027s that an utterance matched, for the page to carry out."
+              },
+              "say": {
+                "type": "string",
+                "description": "A short line for the client to say: an acknowledgement, a re-ask, a close\u0027s confirmation; absent otherwise.",
+                "nullable": true
+              }
+            },
+            "description": "What an utterance became: the answer of \u0060POST /people/{subject}/voice/utterances\u0060."
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
+            "format": "int64"
+          }
+        },
+        "description": "\u0060voice.heard\u0060 \u2014 on a person\u0027s event stream: an utterance was heard and what it became, so every open surface shows the exchange. The outcome carries no string? VoiceOutcome.Say, which is for the client that sent the utterance."
+      },
+      "VoiceOpen": {
+        "type": "object",
+        "properties": {
+          "conversationId": {
+            "type": "string",
+            "description": "The conversation the session talks in."
+          },
+          "opener": {
+            "type": "string",
+            "description": "One of VoiceOpeners."
+          },
+          "speak": {
+            "type": "boolean",
+            "description": "Whether the turns the session starts are read aloud (speak); absent: no.",
+            "nullable": true
+          },
+          "speechFormat": {
+            "type": "string",
+            "description": "The format spoken audio is sent in, one of SpeechFormats; absent: \u0060wav\u0060.",
+            "nullable": true
+          },
+          "acknowledge": {
+            "type": "boolean",
+            "description": "Whether a turn the session starts is answered with a short line to say while it works; absent: no.",
+            "nullable": true
+          },
+          "mayDraw": {
+            "type": "boolean",
+            "description": "Set by the front from the person\u0027s tokens, as for a typed turn (mayDraw), and applied to every turn the session opens; whatever a browser sent is overwritten. Absent: no.",
+            "nullable": true
+          },
+          "mayManageKnowledge": {
+            "type": "boolean",
+            "description": "Set by the front like bool? VoiceOpen.MayDraw (mayManageKnowledge). Absent: no.",
+            "nullable": true
+          },
+          "displayName": {
+            "type": "string",
+            "description": "The person\u0027s name, set by the front like displayName; absent: the conversation\u0027s last, else the subject.",
+            "nullable": true
+          }
+        },
+        "description": "The body of \u0060PUT /people/{subject}/voice\u0060: the session to open or move."
+      },
+      "VoiceOpenedEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "voice.opened"
+            ],
+            "type": "string"
+          },
+          "session": {
+            "type": "object",
+            "properties": {
+              "sessionId": {
+                "type": "string"
+              },
+              "conversationId": {
+                "type": "string"
+              },
+              "opener": {
+                "type": "string",
+                "description": "One of VoiceOpeners."
+              },
+              "openedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "speak": {
+                "type": "boolean"
+              },
+              "speechFormat": {
+                "type": "string",
+                "description": "One of SpeechFormats."
+              },
+              "acknowledge": {
+                "type": "boolean"
+              },
+              "commands": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "What the command is called; what a match returns as name."
+                    },
+                    "phrases": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "The phrases that say it."
+                    }
+                  },
+                  "description": "One thing the person may say beside a request: the harness\u0027s own quick commands, and an agent\u0027s, declared in its definition as \u0060voiceCommands\u0060 (\u0060com.thekrystalship/agent\u0060). A phrase is a pattern of words with typed slots, \u0060{minutes:number}\u0060 or \u0060{what:text}\u0060; it matches only as the whole utterance."
+                },
+                "description": "What the person may say beside requests: the harness\u0027s common set, then the agent\u0027s, so a surface can show them."
+              }
+            },
+            "description": "An open session, as \u0060PUT\u0060 and \u0060GET /people/{subject}/voice\u0060 answer it and \u0060voice.opened\u0060 carries it."
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
+            "format": "int64"
+          }
+        },
+        "description": "\u0060voice.opened\u0060 \u2014 on a person\u0027s event stream: a session opened, or moved here."
+      },
+      "VoiceOutcome": {
+        "type": "object",
+        "properties": {
+          "utteranceId": {
+            "type": "string",
+            "description": "Names the utterance; a later one may continue it."
+          },
+          "heard": {
+            "type": "string",
+            "description": "The transcript, or the text as it was sent."
+          },
+          "became": {
+            "type": "string",
+            "description": "One of VoiceBecame."
+          },
+          "turnId": {
+            "type": "string",
+            "description": "The turn opened or steered into, the one stopped, or the one repeat names; absent when none.",
+            "nullable": true
+          },
+          "inputId": {
+            "type": "string",
+            "description": "The inbox row a steer was held as, or the message a cancel withdrew; absent otherwise.",
+            "nullable": true
+          },
+          "requestId": {
+            "type": "string",
+            "description": "The ask a yes or no answered, or the one that waits; absent otherwise.",
+            "nullable": true
+          },
+          "command": {
+            "type": "object",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/VoiceCommandCall"
+              }
+            ],
+            "nullable": true
+          },
+          "say": {
+            "type": "string",
+            "description": "A short line for the client to say: an acknowledgement, a re-ask, a close\u0027s confirmation; absent otherwise.",
+            "nullable": true
+          }
+        },
+        "description": "What an utterance became: the answer of \u0060POST /people/{subject}/voice/utterances\u0060."
+      },
+      "VoiceSession": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string"
+          },
+          "conversationId": {
+            "type": "string"
+          },
+          "opener": {
+            "type": "string",
+            "description": "One of VoiceOpeners."
+          },
+          "openedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "speak": {
+            "type": "boolean"
+          },
+          "speechFormat": {
+            "type": "string",
+            "description": "One of SpeechFormats."
+          },
+          "acknowledge": {
+            "type": "boolean"
+          },
+          "commands": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VoiceCommand"
+            },
+            "description": "What the person may say beside requests: the harness\u0027s common set, then the agent\u0027s, so a surface can show them."
+          }
+        },
+        "description": "An open session, as \u0060PUT\u0060 and \u0060GET /people/{subject}/voice\u0060 answer it and \u0060voice.opened\u0060 carries it."
+      },
+      "VoiceUtterance": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "What was said. Absent is \u0060400 bad-request\u0060; empty is an utterance that became empty.",
+            "nullable": true
+          },
+          "language": {
+            "type": "string",
+            "description": "The language the person spoke, when the client knows it; the harness reads every language it has phrases for.",
+            "nullable": true
+          },
+          "endOfTurn": {
+            "type": "string",
+            "description": "One of VoiceEndsOfTurn; absent: \u0060certain\u0060. Accepted and not yet acted on.",
+            "nullable": true
+          },
+          "continues": {
+            "type": "string",
+            "description": "The utteranceId this utterance carries on. One that names no utterance of the session is \u0060400 bad-request\u0060. Accepted and not yet acted on.",
+            "nullable": true
+          }
+        },
+        "description": "The body of \u0060POST /people/{subject}/voice/utterances\u0060 when the utterance is text: from an on-device recogniser, or a client that already holds a transcript. The same route takes the recording itself as \u0060audio/L16; rate=16000\u0060."
       }
     },
     "securitySchemes": {
@@ -12551,6 +13179,9 @@
     },
     {
       "name": "speech"
+    },
+    {
+      "name": "voice"
     },
     {
       "name": "attachments"

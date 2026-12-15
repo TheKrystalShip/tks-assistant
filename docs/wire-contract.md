@@ -982,6 +982,9 @@ treats the stream as an optimisation: a surface with none is correct, only slowe
 | `image.queued`, `image.progress`, `image.ready`, `image.failed` | as on a turn's stream | a picture job the person submitted with the form (§2.3) is waiting, drawing, drawn or failed. A job the assistant started in a turn reports on that turn's stream instead |
 | `image.kept` | `{ imageId, conversationId }` | the person kept a picture, here or on another surface |
 | `image.discarded` | `{ imageId, conversationId }` | a picture was deleted: the person discarded it, or its days ran out |
+| `voice.opened` | `{ session }` | the person's voice session opened, or moved here (§10.1) |
+| `voice.closed` | `{ sessionId, conversationId, reason }` | it ended: `reason` is `button`, `spoken`, `moved` or `gone` |
+| `voice.heard` | `{ sessionId, conversationId, outcome }` | an utterance was heard and what it became, without its `say` |
 | `log.gap` | `{ firstSeq }` | see above; no `seq` and no `id` |
 
 A comment line (`: keepalive`) arrives while the stream is quiet. Only the switches, the asks and the
@@ -1019,6 +1022,28 @@ here as one that neither hears nor speaks, and a client that wants speech asks `
 
 ---
 
+## 10.1 · Voice: `/voice`
+
+A hands-free session: the person opens it once and talks until they close it. The page owns the microphone, voice
+activity, the end of a turn and playback; the harness decides what each utterance means (`docs/harness-protocol.md`
+§12.1 is the authority). The front relays these routes for the signed-in person and no other.
+
+| Route | Request | Answer |
+|---|---|---|
+| `PUT /voice` | `{ conversationId, opener, speak?, speechFormat?, acknowledge? }`; `opener` is `button` or `trigger`. Whether the person may draw or manage the knowledge, and their name, are set by the front from their tokens, as for a turn; a page cannot grant them | `VoiceSession` `{ sessionId, conversationId, opener, openedAt, speak, speechFormat, acknowledge, commands }`; moves the session when one is open |
+| `GET /voice` | | `VoiceSession`, or `404 voice-closed` |
+| `POST /voice/alive` | | `204`, or `409 voice-closed`; any call keeps the session, and one nothing reached for 90 seconds ends `gone` |
+| `DELETE /voice` | | `204` |
+| `POST /voice/utterances` | `Content-Type: audio/L16; rate=16000` (raw 16 kHz mono 16-bit little-endian PCM, with `X-Speech-Vocabulary` as `POST /speech/transcribe` takes it) or `{ text, language?, endOfTurn?, continues? }` | `VoiceOutcome` `{ utteranceId, heard, became, turnId?, inputId?, requestId?, command?: { name, args }, say? }` |
+
+- `became` is one of `empty`, `close`, `stop`, `repeat`, `cancel`, `command`, `answer`, `unclear`, `question`, `steer`,
+  `turn`. A `turn`, `question` or `steer` names the turn (`turnId`), which the page follows with
+  `GET /turns/{turnId}/events`; `command` carries the agent's command and its arguments (numbers as JSON numbers, texts as
+  strings) for the page to carry out; `say` is a short line to say aloud.
+- A recording with no speech engine is `503 speech-unavailable`: send the text instead. Neither a recording nor text, or a
+  `continues` that names no utterance of the session, is `400 bad-request`.
+- The session is told on the event stream (§9): `voice.opened`, `voice.closed`, `voice.heard`.
+
 ## 11 · Refusals
 
 A refusal before the first byte of a stream is a 4xx or 5xx whose body is
@@ -1051,6 +1076,7 @@ client shows as given, and `code` is what a client acts on.
 | `push-unavailable` | 503 | the front keeps no push subscriptions (§8) |
 | `speech-unavailable` | 503 | there is no speech engine, model or card to do what a speech route asked (§10) |
 | `speech-failed` | 502 | the speech engine was asked and could not do it (§10) |
+| `voice-closed` | 409 | no voice session is open: it was closed, moved, ended as gone, or the assistant restarted; open it again (§10.1). `GET /voice` answers `404` |
 | `assistant-unavailable` | 503 | the assistant cannot be used now: the harness is down or unreachable, the agent's server has served no definition, or there is no model to answer with |
 | `assistant_failed` | 502 | the buffered form of a turn that failed |
 

@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Agent.Contracts;
@@ -35,12 +36,14 @@ public sealed record Registration(IReadOnlyList<string> Problems, RegisteredProf
 /// registered as its model is offered it, with the operators' tool switches applied (<see cref="ToolSwitches"/>): a
 /// switch changed registers the agent's profile again (<see cref="Given"/>), under a new hash.
 /// </summary>
-public sealed class ProfileRegistry(IOptions<HarnessOptions> options, PromptComposer composer, ToolSwitches switches)
+public sealed class ProfileRegistry(
+    IOptions<HarnessOptions> options, PromptComposer composer, ToolSwitches switches, Microsoft.Extensions.Logging.ILogger<ProfileRegistry> logger)
 {
     private readonly Lock _gate = new();
     private readonly Dictionary<string, List<RegisteredProfile>> _byPlugin = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _current = new(StringComparer.Ordinal);
     private readonly Dictionary<string, PluginProfile> _given = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, IReadOnlyList<VoiceCommand>> _voice = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Validates <paramref name="profile"/>, applies the agent's tool switches to it and keeps it. A profile with a hash
@@ -62,12 +65,19 @@ public sealed class ProfileRegistry(IOptions<HarnessOptions> options, PromptComp
         if (problems.Count > 0)
             return new Registration(problems, null, false);
 
+        // A voice command that cannot be matched is left out with a warning: a typo in one never takes the agent down.
+        var (voice, dropped) = Voice.VoiceMatcher.Check(profile.VoiceCommands);
+        foreach (var (name, why) in dropped)
+            logger.LogWarning("The voice command '{Command}' of {Agent} is left out: {Why}", name, plugin, why);
+
         var given = profile;
         profile = switches.Apply(plugin, profile);
         var hash = profile.ContentHash();
         lock (_gate)
         {
             _given[plugin] = given;
+            // The commands are no part of the hash, so a profile registered again under its hash still brings the agent's latest.
+            _voice[plugin] = voice;
             if (Touch(plugin, hash) is { } existing)
             {
                 _current[plugin] = hash;
@@ -118,6 +128,13 @@ public sealed class ProfileRegistry(IOptions<HarnessOptions> options, PromptComp
     {
         lock (_gate)
             return _given.GetValueOrDefault(plugin);
+    }
+
+    /// <summary>The voice commands the agent declared in the definition it registered last; none before it registers one.</summary>
+    public IReadOnlyList<VoiceCommand> VoiceCommands(string plugin)
+    {
+        lock (_gate)
+            return _voice.GetValueOrDefault(plugin) ?? [];
     }
 
     /// <summary>Every registered profile, ordered by plugin and then least to most recently used.</summary>

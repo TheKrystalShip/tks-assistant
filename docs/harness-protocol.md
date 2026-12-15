@@ -98,6 +98,8 @@ The front acts on `error`; `message` and `problems` are for a log.
 | `confirmation-unknown` | 404 | the person's conversation holds no change under the handle (§6.1) |
 | `confirmation-handled` | 409 | the change was already decided (§6.1) |
 | `confirmation-foreign` | 403 | the change is another person's to decide (§6.1) |
+| `voice-closed` | 409 | an utterance or a keep-alive reached no open voice session (§12.1); `404` on `GET .../voice` |
+| `speech-unavailable` | 503 | audio was sent where no speech daemon hears it (§12); a voice utterance may be sent as text |
 | `images-unavailable` | 503 | this host has no image daemon (§13) |
 | `backend-unavailable` | 503 | the model backend could not serve the request |
 | `prompt-unavailable` | 500 | the harness has no base prompt to build on; an operator repairs the install |
@@ -133,6 +135,11 @@ The front acts on `error`; `message` and `problems` are for a log.
 | `POST /people/{subject}/conversations/{id}/confirmations/{handle}` | decide a change, or record how an in-process host's ended (§6.1) |
 | `GET /people/{subject}/conversations/{id}/changes` | the undecided changes of a conversation (§6.1) |
 | `GET /people/{subject}/events?after=<seq>` | a person's event stream (§9.1) |
+| `PUT /people/{subject}/voice` | open the person's voice session, or move it (§12.1) |
+| `GET /people/{subject}/voice` | the open voice session; `404 voice-closed` when none is open |
+| `DELETE /people/{subject}/voice` | close it; `204` |
+| `POST /people/{subject}/voice/alive` | the client is still there; `204`, or `409 voice-closed` |
+| `POST /people/{subject}/voice/utterances` | an utterance, as a recording or as text, answered with what it became (§12.1) |
 | `GET /people/{subject}/turns` | the person's turns that have not ended (§9.2) |
 | `GET /people/{subject}/turns/{turnId}/events?after=<seq>` | follow one of the person's turns (§9.2) |
 | `DELETE /people/{subject}/turns/{turnId}` | cancel one of the person's turns; `204` |
@@ -232,8 +239,14 @@ checks need. A profile is static between turns.
 - `personGroups` names the groups of the base person fields the agent reads beside `core`, and `personFields`
   declares its own (§10.1). A group no base field has, a field that takes a base field's key or repeats one, and
   a field of an unknown type or a choice without two options are refused.
-- It is stored in memory under its **content hash**: a SHA-256 of its canonical JSON, the same for the same profile
-  whatever the property order or spacing. A definition that has not changed has the hash it had.
+- `voiceCommands` is what the person may say beside requests in a voice session (§12.1): `[{ name, phrases }]`, each
+  phrase a pattern of words with typed slots (`{minutes:number}`, `{what:text}`). The harness matches them with no
+  model and the model never reads them, so they are no part of the content hash. A name is lowercase letters, digits,
+  `-` and `_`, is declared once, and is not one of the harness's own (`close`, `stop`, `repeat`, `cancel`); a phrase
+  needs a word and no two slots side by side. A command that breaks one is left out whole, with a warning that names
+  the agent, the command and why; the other commands and the profile stand.
+- It is stored in memory under its **content hash**: a SHA-256 of its canonical JSON without `voiceCommands`, the same
+  for the same profile whatever the property order or spacing. A definition that has not changed has the hash it had.
 - The agent keeps its most recently used profiles (`Harness:MaxProfilesPerAgent`); the one registered last is its
   current profile. A turn, a completion or a compaction names a hash, or names none and runs under the current
   profile. A hash the harness does not hold is `409 profile-unknown`.
@@ -1466,6 +1479,9 @@ turn nobody follows, and a reply nobody follows is not read aloud.
 | `permission.asked` | `conversationId`, `turnId`, `request`, `notifyAfter?` | a call of one of the person's turns asks them (§6.2); `request` carries `reasked` when the ask is put again; `notifyAfter` holds its notification until the person's quiet hours end (§5.9) |
 | `permission.replied` | `conversationId`, `turnId`, `requestId`, `reply`, `message?`, `source?`, `repliedAt?`, `lapsed?` | the ask was answered, or ended with its turn; `message` is what the person wrote with a rejection, `source` and `repliedAt` where and when the answer came from (§6.2), and `lapsed` is true when nobody answered and the turn's end rejected it |
 | `notice.due` | `noticeId`, `kind`, `conversationId`, `turnId` | a notice the harness owes the person became due: it was made outside their quiet hours, or they ended (§9.7) |
+| `voice.opened` | `session` | the person's voice session opened, or moved here (§12.1); `session` is a `VoiceSession` |
+| `voice.closed` | `sessionId`, `conversationId`, `reason` | it ended: `reason` is `button`, `spoken`, `moved` or `gone` (§12.1) |
+| `voice.heard` | `sessionId`, `conversationId`, `outcome` | an utterance was heard and what it became (§12.1); `outcome` is the `VoiceOutcome` without its `say`, so every open surface shows the exchange |
 
 An event names what changed and carries no content beyond what a reader needs to decide what to read
 again. Each person's log is kept in memory and bounded (`Harness:MaxPersonEvents`), and an idle one is
@@ -2035,6 +2051,73 @@ The words a person says are partly live (a server's name, a film's title). A tra
 base64url, without padding, of a UTF-8 JSON array of strings, at most 16,384 characters. An absent
 header carries none; one that cannot be read is `400 bad-request`. `SpeechVocabularyHeader` in the
 contract package writes and reads it. The terms are composed as spoken names, without duplicates.
+
+### 12.1 A voice session
+
+A hands-free session is one open listening window of a person's on one conversation, until they close it. The client
+owns the microphone, voice activity, the end of a turn and playback; the harness decides what each utterance means and
+says what it did. The meaning is in `TheKrystalShip.Harness.Core` (the `Voice` namespace), so an app's in-process
+harness has it as a host does (`docs/native-interface.md`, `voice.*`).
+
+| Route | Body | Answer |
+|---|---|---|
+| `PUT /people/{subject}/voice` | `{ conversationId, opener, speak?, speechFormat?, acknowledge?, mayDraw?, mayManageKnowledge?, displayName? }` | `VoiceSession` |
+| `GET /people/{subject}/voice` | | `VoiceSession`, or `404 voice-closed` |
+| `POST /people/{subject}/voice/alive` | | `204`, or `409 voice-closed` |
+| `DELETE /people/{subject}/voice` | | `204`, whether or not one was open |
+| `POST /people/{subject}/voice/utterances` | a recording, or `{ text, language?, endOfTurn?, continues? }` | `VoiceOutcome` |
+
+- **One open session per person and agent.** `opener` is `button` or `trigger`; `speak` and `speechFormat` are a turn's
+  own (§5), applied to every turn the session starts, and `acknowledge` asks for a short line to say while a turn
+  works. Opening again, on another conversation or from another surface, moves the session: the one before ends with
+  `voice.closed` `reason: "moved"`, and the new one is a session of its own (a new `sessionId`).
+- **A session ends** when the person closes it (`DELETE`: `reason: "button"`; a spoken close: `"spoken"`), when another
+  opens over it (`"moved"`), or when no call reached it for `Harness:VoiceGone` (90 seconds): `"gone"`. Any call of the
+  session (an utterance, `alive`, `GET`, `PUT`) is a call that reaches it, and a sweep ends the ones nobody reached. There
+  is no idle timeout: a session the person leaves open and says nothing to stays open while the client's keep-alive
+  comes. Sessions are held in memory; a restart ends them, and the client's next call is `409 voice-closed`.
+- **`VoiceSession`** is `{ sessionId, conversationId, opener, openedAt, speak, speechFormat, acknowledge, commands }`;
+  `commands` is `[{ name, phrases }]`: the common set (`close`, `stop`, `repeat`, `cancel`), then the agent's
+  `voiceCommands` (§3).
+- **An utterance** is `Content-Type: audio/L16; rate=16000` (raw 16 kHz mono 16-bit little-endian PCM, transcribed as
+  `POST /speech/transcribe` transcribes it, with `X-Speech-Vocabulary` honoured) or `application/json`
+  `{ text, language?, endOfTurn?, continues? }`. `text` is required (an empty one is an utterance that became `empty`).
+  `language` is accepted; the common set and the agent's phrases are matched in every language they are written in.
+  `endOfTurn` (`certain` or `likely`) and `continues` are accepted and not yet acted on, except that a `continues` that
+  names no utterance of the session is `400 bad-request`. Neither a recording nor text, another type, a rate other than
+  16000, or a length that is not whole samples is `400 bad-request`; a recording with no speech daemon is
+  `503 speech-unavailable` (send text), and a daemon that failed is `502 speech-failed`. The harness answers once it
+  knows what the utterance became, before any turn it opens has finished; that turn is followed as any is
+  (`GET /people/{subject}/turns/{turnId}/events`) and is on the person's event stream.
+
+`VoiceOutcome` is `{ utteranceId, heard, became, turnId?, inputId?, requestId?, command?: { name, args }, say? }`.
+`args` maps each slot's name to a JSON number (a `number` slot) or string (a `text` slot). What an utterance becomes is
+decided in this order:
+
+| `became` | When | What the harness does |
+|---|---|---|
+| `empty` | no words: empty text, nothing with a letter or a digit, or what a recogniser writes for a quiet room (`[BLANK_AUDIO]`, `(silence)`) | nothing |
+| `close` | a close phrase is the whole utterance | ends the session (`voice.closed` `spoken`); `say` confirms |
+| `stop` | `stop` is the whole utterance | cancels the conversation's running turn (`turnId`) as `DELETE /turns/{turnId}` does, when one runs; while an ask waits, `stop` is the person's no (`answer`) |
+| `repeat` | `repeat that` | nothing; `turnId` names the conversation's latest turn whose log is still held, and the client reads its answer again |
+| `cancel` | `cancel` | withdraws the newest message of the person's the inbox holds (`inputId`, §5.7); with none held it is `stop`, which while an ask waits rejects it |
+| `command` | one of the agent's `voiceCommands` | nothing; `command` names it with its arguments and the page carries it out |
+| `answer` | an ask waits on the person and the utterance is a clear yes or no | answers it `once` or `reject` as `POST .../permissions/{requestId}` does, with the answer's `source` set to `voice` (`requestId`, `turnId`) |
+| `unclear` | an ask waits and the utterance is neither | the ask keeps waiting; `say` puts it again, at most twice per ask, then it is left to the buttons and `say` is absent |
+| `question` | the conversation's last turn ended with a `question` and no turn runs | opens a turn whose `answers` carry the utterance as the free-text answer to the question's first question (§5.5) (`turnId`) |
+| `steer` | a turn runs on the conversation | holds it as `delivery: "steer"` (§5.7) (`inputId`, `turnId`) |
+| `turn` | otherwise | opens a turn with it as the prompt, `switches.voiceStyle`, the session's `speak` and `speechFormat` (`turnId`); `say` is a short acknowledgement when the session asked for `acknowledge` |
+
+A command, a yes and a no count only as the **whole utterance**, read with no model, case, accents and punctuation
+folded: a command or a yes inside a longer sentence is neither, so talk in the room approves and runs nothing
+(`SpokenIntents`: a yes may carry three more words, a no six; a hedge is neither). Digits are read as the recogniser
+writes them (`5`, `2.5`, `2,5`) and number words in English, Spanish and Catalan (`twenty five`, `treinta y cinco`,
+`vint-i-cinc`). The common set is in English, Spanish and Catalan.
+
+`mayDraw`, `mayManageKnowledge` and `displayName` on the open body are **front-set**, as on a typed turn (§5): the
+front fills them from the person's tokens and sign-in over whatever a browser sent, and the harness keeps them on the
+session and applies them to every turn it opens (`mayDraw`, `mayManageKnowledge` and the turn's person). Absent, a turn
+may not draw or manage the knowledge, and the person is named as the conversation last named them, or by their subject.
 
 ## 13 · Pictures
 

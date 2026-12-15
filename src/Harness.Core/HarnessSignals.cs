@@ -19,6 +19,15 @@ public static class SignalTypes
 
     /// <summary>A notice became due; read the person's notices.</summary>
     public const string NoticeDue = "notice.due";
+
+    /// <summary>A voice session opened: <c>session</c> is it.</summary>
+    public const string VoiceOpened = FrameTypes.VoiceOpened;
+
+    /// <summary>A voice session ended: <c>sessionId</c> and <c>reason</c>.</summary>
+    public const string VoiceClosed = FrameTypes.VoiceClosed;
+
+    /// <summary>An utterance was heard: <c>sessionId</c> and <c>outcome</c>.</summary>
+    public const string VoiceHeard = FrameTypes.VoiceHeard;
 }
 
 /// <summary>
@@ -32,9 +41,14 @@ public static class SignalTypes
 /// <param name="Kind"><c>notice.due</c>: the notice's kind (<see cref="NoticeKinds"/>).</param>
 /// <param name="ConversationId"><c>notice.due</c>: the conversation the notice is about.</param>
 /// <param name="TurnId"><c>notice.due</c>: the turn the notice is about.</param>
+/// <param name="SessionId"><c>voice.*</c>: the voice session.</param>
+/// <param name="Reason"><c>voice.closed</c>: why it ended (<see cref="VoiceCloseReasons"/>).</param>
+/// <param name="Session"><c>voice.opened</c>: the session.</param>
+/// <param name="Outcome"><c>voice.heard</c>: what the utterance became.</param>
 public sealed record HarnessSignal(
     string Type, string? Plugin = null, string? Subject = null, string? NoticeId = null, string? Kind = null,
-    string? ConversationId = null, string? TurnId = null);
+    string? ConversationId = null, string? TurnId = null, string? SessionId = null, string? Reason = null,
+    VoiceSession? Session = null, VoiceOutcome? Outcome = null);
 
 /// <summary>
 /// The changes of the harness's work, schedules and notices, held until the app reads them. One signal of a kind stands for
@@ -45,6 +59,9 @@ internal sealed class HarnessSignals
 {
     /// <summary>The most unread <c>notice.due</c> signals held.</summary>
     internal const int MaxNotices = 256;
+
+    /// <summary>The most unread <c>voice.*</c> signals held; the oldest are left out past it.</summary>
+    internal const int MaxVoice = 256;
 
     private readonly Lock _gate = new();
     private readonly List<HarnessSignal> _pending = [];
@@ -62,6 +79,26 @@ internal sealed class HarnessSignals
     /// <summary>Hears the monitors: a monitor made, stopped, answered or woken may move the next due time.</summary>
     public void Watch(Monitors.MonitorBook monitors) => monitors.Changed += () => Add(new HarnessSignal(SignalTypes.ClockChanged));
 
+    /// <summary>Hears the voice sessions: each frame of a session is a signal.</summary>
+    public void Watch(Voice.VoiceSessions sessions) => sessions.Published += (plugin, subject, frame) =>
+    {
+        switch (frame)
+        {
+            case VoiceOpenedEvent opened:
+                Add(new HarnessSignal(SignalTypes.VoiceOpened, plugin, subject, ConversationId: opened.Session.ConversationId,
+                    SessionId: opened.Session.SessionId, Session: opened.Session));
+                break;
+            case VoiceClosedEvent closed:
+                Add(new HarnessSignal(SignalTypes.VoiceClosed, plugin, subject, ConversationId: closed.ConversationId,
+                    SessionId: closed.SessionId, Reason: closed.Reason));
+                break;
+            case VoiceHeardEvent heard:
+                Add(new HarnessSignal(SignalTypes.VoiceHeard, plugin, subject, ConversationId: heard.ConversationId,
+                    SessionId: heard.SessionId, Outcome: heard.Outcome));
+                break;
+        }
+    };
+
     private void Add(HarnessSignal signal)
     {
         lock (_gate)
@@ -70,6 +107,8 @@ internal sealed class HarnessSignals
                 _pending.Add(signal);
             while (_pending.Count(s => s.Type == SignalTypes.NoticeDue) > MaxNotices)
                 _pending.RemoveAt(_pending.FindIndex(s => s.Type == SignalTypes.NoticeDue));
+            while (_pending.Count(s => s.Type.StartsWith("voice.", StringComparison.Ordinal)) > MaxVoice)
+                _pending.RemoveAt(_pending.FindIndex(s => s.Type.StartsWith("voice.", StringComparison.Ordinal)));
             var woken = _arrived;
             _arrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             woken.TrySetResult();

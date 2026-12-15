@@ -32,6 +32,9 @@ public sealed record AgentSettings
     /// absent mounts none.
     /// </summary>
     public AgentMount? Mount { get; init; }
+
+    /// <summary>What the person may say beside requests in a voice session; the harness matches it with no model. Absent: none.</summary>
+    public VoiceCommand[]? VoiceCommands { get; init; }
 }
 
 /// <summary>The body of a protected resource's metadata document (RFC 9728), as far as the harness reads it.</summary>

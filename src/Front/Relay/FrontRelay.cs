@@ -57,6 +57,8 @@ internal sealed class FrontRelay(
         Map(routes, "POST", "/confirm", ConfirmAsync);
         Map(routes, "GET", "/events", PersonEventsAsync);
         Map(routes, "POST", "/commands/{name}", CommandAsync);
+        Map(routes, "PUT", "/voice", VoiceOpenAsync);
+        Map(routes, "POST", "/voice/utterances", VoiceUtteranceAsync);
         Map(routes, "POST", "/speech/transcribe", SpeechTranscribeAsync);
         Map(routes, "POST", "/speech/scan", SpeechScanAsync);
         Map(routes, "POST", "/speech/say", SpeechSayAsync);
@@ -572,6 +574,51 @@ internal sealed class FrontRelay(
             http,
             () => harness.ForwardAsync(
                 caller.Agent, HttpMethod.Post, "/commands/" + Uri.EscapeDataString(Value(http, "name")), json, "application/json", http.RequestAborted));
+    }
+
+    // Opens the signed-in person's voice session. What a typed turn takes from the person's tokens (drawing, managing the
+    // knowledge, their name) is set here from the same, over whatever the page sent.
+    private async Task VoiceOpenAsync(HttpContext http, Caller caller)
+    {
+        var body = await ReadAsync(http, Contracts.VoiceOpen);
+        if (body is null)
+        {
+            await Refusals.WriteAsync(http.Response, StatusCodes.Status400BadRequest, "The body is not a voice session to open.", HarnessErrors.BadRequest);
+            return;
+        }
+
+        body.MayDraw = caller.MayDraw;
+        body.MayManageKnowledge = caller.MaySeeModels;
+        body.DisplayName = caller.DisplayName;
+        var json = JsonSerializer.SerializeToUtf8Bytes(body, Contracts.VoiceOpen);
+        await ForwardAsync(
+            http,
+            () => harness.ForwardAsync(
+                caller.Agent, HttpMethod.Put, HarnessRoutes.Voice(caller.Subject), json, "application/json", http.RequestAborted));
+    }
+
+    // An utterance of the signed-in person's voice session: a recording or a JSON text, sent as it came with the live
+    // vocabulary, to the session of that person and no other.
+    private async Task VoiceUtteranceAsync(HttpContext http, Caller caller)
+    {
+        var body = await ReadBoundedAsync(http, SpeechLimits.MaxTranscribeBytes);
+        if (body is null)
+        {
+            await Refusals.WriteAsync(
+                http.Response, StatusCodes.Status400BadRequest,
+                $"That recording is too long: keep it under {SpeechLimits.MaxTranscribeSeconds / 60} minutes.", HarnessErrors.BadRequest);
+            return;
+        }
+
+        var headers = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (http.Request.Headers[HarnessRoutes.SpeechVocabularyHeader].ToString() is { Length: > 0 } vocabulary)
+            headers[HarnessRoutes.SpeechVocabularyHeader] = vocabulary;
+
+        await ForwardAsync(
+            http,
+            () => harness.ForwardAsync(
+                caller.Agent, HttpMethod.Post, HarnessRoutes.VoiceUtterances(caller.Subject), body,
+                http.Request.ContentType ?? "application/json", http.RequestAborted, headers: headers));
     }
 
     private Task SpeechTranscribeAsync(HttpContext http, Caller caller) =>

@@ -97,6 +97,8 @@ public static unsafe class NativeApi
             _harness = _services.GetRequiredService<LocalHarness>();
             NativeMonitors.Open(_services.GetRequiredService<TheKrystalShip.Harness.Monitors.MonitorBook>(), _harness);
             NativeCalls.ToolSwitches = _services.GetRequiredService<Profiles.ToolSwitchBook>();
+            NativeCalls.Voice = _services.GetRequiredService<Voice.VoiceDesk>();
+            NativeCalls.Voice.Listen();
             return null;
         }
         catch (Exception e)
@@ -231,6 +233,8 @@ internal static class NativeCalls
             ["Harness:PromptsDirectory"] = open.PromptsDirectory,
             // The app seals a private entry with a key of the device's and opens it when recall asks (memory.open).
             ["Harness:PrivateMemory"] = "true",
+            // The app's process is its voice session's life: no call has to prove the page is still there.
+            ["Harness:VoiceGone"] = "00:00:00",
         };
         foreach (var (key, value) in open.Settings ?? [])
             settings[key] = value;
@@ -624,6 +628,33 @@ internal static class NativeCalls
                 var call = Read(json, NativeJsonContext.Default.StopMonitorCall);
                 return Reply(new DoneReply(await harness.StopMonitorAsync(call.Plugin, call.Subject, call.MonitorId, none)), NativeJsonContext.Default.DoneReply);
             }
+            case "voice.open":
+            {
+                var call = Read(json, NativeJsonContext.Default.VoiceOpenCall);
+                var opened = Voice.Open(call.Plugin, call.Subject, call.Open);
+                return Reply(new VoiceSessionReply(opened.Value, opened.Refusal), NativeJsonContext.Default.VoiceSessionReply);
+            }
+            case "voice.get":
+            {
+                var call = Read(json, NativeJsonContext.Default.VoiceCall);
+                var session = Voice.Get(call.Plugin, call.Subject);
+                return Reply(
+                    new VoiceSessionReply(session, session is null ? Refusal(HarnessErrors.VoiceClosed) : null), NativeJsonContext.Default.VoiceSessionReply);
+            }
+            case "voice.close":
+            {
+                var call = Read(json, NativeJsonContext.Default.VoiceCall);
+                Voice.Close(call.Plugin, call.Subject);
+                return Reply(new DoneReply(null), NativeJsonContext.Default.DoneReply);
+            }
+            case "voice.utterance":
+            {
+                var call = Read(json, NativeJsonContext.Default.VoiceUtteranceCall);
+                if (call.Utterance.Text is null)
+                    return Reply(new VoiceOutcomeReply(null, Refusal(HarnessErrors.BadRequest, "The utterance has no text.")), NativeJsonContext.Default.VoiceOutcomeReply);
+                var heard = await Voice.HearAsync(call.Plugin, call.Subject, call.Utterance.Text, call.Utterance, none);
+                return Reply(new VoiceOutcomeReply(heard.Value, heard.Refusal), NativeJsonContext.Default.VoiceOutcomeReply);
+            }
             case "tools.switches":
             {
                 var call = Read(json, NativeJsonContext.Default.ToolSwitchesCall);
@@ -702,6 +733,9 @@ internal static class NativeCalls
 
     /// <summary>The switches of the agent's tools, from the harness open now.</summary>
     internal static Profiles.ToolSwitchBook ToolSwitches { get; set; } = null!;
+
+    /// <summary>The voice session's operations, from the harness open now.</summary>
+    internal static Voice.VoiceDesk Voice { get; set; } = null!;
 
     private static ToolSwitchesReply SwitchesOf(ToolSwitchList? list) =>
         new(list, list is null ? Refusal(HarnessErrors.NotFound, "The agent has registered no profile.") : null);

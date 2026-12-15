@@ -191,6 +191,12 @@ public sealed class HarnessOptions
     /// <summary>Which tools are offered when no operator has switched them for an agent.</summary>
     public Profiles.ToolSwitchOptions Tools { get; set; } = new();
 
+    /// <summary>
+    /// How long a voice session may go with no call from its client before it ends as gone (a page closed without saying so).
+    /// Zero never ends one: an app's process is its session's life.
+    /// </summary>
+    public TimeSpan VoiceGone { get; set; } = TimeSpan.FromSeconds(90);
+
     /// <summary>The note a turn carries when its reply is about to be spoken.</summary>
     public string VoiceStyleNote { get; set; } =
         "The reply will be spoken aloud: answer in short, plain sentences, with no markdown, lists or tables.";

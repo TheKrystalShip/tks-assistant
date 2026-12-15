@@ -50,6 +50,16 @@ internal static partial class QuestionTool
         return new ToolOutput(Summary(asked), Terminate: true, EndsTurn: true);
     }
 
+    /// <summary>
+    /// The questions a recorded call of the tool put, read as the tool read them; null when the call put none (it was refused).
+    /// </summary>
+    public static IReadOnlyList<AskedQuestion>? AskedBy(JsonElement arguments)
+    {
+        var problems = new List<string>();
+        var asked = Read(arguments, problems);
+        return problems.Count == 0 && asked.Count > 0 ? asked : null;
+    }
+
     private static readonly string[] QuestionFields = ["question", "header", "options", "multiple", "custom"];
     private static readonly string[] OptionFields = ["label", "description"];
 

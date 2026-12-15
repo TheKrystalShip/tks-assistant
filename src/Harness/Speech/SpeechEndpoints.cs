@@ -148,7 +148,7 @@ internal static class SpeechEndpoints
             : Unavailable("The speech engine could not say that.");
     }
 
-    private static IResult Unavailable(string message) =>
+    internal static IResult Unavailable(string message) =>
         HarnessEndpoints.Refusal(StatusCodes.Status503ServiceUnavailable, HarnessErrors.SpeechUnavailable, message);
 
     /// <summary>
@@ -156,7 +156,7 @@ internal static class SpeechEndpoints
     /// long enough for anything dictated, short enough that one recording cannot hold the recogniser
     /// against everyone else. Null when the body is longer than <paramref name="max"/>.
     /// </summary>
-    private static async Task<byte[]?> ReadAudioAsync(HttpContext http, int max)
+    internal static async Task<byte[]?> ReadAudioAsync(HttpContext http, int max)
     {
         var ct = http.RequestAborted;
         var body = http.Request.Body;

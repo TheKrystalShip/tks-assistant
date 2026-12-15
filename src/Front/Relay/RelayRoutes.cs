@@ -167,6 +167,10 @@ internal static class RelayRoutes
 
         new("GET", "/models", "/models", Gate.Models),
 
+        new("GET", "/voice", "/people/{me}/voice"),
+        new("DELETE", "/voice", "/people/{me}/voice"),
+        new("POST", "/voice/alive", "/people/{me}/voice/alive", Shape: Shape.JsonOrEmpty),
+
         new("GET", "/speech", "/speech"),
         new("POST", "/speech/wake", "/speech/wake", Shape: Shape.JsonOrEmpty),
     ];

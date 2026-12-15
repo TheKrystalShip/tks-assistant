@@ -67,6 +67,10 @@ internal static class Refusals
                     new RefusalBody(ex.Detail ?? "That file cannot be attached.", HarnessErrors.AttachmentRefused));
             case HarnessErrors.ImagesUnavailable:
                 return (StatusCodes.Status503ServiceUnavailable, new RefusalBody(ex.Detail ?? "Pictures are not available.", HarnessErrors.ImagesUnavailable));
+            case HarnessErrors.VoiceClosed:
+                // A read of the session answers 404 when none stands; an utterance or a keep-alive to none is a conflict.
+                return (ex.Status == StatusCodes.Status404NotFound ? StatusCodes.Status404NotFound : StatusCodes.Status409Conflict,
+                    new RefusalBody("There is no voice session open. Open one to talk.", HarnessErrors.VoiceClosed));
             case HarnessErrors.SpeechUnavailable:
                 return (StatusCodes.Status503ServiceUnavailable, new RefusalBody(ex.Detail ?? "Speech is not available.", HarnessErrors.SpeechUnavailable));
             case HarnessErrors.SpeechFailed:

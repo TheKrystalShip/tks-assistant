@@ -128,16 +128,18 @@ internal sealed class HarnessClient(HttpClient http, IOptions<FrontOptions> opti
     /// </summary>
     public async Task<HarnessReply> ForwardAsync(
         string agent, HttpMethod method, string pathAndQuery, byte[]? body, string contentType, CancellationToken cancellationToken,
-        string? operatorSubject = null)
+        string? operatorSubject = null, IReadOnlyDictionary<string, string>? headers = null)
     {
         HttpContent? content = null;
         if (body is not null)
         {
             content = new ByteArrayContent(body);
-            content.Headers.ContentType = new MediaTypeHeaderValue(contentType);
+            content.Headers.ContentType = MediaTypeHeaderValue.Parse(contentType);
         }
 
         using var request = Request(agent, method, pathAndQuery, content);
+        foreach (var (name, value) in headers ?? new Dictionary<string, string>())
+            request.Headers.TryAddWithoutValidation(name, value);
         if (operatorSubject is not null)
             request.Headers.TryAddWithoutValidation(HarnessRoutes.OperatorHeader, Uri.EscapeDataString(operatorSubject));
         using var response = await SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken);
