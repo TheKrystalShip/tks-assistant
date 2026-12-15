@@ -267,6 +267,10 @@ internal sealed class TestConversationStore : IConversationStore
         return Task.CompletedTask;
     }
 
+    public Task SupersedeTurnAsync(
+        string plugin, string conversationId, string messageId, string byMessageId, CancellationToken cancellationToken = default) =>
+        Task.CompletedTask;
+
     public Task<bool> SetTurnFeedbackAsync(
         string plugin, string conversationId, long turnId, TurnFeedbackRating? rating, string? note,
         CancellationToken cancellationToken = default)

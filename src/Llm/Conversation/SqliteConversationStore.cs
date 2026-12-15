@@ -38,6 +38,9 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
     // same append-only shape as the tombstone above. Re-rating and un-rating are both just appends, so a
     // rated turn's own record is never rewritten, and the corpus keeps the fact that a verdict changed.
     private const string KindFeedback = "feedback";
+    // A turn taken over by the joined turn that answers the whole of an utterance the person went on with. Bookkeeping about
+    // the conversation: the turn stays in the history and the replay leaves it out.
+    private const string KindSuperseded = "superseded";
     // How a change ended, carried as {handle, status, result} and matched by handle to the recorded call
     // that made it when the history is read. Latest-wins, append-only, and bookkeeping like the verdict:
     // settling a change is not activity in the conversation.
@@ -316,6 +319,12 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
         Complete(cancellationToken, () =>
             Insert(Required(plugin), conversationId, KindDeleted, _clock.GetUtcNow(), string.Empty));
 
+    public Task SupersedeTurnAsync(
+        string plugin, string conversationId, string messageId, string byMessageId, CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () => Insert(
+            Required(plugin), conversationId, KindSuperseded, _clock.GetUtcNow(),
+            JsonSerializer.Serialize(new SupersededPayload(messageId, byMessageId), StoreJsonContext.Default.SupersededPayload)));
+
     public Task<bool> SetTurnFeedbackAsync(
         string plugin, string conversationId, long turnId, TurnFeedbackRating? rating, string? note,
         CancellationToken cancellationToken = default) =>
@@ -401,7 +410,7 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
     // activity IN it, so every aggregate that treats an entry as the conversation happening has to skip
     // them: rating an old chat — or flipping its thinking switch, or undoing a change — must not bump
     // it to the top of its owner's list, and none of them must out-id a tombstone and resurrect a hidden chat.
-    private const string NotBookkeepingSql = "kind NOT IN ($feedback, $preference, 'confirmation', 'branched', 'rewound', 'moved', 'rule', 'schedule', 'schedule-removed', 'schedule-run', 'subagent', 'subagent-report', 'review')";
+    private const string NotBookkeepingSql = "kind NOT IN ($feedback, $preference, 'confirmation', 'branched', 'rewound', 'moved', 'rule', 'schedule', 'schedule-removed', 'schedule-run', 'subagent', 'subagent-report', 'review', 'superseded')";
 
     // Whether an id holds anything but bookkeeping. Flipping a switch on a chat that was never started
     // writes a preference and nothing else, and such an id is not a conversation: it has no beginning
@@ -1202,6 +1211,9 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
                 continue;
             if (entries[i].Turn!.Outcome == TurnOutcome.Unfinished && IsRunnable(entries, i))
                 continue;
+            // A turn the joined turn took over is in the record and not in what the model reads.
+            if (entries[i].SupersededBy is not null)
+                continue;
             turns.Add(entries[i]);
         }
 
@@ -1730,6 +1742,8 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
         // The steps of the turns that wrote them, by turn key, as they pass; and the keys of the turns that ended.
         var passed = new Dictionary<string, List<(string Kind, string Payload)>>(StringComparer.Ordinal);
         var ended = new HashSet<string>(StringComparer.Ordinal);
+        // The turns taken over by a joined turn, by the message id they were started with.
+        var superseded = new Dictionary<string, string>(StringComparer.Ordinal);
         using var reader = cmd.ExecuteReader();
         while (reader.Read())
         {
@@ -1758,6 +1772,12 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
                         ? null
                         : new TurnFeedback(recorded.Rating.Value, recorded.Note, createdAt);
                 }
+                continue;
+            }
+            if (kind == KindSuperseded)
+            {
+                if (JsonSerializer.Deserialize(payload, StoreJsonContext.Default.SupersededPayload) is { } taken)
+                    superseded[taken.MessageId] = taken.By;
                 continue;
             }
             if (kind == KindConfirmation)
@@ -1809,6 +1829,13 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
         HydrateSteps(plugin, conversationId, entries, fromLastCheckpoint ? null : passed);
         if (rewinds.Count > 0)
             entries = MarkEdited(plugin, conversationId, entries, rewinds);
+
+        if (superseded.Count > 0)
+        {
+            for (var i = 0; i < entries.Count; i++)
+                if (entries[i].Turn?.MessageId is { } startedWith && superseded.TryGetValue(startedWith, out var by))
+                    entries[i] = entries[i] with { SupersededBy = by };
+        }
 
         if (feedback.Count == 0 && settled.Count == 0)
             return entries;

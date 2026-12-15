@@ -1248,8 +1248,7 @@ internal sealed class TurnManager : IDisposable
                     .SelectMany(e => e.Turn?.Tools ?? []),
                 resumed?.Rounds.SelectMany(r => r.Results) ?? [], registered.Profile.Mount?.Path),
             Monitors,
-            new Monitors.MonitorScope(turn.Plugin, request.Person.Subject, request.Person.DisplayName, request.ConversationId, registered.Profile, zone),
-            holds.Contains);
+            new Monitors.MonitorScope(turn.Plugin, request.Person.Subject, request.Person.DisplayName, request.ConversationId, registered.Profile, zone));
         var dispatcher = new MeasuringToolDispatcher(plugin, changing.Contains);
         // A bridge call refused before it ran tried the change its tool, or a skill named as its tool, makes: a reply that
         // says it was made is then held to that.
@@ -1328,6 +1327,8 @@ internal sealed class TurnManager : IDisposable
             Steps = registered.Profile.Steps,
             BudgetWarningRatio = registered.Profile.BudgetWarningRatio,
             Steers = (closing, _) => ValueTask.FromResult(TakeSteers(turn, closing)),
+            // A provisional turn's calls that change something wait for its settle before they are announced.
+            Holds = turn.Provisional is { } gate ? tool => holds.Contains(tool) ? gate.Settled : null : null,
         };
 
         turn.ReviewBasis = agentTurn;

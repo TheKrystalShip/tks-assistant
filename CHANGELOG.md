@@ -3,6 +3,15 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 16.4.1, Harness.Native 12.3.2, Llm 31.3.0: a held write is unseen until released, and a cut turn is not read twice
+
+- A provisional turn's held call is no longer announced: the loop awaits the turn's hold (`AgentTurn.Holds`) before it emits
+  `tool.started` or dispatches the call, while the round's other calls are announced and run. The call's first frame is the
+  `tool.started` that follows the settle, and one that is never released (the session ends, the turn is rejoined) leaves no frame.
+- When a continuation cancels a provisional turn and opens the joined one, the cancelled turn is recorded as superseded by the
+  joined utterance (`IConversationStore.SupersedeTurnAsync`, `ConversationEntry.SupersededBy`). It stays in the history and is
+  left out of the replay, so the model reads the sentence once. A turn the person stopped is replayed as before.
+
 ## TheKrystalShip.Harness 16.4.0, Harness.Native 12.3.1, Agent.Contracts 9.5.0, Assistant.Front 2.4.0: the harness judges where a spoken turn ends
 
 - `PUT /voice` takes `endpointing: "harness"`. The `VoiceSession` answers `endpointing: { stopMs, fallbackMs }` only when the

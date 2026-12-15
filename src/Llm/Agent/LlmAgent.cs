@@ -366,11 +366,37 @@ public class LlmAgent : ILlmAgent
                     await log.StepAsync(sent, thinking);
                     // What a surface shows of each call: its title, filled from the arguments, and its class.
                     var titles = prepared.Select(p => ToolTitle.Fill(p.Tool?.Title, p.Call.Arguments)).ToList();
-                    for (int i = 0; i < calls.Count; i++)
+                    // A call the turn holds is announced and run once its hold is released; the round's other calls go meanwhile.
+                    var holds = prepared.Select(p => p.Refusal is null ? turn.Holds?.Invoke(p.Call.Name.Name) : null)
+                        .Select(h => h is { IsCompleted: false } ? h : null).ToList();
+                    var now = Enumerable.Range(0, calls.Count).Where(i => holds[i] is null).ToList();
+                    foreach (var i in now)
                         yield return AgentEvent.ToolStart(calls[i].Name, calls[i].Arguments, calls[i].Id, titles[i], prepared[i].Tool?.Kind);
 
-                    var outputs = await DispatchRoundAsync(
-                        prepared, turn.Dispatcher ?? _dispatcher, turn.Files, results, cancellationToken);
+                    var dispatching = turn.Dispatcher ?? _dispatcher;
+                    var started = DispatchRoundAsync([.. now.Select(i => prepared[i])], dispatching, turn.Files, results, cancellationToken);
+                    var outputs = new ToolExecution[calls.Count];
+                    var released = new List<int>();
+                    Task<ToolExecution[]>? afterwards = null;
+                    foreach (var i in Enumerable.Range(0, calls.Count).Where(i => holds[i] is not null))
+                    {
+                        await holds[i]!.WaitAsync(cancellationToken);
+                        released.Add(i);
+                        yield return AgentEvent.ToolStart(calls[i].Name, calls[i].Arguments, calls[i].Id, titles[i], prepared[i].Tool?.Kind);
+                    }
+
+                    if (released.Count > 0)
+                        afterwards = DispatchRoundAsync([.. released.Select(i => prepared[i])], dispatching, turn.Files, results, cancellationToken);
+
+                    var ranNow = await started;
+                    for (var k = 0; k < now.Count; k++)
+                        outputs[now[k]] = ranNow[k];
+                    if (afterwards is not null)
+                    {
+                        var ranLater = await afterwards;
+                        for (var k = 0; k < released.Count; k++)
+                            outputs[released[k]] = ranLater[k];
+                    }
 
                     // Hermes's checkpoint: once per turn, at the configured share of the step limit, on the
                     // round's newest result.

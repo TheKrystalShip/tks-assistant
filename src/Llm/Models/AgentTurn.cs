@@ -219,6 +219,13 @@ public sealed record AgentTurn
     public Func<bool>? HardStopWhen { get; init; }
 
     /// <summary>
+    /// Answers, for a tool the turn is about to call, the task its call waits on before the loop announces it, or null when the
+    /// call goes at once. A held call is neither announced nor dispatched until its task completes, while the round's other calls
+    /// are announced and run; a turn that is cancelled leaves it unannounced.
+    /// </summary>
+    public Func<string, Task?>? Holds { get; init; }
+
+    /// <summary>
     /// Names the prompt this turn runs: every turn with the same system prompt and tool catalog passes
     /// the same key, and the scheduler sends them to the slot that holds that prompt's cached prefix.
     /// The key is opaque to the library; a harness passes the profile's content hash. Null runs under

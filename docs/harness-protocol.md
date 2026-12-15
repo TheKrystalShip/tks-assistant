@@ -2150,9 +2150,9 @@ utterance in memory, and decides each segment in this order:
 7. **A session that ends** drops a held utterance and cancels a provisional turn; nothing it held ran.
 
 **A provisional turn only reads.** A call to a tool of class `write` or `reversible`, the agent's and the harness's own
-(remember, schedule, monitor, drawing, writing files), waits before anything of it is announced to a host, asked or run, until
-the utterance is settled; the model is asked nothing meanwhile. Its `tool.started` frame is on the stream, as every call's is.
-A continuation while the turn has shown nothing (no text written, no call finished) cancels it and joins the words; once it
+(remember, schedule, monitor, drawing, writing files), waits before anything of it is announced (no `tool.started`), asked or run, until
+the utterance is settled; the model is asked nothing meanwhile, and a call never released leaves no frame.
+A continuation while the turn has shown nothing (no text written, no call finished) cancels it and joins the words (the cancelled turn stays in the history, superseded, and is not replayed to the model); once it
 has shown something the new words are a `steer` into it (or a turn of their own when it has ended), and it stays provisional
 until settled.
 

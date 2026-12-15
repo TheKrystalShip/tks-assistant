@@ -232,6 +232,16 @@ public interface IConversationStore
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Records that the turn started with <paramref name="messageId"/> was superseded by the one started with
+    /// <paramref name="byMessageId"/>: the person's utterance went on and the joined turn answers the whole of it. Append-only,
+    /// like a verdict, and matched to the turn by message id, so it holds whether or not the turn's record is written yet. The
+    /// history still shows the turn (<see cref="ConversationEntry.SupersededBy"/>); <see cref="GetReplayAsync"/> and
+    /// <see cref="GetModelContextAsync"/> leave it out.
+    /// </summary>
+    Task SupersedeTurnAsync(
+        string plugin, string conversationId, string messageId, string byMessageId, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Records how the change named by <paramref name="handle"/> ended (<see cref="ConfirmationStatus"/>),
     /// with <paramref name="result"/> as the words the person was given. Append-only and latest-wins, like
     /// a verdict: the history reads it back attached to the recorded call that made the change

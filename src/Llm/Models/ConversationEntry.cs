@@ -55,6 +55,13 @@ public sealed record ConversationEntry
     /// </summary>
     public bool Edited { get; init; }
 
+    /// <summary>
+    /// The message id of the turn that took this turn's place, for a turn cancelled because the person's utterance went on and
+    /// a joined turn answered the whole of it. The turn stays in the record and is left out of what the model reads;
+    /// <c>null</c> on every other turn.
+    /// </summary>
+    public string? SupersededBy { get; init; }
+
     public static ConversationEntry ForTurn(ConversationTurnRecord turn) =>
         new() { Kind = ConversationEntryKind.Turn, CreatedAt = turn.CompletedAt, Turn = turn };
 

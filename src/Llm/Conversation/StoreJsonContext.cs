@@ -30,6 +30,7 @@ internal sealed class CamelCaseEnumConverter<TEnum>() : JsonStringEnumConverter<
 [JsonSerializable(typeof(TurnResult))]
 [JsonSerializable(typeof(KeyedPayload))]
 [JsonSerializable(typeof(FeedbackPayload))]
+[JsonSerializable(typeof(SupersededPayload))]
 [JsonSerializable(typeof(ConfirmationPayload))]
 [JsonSerializable(typeof(PreferencePayload))]
 [JsonSerializable(typeof(RulePayload))]
@@ -47,6 +48,9 @@ internal sealed class CamelCaseEnumConverter<TEnum>() : JsonStringEnumConverter<
 [JsonSerializable(typeof(RewoundPayload))]
 [JsonSerializable(typeof(AttachmentsPayload))]
 internal sealed partial class StoreJsonContext : JsonSerializerContext;
+
+/// <summary>The stored shape of a supersede entry: the turn of <see cref="MessageId"/> was taken over by the turn of <see cref="By"/>.</summary>
+internal sealed record SupersededPayload(string MessageId, string By);
 
 /// <summary>
 /// The stored shape of a feedback entry. A null <see cref="Rating"/> is a cleared verdict, which is

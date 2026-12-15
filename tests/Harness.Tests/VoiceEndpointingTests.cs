@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using Microsoft.Extensions.DependencyInjection;
 
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Harness.Turns;
 using TheKrystalShip.Harness.Voice;
 using TheKrystalShip.Llm.Models;
@@ -430,6 +431,8 @@ public class VoiceEndpointingTests
         var (read, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
         read.Str("tool").Should().Be("get_status");
         before.Should().NotContain(f => f.Type == FrameTypes.ToolCalled);
+        before.Where(f => f.Type == FrameTypes.ToolStarted).Select(f => f.Str("tool")).Should().Equal(
+            ["get_status"], "the held write is not announced before it is released");
         (await fx.PostResultAsync(opened.TurnId!, read.Str("callId")!, new ToolResultPost { Text = "running" })).StatusCode
             .Should().Be(HttpStatusCode.NoContent);
         TurnOf(fx, opened.TurnId!).Finished.Should().BeFalse("the turn waits on the held write, and the model is asked nothing meanwhile");
@@ -438,6 +441,9 @@ public class VoiceEndpointingTests
         var settled = await SettleAsync(fx, opened.UtteranceId);
 
         (settled.Became, settled.TurnId).Should().Be((VoiceBecame.Settled, opened.TurnId));
+        var (announced, between) = await stream.UntilAsync(FrameTypes.ToolStarted);
+        announced.Str("tool").Should().Be("server_action", "the settle releases the call, and only then is it announced");
+        between.Should().NotContain(f => f.Type == FrameTypes.ToolCalled);
         var (write, _) = await stream.UntilAsync(FrameTypes.ToolCalled);
         write.Str("tool").Should().Be("server_action");
         (await fx.PostResultAsync(opened.TurnId!, write.Str("callId")!, new ToolResultPost { Text = "started" })).StatusCode
@@ -459,6 +465,7 @@ public class VoiceEndpointingTests
         var rest = await stream.ReadToEndAsync();
         rest.Last().Str("code").Should().Be("cancelled");
         rest.Should().NotContain(f => f.Type == FrameTypes.ToolCalled, "the write never reached the host that would run it");
+        rest.Should().NotContain(f => f.Type == FrameTypes.ToolStarted, "a call that was never released leaves no frame");
     }
 
     [Fact]
@@ -496,6 +503,37 @@ public class VoiceEndpointingTests
         speech.Judged.Last().Should().Equal([.. Audio(1), .. Audio(2)]);
         await using var follow = await FollowTurnAsync(fx, second.TurnId!);
         (await follow.ReadToEndAsync()).Last().Str("text").Should().Be("Fine.");
+
+        // The model reads the sentence once: the cut turn stays in the record, superseded, and is left out of what is replayed.
+        var read = fx.Scheduler.Requests.Last().Messages.Where(m => m.Role == LlmRole.User).Select(m => m.Content).ToList();
+        read.Should().ContainSingle().Which.Should().StartWith("how is terraria doing");
+        var store = fx.Services.GetRequiredService<TheKrystalShip.Llm.Interfaces.IConversationStore>();
+        var history = (await store.GetHistoryAsync("kgsm", ConversationKeys.Of(Una, "c1"))).Where(e => e.Turn is not null).ToList();
+        history.Select(e => (e.Turn!.UserPrompt, e.SupersededBy)).Should().Equal(
+            ("how is", "voice-" + second.UtteranceId), ("how is terraria doing", null));
+    }
+
+    [Fact]
+    public async Task A_turn_the_person_stopped_stays_in_what_the_model_reads()
+    {
+        var speech = Hears(("1", new Read("how is terraria", 0.95)), ("2", new Read("Stop.", 0.01)), ("3", new Read("and valheim", 0.95)));
+        await using var fx = new HarnessFixture(speech: speech);
+        await fx.RegisterAsync(Profile());
+        await OpenAsync(fx);
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        fx.Scheduler.Enqueue(Steps.Hang(cancelled), Steps.Say("Valheim is up."));
+        var first = await SendAsync(fx, Audio(1));
+        await UntilAsync(() => fx.Scheduler.Requests.Count == 1);
+        (await SendAsync(fx, Audio(2), continues: first.UtteranceId)).Became.Should().Be(VoiceBecame.Stop);
+        await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await TurnOf(fx, first.TurnId!).WaitFinishedAsync(CancellationToken.None);
+
+        var next = await SendAsync(fx, Audio(3));
+
+        await using var follow = await FollowTurnAsync(fx, next.TurnId!);
+        await follow.ReadToEndAsync();
+        fx.Scheduler.Requests.Last().Messages.Where(m => m.Role == LlmRole.User).Select(m => m.Content)
+            .Should().HaveCount(2).And.Contain(c => c!.StartsWith("how is terraria"));
     }
 
     [Fact]
@@ -589,17 +627,17 @@ public class VoiceEndpointingTests
         await using var fx = new HarnessFixture(speech: speech);
         await fx.RegisterAsync(Profile());
         await OpenAsync(fx);
-        fx.Scheduler.Enqueue(Steps.Call(("server_action", """{"name":"terraria"}""")));
+        fx.Scheduler.Enqueue(Steps.Call(("server_action", """{"name":"terraria"}"""), ("get_status", """{"name":"terraria"}""")));
         var opened = await SendAsync(fx, Audio(1));
         await using var stream = await FollowTurnAsync(fx, opened.TurnId!);
-        await stream.UntilAsync(FrameTypes.ToolStarted);
+        await stream.UntilAsync(FrameTypes.ToolCalled);
 
         var stopped = await SendAsync(fx, Audio(2), continues: opened.UtteranceId);
 
         (stopped.Became, stopped.TurnId).Should().Be((VoiceBecame.Stop, opened.TurnId));
         var rest = await stream.ReadToEndAsync();
         rest.Last().Str("code").Should().Be("cancelled");
-        rest.Should().NotContain(f => f.Type == FrameTypes.ToolCalled);
+        rest.Should().NotContain(f => f.Type == FrameTypes.ToolCalled || f.Type == FrameTypes.ToolStarted);
         (await SettleAsync(fx, opened.UtteranceId)).Became.Should().Be(VoiceBecame.Empty);
     }
 

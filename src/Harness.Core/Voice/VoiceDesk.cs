@@ -280,6 +280,11 @@ public sealed class VoiceDesk
                 }
             }
 
+            // The joined turn answers the whole sentence, so the model does not read the cut one beside it.
+            foreach (var turn in open.Turns)
+                await _conversations.SupersedeTurnAsync(
+                    plugin, ConversationKeys.Of(subject, live.Info.ConversationId), turn.Request.MessageId, "voice-" + outcome.UtteranceId,
+                    cancellationToken);
             open.Turns.Clear();
         }
 
