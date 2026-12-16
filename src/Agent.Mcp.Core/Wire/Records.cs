@@ -88,6 +88,9 @@ public sealed record ResultMeta
 
     /// <summary>The agent's reference notes the harness puts after the result's text.</summary>
     public KnowledgeReference? Knowledge { get; init; }
+
+    /// <summary>Whether the failure is a refusal on a rule (the person may not do it), which the harness does not count as a failure of the tool.</summary>
+    public bool? Refused { get; init; }
 }
 
 /// <summary>

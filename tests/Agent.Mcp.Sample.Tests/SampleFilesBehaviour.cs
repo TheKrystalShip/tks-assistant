@@ -75,6 +75,7 @@ public sealed class SampleFilesBehaviour
         {
             var refused = await person.CallAsync(AgentFileTools.Write, ToolArguments.Of(("path", "pancakes.md"), ("content", "x")));
             Assert.True(refused.IsError);
+            Assert.True(HarnessClient.ResultMetaOf(refused)?.Refused);
             Assert.Equal("Changing the notebook needs the right to edit the book.", Text(refused));
         }
 

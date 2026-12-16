@@ -3,6 +3,19 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 17.2.0, Harness.Native 13.1.0, Llm 31.4.0, Agent 11.5.0, Agent.Contracts 10.1.0, Agent.Mcp.Core 1.1.0, Agent.Mcp 3.2.0: the loop guard owns repeated failures, and a refusal is no failure
+
+- The loop guard's same-tool failure warning fires at a tool's second failure in a turn, whatever the arguments
+  (`SameToolFailureWarnAfter` 2). Its failure warnings say what to do (change the call, or answer the person with what is known
+  and say it failed); for a tool that makes changes they say that nothing has been made and that the reply must not say it was.
+  The separate second-failure note and identical-retry refusal of the dispatcher are gone: the guard's existing close at
+  five identical failures and its hard stops are the bound.
+- A refusal on a rule is no failure of the tool. `ToolOutput.Refused`, `ToolResultPost.Refused` and the result meta's `refused` carry
+  it: `ToolOutcome.Refusal` (what a `ToolRefusal` answers with), a deferred tool refused before it runs, and the knowledge
+  tool's refusal set it, and the guard does not count them. A call the person said no to was already not counted.
+- The deferred-look check no longer reads "I can check" (a statement of what the assistant can do, and a reason given for a
+  question to the person) or "I recommend searching" (advice to the person) as promises.
+
 ## TheKrystalShip.Harness 17.1.0, Agent 11.4.0: a tool's second failure says nothing was made, and the promise and claim checks read the turn
 
 - A tool's second failed call in a turn carries a note below the tool's own error: nothing has been made, fix the cause or

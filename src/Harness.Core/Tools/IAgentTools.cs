@@ -105,6 +105,9 @@ public sealed record AgentCallResult
 
     public bool IsError { get; init; }
 
+    /// <summary>Whether the call was refused on a rule and not failed; with <see cref="IsError"/>.</summary>
+    public bool Refused { get; init; }
+
     /// <summary>A structured result for the person's surface.</summary>
     public JsonElement? Card { get; init; }
 

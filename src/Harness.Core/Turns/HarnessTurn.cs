@@ -578,7 +578,8 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
                 post.Card, post.IsError, post.Terminate, post.DurationMs, pending,
                 Outcome: string.IsNullOrWhiteSpace(post.Outcome) ? null : post.Outcome.Trim(),
                 Images: post.IsError ? null : call.Pictures,
-                Permission: call.Permission));
+                Permission: call.Permission,
+                Refused: post.IsError && post.Refused));
         return CallOutcome.Accepted;
     }
 

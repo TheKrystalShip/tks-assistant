@@ -414,10 +414,11 @@ public class LlmAgent : ILlmAgent
                             todos = (written, id);
 
                         // A call the guard refused is reported as failed and judged no further, and so is one the
-                        // person said no to: their answer is not a failure of the tool, and the guard's advice to keep
-                        // using tools would work against it. A call refused for its input is a failure the guard counts.
+                        // person said no to or a rule refused: their answer is not a failure of the tool, and the guard's
+                        // advice to keep using tools would work against it. A call refused for its input is a failure the guard counts.
                         var failed = outputs[i].IsError;
-                        if ((prepared[i].Refusal is null || invalid[i]) && outputs[i].Permission?.Reply != ToolPermission.Rejected && !outputs[i].Closes)
+                        if ((prepared[i].Refusal is null || invalid[i]) && outputs[i].Permission?.Reply != ToolPermission.Rejected && !outputs[i].Closes
+                            && !outputs[i].Refused)
                         {
                             var decision = guard.AfterCall(calls[i], output, failed);
                             var observed = guard.ObserveCall(calls[i], output, failed);
@@ -1089,7 +1090,7 @@ public class LlmAgent : ILlmAgent
                 output.DurationMs ?? (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds,
                 output.Data, output.IsError, output.Terminate, Pending: output.Pending, EndsTurn: output.EndsTurn,
                 Outcome: output.Outcome, Question: output.Question, Images: output.Images, Permission: output.Permission,
-                Repeat: output.Repeat, Interrupts: output.Interrupts, Closes: output.Closes);
+                Repeat: output.Repeat, Interrupts: output.Interrupts, Closes: output.Closes, Refused: output.Refused);
         }));
     }
 
@@ -1453,7 +1454,7 @@ public class LlmAgent : ILlmAgent
         string Output, long DurationMs, JsonElement? Data = null, bool IsError = false, bool Terminate = false,
         PendingConfirmation? Pending = null, bool EndsTurn = false, string? Outcome = null,
         ToolQuestion? Question = null, IReadOnlyList<LlmImage>? Images = null, ToolPermission? Permission = null,
-        bool Repeat = false, bool Interrupts = false, bool Closes = false);
+        bool Repeat = false, bool Interrupts = false, bool Closes = false, bool Refused = false);
 
     /// <summary>The most rounds of nothing but repeats (<see cref="ToolOutput.Repeat"/>) a turn does not count against its step limit.</summary>
     private const int MaxFreeRounds = 2;

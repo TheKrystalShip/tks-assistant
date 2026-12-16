@@ -15,8 +15,8 @@ namespace TheKrystalShip.Agent.Replies;
 /// <para>
 /// <b>Only looking is caught.</b> An offer to act ("Would you like me to change it?") is how an action is
 /// put to the person, and its verbs are not reading verbs. A statement of what the assistant can or
-/// cannot reach ("I can only read files inside the server's folder", "I can't check that path") promises
-/// nothing and is left alone, and so is an offer to look for something the person has yet to name ("Would
+/// cannot reach ("I can check the status of a server", "I can only read files inside the server's folder", "I can't
+/// check that path") promises nothing and is left alone, and so is an offer to look for something the person has yet to name ("Would
 /// you like me to search for something more specific?"): nothing can be read until they say what.
 /// </para>
 /// </remarks>
@@ -55,12 +55,12 @@ public static partial class DeferredLook
     [GeneratedRegex(
         @"(?<![^.!?\n]*\b(?:once|if|when|after|until|unless)\b[^.!?\n]*)\b(?:I|we)(?:'ll|'m going to|\s+will|\s+am going to|\s+need to)\s+"
         + Between + "(?:" + Work + @")\b" + Unconditional
-        + @"|\b(?:I|we)(?:'ll|'m going to|'re going to|\s+will|\s+shall|\s+am going to|\s+are going to|\s+can|\s+could|\s+need to)\s+"
+        + @"|\b(?:I|we)(?:'ll|'m going to|'re going to|\s+will|\s+shall|\s+am going to|\s+are going to|\s+need to)\s+"
         + Between + "(?:" + Look + @")\b" + Open
         + @"|\blet(?:'s|\s+me|\s+us)\s+" + Between + "(?:" + Look + @")\b" + Open
         + @"|\b(?:would you like me to|do you want me to|want me to|shall I|should I)\s+" + Between + "(?:" + Offered + @")\b" + Open
         + @"|\b(?:I am|I'm|we are|we're)\s+(?:currently\s+|now\s+|still\s+)?(?:" + Looking + @")\b"
-        + @"|\bI(?:\s+would)?\s+recommend(?:\s+that)?(?:\s+we)?\s+(?:" + Look + "|" + Looking + @")\b",
+        + @"|\bI(?:\s+would)?\s+recommend(?:\s+that)?\s+we\s+(?:" + Look + "|" + Looking + @")\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Promise();
 

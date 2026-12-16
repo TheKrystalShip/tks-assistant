@@ -48,24 +48,11 @@ internal sealed class AgentToolDispatcher(
     MemoryReads? memoryReads = null, MonitorBook? monitors = null, MonitorScope? monitorScope = null)
     : IToolDispatcher, IFileToolHost
 {
-    private readonly RepeatedFailures _failures = new();
-
-    // A tool that is not yet on offer is refused before it runs, with the step to take; a refusal is no failure of the tool.
     public async Task<ToolOutput> ExecuteAsync(LlmToolCall call, CancellationToken cancellationToken = default)
     {
-        var refused = false;
-        return await _failures.RunAsync(call, async () =>
-        {
-            // A deferred tool is refused before it runs, the harness's own as well as the agent's.
-            if (baseTools.RefusalFor(call.Name) is not { } refusal)
-                return await RunCallAsync(call, cancellationToken);
-            refused = true;
-            return ToolOutput.Failure(refusal);
-        }, () => refused);
-    }
-
-    private async Task<ToolOutput> RunCallAsync(LlmToolCall call, CancellationToken cancellationToken)
-    {
+        // A deferred tool is refused before it runs, the harness's own as well as the agent's.
+        if (baseTools.RefusalFor(call.Name) is { } refusal)
+            return ToolOutput.Failure(refusal) with { Refused = true };
         if (BaseToolHost.Handles(call.Name))
         {
             // Once the conversation has read a memory entry whole, or a photo or document of the person's, what it held may be
@@ -118,10 +105,7 @@ internal sealed class AgentToolDispatcher(
         }
     }
 
-    public Task<ToolOutput> ExecuteAsync(LlmToolCall call, IFileMount results, CancellationToken cancellationToken) =>
-        _failures.RunAsync(call, () => RunFileAsync(call, results, cancellationToken));
-
-    private async Task<ToolOutput> RunFileAsync(LlmToolCall call, IFileMount results, CancellationToken cancellationToken)
+    public async Task<ToolOutput> ExecuteAsync(LlmToolCall call, IFileMount results, CancellationToken cancellationToken)
     {
         var callId = call.Id ?? Guid.NewGuid().ToString("N");
         var timeout = turn.Profile.TimeoutSecondsOf(call.Name.Name) is { } seconds ? TimeSpan.FromSeconds(seconds) : defaultTimeout;
@@ -483,6 +467,7 @@ internal sealed class AgentToolDispatcher(
             ? $"Error: {result.Text}"
             : result.Text,
         IsError = result.IsError || result.GrantEnded,
+        Refused = result.Refused,
         Card = result.Card,
         Outcome = result.Outcome,
         Terminate = result.Terminate || result.GrantEnded,

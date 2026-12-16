@@ -15,7 +15,6 @@ public sealed class DeferredLookTests
     [InlineData("I am currently investigating the exact location of that data path.")]
     [InlineData("Would you like me to search for any .json or .dat files in the root directory?")]
     [InlineData("Would you like me to check the configuration to see what the current world name is set to?")]
-    [InlineData("I can check the server_status or server_health to see if the server is running correctly.")]
     [InlineData("Let me look at the logs folder.")]
     [InlineData("Let's dig into the console output.")]
     [InlineData("I recommend we check if there is a world file being loaded from a different path.")]
@@ -30,6 +29,12 @@ public sealed class DeferredLookTests
     [InlineData("I can only read files inside the server's folder.")]
     [InlineData("I cannot check the /home directory because it is outside the server's folder.")]
     [InlineData("I can't search the whole machine for files.")]
+    // What the assistant can do is a statement of capability, and a reason for a question to the person is no promise.
+    [InlineData("I can check the status of a server, but I don't have a tool to monitor an update.")]
+    [InlineData("I need to know which server you mean so I can check its status. Which one is it?")]
+    [InlineData("Once the server is started I can check its console.")]
+    // Advice to the person on where to search is no promise of the assistant's.
+    [InlineData("I recommend searching general online marketplaces for personalized gifts.")]
     // A report of what was read.
     [InlineData("I checked the saves folder and it is empty.")]
     [InlineData("I can see the server is running.")]

@@ -42,6 +42,12 @@ public sealed record ToolOutcome
     /// <summary>A failure the model reads and corrects.</summary>
     public static ToolOutcome Error(string text) => new() { Content = text, IsError = true };
 
+    /// <summary>A refusal on a rule: the person may not do this. The model reads it as it reads a failure; the harness does not count it as one.</summary>
+    public static ToolOutcome Refusal(string text) => new() { Content = text, IsError = true, Refused = true };
+
+    /// <summary>Whether the failure is a refusal on a rule.</summary>
+    public bool Refused { get; private init; }
+
     /// <summary>A result with a card the person's surface draws.</summary>
     public ToolOutcome WithCard(JsonElement card) => this with { Card = card };
 
@@ -65,7 +71,11 @@ public sealed record ToolOutcome
     internal ToolOutcome WithChange(Change change) => this with { Change = change };
 
     internal ResultMeta? ToMeta() =>
-        Card is null && Outcome is null && !Terminate && Change is null && Knowledge is null
+        Card is null && Outcome is null && !Terminate && Change is null && Knowledge is null && !Refused
             ? null
-            : new ResultMeta { Card = Card, Outcome = Outcome, Terminate = Terminate ? true : null, Change = Change, Knowledge = Knowledge };
+            : new ResultMeta
+            {
+                Card = Card, Outcome = Outcome, Terminate = Terminate ? true : null, Change = Change, Knowledge = Knowledge,
+                Refused = Refused ? true : null,
+            };
 }

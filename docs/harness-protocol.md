@@ -981,6 +981,8 @@ and the person's time zone, so the product's own journal records them. A result 
   document order, each key of `replace` replaced by its value, at most 14,000 characters with the rest named by its
   document under `/knowledge` for `read` to open. `missing` stands in their place when there is none to show. The `outcome` is the
   count of sections (passages) when the server gave none.
+- **`refused`** marks an `isError` result as a refusal on a rule (the person may not do it), which the loop guard does not
+  count as a failure of the tool. A server sets it by refusing with `ToolRefusal`.
 - **`terminate`** ends the turn after the round the call belongs to, once every result of the round sets
   it. A round with one result that does not keeps the turn going. A turn ended this way finishes with
   `turn.final` carrying whatever reply text was written, which may be empty.
@@ -1007,7 +1009,7 @@ with a result saying so.
 **A host's own tools.** An agent with no server has its tools run by the host that embeds the harness, which
 receives `tool.called` on the turn's stream and answers in process: the native interface's `tools.answer`,
 `tools.progress` and `tools.ask` (`docs/native-interface.md`) carry a result
-(`{ text, card?, outcome?, isError, terminate, pending?, ask?, durationMs? }`, `ToolResultPost`), a step of a running
+(`{ text, card?, outcome?, isError, terminate, pending?, ask?, refused?, durationMs? }`, `ToolResultPost`), a step of a running
 call and an ask (§6.2). A second answer to a call, or an answer to one that timed out or whose turn ended, is
 `call-closed`; an unknown call is `call-unknown`. The calls do not exist over HTTP.
 
@@ -1317,11 +1319,11 @@ the turn.
   arguments, one tool that fails whatever its arguments, and an idempotent call (a tool of class `read`,
   `search` or `fetch`) that answers the same again. A result that crosses a warning threshold ends with
   `[Tool loop warning: <code>; count=<n>; <guidance>]`: `ExactFailureWarnAfter` (2),
-  `SameToolFailureWarnAfter` (3) and `NoProgressWarnAfter` (2). Three identical calls in a row with
+  `SameToolFailureWarnAfter` (2) and `NoProgressWarnAfter` (2). Three identical calls in a row with
   identical results, and a cycle of two to four such calls run three times, add a note to the result; a
   tool the profile declares `repeatable` is exempt. From the second identical result on, a result of 512
   characters or more is replaced in what the model reads by a reference to the first. A call the schema
-  rejects, or a rule refuses, counts as a failure; a successful call of a `write` or
+  rejects counts as a failure; a call the person rejected, or a result marked `refused`, does not; a successful call of a `write` or
   `reversible` tool makes the next retry of every failed call a new experiment.
 - **Hard stops** (`LlmAgent:LoopGuard:HardStop`, off, and on for a turn nobody follows: no surface reads its stream
   and no surface of its person reads their event stream, §7): the guard refuses a call that failed

@@ -73,6 +73,10 @@ namespace TheKrystalShip.Llm.Models;
 /// Whether the call got no answer and the profile says that ends the turn (<c>toolTimeout: interrupt</c>): the call is
 /// recorded as cut off, and the turn ends as interrupted without a further request to the model.
 /// </param>
+/// <param name="Refused">
+/// Whether the call was refused on a rule, not failed: the person may not do it, or the tool is not yet on offer. A refusal
+/// is the answer to the call and no failure of the tool, so the loop guard does not count it.
+/// </param>
 public sealed record ToolOutput(
     string Summary,
     JsonElement? Data = null,
@@ -87,7 +91,8 @@ public sealed record ToolOutput(
     ToolPermission? Permission = null,
     bool Repeat = false,
     bool Interrupts = false,
-    bool Closes = false)
+    bool Closes = false,
+    bool Refused = false)
 {
     /// <summary>
     /// A failed call whose model-facing text is <paramref name="message"/>, led by <c>Error:</c> unless

@@ -284,6 +284,7 @@ internal sealed class McpAgentTools(
         {
             Text = text,
             IsError = result.IsError == true,
+            Refused = result.IsError == true && meta?.Refused == true,
             Card = meta?.Card,
             Outcome = meta?.Outcome,
             Terminate = meta?.Terminate == true,

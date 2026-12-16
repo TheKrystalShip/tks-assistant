@@ -108,7 +108,7 @@ public abstract class AgentTool : McpServerTool
         }
         catch (ToolRefusal refusal)
         {
-            return Render(ToolOutcome.Error(refusal.Message));
+            return Render(ToolOutcome.Refusal(refusal.Message));
         }
         catch (Exception ex) when (ex is not (OperationCanceledException or McpProtocolException or InputRequiredException))
         {

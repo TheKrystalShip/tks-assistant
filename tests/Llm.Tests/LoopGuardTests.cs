@@ -120,15 +120,51 @@ public class LoopGuardTests
     }
 
     [Fact]
-    public async Task OneToolFailingThreeTimes_WithDifferentArguments_CarriesTheRecoveryHint()
+    public async Task OneToolFailingTwice_WithDifferentArguments_CarriesTheRecoveryHint()
     {
         Answers("lookup", ToolOutput.Failure("it broke"));
-        var script = new Script(Call("lookup", "a"), Call("lookup", "b"), Call("lookup", "c"), Text("No."));
+        var script = new Script(Call("lookup", "a"), Call("lookup", "b"), Text("No."));
 
         await DrainAsync(Agent(script).RunStreamAsync(Turn()));
 
-        script.Results[2].Should().Contain("[note: lookup has failed 3 times this turn. Read the last error")
-            .And.Contain("tell the person why");
+        script.Results[0].Should().NotContain("[note:");
+        script.Results[1].Should().Contain("[note: lookup has failed 2 times this turn. Read the last error")
+            .And.Contain("answer the person with what you already have").And.Contain("Do not report a result it did not give.");
+    }
+
+    [Fact]
+    public async Task AToolThatMakesChanges_FailingTwice_SaysNothingWasMade_AndThatTheReplyMustNotSayItWas()
+    {
+        Answers("change", ToolOutput.Failure("bad name"));
+        var script = new Script(Call("change", "a"), Call("change", "b"), Text("It failed."));
+
+        await DrainAsync(Agent(script).RunStreamAsync(Turn()));
+
+        script.Results[1].Should().Contain("[note: change has failed 2 times this turn, and nothing has been made.")
+            .And.Contain("Do not say it was made.");
+    }
+
+    [Fact]
+    public async Task ACallThePersonSaidNoTo_IsTheirAnswer_AndNeverCountsAsAFailure()
+    {
+        var rejected = new ToolPermission("r1", "change", [], "Change", null, null, ToolPermission.Rejected);
+        Answers("change", ToolOutput.Failure("The person said no.") with { Permission = rejected });
+        var script = new Script(Call("change", "a"), Call("change", "b"), Call("change", "c"), Text("Declined."));
+
+        await DrainAsync(Agent(script).RunStreamAsync(Turn()));
+
+        script.Results.Should().AllSatisfy(r => r.Should().NotContain("[note:"));
+    }
+
+    [Fact]
+    public async Task ARefusalOnARule_IsNoFailureOfTheTool()
+    {
+        Answers("change", ToolOutput.Failure("Refused: the person may not do that.") with { Refused = true });
+        var script = new Script(Call("change", "a"), Call("change", "b"), Call("change", "c"), Text("Not allowed."));
+
+        await DrainAsync(Agent(script).RunStreamAsync(Turn()));
+
+        script.Results.Should().AllSatisfy(r => r.Should().NotContain("[note:"));
     }
 
     [Fact]

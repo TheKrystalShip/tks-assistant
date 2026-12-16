@@ -1072,6 +1072,12 @@ public sealed record ToolResultPost
     /// resume payload with the call in the conversation. Not on a result that sets <see cref="IsError"/>.
     /// </summary>
     public ToolAsk? Ask { get; set; }
+
+    /// <summary>
+    /// Whether the call was refused on a rule (the person may not do it) and not failed. Set together with <see cref="IsError"/>:
+    /// a refusal is the answer to the call, so the loop guard does not count it as a failure of the tool.
+    /// </summary>
+    public bool Refused { get; set; }
 }
 
 /// <summary>One message of a completion request.</summary>

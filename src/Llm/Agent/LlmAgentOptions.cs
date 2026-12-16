@@ -139,7 +139,7 @@ public class ToolLoopOptions
     public int ExactFailureBlockAfter { get; set; } = 5;
 
     /// <summary>One tool failing this many times in a turn, whatever its arguments, draws a warning.</summary>
-    public int SameToolFailureWarnAfter { get; set; } = 3;
+    public int SameToolFailureWarnAfter { get; set; } = 2;
 
     /// <summary>With hard stops on, one tool failing this many times in a turn ends it, unless the tool is failure-tolerant.</summary>
     public int SameToolFailureHaltAfter { get; set; } = 8;

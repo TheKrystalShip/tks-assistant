@@ -56,7 +56,7 @@ internal sealed class WriteKnowledgeTool(KnowledgeBook book, bool mayManageKnowl
     public async Task<ToolOutput> RunAsync(LlmToolCall call, CancellationToken cancellationToken)
     {
         if (!mayManageKnowledge)
-            return ToolOutput.Failure(Refused);
+            return ToolOutput.Failure(Refused) with { Refused = true };
 
         WriteKnowledgeArgs? args;
         try

@@ -344,7 +344,7 @@ public class KnowledgeTests
             fx, Writer(), false, Steps.LoadSkill("write-up"), Steps.Call(TwoSections), Steps.Say("Done."));
 
         frames.Where(f => f.Type == "tool.failed" && f.Str("tool") == WriteKnowledgeTool.Name).Should().HaveCount(2)
-            .And.AllSatisfy(f => f.Str("text").Should().Contain(WriteKnowledgeTool.Refused));
+            .And.AllSatisfy(f => f.Str("text").Should().EndWith(WriteKnowledgeTool.Refused));
         (await DraftsAsync(fx)).WriteUps.Should().BeEmpty();
     }
 

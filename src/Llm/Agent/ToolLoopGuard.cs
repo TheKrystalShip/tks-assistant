@@ -163,6 +163,11 @@ internal sealed class ToolLoopGuard
         return LoopDecision.Allow(tool);
     }
 
+    // What a failing tool has produced: a tool that makes changes has made nothing, and a reply must not say it did.
+    private static string Outcome(ToolTraits traits) => traits.Mutating ? ", and nothing has been made" : "";
+
+    private static string Unsaid(ToolTraits traits) => traits.Mutating ? "Do not say it was made." : "Do not report a result it did not give.";
+
     /// <summary>Records how <paramref name="call"/> ended and returns the guidance its result carries, if any.</summary>
     public LoopDecision AfterCall(LlmToolCall call, string result, bool failed)
     {
@@ -187,13 +192,13 @@ internal sealed class ToolLoopGuard
 
             if (_options.WarningsEnabled && exact >= _options.ExactFailureWarnAfter)
                 return Decide(LoopAction.Warn, "repeated_exact_failure_warning", tool, exact,
-                    $"{tool} has failed {exact} times with identical arguments. This looks like a loop; "
-                    + "inspect the error and change strategy instead of retrying it unchanged.");
+                    $"{tool} has failed {exact} times with identical arguments{Outcome(traits)}. Running it again will not change the "
+                    + "outcome: change the call, or tell the person what failed and why. " + Unsaid(traits));
 
             if (_options.WarningsEnabled && same >= _options.SameToolFailureWarnAfter)
                 return Decide(LoopAction.Warn, "same_tool_failure_warning", tool, same,
-                    $"{tool} has failed {same} times this turn. Read the last error before calling it again: "
-                    + "change the arguments or use another tool, and if it cannot be done, tell the person why.");
+                    $"{tool} has failed {same} times this turn{Outcome(traits)}. Read the last error: fix the cause and call it "
+                    + "once more, change approach, or answer the person with what you already have and say it failed. " + Unsaid(traits));
 
             return LoopDecision.Allow(tool, exact);
         }

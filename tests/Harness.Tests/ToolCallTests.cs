@@ -47,6 +47,35 @@ public class ToolCallTests
         second.Should().Contain(m => m.Role == LlmRole.Tool && m.Content == "running, 2 players" && m.ToolCallId == callId);
     }
 
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task A_plugin_tool_failing_twice_with_different_arguments_draws_the_guards_note_unless_it_was_refused(
+        bool refused, bool noted)
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profiles.Kgsm(Profiles.Tool("get_status")));
+        fx.Scheduler.Enqueue(
+            Steps.Call(("get_status", """{"name":"a"}""")),
+            Steps.Call(("get_status", """{"name":"b"}""")),
+            Steps.Say("It failed."));
+
+        await using var stream = await fx.OpenTurnAsync(hash, prompt: "status?");
+        var (turnId, first) = await OpenAtCallAsync(stream);
+        await fx.PostResultAsync(turnId, first.Str("callId")!, new ToolResultPost { Text = "bad name", IsError = true, Refused = refused });
+        var (second, _) = await stream.UntilAsync(FrameTypes.ToolCalled);
+        await fx.PostResultAsync(turnId, second.Str("callId")!, new ToolResultPost { Text = "bad port", IsError = true, Refused = refused });
+        await stream.ReadToEndAsync();
+
+        var read = fx.Scheduler.Requests.Last().Messages.Where(m => m.Role == LlmRole.Tool).Select(m => m.Content).ToArray();
+        read.Should().HaveCount(2);
+        read[0].Should().NotContain("[note:");
+        if (noted)
+            read[1].Should().Contain("bad port").And.Contain("[note: get_status has failed 2 times this turn.");
+        else
+            read[1].Should().NotContain("[note:");
+    }
+
     [Fact]
     public async Task A_tool_that_keeps_failing_draws_the_loop_guards_warning_and_the_turn_goes_on()
     {
