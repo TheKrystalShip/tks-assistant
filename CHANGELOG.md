@@ -3,6 +3,15 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 17.0.0, Harness.Native 13.0.0, Agent.Contracts 10.0.0: a voice session says nothing when it opens a turn
+
+- A voice session does not acknowledge the turn it opens: `VoiceOutcome.Say` is absent for `turn` and `question`, because
+  generation starts fast enough that the person is not left waiting in silence. `say` still carries a re-ask for an unclear
+  yes or no, and a close's confirmation.
+- `VoiceOpen.Acknowledge` and `VoiceSession.Acknowledge` are not part of the wire; a client that still sends `acknowledge`
+  is read as before, the field being ignored.
+- `docs/wire-contract.md`, `docs/harness-protocol.md` and `docs/harness-openapi.json` follow.
+
 ## TheKrystalShip.Harness 16.5.0, Agent.Contracts 9.6.0: a voice outcome says whether the utterance is still open
 
 - `VoiceOutcome.Provisional` is true while the utterance is open and a settle, or a segment that continues it, is expected: a

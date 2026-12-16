@@ -1030,7 +1030,7 @@ activity, the end of a turn and playback; the harness decides what each utteranc
 
 | Route | Request | Answer |
 |---|---|---|
-| `PUT /voice` | `{ conversationId, opener, speak?, speechFormat?, acknowledge? }`; `opener` is `button` or `trigger`. Whether the person may draw or manage the knowledge, and their name, are set by the front from their tokens, as for a turn; a page cannot grant them | `VoiceSession` `{ sessionId, conversationId, opener, openedAt, speak, speechFormat, acknowledge, commands }`; moves the session when one is open |
+| `PUT /voice` | `{ conversationId, opener, speak?, speechFormat? }`; `opener` is `button` or `trigger`. Whether the person may draw or manage the knowledge, and their name, are set by the front from their tokens, as for a turn; a page cannot grant them | `VoiceSession` `{ sessionId, conversationId, opener, openedAt, speak, speechFormat, commands }`; moves the session when one is open |
 | `GET /voice` | | `VoiceSession`, or `404 voice-closed` |
 | `POST /voice/alive` | | `204`, or `409 voice-closed`; any call keeps the session, and one nothing reached for 90 seconds ends `gone` |
 | `DELETE /voice` | | `204` |

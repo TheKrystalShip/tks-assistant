@@ -55,7 +55,7 @@ public sealed class NativeVoiceTests : IDisposable
     private Task<VoiceSessionReply> OpenAsync(string conversation = "c1") =>
         CallAsync(
             "voice.open",
-            new VoiceOpenCall(Plugin, Subject, new VoiceOpen { ConversationId = conversation, Opener = VoiceOpeners.Button, Acknowledge = true }),
+            new VoiceOpenCall(Plugin, Subject, new VoiceOpen { ConversationId = conversation, Opener = VoiceOpeners.Button }),
             NativeJsonContext.Default.VoiceOpenCall, NativeJsonContext.Default.VoiceSessionReply);
 
     private Task<VoiceOutcomeReply> HearAsync(string text) =>
@@ -111,7 +111,7 @@ public sealed class NativeVoiceTests : IDisposable
         _engine.Answers.Enqueue([new(Text: "It is half past nine."), new(Done: true, PromptTokens: 50, ResponseTokens: 6)]);
         var turn = (await HearAsync("what time is it")).Outcome!;
         turn.Became.Should().Be(VoiceBecame.Turn);
-        turn.Say.Should().BeOneOf(Voice.SpokenAcknowledgement.Lines);
+        turn.Say.Should().BeNull();
 
         var reader = (await CallAsync("turns.follow", new FollowCall(Plugin, turn.TurnId!, 0), NativeJsonContext.Default.FollowCall, NativeJsonContext.Default.FollowReply)).Reader!.Value;
         var frames = new List<TurnFrame>();

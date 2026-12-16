@@ -12919,7 +12919,7 @@
               },
               "say": {
                 "type": "string",
-                "description": "A short line for the client to say: an acknowledgement, a re-ask, a close\u0027s confirmation; absent otherwise.",
+                "description": "A short line for the client to say: a re-ask, a close\u0027s confirmation; absent otherwise.",
                 "nullable": true
               },
               "provisional": {
@@ -12956,11 +12956,6 @@
           "speechFormat": {
             "type": "string",
             "description": "The format spoken audio is sent in, one of SpeechFormats; absent: \u0060wav\u0060.",
-            "nullable": true
-          },
-          "acknowledge": {
-            "type": "boolean",
-            "description": "Whether a turn the session starts is answered with a short line to say while it works; absent: no.",
             "nullable": true
           },
           "mayDraw": {
@@ -13018,9 +13013,6 @@
               "speechFormat": {
                 "type": "string",
                 "description": "One of SpeechFormats."
-              },
-              "acknowledge": {
-                "type": "boolean"
               },
               "commands": {
                 "type": "array",
@@ -13111,7 +13103,7 @@
           },
           "say": {
             "type": "string",
-            "description": "A short line for the client to say: an acknowledgement, a re-ask, a close\u0027s confirmation; absent otherwise.",
+            "description": "A short line for the client to say: a re-ask, a close\u0027s confirmation; absent otherwise.",
             "nullable": true
           },
           "provisional": {
@@ -13144,9 +13136,6 @@
           "speechFormat": {
             "type": "string",
             "description": "One of SpeechFormats."
-          },
-          "acknowledge": {
-            "type": "boolean"
           },
           "commands": {
             "type": "array",

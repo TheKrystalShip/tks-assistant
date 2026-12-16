@@ -26,9 +26,6 @@ internal sealed class OpenUtterance
 
     /// <summary>What the utterance's provisional turns wait on: a settle completes it.</summary>
     public ProvisionalGate Gate { get; } = new();
-
-    /// <summary>Whether a turn of the utterance already got the session's spoken acknowledgement.</summary>
-    public bool Acknowledged { get; set; }
 }
 
 /// <summary>One open session and what the harness keeps beside it.</summary>
@@ -93,7 +90,6 @@ internal sealed class VoiceSessions(IOptions<HarnessOptions> options, TimeProvid
             OpenedAt = now,
             Speak = body.Speak ?? false,
             SpeechFormat = string.IsNullOrEmpty(body.SpeechFormat) ? SpeechFormats.Wav : body.SpeechFormat,
-            Acknowledge = body.Acknowledge ?? false,
             Commands = commands,
             Endpointing = endpointing,
         };

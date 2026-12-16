@@ -23,20 +23,20 @@ public class VoiceTests
     private static readonly AgentContractsJsonContext Json = AgentContractsJsonContext.Default;
 
     private static async Task<HttpResponseMessage> OpenAsync(
-        HarnessFixture fx, string conversation = "c1", string opener = VoiceOpeners.Button, bool acknowledge = false, bool speak = false,
+        HarnessFixture fx, string conversation = "c1", string opener = VoiceOpeners.Button, bool speak = false,
         string? key = HarnessFixture.KgsmKey, string subject = Una)
     {
         using var client = fx.Client(key);
         return await client.PutAsync(
             HarnessRoutes.Voice(subject),
             JsonContent.Create(
-                new VoiceOpen { ConversationId = conversation, Opener = opener, Acknowledge = acknowledge, Speak = speak },
+                new VoiceOpen { ConversationId = conversation, Opener = opener, Speak = speak },
                 Json.VoiceOpen));
     }
 
-    private static async Task<VoiceSession> OpenedAsync(HarnessFixture fx, string conversation = "c1", bool acknowledge = false, bool speak = false)
+    private static async Task<VoiceSession> OpenedAsync(HarnessFixture fx, string conversation = "c1", bool speak = false)
     {
-        var response = await OpenAsync(fx, conversation, acknowledge: acknowledge, speak: speak);
+        var response = await OpenAsync(fx, conversation, speak: speak);
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         return (await response.Content.ReadFromJsonAsync(Json.VoiceSession))!;
     }
@@ -93,11 +93,11 @@ public class VoiceTests
         await fx.RegisterAsync(Profiles.Kgsm());
         await using var follower = await FollowAsync(fx);
 
-        var response = await OpenAsync(fx, speak: true, acknowledge: true);
+        var response = await OpenAsync(fx, speak: true);
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var session = (await response.Content.ReadFromJsonAsync(Json.VoiceSession))!;
-        (session.ConversationId, session.Opener, session.Speak, session.SpeechFormat, session.Acknowledge)
-            .Should().Be(("c1", VoiceOpeners.Button, true, SpeechFormats.Wav, true));
+        (session.ConversationId, session.Opener, session.Speak, session.SpeechFormat)
+            .Should().Be(("c1", VoiceOpeners.Button, true, SpeechFormats.Wav));
         session.OpenedAt.Should().Be(fx.Clock.GetUtcNow());
         session.Commands.Select(c => c.Name).Should().Equal("close", "stop", "repeat", "cancel");
         (await follower.UntilAsync(FrameTypes.VoiceOpened)).Found.Data.GetProperty("session").GetProperty("sessionId").GetString()
@@ -427,14 +427,14 @@ public class VoiceTests
         fx.Scheduler.Enqueue(Steps.Call(("question", """{"questions":[{"question":"Which genre?","header":"Genre","options":[{"label":"Thriller"},{"label":"Comedy"}]}]}""")));
         await using (var asked = await fx.OpenTurnAsync(hash, prompt: "a film"))
             await asked.ReadToEndAsync();
-        await OpenedAsync(fx, acknowledge: true);
+        await OpenedAsync(fx);
         fx.Scheduler.Enqueue(Steps.Say("A comedy it is."));
 
         var answered = await HearAsync(fx, "something funny");
 
         answered.Became.Should().Be(VoiceBecame.Question);
         answered.TurnId.Should().NotBeNullOrEmpty();
-        answered.Say.Should().BeOneOf(SpokenAcknowledgement.Lines);
+        answered.Say.Should().BeNull();
         await using var follow = await SseStream.OpenAsync(
             fx.Client(), new HttpRequestMessage(HttpMethod.Get, HarnessRoutes.PersonTurnEvents(Una, answered.TurnId!)));
         (await follow.ReadToEndAsync()).Last().Str("text").Should().Be("A comedy it is.");
@@ -450,7 +450,7 @@ public class VoiceTests
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
-        await OpenedAsync(fx, acknowledge: true);
+        await OpenedAsync(fx);
         var (stream, turnId, callId) = await RunningAsync(fx, hash);
         await using var _ = stream;
 
@@ -467,12 +467,12 @@ public class VoiceTests
     }
 
     [Fact]
-    public async Task Other_speech_opens_a_turn_in_the_session_s_voice_and_says_a_line_only_when_the_session_asked_for_one()
+    public async Task Other_speech_opens_a_turn_in_the_session_s_voice_and_says_nothing()
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         await using var follower = await FollowAsync(fx);
-        await OpenedAsync(fx, acknowledge: false);
+        await OpenedAsync(fx);
         fx.Scheduler.Enqueue(Steps.Say("Terraria is running."));
 
         var quiet = await HearAsync(fx, "how is terraria");
@@ -489,11 +489,11 @@ public class VoiceTests
         // The turn is on the person's event stream as every turn is.
         (await follower.UntilAsync(FrameTypes.TurnStarted)).Found.Str("turnId").Should().Be(quiet.TurnId);
 
-        await OpenedAsync(fx, acknowledge: true, speak: true);
+        await OpenedAsync(fx, speak: true);
         fx.Scheduler.Enqueue(Steps.Say("Valheim too."));
         var spoken = await HearAsync(fx, "and valheim");
         spoken.Became.Should().Be(VoiceBecame.Turn);
-        spoken.Say.Should().BeOneOf(SpokenAcknowledgement.Lines);
+        spoken.Say.Should().BeNull();
         fx.Services.GetRequiredService<LocalHarness>().Find("kgsm", spoken.TurnId!)!.Request.Speak.Should().BeTrue();
     }
 
@@ -502,18 +502,17 @@ public class VoiceTests
     {
         await using var fx = new HarnessFixture();
         await fx.RegisterAsync(Profiles.Kgsm());
-        await OpenedAsync(fx, acknowledge: true);
+        await OpenedAsync(fx);
         await using var follower = await FollowAsync(fx);
-        fx.Scheduler.Enqueue(Steps.Say("Hi."));
 
-        var outcome = await HearAsync(fx, "hello there");
+        var outcome = await HearAsync(fx, "Stop listening.");
 
         var heard = (await follower.UntilAsync(FrameTypes.VoiceHeard)).Found;
         heard.Data.GetProperty("outcome").GetProperty("utteranceId").GetString().Should().Be(outcome.UtteranceId);
-        heard.Data.GetProperty("outcome").GetProperty("became").GetString().Should().Be(VoiceBecame.Turn);
-        heard.Data.GetProperty("outcome").GetProperty("heard").GetString().Should().Be("hello there");
+        heard.Data.GetProperty("outcome").GetProperty("became").GetString().Should().Be(VoiceBecame.Close);
+        heard.Data.GetProperty("outcome").GetProperty("heard").GetString().Should().Be("Stop listening.");
         heard.Data.GetProperty("outcome").TryGetProperty("say", out _).Should().BeFalse();
-        outcome.Say.Should().NotBeNull();
+        outcome.Say.Should().NotBeNullOrEmpty();
     }
 
     // ---- the body of an utterance -------------------------------------------------------------

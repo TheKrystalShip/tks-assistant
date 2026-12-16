@@ -133,9 +133,6 @@ public sealed record VoiceOpen
     /// <summary>The format spoken audio is sent in, one of <see cref="SpeechFormats"/>; absent: <c>wav</c>.</summary>
     public string? SpeechFormat { get; set; }
 
-    /// <summary>Whether a turn the session starts is answered with a short line to say while it works; absent: no.</summary>
-    public bool? Acknowledge { get; set; }
-
     /// <summary>
     /// Set by the front from the person's tokens, as for a typed turn (<see cref="TurnRequest.MayDraw"/>), and applied to every turn
     /// the session opens; whatever a browser sent is overwritten. Absent: no.
@@ -188,8 +185,6 @@ public sealed record VoiceSession
 
     /// <summary>One of <see cref="SpeechFormats"/>.</summary>
     public string SpeechFormat { get; set; } = SpeechFormats.Wav;
-
-    public bool Acknowledge { get; set; }
 
     /// <summary>What the person may say beside requests: the harness's common set, then the agent's, so a surface can show them.</summary>
     public IReadOnlyList<VoiceCommand> Commands { get; set; } = [];
@@ -300,7 +295,7 @@ public sealed record VoiceOutcome
     /// <summary>The command to carry out, for <see cref="VoiceBecame.Command"/>.</summary>
     public VoiceCommandCall? Command { get; set; }
 
-    /// <summary>A short line for the client to say: an acknowledgement, a re-ask, a close's confirmation; absent otherwise.</summary>
+    /// <summary>A short line for the client to say: a re-ask, a close's confirmation; absent otherwise.</summary>
     public string? Say { get; set; }
 
     /// <summary>

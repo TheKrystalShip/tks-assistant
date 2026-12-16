@@ -2061,22 +2061,21 @@ harness has it as a host does (`docs/native-interface.md`, `voice.*`).
 
 | Route | Body | Answer |
 |---|---|---|
-| `PUT /people/{subject}/voice` | `{ conversationId, opener, speak?, speechFormat?, acknowledge?, endpointing?, mayDraw?, mayManageKnowledge?, displayName? }` | `VoiceSession` |
+| `PUT /people/{subject}/voice` | `{ conversationId, opener, speak?, speechFormat?, endpointing?, mayDraw?, mayManageKnowledge?, displayName? }` | `VoiceSession` |
 | `GET /people/{subject}/voice` | | `VoiceSession`, or `404 voice-closed` |
 | `POST /people/{subject}/voice/alive` | | `204`, or `409 voice-closed` |
 | `DELETE /people/{subject}/voice` | | `204`, whether or not one was open |
 | `POST /people/{subject}/voice/utterances` | a recording (with `X-Voice-Continues?`), or `{ text?, language?, continues? }` | `VoiceOutcome` |
 
 - **One open session per person and agent.** `opener` is `button` or `trigger`; `speak` and `speechFormat` are a turn's
-  own (§5), applied to every turn the session starts, and `acknowledge` asks for a short line to say while a turn
-  works. Opening again, on another conversation or from another surface, moves the session: the one before ends with
+  own (§5), applied to every turn the session starts. Opening again, on another conversation or from another surface, moves the session: the one before ends with
   `voice.closed` `reason: "moved"`, and the new one is a session of its own (a new `sessionId`).
 - **A session ends** when the person closes it (`DELETE`: `reason: "button"`; a spoken close: `"spoken"`), when another
   opens over it (`"moved"`), or when no call reached it for `Harness:VoiceGone` (90 seconds): `"gone"`. Any call of the
   session (an utterance, `alive`, `GET`, `PUT`) is a call that reaches it, and a sweep ends the ones nobody reached. There
   is no idle timeout: a session the person leaves open and says nothing to stays open while the client's keep-alive
   comes. Sessions are held in memory; a restart ends them, and the client's next call is `409 voice-closed`.
-- **`VoiceSession`** is `{ sessionId, conversationId, opener, openedAt, speak, speechFormat, acknowledge, commands, endpointing? }`;
+- **`VoiceSession`** is `{ sessionId, conversationId, opener, openedAt, speak, speechFormat, commands, endpointing? }`;
   `commands` is `[{ name, phrases }]`: the common set (`close`, `stop`, `repeat`, `cancel`), then the agent's
   `voiceCommands` (§3). `endpointing` is `{ stopMs, fallbackMs }`, present only when the harness judges where a turn ends
   (below).
@@ -2109,7 +2108,7 @@ decided in this order:
 | `unclear` | an ask waits and the utterance is neither | the ask keeps waiting; `say` puts it again, at most twice per ask, then it is left to the buttons and `say` is absent |
 | `question` | the conversation's last turn ended with a `question` and no turn runs | opens a turn whose `answers` carry the utterance as the free-text answer to the question's first question (§5.5) (`turnId`) |
 | `steer` | a turn runs on the conversation | holds it as `delivery: "steer"` (§5.7) (`inputId`, `turnId`) |
-| `turn` | otherwise | opens a turn with it as the prompt, `switches.voiceStyle`, the session's `speak` and `speechFormat` (`turnId`); `say` is a short acknowledgement when the session asked for `acknowledge` |
+| `turn` | otherwise | opens a turn with it as the prompt, `switches.voiceStyle`, the session's `speak` and `speechFormat` (`turnId`) |
 | `pending` | with endpointing: what was heard is not a finished turn | nothing opens; the harness holds the audio; `heard` is the words so far |
 | `settled` | with endpointing: a settle named an utterance whose turn is provisional | the turn is final and what waited on it runs (`turnId`) |
 

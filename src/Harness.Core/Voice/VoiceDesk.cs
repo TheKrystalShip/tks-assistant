@@ -572,7 +572,7 @@ public sealed class VoiceDesk
             Store(plugin, live, null);
         }
 
-        return Told(Opened(live, outcome with { Became = became }, admitted.Value, provisional));
+        return Told(Opened(outcome with { Became = became }, admitted.Value));
     }
 
     // New words while a provisional turn that has shown something runs: they are a steer into it, and the turn stays provisional.
@@ -589,7 +589,7 @@ public sealed class VoiceDesk
 
         // The turn had ended: the words opened a turn of their own, which waits on the same settle.
         open.Turns.Add(admitted.Value.Turn);
-        return Told(Opened(live, outcome with { Became = VoiceBecame.Turn }, admitted.Value, open));
+        return Told(Opened(outcome with { Became = VoiceBecame.Turn }, admitted.Value));
     }
 
     private async Task<TurnRequest> RequestAsync(
@@ -615,15 +615,8 @@ public sealed class VoiceDesk
 
     private static Answer<VoiceOutcome> Told(VoiceOutcome outcome) => Answer<VoiceOutcome>.Of(outcome);
 
-    // A turn the session opened, with the acknowledgement when the session asked for one: said once for an utterance, however
-    // many turns it opens before it ends.
-    private static VoiceOutcome Opened(LiveVoice live, VoiceOutcome outcome, Admittance admitted, OpenUtterance? open)
-    {
-        var say = live.Info.Acknowledge && open is not { Acknowledged: true } ? SpokenAcknowledgement.WhileThinking() : null;
-        if (open is not null && say is not null)
-            open.Acknowledged = true;
-        return outcome with { TurnId = admitted.Turn.Id, Say = say };
-    }
+    // A turn the session opened.
+    private static VoiceOutcome Opened(VoiceOutcome outcome, Admittance admitted) => outcome with { TurnId = admitted.Turn.Id };
 
     // Cancels the conversation's running turn, when one runs.
     private VoiceOutcome StopTurn(string plugin, string subject, string conversationId, VoiceOutcome outcome)
