@@ -3,6 +3,20 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 17.1.0, Agent 11.4.0: a tool's second failure says nothing was made, and the promise and claim checks read the turn
+
+- A tool's second failed call in a turn carries a note below the tool's own error: nothing has been made, fix the cause or
+  tell the person it failed, do not say it was made. Once a tool has failed twice, a call identical to one that failed is
+  not run; its answer says so and counts as a failure. It covers an agent's tools, the file tools and the base tools. A call
+  the person said no to, and a refusal that names the step to take first, are no failure of the tool.
+- `UnmadeChangeClaim` names more finished changes (prepared, set up, built, configured, generated, registered, enabled,
+  disabled, launched, assigned, granted). The unmade-change check also holds a turn that called no tool that makes changes to
+  a claim of a change made just now ("I have now created", "I've just updated"); a turn that called none may still describe a
+  change an earlier turn made. A resumed turn counts the changes its earlier rounds made.
+- The deferred-look check asks only of a turn in which no tool ran, and finds a promise of the work itself ("I will now
+  prepare a draft", "I need to find the requirements") besides a promise to look. A promise that waits on the person
+  ("once you confirm") is no stall.
+
 ## TheKrystalShip.Harness 17.0.0, Harness.Native 13.0.0, Agent.Contracts 10.0.0: a voice session says nothing when it opens a turn
 
 - A voice session does not acknowledge the turn it opens: `VoiceOutcome.Say` is absent for `turn` and `question`, because

@@ -14,7 +14,8 @@ namespace TheKrystalShip.Agent.Replies;
 /// </para>
 /// <para>
 /// <b>Only a claim in a turn that made no change is caught.</b> A turn that made one change may describe it, and a turn
-/// that tried no change has nothing to misreport; <see cref="MeasuredValues"/> counts both. The claim is a first-person
+/// that tried no change may describe one an earlier turn made, so it is caught only on a claim of a change made just now;
+/// <see cref="MeasuredValues"/> counts both. The claim is a first-person
 /// account of a finished change ("I've saved", "I set", "I have added") or a passive one ("has been updated", "is now
 /// set"); a statement of what was not done ("I haven't changed it") is no claim.
 /// </para>
@@ -42,17 +43,41 @@ public static partial class UnmadeChangeClaim
         return match.Success ? match.Value : null;
     }
 
+    /// <summary>
+    /// The words of the first claim in <paramref name="reply"/> that a change was made just now ("I have now created", "I've
+    /// just updated", "has now been saved"), or null. A turn that called no tool that makes changes may still describe one an
+    /// earlier turn made, so only a claim of the present moment is a false one there.
+    /// </summary>
+    public static string? NowIn(string reply)
+    {
+        var prose = CodeSpan().Replace(reply.Replace('’', '\''), "");
+        var match = Now().Match(prose);
+        return match.Success ? match.Value : null;
+    }
+
+    /// <summary>What the model is told when its reply claimed <paramref name="claim"/> in a turn that called no tool that makes changes.</summary>
+    public static string NudgeForUntried(string claim) =>
+        $"Your previous reply says a change was made just now (\"{claim}\"), but you called no tool that makes changes in "
+        + "this turn, so nothing was made. Write the reply again: either make the change with the tool, or say what has "
+        + "not been done.";
+
     // What a finished change is called in a reply.
     private const string Done =
-        "added|applied|backed up|changed|copied|created|deleted|drafted|edited|filled|imported|installed|kicked|made|"
-        + "moved|removed|renamed|replaced|reported|restarted|restored|saved|scheduled|sent|set|started|stopped|submitted|"
-        + "switched|turned|updated|uploaded|written|wrote";
+        "added|applied|assigned|backed up|built|changed|configured|copied|created|deleted|disabled|drafted|edited|enabled|"
+        + "filled|generated|granted|imported|installed|kicked|launched|made|moved|prepared|registered|removed|renamed|"
+        + "replaced|reported|restarted|restored|saved|scheduled|sent|set up|set|started|stopped|submitted|switched|"
+        + "turned|updated|uploaded|written|wrote";
 
     [GeneratedRegex(@"\b(?:(?:I'?ve|I have|I)\s+(?:just\s+|now\s+|also\s+|successfully\s+)?(?:" + Done + @")"
         + @"|(?:has|have)\s+(?:now\s+)?been\s+(?:successfully\s+)?(?:" + Done + @")"
         + @"|(?:is|are)\s+now\s+(?:set|saved|installed|running|stopped|updated|changed))\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Claim();
+
+    [GeneratedRegex(@"\b(?:(?:I'?ve|I have|I)\s+(?:just|now|just now)\s+(?:" + Done + @")"
+        + @"|(?:has|have)\s+(?:just\s+|now\s+)been\s+(?:successfully\s+)?(?:" + Done + @"))\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Now();
 
     [GeneratedRegex("`[^`]*`")]
     private static partial Regex CodeSpan();

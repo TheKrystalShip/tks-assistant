@@ -45,8 +45,17 @@ public static partial class DeferredLook
     // of which turns the sentence into a statement of a limit.
     private const string Between = @"(?:(?!not\b|never\b|only\b|n't\b)[a-z]+\s+){0,2}?";
 
+    // The work a reply promises to do next: finding what it lacks, or making what was asked. A promise to do it
+    // once something happens ("I will create it once you confirm the name") waits on the person and is no stall.
+    private const string Work =
+        @"find|fetch|retrieve|gather|compile|prepare|create|draft|build|write|generate|put[ ]together|set[ ]up";
+
+    private const string Unconditional = @"(?![^.!?\n]*\b(?:once|if|when|after|until|as soon as|unless)\b)";
+
     [GeneratedRegex(
-        @"\b(?:I|we)(?:'ll|'m going to|'re going to|\s+will|\s+shall|\s+am going to|\s+are going to|\s+can|\s+could|\s+need to)\s+"
+        @"(?<![^.!?\n]*\b(?:once|if|when|after|until|unless)\b[^.!?\n]*)\b(?:I|we)(?:'ll|'m going to|\s+will|\s+am going to|\s+need to)\s+"
+        + Between + "(?:" + Work + @")\b" + Unconditional
+        + @"|\b(?:I|we)(?:'ll|'m going to|'re going to|\s+will|\s+shall|\s+am going to|\s+are going to|\s+can|\s+could|\s+need to)\s+"
         + Between + "(?:" + Look + @")\b" + Open
         + @"|\blet(?:'s|\s+me|\s+us)\s+" + Between + "(?:" + Look + @")\b" + Open
         + @"|\b(?:would you like me to|do you want me to|want me to|shall I|should I)\s+" + Between + "(?:" + Offered + @")\b" + Open
@@ -68,9 +77,9 @@ public static partial class DeferredLook
 
     /// <summary>What the model is told when its reply stopped on <paramref name="promise"/>.</summary>
     public static string NudgeFor(string promise) =>
-        $"Your previous reply stopped on a "
-        + $"promise to look (\"{promise}\") instead of looking. Looking something up with a tool needs nobody's "
-        + "permission: make those calls now, follow what each result shows, then answer from what they "
-        + "returned. When the reply already answers the request, write it again without the offer. When "
-        + "nothing is left to read, say what the results showed and what is still unknown.";
+        $"Your previous reply stopped on a promise (\"{promise}\") instead of doing the work, and no tool ran in this "
+        + "turn. Looking something up or making something with a tool needs nobody's permission: make those calls now, "
+        + "follow what each result shows, then answer from what they returned. When the reply already answers the "
+        + "request, write it again without the promise. When the work needs something from the person first, ask for "
+        + "it. When nothing is left to do, say what is known and what is still unknown.";
 }

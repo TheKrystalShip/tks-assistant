@@ -91,14 +91,20 @@ public static class ReplyChecks
     public const string UnbackedFollowUpName = "unbacked-follow-up";
 
     /// <summary>
-    /// A reply that says a change was made in a turn whose every change failed or was refused
-    /// (<see cref="UnmadeChangeClaim"/>). Sent back once, then corrected: the person must not leave believing it was
+    /// A reply that says a change was made in a turn whose every change failed or was refused, or that says one was made
+    /// just now in a turn that called no tool that makes changes (<see cref="UnmadeChangeClaim"/>). Sent back once, then corrected: the person must not leave believing it was
     /// done. Reads <see cref="MeasuredValues"/>, so the turn must be open and its dispatcher told which tools make changes.
     /// </summary>
     public static ReplyCheck UnmadeChange() => new(UnmadeChangeName, reply =>
-        MeasuredValues.NoChangeMade && UnmadeChangeClaim.In(reply) is { } claim
-            ? new ReplyFault(UnmadeChangeClaim.NudgeFor(claim), UnmadeChangeClaim.RetryNotice, UnmadeChangeClaim.Correction, claim)
-            : null);
+    {
+        if (MeasuredValues.NoChangeMade && UnmadeChangeClaim.In(reply) is { } claim)
+            return new ReplyFault(UnmadeChangeClaim.NudgeFor(claim), UnmadeChangeClaim.RetryNotice, UnmadeChangeClaim.Correction, claim);
+
+        // A turn that called no change tool may describe a change an earlier turn made; only a change claimed as done now is false.
+        return MeasuredValues.NoChangeTried && UnmadeChangeClaim.NowIn(reply) is { } now
+            ? new ReplyFault(UnmadeChangeClaim.NudgeForUntried(now), UnmadeChangeClaim.RetryNotice, UnmadeChangeClaim.Correction, now)
+            : null;
+    });
 
     /// <summary>
     /// A reply that says the answer was not found while the turn's latest search pointed at a page it did not read
@@ -112,12 +118,12 @@ public static class ReplyChecks
 
     /// <summary>
     /// A reply that stops on a promise or an offer to look something up (<see cref="DeferredLook"/>).
-    /// Asked of every reply of an assistant that has tools to look with, and sent back twice: a second
-    /// promise after the first round of looking is more of the same work left undone. A reply that
-    /// still promises stands as written: it has nothing false in it to correct.
+    /// Asked of a reply of an assistant that has tools to look with, and only when no tool ran in the turn: a turn that
+    /// looked and then offered more is answering from what it read. Sent back twice, and a reply that still promises
+    /// stands as written: it has nothing false in it to correct. Reads <see cref="MeasuredValues"/>.
     /// </summary>
     public static ReplyCheck DeferredLook() => new(DeferredLookName, reply =>
-        Replies.DeferredLook.In(reply) is { } promise
+        !MeasuredValues.AnyToolReported && Replies.DeferredLook.In(reply) is { } promise
             ? new ReplyFault(Replies.DeferredLook.NudgeFor(promise), Replies.DeferredLook.RetryNotice, "", promise)
             : null, Attempts: 2);
 

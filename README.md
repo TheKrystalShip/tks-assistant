@@ -383,8 +383,8 @@ A model narrates its own turn, and the narration can be wrong in ways nothing do
 - **`UnreadResults`** — a reply that says the answer was not found while the turn's latest web search
   pointed at a page of results it did not read. Sent back once with the call that reads it; never corrected.
   The search's page opening and its pointer to the next page are worded there, beside the check.
-- **`DeferredLook`** — a reply that stops on a promise or an offer to look something up, when the
-  assistant has the tools to look. Sent back up to twice to make the calls; never corrected.
+- **`DeferredLook`** — a reply that stops on a promise or an offer to look something up, or to do the work, in a
+  turn where no tool ran, when the assistant has the tools to look. Sent back up to twice to make the calls; never corrected.
 
 `ReplyGuard.Review` gives each check one second attempt, taking the rejected reply back, and then a
 correction appended to the reply (none for the deferred look and the unread results, whose second reply stands).

@@ -54,7 +54,7 @@ public sealed class DeferredLookTests
         var nudge = DeferredLook.NudgeFor("I'll check the logs");
 
         nudge.Should().Contain("\"I'll check the logs\"").And.Contain("make those calls now")
-            .And.Contain("without the offer");
+            .And.Contain("without the promise");
     }
 
     [Fact]
@@ -90,5 +90,33 @@ public sealed class DeferredLookTests
             .Should().NotContain(ReplyChecks.DeferredLookName);
         TheKrystalShip.Agent.Profiles.ProfileReplyReview.Create(withTools, deferredLook: false)("Once the server is started I can check its console.")
             .Should().Be(TheKrystalShip.Llm.Models.ReplyReview.Accept);
+    }
+
+    [Theory]
+    [InlineData("I need to find the specific technical requirements for the Repo game.")]
+    [InlineData("I will now prepare a draft for the Repo game.")]
+    [InlineData("I'll put together a draft.")]
+    public void A_promise_of_the_work_is_found(string reply) => DeferredLook.In(reply).Should().NotBeNull();
+
+    [Theory]
+    [InlineData("I will create the draft once you confirm the name.")]
+    [InlineData("If you give me the port, I will set up the server.")]
+    [InlineData("I will not prepare anything without your yes.")]
+    [InlineData("I need to make sure you want this.")]
+    public void A_promise_that_waits_on_the_person_is_no_stall(string reply) => DeferredLook.In(reply).Should().BeNull();
+
+    [Fact]
+    public void The_check_fires_only_in_a_turn_where_no_tool_ran()
+    {
+        var check = ReplyChecks.DeferredLook();
+
+        using (TheKrystalShip.Agent.Replies.MeasuredValues.BeginTurn("make a draft"))
+            check.Inspect("I will now prepare a draft.").Should().NotBeNull();
+
+        using (TheKrystalShip.Agent.Replies.MeasuredValues.BeginTurn("make a draft"))
+        {
+            TheKrystalShip.Agent.Replies.MeasuredValues.Note("the notes");
+            check.Inspect("I will check the logs next.").Should().BeNull();
+        }
     }
 }

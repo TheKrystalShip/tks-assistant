@@ -133,6 +133,9 @@ public static class MeasuredValues
     public static bool NoChangeMade => Current.Value is { } ledger && Volatile.Read(ref ledger.ChangesTried) > 0
                                        && Volatile.Read(ref ledger.ChangesMade) == 0;
 
+    /// <summary>Whether the turn is open and has called no tool that makes changes. False outside a turn.</summary>
+    public static bool NoChangeTried => Current.Value is { } ledger && Volatile.Read(ref ledger.ChangesTried) == 0;
+
     /// <summary>Records a call of a tool that makes changes, and whether it made one. A no-op outside a turn.</summary>
     public static void NoteChange(bool made)
     {

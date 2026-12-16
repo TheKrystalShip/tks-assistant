@@ -143,6 +143,14 @@ public sealed class ProfileReplyReviewTests
     }
 
     [Theory]
+    [InlineData("I have prepared a draft for the game.", "I have prepared")]
+    [InlineData("I've set up the server.", "I've set up")]
+    [InlineData("I have configured the port.", "I have configured")]
+    [InlineData("I generated the file.", "I generated")]
+    [InlineData("The role has been granted.", "has been granted")]
+    [InlineData("I have enabled backups.", "I have enabled")]
+    [InlineData("I'm preparing a draft.", null)]
+    [InlineData("You can set up a server from the blueprint.", null)]
     [InlineData("I've updated ExpRate to 2.", "I've updated")]
     [InlineData("I have submitted the draft.", "I have submitted")]
     [InlineData("I set the difficulty to hard.", "I set")]
@@ -153,6 +161,39 @@ public sealed class ProfileReplyReviewTests
     [InlineData("The setting is `ExpRate` and I've noted it.", null)]
     public void AClaimOfAFinishedChange_IsFoundInWords_AndANonClaimIsNot(string reply, string? claim) =>
         UnmadeChangeClaim.In(reply).Should().Be(claim);
+
+    [Fact]
+    public void ATurnWithNoChangeCall_IsHeldOnlyToAClaimOfAChangeMadeNow()
+    {
+        using var turn = MeasuredValues.BeginTurn("make a draft");
+        var review = ReplyGuard.Review([ReplyChecks.UnmadeChange()]);
+
+        var first = review("I have now created a valid draft.");
+        first.WantsRetry.Should().BeTrue();
+        first.Nudge.Should().Contain("called no tool that makes changes");
+        review("I've just updated the draft.").Amendment.Should().Be(UnmadeChangeClaim.Correction);
+    }
+
+    [Theory]
+    [InlineData("I've created the draft earlier; it is called Repo.")]
+    [InlineData("The draft has been created already, open it from the drafts list.")]
+    [InlineData("I can create a draft if you give me the name.")]
+    [InlineData("No, terraria-1 is now stopped.")]
+    public void ATurnWithNoChangeCall_MayDescribeAChangeAnEarlierTurnMade(string reply)
+    {
+        using var turn = MeasuredValues.BeginTurn("what happened to my draft?");
+
+        ReplyGuard.Review([ReplyChecks.UnmadeChange()])(reply).Should().Be(ReplyReview.Accept);
+    }
+
+    [Fact]
+    public void ATurnThatMadeAChange_MayClaimItNow()
+    {
+        using var turn = MeasuredValues.BeginTurn("make a draft");
+        MeasuredValues.NoteChange(made: true);
+
+        ReplyGuard.Review([ReplyChecks.UnmadeChange()])("I have now created a valid draft.").Should().Be(ReplyReview.Accept);
+    }
 
     [Fact]
     public async Task TheMeasuringDispatcher_NotesEveryResult_IntoTheLedger()

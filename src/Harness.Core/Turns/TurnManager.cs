@@ -1284,6 +1284,8 @@ internal sealed class TurnManager : IDisposable
         foreach (var done in resumed?.Rounds.SelectMany(r => r.Results) ?? [])
         {
             MeasuredValues.Note(done.Summary);
+            if (changing.Contains(done.Name.Name))
+                MeasuredValues.NoteChange(made: !done.IsError);
         }
 
         // What backs a claim beside the tools' results: the live context, and what the conversation said
