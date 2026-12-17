@@ -650,9 +650,9 @@ internal static class NativeCalls
             case "voice.utterance":
             {
                 var call = Read(json, NativeJsonContext.Default.VoiceUtteranceCall);
-                if (call.Utterance.Text is null && call.Utterance.Continues is null)
+                if (call.Utterance.Text is null && call.Utterance.Continues is null && call.Utterance.Unheard != true)
                     return Reply(
-                        new VoiceOutcomeReply(null, Refusal(HarnessErrors.BadRequest, "The utterance is neither text nor a settle.")),
+                        new VoiceOutcomeReply(null, Refusal(HarnessErrors.BadRequest, "The utterance is neither text, unheard nor a settle.")),
                         NativeJsonContext.Default.VoiceOutcomeReply);
                 var heard = await Voice.HearAsync(call.Plugin, call.Subject, call.Utterance, none);
                 return Reply(new VoiceOutcomeReply(heard.Value, heard.Refusal), NativeJsonContext.Default.VoiceOutcomeReply);

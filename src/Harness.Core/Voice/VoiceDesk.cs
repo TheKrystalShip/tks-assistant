@@ -19,6 +19,11 @@ namespace TheKrystalShip.Harness.Voice;
 /// </summary>
 /// <remarks>
 /// <para>
+/// An utterance the client heard and could not put into words (<see cref="VoiceUtterance.Unheard"/>) is decided before
+/// everything else and changes nothing the session holds: where an ask waits, or the last turn ended with a question, it is
+/// <see cref="VoiceBecame.Unclear"/> and the person is asked again; otherwise it is <see cref="VoiceBecame.Empty"/>.
+/// </para>
+/// <para>
 /// A segment is routed in this order. (1) A whole-utterance match acts at once, whatever the verdict: the common set, an agent's
 /// command, a yes or no to a waiting ask. (2) Words decide before the verdict: no words is empty, only fillers is held. (3) The
 /// end-of-turn verdict: a turn that is not finished is held as pending, and a finished one is routed, a turn it opens being
@@ -34,7 +39,10 @@ namespace TheKrystalShip.Harness.Voice;
 /// </remarks>
 public sealed class VoiceDesk
 {
-    /// <summary>The most times an ask is put again for want of a clear yes or no, before it is left to the buttons.</summary>
+    /// <summary>
+    /// The most times an ask is put again for want of a clear yes or no, or a question for want of an answer that was heard,
+    /// before it is left to the buttons and the chat.
+    /// </summary>
     internal const int MaxReasks = 2;
 
     // How long a cancelled provisional turn is given to end before the joined utterance goes on.
@@ -140,14 +148,16 @@ public sealed class VoiceDesk
     /// <summary>
     /// What the harness does with a text utterance, said in the person's open session; a text with no words and a
     /// <see cref="VoiceUtterance.Continues"/> is a settle. Typed text is always a complete utterance; text with the client's
-    /// verdict is a spoken segment, judged as a recording is.
+    /// verdict is a spoken segment, judged as a recording is; <see cref="VoiceUtterance.Unheard"/> is speech the client could
+    /// not put into words.
     /// </summary>
     public Task<Answer<VoiceOutcome>> HearAsync(string plugin, string subject, VoiceUtterance utterance, CancellationToken cancellationToken) =>
         HearAsync(
             plugin, subject,
             new Segment(
                 utterance.Text, null, [], utterance.Continues,
-                utterance.EndOfTurn is null && utterance.AudioMs is null ? null : new ClientVerdict(utterance.EndOfTurn, utterance.AudioMs)),
+                utterance.EndOfTurn is null && utterance.AudioMs is null ? null : new ClientVerdict(utterance.EndOfTurn, utterance.AudioMs),
+                utterance.Unheard == true),
             cancellationToken);
 
     /// <summary>
@@ -156,11 +166,12 @@ public sealed class VoiceDesk
     /// </summary>
     public Task<Answer<VoiceOutcome>> HearRecordingAsync(
         string plugin, string subject, byte[] pcm, IReadOnlyList<string> vocabulary, string? continues, CancellationToken cancellationToken) =>
-        HearAsync(plugin, subject, new Segment(null, pcm, vocabulary, continues, null), cancellationToken);
+        HearAsync(plugin, subject, new Segment(null, pcm, vocabulary, continues, null, false), cancellationToken);
 
-    private sealed record Segment(string? Text, byte[]? Pcm, IReadOnlyList<string> Vocabulary, string? Continues, ClientVerdict? Verdict)
+    private sealed record Segment(
+        string? Text, byte[]? Pcm, IReadOnlyList<string> Vocabulary, string? Continues, ClientVerdict? Verdict, bool Unheard)
     {
-        public bool IsSettle => Text is null && Pcm is null;
+        public bool IsSettle => Text is null && Pcm is null && !Unheard;
     }
 
     // What the client measured of a spoken segment's utterance: the end-of-turn probability and the length of the joined audio
@@ -171,6 +182,18 @@ public sealed class VoiceDesk
     private static List<string> Misfits(LiveVoice live, Segment segment)
     {
         var problems = new List<string>();
+        if (segment.Unheard)
+        {
+            // Speech with no words is whole and final, in any session: it has no words, no verdict and nothing it carries on.
+            if (segment.Text is not null)
+                problems.Add("An unheard utterance carries no text.");
+            if (segment.Verdict is not null)
+                problems.Add("An unheard utterance carries no endOfTurn or audioMs.");
+            if (segment.Continues is not null)
+                problems.Add("An unheard utterance continues nothing.");
+            return problems;
+        }
+
         var clientJudges = live.Opened.Endpointing == VoiceEndpointing.ClientVerdict;
         if (segment.Pcm is not null && clientJudges)
             problems.Add($"A session opened with endpointing {VoiceEndpointing.ClientVerdict} takes the client's text, not a recording.");
@@ -223,10 +246,11 @@ public sealed class VoiceDesk
             if (decided.Refusal is not null)
                 return decided;
 
-            // The utterance is open while the session still holds it: a held segment, a provisional turn, a steer into one.
+            // The utterance is open while the session still holds it: a held segment, a provisional turn, a steer into one. An
+            // unheard utterance is never part of what is held, so the client goes on continuing the one it held.
             bool open;
             lock (live)
-                open = live.Open is not null && !live.Ended;
+                open = !segment.Unheard && live.Open is not null && !live.Ended;
             var told = decided.Value! with { Provisional = open };
             decided = Answer<VoiceOutcome>.Of(told);
             _sessions.Say(plugin, subject, new VoiceHeardEvent
@@ -253,6 +277,9 @@ public sealed class VoiceDesk
         lock (live)
             open = live.Open;
         var named = segment.Continues is { } id && open is not null && open.Ids.Contains(id) ? open : null;
+
+        if (segment.Unheard)
+            return await UnheardAsync(plugin, subject, live, outcome, cancellationToken);
 
         if (segment.IsSettle)
             return named is null ? Told(outcome with { Became = VoiceBecame.Empty }) : await SettleAsync(plugin, subject, live, outcome, named, cancellationToken);
@@ -476,6 +503,46 @@ public sealed class VoiceDesk
         return Told(acted);
     }
 
+    // ---- asking again -------------------------------------------------------------------------
+
+    // Speech the client heard and its recogniser put into no words. Where an answer is awaited, an ask's or a question's, the
+    // person is asked to say it again; anywhere else it is noise in the room. What the session holds is left as it is: nothing
+    // is joined, settled or cancelled.
+    private async Task<Answer<VoiceOutcome>> UnheardAsync(
+        string plugin, string subject, LiveVoice live, VoiceOutcome outcome, CancellationToken cancellationToken)
+    {
+        var conversationId = live.Info.ConversationId;
+        if (_turns.WaitingAsk(plugin, subject, conversationId) is { } waiting)
+            return Told(Reask(live, outcome, waiting));
+
+        if (_turns.RunningOn(plugin, subject, conversationId) is null
+            && await LastQuestionAsync(plugin, subject, conversationId, cancellationToken) is { } question)
+            return Told(outcome with
+            {
+                Became = VoiceBecame.Unclear,
+                Say = Reasked(live, "question:" + question.EntryId) <= MaxReasks ? "Sorry, I didn't catch that. Could you say it again?" : null,
+            });
+
+        return Told(outcome with { Became = VoiceBecame.Empty });
+    }
+
+    // The ask that waits, put again until it has been put MaxReasks times; after that it is left to the buttons.
+    private static VoiceOutcome Reask(LiveVoice live, VoiceOutcome outcome, (HarnessTurn Turn, PermissionRequest Ask) waiting) =>
+        outcome with
+        {
+            Became = VoiceBecame.Unclear,
+            RequestId = waiting.Ask.RequestId,
+            TurnId = waiting.Turn.Id,
+            Say = Reasked(live, waiting.Ask.RequestId) <= MaxReasks ? $"Sorry, I didn't catch that. {waiting.Ask.Title}? Say yes or no." : null,
+        };
+
+    // Counts one more time `awaited` went without an answer, and gives the count.
+    private static int Reasked(LiveVoice live, string awaited)
+    {
+        lock (live)
+            return live.Reasks[awaited] = live.Reasks.GetValueOrDefault(awaited) + 1;
+    }
+
     // ---- reading the audio --------------------------------------------------------------------
 
     private bool AtCeiling(byte[] pcm) => _options.VoiceCeiling > TimeSpan.Zero && pcm.Length >= _options.VoiceCeiling.TotalSeconds * BytesPerSecond;
@@ -596,17 +663,8 @@ public sealed class VoiceDesk
         if (_turns.WaitingAsk(plugin, subject, conversationId) is { } waiting
             && SpokenIntents.Read(heard) is not (SpokenIntent.Affirm or SpokenIntent.Decline))
         {
-            int asked;
-            lock (live)
-                asked = live.Reasks[waiting.Ask.RequestId] = live.Reasks.GetValueOrDefault(waiting.Ask.RequestId) + 1;
             Store(plugin, live, null);
-            return Told(outcome with
-            {
-                Became = VoiceBecame.Unclear,
-                RequestId = waiting.Ask.RequestId,
-                TurnId = waiting.Turn.Id,
-                Say = asked <= MaxReasks ? $"Sorry, I didn't catch that. {waiting.Ask.Title}? Say yes or no." : null,
-            });
+            return Told(Reask(live, outcome, waiting));
         }
 
         var request = await RequestAsync(plugin, subject, live, outcome, heard, cancellationToken);
@@ -731,20 +789,21 @@ public sealed class VoiceDesk
     private async Task<AskedAbout?> LastQuestionAsync(string plugin, string subject, string conversationId, CancellationToken cancellationToken)
     {
         var history = await _conversations.GetHistoryAsync(plugin, ConversationKeys.Of(subject, conversationId), cancellationToken);
-        if (history.LastOrDefault(e => e.Kind == ConversationEntryKind.Turn)?.Turn is not { Outcome: not TurnOutcome.Unfinished } last)
+        if (history.LastOrDefault(e => e.Kind == ConversationEntryKind.Turn) is not { Turn: { Outcome: not TurnOutcome.Unfinished } last } entry)
             return null;
 
         // A question the model put with its own tool is read from the call, and one a plugin's tool put is kept with the call.
         foreach (var call in last.Tools.Reverse())
         {
             if (call.Question is { Asks: true, Questions.Count: > 0 } asks)
-                return new AskedAbout(asks.Questions[0].Header, asks.Questions[0].Question);
+                return new AskedAbout(entry.Id, asks.Questions[0].Header, asks.Questions[0].Question);
             if (call is { IsError: false } && call.Name.Name == BaseTools.Question && QuestionTool.AskedBy(call.Arguments) is { } asked)
-                return new AskedAbout(asked[0].Header, asked[0].Question);
+                return new AskedAbout(entry.Id, asked[0].Header, asked[0].Question);
         }
 
         return null;
     }
 
-    private sealed record AskedAbout(string? Header, string Question);
+    // A question and the history entry of the turn that put it, which names it among the questions asked again.
+    private sealed record AskedAbout(long EntryId, string? Header, string Question);
 }

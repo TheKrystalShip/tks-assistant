@@ -52,7 +52,10 @@ internal sealed class LiveVoice(VoiceSession info, VoiceOpen opened, DateTimeOff
 
     public List<string> Utterances { get; } = [];
 
-    /// <summary>How many times each waiting ask has been put again for want of a clear yes or no.</summary>
+    /// <summary>
+    /// How many times each waiting ask has been put again for want of a clear yes or no, and each question a turn ended with
+    /// for want of an answer that was heard.
+    /// </summary>
     public Dictionary<string, int> Reasks { get; } = new(StringComparer.Ordinal);
 }
 

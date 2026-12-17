@@ -25,7 +25,10 @@ public static class VoiceOpeners
 /// <summary>What an utterance became, in <see cref="VoiceOutcome.Became"/>, in the order the harness decides it.</summary>
 public static class VoiceBecame
 {
-    /// <summary>No words: a quiet room, or what the recogniser writes for one.</summary>
+    /// <summary>
+    /// No words: a quiet room, or what the recogniser writes for one; or speech heard with no words
+    /// (<see cref="VoiceUtterance.Unheard"/>) where no answer is awaited.
+    /// </summary>
     public const string Empty = "empty";
 
     /// <summary>A close phrase was the whole utterance; the session ended.</summary>
@@ -46,7 +49,11 @@ public static class VoiceBecame
     /// <summary>A clear yes or no answered the ask that waited.</summary>
     public const string Answer = "answer";
 
-    /// <summary>An ask waits and the utterance was neither a yes nor a no.</summary>
+    /// <summary>
+    /// An answer is awaited and was not given: an ask waits and the utterance was neither a yes nor a no, or was
+    /// <see cref="VoiceUtterance.Unheard"/>; or the conversation's last turn ended with a question and the utterance was unheard.
+    /// <see cref="VoiceOutcome.Say"/> asks again, at most twice for each ask or question.
+    /// </summary>
     public const string Unclear = "unclear";
 
     /// <summary>The conversation's last turn ended with a question, and the utterance answered it.</summary>
@@ -211,13 +218,13 @@ public sealed record VoiceSession
 /// client that already holds a transcript. The same route takes the recording itself as <c>audio/L16; rate=16000</c>, with the
 /// utterance it carries on in <see cref="HarnessRoutes.VoiceContinuesHeader"/>. Text with no <c>endOfTurn</c> is typed, and
 /// always a complete utterance; text with one is a spoken segment the client judged, in a session opened with
-/// <c>client-verdict</c>.
+/// <c>client-verdict</c>; <c>unheard</c> with no text is speech the client's recogniser put into no words.
 /// </summary>
 public sealed record VoiceUtterance
 {
     /// <summary>
-    /// What was said. Absent with <see cref="Continues"/> set is a settle; absent otherwise is <c>400 bad-request</c>; empty is an
-    /// utterance that became <see cref="VoiceBecame.Empty"/>.
+    /// What was said. Absent with <see cref="Continues"/> set is a settle; absent with <c>unheard</c> is unheard speech;
+    /// absent otherwise is <c>400 bad-request</c>; empty is an utterance that became <see cref="VoiceBecame.Empty"/>.
     /// </summary>
     public string? Text { get; set; }
 
@@ -244,6 +251,15 @@ public sealed record VoiceUtterance
     /// routes the utterance as complete and final once it reaches the ceiling. Given with <c>endOfTurn</c> and only with it.
     /// </summary>
     public int? AudioMs { get; set; }
+
+    /// <summary>
+    /// True when the client heard speech and its recogniser returned no words: the person said something that was not
+    /// understood. Where an answer is awaited (an ask waits, or the conversation's last turn ended with a question) it becomes
+    /// <see cref="VoiceBecame.Unclear"/> and the person is asked again; otherwise <see cref="VoiceBecame.Empty"/>. It is whole
+    /// and final, in a session of any endpointing, and changes nothing the session holds. It carries no <c>text</c>,
+    /// <c>endOfTurn</c>, <c>audioMs</c> or <c>continues</c>, or is <c>400 bad-request</c>. Absent: false.
+    /// </summary>
+    public bool? Unheard { get; set; }
 }
 
 /// <summary>

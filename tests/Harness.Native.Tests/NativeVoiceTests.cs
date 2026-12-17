@@ -211,4 +211,18 @@ public sealed class NativeVoiceTests : IDisposable
         (await HearAsync(new VoiceUtterance { Text = "what time is it", EndOfTurn = 1.2, AudioMs = 900 })).Error!.Error
             .Should().Be(HarnessErrors.BadRequest);
     }
+
+    [Fact]
+    public async Task UnheardSpeech_PassesThroughToTheHarness_AsEmptyWithNoAnswerAwaited_AndIsRefusedWithText()
+    {
+        await RegisterAsync();
+        await OpenAsync();
+
+        var unheard = await HearAsync(new VoiceUtterance { Unheard = true });
+        unheard.Error.Should().BeNull();
+        (unheard.Outcome!.Became, unheard.Outcome.Heard, unheard.Outcome.Say).Should().Be((VoiceBecame.Empty, "", null));
+
+        var withText = await HearAsync(new VoiceUtterance { Unheard = true, Text = "no" });
+        withText.Error!.Error.Should().Be(HarnessErrors.BadRequest);
+    }
 }

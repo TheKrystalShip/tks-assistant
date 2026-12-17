@@ -3,6 +3,20 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 17.4.0, Harness.Native 13.3.0, Agent.Contracts 10.3.0: unheard speech is asked again where an answer is awaited
+
+- `VoiceUtterance.Unheard`: the client heard speech and its recogniser returned no words. It is decided before every other
+  rule, in a session of any endpointing. While an ask waits it is `unclear` and `say` puts the ask again, counted with unclear
+  words toward the same limit of two. When the conversation's last turn ended with a question and no turn runs it is
+  `unclear` with `say` "Sorry, I didn't catch that. Could you say it again?", at most twice per question. Anywhere else it
+  is `empty`. A blank text stays `empty` everywhere, so noise the recogniser wrote as nothing never re-asks.
+- An unheard utterance leaves the session's open utterance as it was: a held utterance stays held, a provisional turn runs
+  on, and nothing is joined, settled or cancelled. Its outcome is never `provisional`, so the client keeps continuing what it
+  held with the id it held.
+- `400 bad-request` refuses `unheard` with `text`, `endOfTurn`, `audioMs` or `continues`. The host route and the native
+  `voice.utterance` take `{ unheard: true }` with no text; the front relays it unchanged.
+- `docs/harness-protocol.md`, `docs/native-interface.md`, `docs/wire-contract.md` and `docs/harness-openapi.json` follow.
+
 ## TheKrystalShip.Harness 17.3.0, Harness.Native 13.2.0, Agent.Contracts 10.2.0: a voice session judges on the client's verdict
 
 - `VoiceOpen.Endpointing` takes `client-verdict` beside `harness`: the harness judges where a spoken turn ends on the

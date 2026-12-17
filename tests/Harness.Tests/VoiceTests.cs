@@ -445,6 +445,123 @@ public class VoiceTests
         (await HearAsync(fx, "thanks")).Became.Should().Be(VoiceBecame.Turn);
     }
 
+    // ---- speech heard with no words -----------------------------------------------------------
+
+    private static async Task<VoiceOutcome> UnheardAsync(HarnessFixture fx)
+    {
+        using var client = fx.Client();
+        var response = await SayWith(client, new VoiceUtterance { Unheard = true });
+        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync(Json.VoiceOutcome))!;
+    }
+
+    [Fact]
+    public async Task Unheard_speech_with_no_answer_awaited_is_empty_and_opens_nothing()
+    {
+        await using var fx = new HarnessFixture();
+        await fx.RegisterAsync(Profiles.Kgsm());
+        await OpenedAsync(fx);
+
+        var unheard = await UnheardAsync(fx);
+
+        unheard.Should().BeEquivalentTo(
+            new { Became = VoiceBecame.Empty, Heard = "", TurnId = (string?)null, Say = (string?)null, Provisional = false },
+            o => o.ExcludingMissingMembers());
+        fx.Scheduler.Requests.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Unheard_speech_while_an_ask_waits_asks_again_and_counts_with_unclear_words_toward_the_limit()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(ProfileWithAsk());
+        await OpenedAsync(fx);
+        fx.Scheduler.Enqueue(Steps.Call(("server_action", """{"name":"valheim"}""")), Steps.Say("Done."));
+        await using var turn = await fx.OpenTurnAsync(hash, prompt: "stop valheim");
+        var (called, before) = await turn.UntilAsync(FrameTypes.ToolCalled);
+        var turnId = before.First().Str("turnId")!;
+        var decision = (await (await fx.AskAsync(turnId, called.Str("callId")!, new PermissionAskPost
+        {
+            Patterns = ["valheim"], Title = "Stop valheim",
+        })).Content.ReadFromJsonAsync(Json.PermissionDecision))!;
+
+        var first = await UnheardAsync(fx);
+        var words = await HearAsync(fx, "banana");
+        var third = await UnheardAsync(fx);
+
+        (first.Became, first.RequestId, first.TurnId).Should().Be((VoiceBecame.Unclear, decision.RequestId, turnId));
+        first.Say.Should().Be("Sorry, I didn't catch that. Stop valheim? Say yes or no.");
+        words.Say.Should().NotBeNull("the unclear words are the second time the ask is put");
+        (third.Became, third.Say).Should().Be((VoiceBecame.Unclear, null), "past the limit the ask is left to the buttons");
+        (await HearAsync(fx, "no")).Became.Should().Be(VoiceBecame.Answer, "the ask still waits");
+    }
+
+    [Fact]
+    public async Task Unheard_speech_after_a_question_the_last_turn_ended_with_asks_again_twice_and_the_words_then_answer_it()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        fx.Scheduler.Enqueue(Steps.Call(("question", """{"questions":[{"question":"Which genre?","header":"Genre","options":[{"label":"Thriller"},{"label":"Comedy"}]}]}""")));
+        await using (var asked = await fx.OpenTurnAsync(hash, prompt: "a film"))
+            await asked.ReadToEndAsync();
+        await OpenedAsync(fx);
+        var requests = fx.Scheduler.Requests.Count;
+
+        var heard = new List<VoiceOutcome>();
+        for (var i = 0; i < 3; i++)
+            heard.Add(await UnheardAsync(fx));
+
+        heard.Should().OnlyContain(h => h.Became == VoiceBecame.Unclear && h.TurnId == null && h.RequestId == null);
+        heard.Select(h => h.Say).Should().Equal(
+            "Sorry, I didn't catch that. Could you say it again?", "Sorry, I didn't catch that. Could you say it again?", null);
+        fx.Scheduler.Requests.Should().HaveCount(requests, "asking again involves no model");
+
+        fx.Scheduler.Enqueue(Steps.Say("A comedy it is."));
+        var answered = await HearAsync(fx, "something funny");
+        answered.Became.Should().Be(VoiceBecame.Question, "the question still awaits its answer");
+        await FinishedAsync(fx, answered);
+
+        // A new question is asked again afresh.
+        fx.Scheduler.Enqueue(Steps.Call(("question", """{"questions":[{"question":"Which year?","header":"Year","options":[{"label":"Old"},{"label":"New"}]}]}""")));
+        await FinishedAsync(fx, await HearAsync(fx, "a film again"));
+        (await UnheardAsync(fx)).Say.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task Unheard_speech_while_a_turn_runs_is_empty_and_steers_nothing_into_it()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        await OpenedAsync(fx);
+        var (stream, _, _) = await RunningAsync(fx, hash);
+        await using var __ = stream;
+
+        (await UnheardAsync(fx)).Became.Should().Be(VoiceBecame.Empty);
+        fx.Services.GetRequiredService<LocalHarness>().InboxOf("kgsm", Una, "c1").Inputs.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("", null, null, null)]
+    [InlineData("no", null, null, null)]
+    [InlineData(null, 0.9, 900, null)]
+    [InlineData(null, null, 900, null)]
+    [InlineData(null, null, null, "ut_any")]
+    public async Task Unheard_speech_with_text_a_verdict_or_a_continuation_is_a_bad_request(string? text, double? endOfTurn, int? audioMs, string? continues)
+    {
+        await using var fx = new HarnessFixture();
+        await OpenedAsync(fx);
+        using var client = fx.Client();
+
+        var response = await SayWith(
+            client, new VoiceUtterance { Unheard = true, Text = text, EndOfTurn = endOfTurn, AudioMs = audioMs, Continues = continues });
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var refused = (await ErrorOf(response))!;
+        refused.Error.Should().Be(HarnessErrors.BadRequest);
+        refused.Problems.Should().ContainSingle().Which.Should().Contain("unheard");
+        fx.Scheduler.Requests.Should().BeEmpty();
+    }
+
     [Fact]
     public async Task Speech_while_a_turn_runs_is_held_as_a_steer_and_delivered_into_it()
     {

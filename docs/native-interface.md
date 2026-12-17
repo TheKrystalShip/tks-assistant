@@ -122,7 +122,7 @@ request could not be read.
 | `voice.open` | `{ plugin, subject, open: VoiceOpen }` | `{ session: VoiceSession }` | `PUT /people/{subject}/voice`: opens the person's voice session, or moves it (`docs/harness-protocol.md` §12.1) |
 | `voice.get` | `{ plugin, subject }` | `{ session }` | `GET /people/{subject}/voice`; none open is `voice-closed` |
 | `voice.close` | `{ plugin, subject }` | `{}` | `DELETE /people/{subject}/voice` |
-| `voice.utterance` | `{ plugin, subject, utterance: { text?, language?, continues?, endOfTurn?, audioMs? } }` | `{ outcome: VoiceOutcome }` | `POST /people/{subject}/voice/utterances` with text, or a settle (`{ continues }`): the app hears with its own recogniser, so the harness takes no audio. In a session opened with `endpointing: "client-verdict"` a spoken segment carries the app's verdict on the utterance's joined audio (below). A turn it opens (`turnId`) is followed with `turns.follow`; no session is `voice-closed`, neither `text` nor `continues` is `bad-request` |
+| `voice.utterance` | `{ plugin, subject, utterance: { text?, language?, continues?, endOfTurn?, audioMs?, unheard? } }` | `{ outcome: VoiceOutcome }` | `POST /people/{subject}/voice/utterances` with text, a settle (`{ continues }`) or unheard speech (`{ unheard: true }`): the app hears with its own recogniser, so the harness takes no audio. In a session opened with `endpointing: "client-verdict"` a spoken segment carries the app's verdict on the utterance's joined audio (below). A turn it opens (`turnId`) is followed with `turns.follow`; no session is `voice-closed`, none of `text`, `continues` and `unheard` is `bad-request` |
 | `approvals.list` | `{ plugin, subject }` | `{ permissions: PermissionList }` | `GET /people/{subject}/permissions` |
 | `approvals.remove` | `{ plugin, subject, id }` | `{}` | `DELETE /people/{subject}/permissions/{id}` |
 | `rules.list` | `{ plugin, subject, conversationId }` | `{ rules: ConversationRuleList }` | `GET /people/{subject}/conversations/{id}/rules` |
@@ -137,6 +137,12 @@ joins itself; a segment that continues a `provisional` outcome names it in `cont
 a settle. The harness applies every rule as it does to the daemon's verdict (`docs/harness-protocol.md` §12.1, "Endpointing").
 `endpointing: "harness"` asks for the daemon's verdict, which an app has none of, so it is answered no endpointing and every
 utterance is whole.
+
+**Speech the app's recogniser put into no words is sent as unheard.** When the app's voice detector or its recogniser heard
+the beginning of speech and the recogniser returned no match, the app sends `voice.utterance` with `{ unheard: true }` and
+nothing else. Where an answer is awaited (an ask waits, or the last turn ended with a question) the outcome is `unclear` with
+a `say` that asks the person to say it again; anywhere else it is `empty`. It changes nothing the session holds
+(`docs/harness-protocol.md` §12.1, "Unheard speech").
 
 **A reader is the person following.** While a turn has a reader open it counts as followed, as it counts an open
 stream; a turn runs to its end whether or not it has one. `turns.next` answers every frame after

@@ -13161,7 +13161,7 @@
         "properties": {
           "text": {
             "type": "string",
-            "description": "What was said. Absent with string? VoiceUtterance.Continues set is a settle; absent otherwise is \u0060400 bad-request\u0060; empty is an utterance that became empty.",
+            "description": "What was said. Absent with string? VoiceUtterance.Continues set is a settle; absent with \u0060unheard\u0060 is unheard speech; absent otherwise is \u0060400 bad-request\u0060; empty is an utterance that became empty.",
             "nullable": true
           },
           "language": {
@@ -13185,9 +13185,14 @@
             "description": "How long the audio \u0060endOfTurn\u0060 judged is, in milliseconds: the joined audio of the utterance so far. The harness routes the utterance as complete and final once it reaches the ceiling. Given with \u0060endOfTurn\u0060 and only with it.",
             "format": "int32",
             "nullable": true
+          },
+          "unheard": {
+            "type": "boolean",
+            "description": "True when the client heard speech and its recogniser returned no words: the person said something that was not understood. Where an answer is awaited (an ask waits, or the conversation\u0027s last turn ended with a question) it becomes unclear and the person is asked again; otherwise empty. It is whole and final, in a session of any endpointing, and changes nothing the session holds. It carries no \u0060text\u0060, \u0060endOfTurn\u0060, \u0060audioMs\u0060 or \u0060continues\u0060, or is \u0060400 bad-request\u0060. Absent: false.",
+            "nullable": true
           }
         },
-        "description": "The body of \u0060POST /people/{subject}/voice/utterances\u0060 when the utterance is text: from an on-device recogniser, or a client that already holds a transcript. The same route takes the recording itself as \u0060audio/L16; rate=16000\u0060, with the utterance it carries on in voiceContinuesHeader. Text with no \u0060endOfTurn\u0060 is typed, and always a complete utterance; text with one is a spoken segment the client judged, in a session opened with \u0060client-verdict\u0060."
+        "description": "The body of \u0060POST /people/{subject}/voice/utterances\u0060 when the utterance is text: from an on-device recogniser, or a client that already holds a transcript. The same route takes the recording itself as \u0060audio/L16; rate=16000\u0060, with the utterance it carries on in voiceContinuesHeader. Text with no \u0060endOfTurn\u0060 is typed, and always a complete utterance; text with one is a spoken segment the client judged, in a session opened with \u0060client-verdict\u0060; \u0060unheard\u0060 with no text is speech the client\u0027s recogniser put into no words."
       }
     },
     "securitySchemes": {

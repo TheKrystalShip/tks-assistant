@@ -786,6 +786,40 @@ public class VoiceEndpointingTests
     }
 
     [Theory, MemberData(nameof(Sources))]
+    public async Task Unheard_speech_beside_a_held_utterance_leaves_it_held_and_the_next_segment_still_continues_it(string endpointing)
+    {
+        var source = Source.Of(endpointing);
+        await using var fx = source.Fixture();
+        await fx.RegisterAsync(Profile());
+        await OpenAsync(fx, source);
+        var held = await source.SayAsync(fx, new Said("how is", 0.2, Ms: 100));
+
+        var unheard = await SendTextAsync(fx, new VoiceUtterance { Unheard = true });
+
+        (unheard.Became, unheard.Heard, unheard.Provisional).Should().Be((VoiceBecame.Empty, "", false), "the unheard utterance is final and holds nothing");
+        fx.Scheduler.Requests.Should().BeEmpty();
+        fx.Scheduler.Enqueue(Steps.Say("Running."));
+        var joined = await source.SayAsync(fx, new Said("terraria", 0.95, Ms: 50), continues: held.UtteranceId);
+        (joined.Became, joined.Heard).Should().Be((VoiceBecame.Turn, "how is terraria"));
+    }
+
+    [Theory, MemberData(nameof(Sources))]
+    public async Task Unheard_speech_beside_a_provisional_turn_neither_cancels_nor_settles_it(string endpointing)
+    {
+        var (fx, opened, stream) = await ProvisionalWriteAsync(Source.Of(endpointing));
+        await using var _ = fx;
+        await using var __ = stream;
+        await stream.UntilAsync(FrameTypes.ToolCalled);
+
+        var unheard = await SendTextAsync(fx, new VoiceUtterance { Unheard = true });
+
+        (unheard.Became, unheard.Provisional).Should().Be((VoiceBecame.Empty, false));
+        var turn = TurnOf(fx, opened.TurnId!);
+        (turn.CancelRequested, turn.Provisional!.IsSettled).Should().Be((false, false));
+        (await SettleAsync(fx, opened.UtteranceId)).Became.Should().Be(VoiceBecame.Settled);
+    }
+
+    [Theory, MemberData(nameof(Sources))]
     public async Task An_utterance_that_does_not_carry_on_the_open_one_finishes_it_and_releases_what_waited(string endpointing)
     {
         var source = Source.Of(endpointing);

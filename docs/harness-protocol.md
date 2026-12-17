@@ -2067,7 +2067,7 @@ harness has it as a host does (`docs/native-interface.md`, `voice.*`).
 | `GET /people/{subject}/voice` | | `VoiceSession`, or `404 voice-closed` |
 | `POST /people/{subject}/voice/alive` | | `204`, or `409 voice-closed` |
 | `DELETE /people/{subject}/voice` | | `204`, whether or not one was open |
-| `POST /people/{subject}/voice/utterances` | a recording (with `X-Voice-Continues?`), or `{ text?, language?, continues?, endOfTurn?, audioMs? }` | `VoiceOutcome` |
+| `POST /people/{subject}/voice/utterances` | a recording (with `X-Voice-Continues?`), or `{ text?, language?, continues?, endOfTurn?, audioMs?, unheard? }` | `VoiceOutcome` |
 
 - **One open session per person and agent.** `opener` is `button` or `trigger`; `speak` and `speechFormat` are a turn's
   own (§5), applied to every turn the session starts. Opening again, on another conversation or from another surface, moves the session: the one before ends with
@@ -2083,11 +2083,11 @@ harness has it as a host does (`docs/native-interface.md`, `voice.*`).
   (below).
 - **An utterance** is `Content-Type: audio/L16; rate=16000` (raw 16 kHz mono 16-bit little-endian PCM, transcribed as
   `POST /speech/transcribe` transcribes it, with `X-Speech-Vocabulary` honoured) or `application/json`
-  `{ text?, language?, continues?, endOfTurn?, audioMs? }`. `text` is required unless `continues` is set (an empty one is an
-  utterance that became `empty`); `endOfTurn` and `audioMs` are the client's verdict on a spoken segment (below).
-  `language` is accepted; the common set and the agent's phrases are matched in every language they are written in. A
-  `continues` that names no utterance of the session is `400 bad-request`. Neither a recording nor text nor a settle,
-  another type, a rate other than 16000, or a length that is not whole samples is `400 bad-request`; a recording with no speech daemon is
+  `{ text?, language?, continues?, endOfTurn?, audioMs?, unheard? }`. `text` is required unless `continues` is set (a settle)
+  or `unheard` is (an empty `text` is an utterance that became `empty`); `endOfTurn` and `audioMs` are the client's verdict
+  on a spoken segment (below). `language` is accepted; the common set and the agent's phrases are matched in every language
+  they are written in. A `continues` that names no utterance of the session is `400 bad-request`. Neither a recording, text,
+  `unheard` nor a settle, another type, a rate other than 16000, or a length that is not whole samples is `400 bad-request`; a recording with no speech daemon is
   `503 speech-unavailable` (send text), and a daemon that failed is `502 speech-failed`. The harness answers once it
   knows what the utterance became, before any turn it opens has finished; that turn is followed as any is
   (`GET /people/{subject}/turns/{turnId}/events`) and is on the person's event stream.
@@ -2095,19 +2095,28 @@ harness has it as a host does (`docs/native-interface.md`, `voice.*`).
 `VoiceOutcome` is `{ utteranceId, heard, became, turnId?, inputId?, requestId?, command?: { name, args }, say?, provisional? }`. Every
 segment the client sends is named by an `utteranceId` of its own, and the id of the newest is the one it continues or
 settles. `provisional` is true while the utterance is still open and a settle or a segment that continues it is expected (a `pending`, a `turn` or `question` opened on the verdict, a `steer` into a provisional turn, a segment that added no words to one); it is omitted when false, which is every final outcome, `settled` included. A client sends a settle, and `X-Voice-Continues`, only while the newest outcome it holds says `provisional`.
-`args` maps each slot's name to a JSON number (a `number` slot) or string (a `text` slot). What an utterance becomes is
-decided in this order:
+`args` maps each slot's name to a JSON number (a `number` slot) or string (a `text` slot).
+
+**Unheard speech** is `{ unheard: true }`: the client heard speech and its recogniser returned no words, so the person said
+something that was not understood. It carries no `text`, `endOfTurn`, `audioMs` or `continues`, is accepted in a session of
+any endpointing, and is whole and final. It is decided before everything below: where an answer is awaited (an ask waits, or
+the conversation's last turn ended with a `question` and no turn runs) it is `unclear` and `say` asks again, and anywhere else
+it is `empty`, since noise in the room is no request. It never touches the open utterance: a held utterance stays held and a
+provisional turn runs on, with nothing joined, settled or cancelled. Its outcome is never `provisional`, and the client goes
+on continuing what it held with the `utteranceId` it held.
+
+What an utterance becomes is decided in this order:
 
 | `became` | When | What the harness does |
 |---|---|---|
-| `empty` | no words: empty text, nothing with a letter or a digit, or what a recogniser writes for a quiet room (`[BLANK_AUDIO]`, `(silence)`) | nothing |
+| `empty` | no words: empty text, nothing with a letter or a digit, or what a recogniser writes for a quiet room (`[BLANK_AUDIO]`, `(silence)`); `unheard` where no answer is awaited | nothing |
 | `close` | a close phrase is the whole utterance | ends the session (`voice.closed` `spoken`); `say` confirms |
 | `stop` | `stop` is the whole utterance | cancels the conversation's running turn (`turnId`) as `DELETE /turns/{turnId}` does, when one runs; while an ask waits, `stop` is the person's no (`answer`) |
 | `repeat` | `repeat that` | nothing; `turnId` names the conversation's latest turn whose log is still held, and the client reads its answer again |
 | `cancel` | `cancel` | withdraws the newest message of the person's the inbox holds (`inputId`, §5.7); with none held it is `stop`, which while an ask waits rejects it |
 | `command` | one of the agent's `voiceCommands` | nothing; `command` names it with its arguments and the page carries it out |
 | `answer` | an ask waits on the person and the utterance is a clear yes or no | answers it `once` or `reject` as `POST .../permissions/{requestId}` does, with the answer's `source` set to `voice` (`requestId`, `turnId`) |
-| `unclear` | an ask waits and the utterance is neither | the ask keeps waiting; `say` puts it again, at most twice per ask, then it is left to the buttons and `say` is absent |
+| `unclear` | an answer is awaited and was not given: an ask waits and the utterance is neither a yes nor a no, or is `unheard`; or the last turn ended with a `question`, no turn runs, and the utterance is `unheard` | the ask or the question keeps waiting. `say` asks again with no model: for an ask, `Sorry, I didn't catch that. <the ask's title>? Say yes or no.` (`requestId`, `turnId`); for a question, `Sorry, I didn't catch that. Could you say it again?`. Each ask and each question is asked again at most twice, counting unclear words and unheard speech alike; after that `say` is absent and the ask is left to the buttons, the question to the chat |
 | `question` | the conversation's last turn ended with a `question` and no turn runs | opens a turn whose `answers` carry the utterance as the free-text answer to the question's first question (§5.5) (`turnId`) |
 | `steer` | a turn runs on the conversation | holds it as `delivery: "steer"` (§5.7) (`inputId`, `turnId`) |
 | `turn` | otherwise | opens a turn with it as the prompt, `switches.voiceStyle`, the session's `speak` and `speechFormat` (`turnId`) |
@@ -2172,7 +2181,7 @@ each segment in this order:
 
 **What is refused**, as `400 bad-request`: `endOfTurn` or `audioMs` in a session not opened with `client-verdict`; one of
 them without the other; `endOfTurn` outside 0 to 1, or a negative `audioMs`; a verdict on a settle; a recording in a
-`client-verdict` session.
+`client-verdict` session; `unheard` with `text`, `endOfTurn`, `audioMs` or `continues`.
 
 **A provisional turn only reads.** A call to a tool of class `write` or `reversible`, the agent's and the harness's own
 (remember, schedule, monitor, drawing, writing files), waits before anything of it is announced (no `tool.started`), asked or run, until

@@ -121,9 +121,10 @@ internal static class VoiceEndpoints
         else if (type.StartsWith(Json, StringComparison.OrdinalIgnoreCase))
         {
             var meta = await HarnessEndpoints.ReadAsync(http, AgentContractsJsonContext.Default.VoiceUtterance);
-            if (meta is null || (meta.Text is null && meta.Continues is null))
+            if (meta is null || (meta.Text is null && meta.Continues is null && meta.Unheard != true))
                 return HarnessEndpoints.Refusal(
-                    StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body is neither a recording, an utterance with text nor a settle.");
+                    StatusCodes.Status400BadRequest, HarnessErrors.BadRequest,
+                    "The body is neither a recording, an utterance with text, an unheard one nor a settle.");
             outcome = await desk.HearAsync(plugin, subject, meta, http.RequestAborted);
         }
         else
