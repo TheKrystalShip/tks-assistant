@@ -12975,7 +12975,7 @@
           },
           "endpointing": {
             "type": "string",
-            "description": "One of VoiceEndpointing: the client sends segments and settles, and the harness judges where a turn ends. Absent: the client cuts whole utterances. The session answers VoiceEndpointingSettings? VoiceSession.Endpointing when the harness does judge.",
+            "description": "One of VoiceEndpointing: the client sends segments and settles, and the harness judges where a turn ends, on its speech daemon\u0027s verdict or on the client\u0027s. Absent: the client cuts whole utterances. The session answers VoiceEndpointingSettings? VoiceSession.Endpointing when the harness does judge.",
             "nullable": true
           }
         },
@@ -13173,9 +13173,21 @@
             "type": "string",
             "description": "The utteranceId this utterance carries on, the newest the client holds of the utterance still open. One that names no utterance of the session is \u0060400 bad-request\u0060. With no text it is a settle: the client has been quiet for fallbackMs, and what the harness holds of the utterance is final.",
             "nullable": true
+          },
+          "endOfTurn": {
+            "type": "number",
+            "description": "The client\u0027s end-of-turn probability, 0 to 1, for the whole utterance\u0027s audio so far: every segment from the one that began the utterance to this one, joined by the client, since the harness holds no audio of a text utterance. \u0060text\u0060 is this segment\u0027s words alone; the harness joins them to what it holds. Given only in a session opened with \u0060client-verdict\u0060, always with \u0060audioMs\u0060, and never on a settle.",
+            "format": "double",
+            "nullable": true
+          },
+          "audioMs": {
+            "type": "integer",
+            "description": "How long the audio \u0060endOfTurn\u0060 judged is, in milliseconds: the joined audio of the utterance so far. The harness routes the utterance as complete and final once it reaches the ceiling. Given with \u0060endOfTurn\u0060 and only with it.",
+            "format": "int32",
+            "nullable": true
           }
         },
-        "description": "The body of \u0060POST /people/{subject}/voice/utterances\u0060 when the utterance is text: from an on-device recogniser, or a client that already holds a transcript. The same route takes the recording itself as \u0060audio/L16; rate=16000\u0060, with the utterance it carries on in voiceContinuesHeader. Typed text is always a complete utterance."
+        "description": "The body of \u0060POST /people/{subject}/voice/utterances\u0060 when the utterance is text: from an on-device recogniser, or a client that already holds a transcript. The same route takes the recording itself as \u0060audio/L16; rate=16000\u0060, with the utterance it carries on in voiceContinuesHeader. Text with no \u0060endOfTurn\u0060 is typed, and always a complete utterance; text with one is a spoken segment the client judged, in a session opened with \u0060client-verdict\u0060."
       }
     },
     "securitySchemes": {

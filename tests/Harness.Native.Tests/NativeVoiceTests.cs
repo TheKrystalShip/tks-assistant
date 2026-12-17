@@ -58,9 +58,11 @@ public sealed class NativeVoiceTests : IDisposable
             new VoiceOpenCall(Plugin, Subject, new VoiceOpen { ConversationId = conversation, Opener = VoiceOpeners.Button }),
             NativeJsonContext.Default.VoiceOpenCall, NativeJsonContext.Default.VoiceSessionReply);
 
-    private Task<VoiceOutcomeReply> HearAsync(string text) =>
+    private Task<VoiceOutcomeReply> HearAsync(string text) => HearAsync(new VoiceUtterance { Text = text });
+
+    private Task<VoiceOutcomeReply> HearAsync(VoiceUtterance utterance) =>
         CallAsync(
-            "voice.utterance", new VoiceUtteranceCall(Plugin, Subject, new VoiceUtterance { Text = text }),
+            "voice.utterance", new VoiceUtteranceCall(Plugin, Subject, utterance),
             NativeJsonContext.Default.VoiceUtteranceCall, NativeJsonContext.Default.VoiceOutcomeReply);
 
     private async Task<string> RegisterAsync(params VoiceCommand[] commands)
@@ -167,5 +169,46 @@ public sealed class NativeVoiceTests : IDisposable
         opened.Error.Should().BeNull();
         opened.Session!.Endpointing.Should().BeNull();
         (await HearAsync("")).Outcome!.Became.Should().Be(VoiceBecame.Empty);
+    }
+
+    [Fact]
+    public async Task AnAppThatGivesTheVerdict_IsGivenEndpointing_AndItsSegmentsAreHeldJoinedAndSettledInTheApp()
+    {
+        await RegisterAsync();
+
+        var opened = await CallAsync(
+            "voice.open",
+            new VoiceOpenCall(
+                Plugin, Subject, new VoiceOpen { ConversationId = "c1", Opener = VoiceOpeners.Button, Endpointing = VoiceEndpointing.ClientVerdict }),
+            NativeJsonContext.Default.VoiceOpenCall, NativeJsonContext.Default.VoiceSessionReply);
+        opened.Session!.Endpointing.Should().BeEquivalentTo(new VoiceEndpointingSettings { StopMs = 200, FallbackMs = 2000 });
+
+        var held = (await HearAsync(new VoiceUtterance { Text = "what time", EndOfTurn = 0.1, AudioMs = 700 })).Outcome!;
+        (held.Became, held.Provisional).Should().Be((VoiceBecame.Pending, true));
+
+        _engine.Answers.Enqueue([new(Text: "It is half past nine."), new(Done: true, PromptTokens: 50, ResponseTokens: 6)]);
+        var turn = (await HearAsync(new VoiceUtterance { Text = "is it", EndOfTurn = 0.92, AudioMs = 1300, Continues = held.UtteranceId })).Outcome!;
+        (turn.Became, turn.Heard, turn.Provisional).Should().Be((VoiceBecame.Turn, "what time is it", true));
+
+        var settled = (await HearAsync(new VoiceUtterance { Continues = turn.UtteranceId })).Outcome!;
+        (settled.Became, settled.TurnId, settled.Provisional).Should().Be((VoiceBecame.Settled, turn.TurnId, false));
+    }
+
+    [Fact]
+    public async Task AVerdict_IsRefused_WhereTheSessionDidNotAskForTheClients_OrWhereItIsNoProbability()
+    {
+        await RegisterAsync();
+        await OpenAsync();
+
+        (await HearAsync(new VoiceUtterance { Text = "what time is it", EndOfTurn = 0.9, AudioMs = 900 })).Error!.Error
+            .Should().Be(HarnessErrors.BadRequest, "the session was opened with no endpointing");
+
+        await CallAsync(
+            "voice.open",
+            new VoiceOpenCall(
+                Plugin, Subject, new VoiceOpen { ConversationId = "c1", Opener = VoiceOpeners.Button, Endpointing = VoiceEndpointing.ClientVerdict }),
+            NativeJsonContext.Default.VoiceOpenCall, NativeJsonContext.Default.VoiceSessionReply);
+        (await HearAsync(new VoiceUtterance { Text = "what time is it", EndOfTurn = 1.2, AudioMs = 900 })).Error!.Error
+            .Should().Be(HarnessErrors.BadRequest);
     }
 }

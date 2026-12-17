@@ -1030,11 +1030,11 @@ activity, the end of a turn and playback; the harness decides what each utteranc
 
 | Route | Request | Answer |
 |---|---|---|
-| `PUT /voice` | `{ conversationId, opener, speak?, speechFormat? }`; `opener` is `button` or `trigger`. Whether the person may draw or manage the knowledge, and their name, are set by the front from their tokens, as for a turn; a page cannot grant them | `VoiceSession` `{ sessionId, conversationId, opener, openedAt, speak, speechFormat, commands }`; moves the session when one is open |
+| `PUT /voice` | `{ conversationId, opener, speak?, speechFormat?, endpointing? }`; `opener` is `button` or `trigger`, and `endpointing` is `harness` or `client-verdict`, who measures the verdict the harness judges the end of a turn by. Whether the person may draw or manage the knowledge, and their name, are set by the front from their tokens, as for a turn; a page cannot grant them | `VoiceSession` `{ sessionId, conversationId, opener, openedAt, speak, speechFormat, commands, endpointing? }`; moves the session when one is open |
 | `GET /voice` | | `VoiceSession`, or `404 voice-closed` |
 | `POST /voice/alive` | | `204`, or `409 voice-closed`; any call keeps the session, and one nothing reached for 90 seconds ends `gone` |
 | `DELETE /voice` | | `204` |
-| `POST /voice/utterances` | `Content-Type: audio/L16; rate=16000` (raw 16 kHz mono 16-bit little-endian PCM, with `X-Speech-Vocabulary` as `POST /speech/transcribe` takes it) or `{ text?, language?, continues? }` | `VoiceOutcome` `{ utteranceId, heard, became, turnId?, inputId?, requestId?, command?: { name, args }, say?, provisional? }` |
+| `POST /voice/utterances` | `Content-Type: audio/L16; rate=16000` (raw 16 kHz mono 16-bit little-endian PCM, with `X-Speech-Vocabulary` as `POST /speech/transcribe` takes it) or `{ text?, language?, continues?, endOfTurn?, audioMs? }` | `VoiceOutcome` `{ utteranceId, heard, became, turnId?, inputId?, requestId?, command?: { name, args }, say?, provisional? }` |
 
 - `became` is one of `empty`, `close`, `stop`, `repeat`, `cancel`, `command`, `answer`, `unclear`, `question`, `steer`,
   `turn`. A `turn`, `question` or `steer` names the turn (`turnId`), which the page follows with

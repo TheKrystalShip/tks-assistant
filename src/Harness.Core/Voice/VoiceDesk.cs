@@ -21,10 +21,15 @@ namespace TheKrystalShip.Harness.Voice;
 /// <para>
 /// A segment is routed in this order. (1) A whole-utterance match acts at once, whatever the verdict: the common set, an agent's
 /// command, a yes or no to a waiting ask. (2) Words decide before the verdict: no words is empty, only fillers is held. (3) The
-/// speech daemon's end-of-turn verdict: a turn that is not finished is held as pending, and a finished one is routed, a turn it
-/// opens being provisional. (4) A segment that continues a held utterance is joined to its audio and judged as a whole. (5) A
-/// settle routes a held utterance as complete and final, or makes a provisional turn final. (6) Joined audio at the ceiling is
-/// routed as complete and final. (7) An utterance held when the session ends is dropped, and a provisional turn is cancelled.
+/// end-of-turn verdict: a turn that is not finished is held as pending, and a finished one is routed, a turn it opens being
+/// provisional. (4) A segment that continues a held utterance is joined to it and judged as a whole. (5) A settle routes a held
+/// utterance as complete and final, or makes a provisional turn final. (6) Joined audio at the ceiling is routed as complete and
+/// final. (7) An utterance held when the session ends is dropped, and a provisional turn is cancelled.
+/// </para>
+/// <para>
+/// The verdict is the speech daemon's on the audio the harness holds (<see cref="VoiceEndpointing.Harness"/>), or the client's,
+/// sent with each text segment for the audio the client joined (<see cref="VoiceEndpointing.ClientVerdict"/>): an app's harness
+/// holds no audio. The rules are the same for both; only the measure comes from elsewhere.
 /// </para>
 /// </remarks>
 public sealed class VoiceDesk
@@ -72,7 +77,7 @@ public sealed class VoiceDesk
 
     /// <summary>
     /// Opens the person's session on the conversation, or moves it there. It answers endpointing settings when the client asked
-    /// the harness to judge where a turn ends and the speech daemon gives a verdict.
+    /// the harness to judge where a turn ends and a verdict will come: the client's, or the speech daemon's when it gives one.
     /// </summary>
     public async Task<Answer<VoiceSession>> OpenAsync(string plugin, string subject, VoiceOpen body, CancellationToken cancellationToken)
     {
@@ -84,11 +89,16 @@ public sealed class VoiceDesk
         if (body.SpeechFormat is not null && !SpeechFormats.IsKnown(body.SpeechFormat))
             problems.Add($"speechFormat is {SpeechFormats.Wav} or {SpeechFormats.Pcm}");
         if (body.Endpointing is not null && !VoiceEndpointing.IsKnown(body.Endpointing))
-            problems.Add($"endpointing is {VoiceEndpointing.Harness}");
+            problems.Add($"endpointing is {VoiceEndpointing.Harness} or {VoiceEndpointing.ClientVerdict}");
         if (problems.Count > 0)
             return Answer<VoiceSession>.Refused(HarnessErrors.BadRequest, problems: problems);
 
-        var judges = body.Endpointing == VoiceEndpointing.Harness && await _speech.JudgesAsync(cancellationToken);
+        var judges = body.Endpointing switch
+        {
+            VoiceEndpointing.ClientVerdict => true,
+            VoiceEndpointing.Harness => await _speech.JudgesAsync(cancellationToken),
+            _ => false,
+        };
         var settings = judges
             ? new VoiceEndpointingSettings { StopMs = _options.VoiceStopMs, FallbackMs = _options.VoiceFallbackMs }
             : null;
@@ -129,10 +139,16 @@ public sealed class VoiceDesk
 
     /// <summary>
     /// What the harness does with a text utterance, said in the person's open session; a text with no words and a
-    /// <see cref="VoiceUtterance.Continues"/> is a settle. Typed text is always a complete utterance.
+    /// <see cref="VoiceUtterance.Continues"/> is a settle. Typed text is always a complete utterance; text with the client's
+    /// verdict is a spoken segment, judged as a recording is.
     /// </summary>
     public Task<Answer<VoiceOutcome>> HearAsync(string plugin, string subject, VoiceUtterance utterance, CancellationToken cancellationToken) =>
-        HearAsync(plugin, subject, new Segment(utterance.Text, null, [], utterance.Continues), cancellationToken);
+        HearAsync(
+            plugin, subject,
+            new Segment(
+                utterance.Text, null, [], utterance.Continues,
+                utterance.EndOfTurn is null && utterance.AudioMs is null ? null : new ClientVerdict(utterance.EndOfTurn, utterance.AudioMs)),
+            cancellationToken);
 
     /// <summary>
     /// What the harness does with a recording of 16 kHz mono 16-bit PCM, said in the person's open session. A recording that
@@ -140,11 +156,38 @@ public sealed class VoiceDesk
     /// </summary>
     public Task<Answer<VoiceOutcome>> HearRecordingAsync(
         string plugin, string subject, byte[] pcm, IReadOnlyList<string> vocabulary, string? continues, CancellationToken cancellationToken) =>
-        HearAsync(plugin, subject, new Segment(null, pcm, vocabulary, continues), cancellationToken);
+        HearAsync(plugin, subject, new Segment(null, pcm, vocabulary, continues, null), cancellationToken);
 
-    private sealed record Segment(string? Text, byte[]? Pcm, IReadOnlyList<string> Vocabulary, string? Continues)
+    private sealed record Segment(string? Text, byte[]? Pcm, IReadOnlyList<string> Vocabulary, string? Continues, ClientVerdict? Verdict)
     {
         public bool IsSettle => Text is null && Pcm is null;
+    }
+
+    // What the client measured of a spoken segment's utterance: the end-of-turn probability and the length of the joined audio
+    // it judged. Both are given, or the segment is refused.
+    private sealed record ClientVerdict(double? EndOfTurn, int? AudioMs);
+
+    // Why a segment does not fit its session's endpointing; empty when it does.
+    private static List<string> Misfits(LiveVoice live, Segment segment)
+    {
+        var problems = new List<string>();
+        var clientJudges = live.Opened.Endpointing == VoiceEndpointing.ClientVerdict;
+        if (segment.Pcm is not null && clientJudges)
+            problems.Add($"A session opened with endpointing {VoiceEndpointing.ClientVerdict} takes the client's text, not a recording.");
+        if (segment.Verdict is not { } verdict)
+            return problems;
+
+        if (!clientJudges)
+            problems.Add($"endOfTurn is given only in a session opened with endpointing {VoiceEndpointing.ClientVerdict}.");
+        if (segment.Text is null)
+            problems.Add("A settle carries no verdict.");
+        if (verdict.EndOfTurn is null || verdict.AudioMs is null)
+            problems.Add("endOfTurn and audioMs are given together.");
+        if (verdict.EndOfTurn is { } probability && !(probability >= 0 && probability <= 1))
+            problems.Add("endOfTurn is a probability from 0 to 1.");
+        if (verdict.AudioMs is < 0)
+            problems.Add("audioMs is the length of the utterance's audio in milliseconds, 0 or more.");
+        return problems;
     }
 
     private async Task<Answer<VoiceOutcome>> HearAsync(string plugin, string subject, Segment segment, CancellationToken cancellationToken)
@@ -153,6 +196,8 @@ public sealed class VoiceDesk
             return Answer<VoiceOutcome>.Refused(HarnessErrors.VoiceClosed);
         if (segment.IsSettle && segment.Continues is null)
             return Answer<VoiceOutcome>.Refused(HarnessErrors.BadRequest, "An utterance is a recording or text; a settle names the utterance it settles.");
+        if (Misfits(live, segment) is { Count: > 0 } misfits)
+            return Answer<VoiceOutcome>.Refused(HarnessErrors.BadRequest, string.Join(" ", misfits), problems: misfits);
 
         // One segment changes the session's open utterance at a time.
         await live.Serial.WaitAsync(cancellationToken);
@@ -222,11 +267,21 @@ public sealed class VoiceDesk
         named?.Ids.Add(outcome.UtteranceId);
         var judging = live.Info.Endpointing is not null;
 
-        // Typed text is a complete utterance: it joins what was held as text and is routed as final.
         if (segment.Text is { } text)
         {
+            // A spoken segment the client judged: its words are the segment's, and the verdict and the length are the whole
+            // utterance's, so the harness joins the words and takes the verdict as it is.
+            if (segment.Verdict is { EndOfTurn: { } endOfTurn, AudioMs: { } audioMs })
+            {
+                var judged = new Judged(endOfTurn, AtCeiling(audioMs));
+                return named is null
+                    ? await RouteAsync(plugin, subject, live, outcome, null, text, null, judged.EndOfTurn, judged.AtCeiling, cancellationToken)
+                    : await ContinueOrRouteAsync(plugin, subject, live, outcome, named, text, null, null, null, judged, false, cancellationToken);
+            }
+
+            // Typed text is a complete utterance: it joins what was held as text and is routed as final.
             var heard = named is null ? text : Join(named.Heard, text);
-            return await ContinueOrRouteAsync(plugin, subject, live, outcome, named, text, heard, null, null, true, cancellationToken);
+            return await ContinueOrRouteAsync(plugin, subject, live, outcome, named, text, heard, null, null, null, true, cancellationToken);
         }
 
         var pcm = segment.Pcm!;
@@ -243,13 +298,19 @@ public sealed class VoiceDesk
         var alone = await ReadAsync(pcm, segment.Vocabulary, false, cancellationToken);
         if (alone.Refusal is { } failed)
             return Answer<VoiceOutcome>.Refused(failed);
-        return await ContinueOrRouteAsync(plugin, subject, live, outcome, named, alone.Value.Text, null, pcm, segment.Vocabulary, false, cancellationToken);
+        return await ContinueOrRouteAsync(
+            plugin, subject, live, outcome, named, alone.Value.Text, null, pcm, segment.Vocabulary, null, false, cancellationToken);
     }
 
-    // A segment that carries on the open utterance. `alone` is what the segment says by itself.
+    // The client's verdict on a spoken segment's whole utterance, and whether its joined audio has reached the ceiling.
+    private readonly record struct Judged(double EndOfTurn, bool AtCeiling);
+
+    // A segment that carries on the open utterance. `alone` is what the segment says by itself. The whole is read in one of three
+    // ways: typed text joined as words (`joinedText`), a recording joined to the held audio and read again (`pcm`), or words joined
+    // under the client's verdict (`judged`).
     private async Task<Answer<VoiceOutcome>> ContinueOrRouteAsync(
         string plugin, string subject, LiveVoice live, VoiceOutcome outcome, OpenUtterance? open, string alone, string? joinedText,
-        byte[]? pcm, IReadOnlyList<string>? vocabulary, bool final, CancellationToken cancellationToken)
+        byte[]? pcm, IReadOnlyList<string>? vocabulary, Judged? judged, bool final, CancellationToken cancellationToken)
     {
         if (open is null)
             return await RouteAsync(plugin, subject, live, outcome, null, joinedText ?? alone, null, null, true, cancellationToken);
@@ -295,6 +356,10 @@ public sealed class VoiceDesk
 
         if (joinedText is not null)
             return await RouteAsync(plugin, subject, live, outcome, open, joinedText, null, null, true, cancellationToken);
+
+        if (judged is { } client)
+            return await RouteAsync(
+                plugin, subject, live, outcome, open, Join(open.Heard, alone), null, client.EndOfTurn, client.AtCeiling, cancellationToken);
 
         if (open.Pcm is null)
             return await RouteAsync(plugin, subject, live, outcome, open, Join(open.Heard, alone), null, null, true, cancellationToken);
@@ -414,6 +479,8 @@ public sealed class VoiceDesk
     // ---- reading the audio --------------------------------------------------------------------
 
     private bool AtCeiling(byte[] pcm) => _options.VoiceCeiling > TimeSpan.Zero && pcm.Length >= _options.VoiceCeiling.TotalSeconds * BytesPerSecond;
+
+    private bool AtCeiling(int audioMs) => _options.VoiceCeiling > TimeSpan.Zero && audioMs >= _options.VoiceCeiling.TotalMilliseconds;
 
     private static byte[] Concatenate(byte[] first, byte[] second)
     {

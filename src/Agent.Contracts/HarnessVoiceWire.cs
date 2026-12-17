@@ -5,8 +5,8 @@ using System.Text.Json.Serialization;
 namespace TheKrystalShip.Agent.Contracts;
 
 // A hands-free voice session: one open session per person and agent, on one conversation. The client owns the microphone,
-// voice activity, the end of a turn and playback; the harness decides what each utterance means (a quick command, an answer
-// to an ask, a new turn, a steer, a cancel, a close) and says what it did. docs/harness-protocol.md is the prose. These types
+// voice activity and playback; the harness decides where a spoken turn ends and what each utterance means (a quick command, an
+// answer to an ask, a new turn, a steer, a cancel, a close) and says what it did. docs/harness-protocol.md is the prose. These types
 // follow the compatibility rule of PluginProfile.
 
 /// <summary>How a session came to be opened, in <see cref="VoiceOpen.Opener"/>.</summary>
@@ -59,8 +59,8 @@ public static class VoiceBecame
     public const string Turn = "turn";
 
     /// <summary>
-    /// What was heard so far is not a finished turn: nothing opened, and the harness holds the audio for the segment that
-    /// continues it. <see cref="VoiceOutcome.Heard"/> is the words so far.
+    /// What was heard so far is not a finished turn: nothing opened, and the harness holds it for the segment that continues
+    /// it. <see cref="VoiceOutcome.Heard"/> is the words so far.
     /// </summary>
     public const string Pending = "pending";
 
@@ -68,14 +68,23 @@ public static class VoiceBecame
     public const string Settled = "settled";
 }
 
-/// <summary>Who decides where a turn ends, in <see cref="VoiceOpen.Endpointing"/>.</summary>
+/// <summary>
+/// How the harness judges where a turn ends, in <see cref="VoiceOpen.Endpointing"/>. The harness applies every rule in both; they
+/// differ only in who measures the end-of-turn verdict. The client sends segments and settles, and never says whether a turn is over.
+/// </summary>
 public static class VoiceEndpointing
 {
-    /// <summary>The harness judges: the client sends segments and settles, and never says whether a turn is over.</summary>
+    /// <summary>The harness judges on its speech daemon's verdict, on the audio of the recordings it holds.</summary>
     public const string Harness = "harness";
 
+    /// <summary>
+    /// The harness judges on the client's verdict: the client hears with its own recogniser, runs the end-of-turn model on its own
+    /// audio, and sends each segment as text with <see cref="VoiceUtterance.EndOfTurn"/> and <see cref="VoiceUtterance.AudioMs"/>.
+    /// </summary>
+    public const string ClientVerdict = "client-verdict";
+
     /// <summary>Whether <paramref name="endpointing"/> is one of the choices.</summary>
-    public static bool IsKnown(string? endpointing) => endpointing is Harness;
+    public static bool IsKnown(string? endpointing) => endpointing is Harness or ClientVerdict;
 }
 
 /// <summary>Why a session ended, in <see cref="VoiceClosedEvent.Reason"/>.</summary>
@@ -146,9 +155,9 @@ public sealed record VoiceOpen
     public string? DisplayName { get; set; }
 
     /// <summary>
-    /// One of <see cref="VoiceEndpointing"/>: the client sends segments and settles, and the harness judges where a turn ends.
-    /// Absent: the client cuts whole utterances. The session answers <see cref="VoiceSession.Endpointing"/> when the harness
-    /// does judge.
+    /// One of <see cref="VoiceEndpointing"/>: the client sends segments and settles, and the harness judges where a turn ends, on
+    /// its speech daemon's verdict or on the client's. Absent: the client cuts whole utterances. The session answers
+    /// <see cref="VoiceSession.Endpointing"/> when the harness does judge.
     /// </summary>
     public string? Endpointing { get; set; }
 }
@@ -190,8 +199,9 @@ public sealed record VoiceSession
     public IReadOnlyList<VoiceCommand> Commands { get; set; } = [];
 
     /// <summary>
-    /// Present only when the harness judges where a turn ends: the client asked (<see cref="VoiceOpen.Endpointing"/>) and the speech
-    /// daemon gives a verdict. Absent, every utterance the client sends is a whole one.
+    /// Present only when the harness judges where a turn ends: the client asked (<see cref="VoiceOpen.Endpointing"/>), and either
+    /// the speech daemon gives a verdict (<c>harness</c>) or the client gives it
+    /// (<c>client-verdict</c>). Absent, every utterance the client sends is a whole one.
     /// </summary>
     public VoiceEndpointingSettings? Endpointing { get; set; }
 }
@@ -199,7 +209,9 @@ public sealed record VoiceSession
 /// <summary>
 /// The body of <c>POST /people/{subject}/voice/utterances</c> when the utterance is text: from an on-device recogniser, or a
 /// client that already holds a transcript. The same route takes the recording itself as <c>audio/L16; rate=16000</c>, with the
-/// utterance it carries on in <see cref="HarnessRoutes.VoiceContinuesHeader"/>. Typed text is always a complete utterance.
+/// utterance it carries on in <see cref="HarnessRoutes.VoiceContinuesHeader"/>. Text with no <c>endOfTurn</c> is typed, and
+/// always a complete utterance; text with one is a spoken segment the client judged, in a session opened with
+/// <c>client-verdict</c>.
 /// </summary>
 public sealed record VoiceUtterance
 {
@@ -218,6 +230,20 @@ public sealed record VoiceUtterance
     /// been quiet for <see cref="VoiceEndpointingSettings.FallbackMs"/>, and what the harness holds of the utterance is final.
     /// </summary>
     public string? Continues { get; set; }
+
+    /// <summary>
+    /// The client's end-of-turn probability, 0 to 1, for the whole utterance's audio so far: every segment from the one that began
+    /// the utterance to this one, joined by the client, since the harness holds no audio of a text utterance. <c>text</c> is
+    /// this segment's words alone; the harness joins them to what it holds. Given only in a session opened with
+    /// <c>client-verdict</c>, always with <c>audioMs</c>, and never on a settle.
+    /// </summary>
+    public double? EndOfTurn { get; set; }
+
+    /// <summary>
+    /// How long the audio <c>endOfTurn</c> judged is, in milliseconds: the joined audio of the utterance so far. The harness
+    /// routes the utterance as complete and final once it reaches the ceiling. Given with <c>endOfTurn</c> and only with it.
+    /// </summary>
+    public int? AudioMs { get; set; }
 }
 
 /// <summary>

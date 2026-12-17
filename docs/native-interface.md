@@ -122,11 +122,21 @@ request could not be read.
 | `voice.open` | `{ plugin, subject, open: VoiceOpen }` | `{ session: VoiceSession }` | `PUT /people/{subject}/voice`: opens the person's voice session, or moves it (`docs/harness-protocol.md` §12.1) |
 | `voice.get` | `{ plugin, subject }` | `{ session }` | `GET /people/{subject}/voice`; none open is `voice-closed` |
 | `voice.close` | `{ plugin, subject }` | `{}` | `DELETE /people/{subject}/voice` |
-| `voice.utterance` | `{ plugin, subject, utterance: { text, language?, endOfTurn?, continues? } }` | `{ outcome: VoiceOutcome }` | `POST /people/{subject}/voice/utterances` with text: the app hears with its own recogniser, so the harness takes no audio. A turn it opens (`turnId`) is followed with `turns.follow`; no session is `voice-closed`, no `text` is `bad-request` |
+| `voice.utterance` | `{ plugin, subject, utterance: { text?, language?, continues?, endOfTurn?, audioMs? } }` | `{ outcome: VoiceOutcome }` | `POST /people/{subject}/voice/utterances` with text, or a settle (`{ continues }`): the app hears with its own recogniser, so the harness takes no audio. In a session opened with `endpointing: "client-verdict"` a spoken segment carries the app's verdict on the utterance's joined audio (below). A turn it opens (`turnId`) is followed with `turns.follow`; no session is `voice-closed`, neither `text` nor `continues` is `bad-request` |
 | `approvals.list` | `{ plugin, subject }` | `{ permissions: PermissionList }` | `GET /people/{subject}/permissions` |
 | `approvals.remove` | `{ plugin, subject, id }` | `{}` | `DELETE /people/{subject}/permissions/{id}` |
 | `rules.list` | `{ plugin, subject, conversationId }` | `{ rules: ConversationRuleList }` | `GET /people/{subject}/conversations/{id}/rules` |
 | `rules.set` | `{ plugin, subject, conversationId, rule: { permission, allowed } }` | `{ rules: ConversationRuleList }` | `POST /people/{subject}/conversations/{id}/rules` |
+
+**An app's voice session judges where a turn ends on its own verdict.** The app owns the microphone and hears with its own
+recogniser, segment by segment, and runs the end-of-turn model (Smart Turn's fp32 build, the one the host's speech daemon
+runs) on its own audio. It opens the session with `endpointing: "client-verdict"` and is answered `endpointing:
+{ stopMs, fallbackMs }`. Each segment is `voice.utterance` with `text`, the segment's own words, and `endOfTurn` and
+`audioMs`, the verdict and the length of the utterance's audio from the segment that began it to this one, which the app
+joins itself; a segment that continues a `provisional` outcome names it in `continues`, and `fallbackMs` of quiet after one is
+a settle. The harness applies every rule as it does to the daemon's verdict (`docs/harness-protocol.md` §12.1, "Endpointing").
+`endpointing: "harness"` asks for the daemon's verdict, which an app has none of, so it is answered no endpointing and every
+utterance is whole.
 
 **A reader is the person following.** While a turn has a reader open it counts as followed, as it counts an open
 stream; a turn runs to its end whether or not it has one. `turns.next` answers every frame after

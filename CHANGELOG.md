@@ -3,6 +3,22 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 17.3.0, Harness.Native 13.2.0, Agent.Contracts 10.2.0: a voice session judges on the client's verdict
+
+- `VoiceOpen.Endpointing` takes `client-verdict` beside `harness`: the harness judges where a spoken turn ends on the
+  end-of-turn verdict the client measures, for a client that hears with its own recogniser and holds the audio itself, as an
+  app's in-process harness does. Such a session is always answered `endpointing: { stopMs, fallbackMs }`, with no speech
+  daemon needed.
+- `VoiceUtterance.EndOfTurn` (0 to 1) and `VoiceUtterance.AudioMs` carry the client's verdict on a text segment. `text` is
+  the segment's own words; the verdict and the length are for the utterance's whole audio so far, which the client joins.
+  Every rule is `Harness.Core`'s, applied as to the daemon's verdict: words before the verdict, the threshold, held and
+  provisional turns, the settle, and the ceiling, measured by `audioMs`. Text with no verdict stays typed and complete.
+- `400 bad-request` refuses a verdict in a session not opened `client-verdict`, one of the two fields without the other, a
+  verdict outside 0 to 1 or a negative length, a verdict on a settle, and a recording in a `client-verdict` session.
+- The native `voice.utterance` takes a settle (`{ continues }` with no text), which an app's judged session needs.
+- The endpointing tests run one rule table under both sources of the verdict. `docs/harness-protocol.md`,
+  `docs/native-interface.md`, `docs/wire-contract.md` and `docs/harness-openapi.json` follow.
+
 ## TheKrystalShip.Harness 17.2.0, Harness.Native 13.1.0, Llm 31.4.0, Agent 11.5.0, Agent.Contracts 10.1.0, Agent.Mcp.Core 1.1.0, Agent.Mcp 3.2.0: the loop guard owns repeated failures, and a refusal is no failure
 
 - The loop guard's same-tool failure warning fires at a tool's second failure in a turn, whatever the arguments
