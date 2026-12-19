@@ -39,9 +39,9 @@ public class SpeechTests
         await response.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.HarnessError);
 
     private static async Task<HttpResponseMessage> TranscribeAsync(
-        HarnessFixture fx, byte[] pcm, string? vocabulary = null, string? key = HarnessFixture.KgsmKey)
+        HarnessFixture fx, byte[] pcm, string? vocabulary = null, string agent = "kgsm")
     {
-        using var client = fx.Client(key);
+        using var client = fx.Client(agent);
         using var request = new HttpRequestMessage(HttpMethod.Post, HarnessRoutes.SpeechTranscribe) { Content = Body(pcm) };
         if (vocabulary is not null)
             request.Headers.TryAddWithoutValidation(HarnessRoutes.SpeechVocabularyHeader, vocabulary);
@@ -367,17 +367,17 @@ public class SpeechTests
     }
 
     [Fact]
-    public async Task The_speech_routes_need_a_plugin_key()
+    public async Task The_speech_routes_name_their_plugin()
     {
         await using var fx = new HarnessFixture(speech: new FakeSpeechBackend());
         using var anonymous = fx.Client(null);
 
-        (await anonymous.GetAsync(HarnessRoutes.Speech)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
-        (await anonymous.PostAsync(HarnessRoutes.SpeechWake, null)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
-        (await anonymous.PostAsync(HarnessRoutes.SpeechTranscribe, Body(Audio(2)))).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
-        (await anonymous.PostAsync(HarnessRoutes.SpeechScan, Body(Audio(2)))).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await anonymous.GetAsync(HarnessRoutes.Speech)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await anonymous.PostAsync(HarnessRoutes.SpeechWake, null)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await anonymous.PostAsync(HarnessRoutes.SpeechTranscribe, Body(Audio(2)))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await anonymous.PostAsync(HarnessRoutes.SpeechScan, Body(Audio(2)))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await anonymous.PostAsync(HarnessRoutes.SpeechSay, JsonContent.Create(new SpeechSayRequest { Text = "hi" }, AgentContractsJsonContext.Default.SpeechSayRequest)))
-            .StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
     // ---- wake ---------------------------------------------------------------------------------
@@ -665,9 +665,9 @@ public class SpeechTests
     // ---- saying -------------------------------------------------------------------------------
 
     private static async Task<HttpResponseMessage> SayAsync(
-        HarnessFixture fx, string text, string format = SpeechFormats.Wav, string? key = HarnessFixture.KgsmKey, bool markdown = false)
+        HarnessFixture fx, string text, string format = SpeechFormats.Wav, string agent = "kgsm", bool markdown = false)
     {
-        using var client = fx.Client(key);
+        using var client = fx.Client(agent);
         return await client.PostAsync(
             HarnessRoutes.SpeechSay,
             JsonContent.Create(new SpeechSayRequest { Text = text, Format = format, Markdown = markdown }, AgentContractsJsonContext.Default.SpeechSayRequest));
@@ -739,7 +739,7 @@ public class SpeechTests
         var speech = new FakeSpeechBackend();
         await using var fx = new HarnessFixture(speech: speech);
 
-        (await SayAsync(fx, "Hello.", key: HarnessFixture.MoviesKey)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await SayAsync(fx, "Hello.", agent: "movies")).StatusCode.Should().Be(HttpStatusCode.OK);
 
         speech.Said.Single().Voice.Should().BeNull();
     }

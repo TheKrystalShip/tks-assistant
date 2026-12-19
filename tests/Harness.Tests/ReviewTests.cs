@@ -13,20 +13,20 @@ public class ReviewTests
 
     private static async Task<long> SpeakAsync(
         HarnessFixture fx, string hash, string subject, string name, string conversation, string prompt,
-        LlmUsage? usage = null, string? key = HarnessFixture.KgsmKey)
+        LlmUsage? usage = null, string agent = "kgsm")
     {
         fx.Scheduler.Enqueue(Steps.Say("ok", usage: usage));
         await using var stream = await fx.OpenTurnAsync(
-            hash, messageId: Guid.NewGuid().ToString("N"), prompt: prompt, conversation: conversation, key: key,
+            hash, messageId: Guid.NewGuid().ToString("N"), prompt: prompt, conversation: conversation, agent: agent,
             shape: r => r.Person = new TurnPerson { Subject = subject, DisplayName = name });
         var frames = await stream.ReadToEndAsync();
         return frames.Last().Long("recordId");
     }
 
     private static async Task<T> GetAsync<T>(
-        HarnessFixture fx, string path, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> info, string? key = HarnessFixture.KgsmKey)
+        HarnessFixture fx, string path, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> info, string agent = "kgsm")
     {
-        using var client = fx.Client(key);
+        using var client = fx.Client(agent);
         return (await client.GetFromJsonAsync(path, info))!;
     }
 
@@ -130,20 +130,20 @@ public class ReviewTests
         var (fx, _) = await SeededAsync();
         await using var _ = fx;
 
-        (await GetAsync(fx, HarnessRoutes.ReviewPeople, Json.ReviewPeople, HarnessFixture.MoviesKey)).People.Should().BeEmpty();
-        (await GetAsync(fx, HarnessRoutes.ReviewConversations, Json.ReviewConversationList, HarnessFixture.MoviesKey)).Total.Should().Be(0);
-        using var client = fx.Client(HarnessFixture.MoviesKey);
+        (await GetAsync(fx, HarnessRoutes.ReviewPeople, Json.ReviewPeople, "movies")).People.Should().BeEmpty();
+        (await GetAsync(fx, HarnessRoutes.ReviewConversations, Json.ReviewConversationList, "movies")).Total.Should().Be(0);
+        using var client = fx.Client("movies");
         (await client.GetAsync(HarnessRoutes.ReviewConversation("una", "c1"))).StatusCode.Should().Be(HttpStatusCode.NotFound);
-        (await GetAsync(fx, HarnessRoutes.ReviewUsage, Json.ReviewUsage, HarnessFixture.MoviesKey)).Turns.Should().Be(0);
+        (await GetAsync(fx, HarnessRoutes.ReviewUsage, Json.ReviewUsage, "movies")).Turns.Should().Be(0);
     }
 
     [Fact]
-    public async Task The_review_routes_need_a_plugin_key()
+    public async Task The_review_routes_name_their_plugin()
     {
         await using var fx = new HarnessFixture();
-        using var client = fx.Client(key: null);
+        using var client = fx.Client(agent: null);
 
-        (await client.GetAsync(HarnessRoutes.ReviewPeople)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await client.GetAsync(HarnessRoutes.ReviewPeople)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
     // ---- a transcript -------------------------------------------------------------------------

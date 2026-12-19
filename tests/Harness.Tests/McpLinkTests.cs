@@ -52,6 +52,9 @@ public class McpLinkTests
         (Discoveries(world) - before).Should().Be(1, "the connection the first call opened served all three");
     }
 
+    // How often the header source was asked for the headers of a call that acts for nobody, as opening a link is.
+    private static int Openings(McpWorld world) => world.Source.Asked.Count(a => a.Subject is null);
+
     [Fact]
     public async Task A_link_stays_open_across_the_work_ticks_and_only_a_closed_one_is_replaced()
     {
@@ -60,7 +63,7 @@ public class McpLinkTests
         var links = world.Harness.Services.GetRequiredService<Assistant.AgentLinks>();
         var driver = world.Harness.Services.GetRequiredService<Assistant.WorkDriver>();
         var link = await links.LinkAsync("sample", CancellationToken.None);
-        var tokens = world.Identity.Definitions;
+        var opening = Openings(world);
         var discoveries = Discoveries(world);
 
         for (var tick = 0; tick < 3; tick++)
@@ -70,15 +73,15 @@ public class McpLinkTests
         }
 
         link.Closed.Should().BeFalse();
-        world.Identity.Definitions.Should().Be(tokens, "no tick asked the identity provider for another token");
+        Openings(world).Should().Be(opening, "no tick asked the header source for the headers of another link");
         Discoveries(world).Should().Be(discoveries, "no tick discovered again");
 
-        // A link the transport ended is replaced, once, with one token and one discovery, and that one stays.
+        // A link the transport ended is replaced, once, with one question of the source and one discovery, and that one stays.
         await link.DisposeAsync();
         var again = await links.LinkAsync("sample", CancellationToken.None);
         again.Should().NotBeSameAs(link);
         (await links.LinkAsync("sample", CancellationToken.None)).Should().BeSameAs(again);
-        world.Identity.Definitions.Should().Be(tokens + 1);
+        Openings(world).Should().Be(opening + 1);
         Discoveries(world).Should().Be(discoveries + 1);
     }
 
@@ -87,7 +90,6 @@ public class McpLinkTests
     {
         await using var world = new McpWorld();
         var hash = await world.ReadyAsync();
-        await world.Grants.StartAsync(Bo, world.Server.PersonToken(Bo), CancellationToken.None);
         var before = Discoveries(world);
 
         // Neither call is let through until both have been sent, so the two are in flight at the same time.

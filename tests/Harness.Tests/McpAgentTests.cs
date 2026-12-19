@@ -74,7 +74,7 @@ public class McpAgentTests
         var registry = world.Harness.Services.GetRequiredService<ProfileRegistry>();
         registry.Find("sample", first!).Should().NotBeNull("the old family stays for the turns still running on it");
         registry.Current("sample")!.Hash.Should().Be(changed.ProfileHash);
-        world.Identity.Definitions.Should().Be(3, "each read is made with the assistant's own token, which names no person");
+        world.Source.Asked.Count(a => a.Subject is null).Should().Be(3, "each read is made with the headers of a call that names no person");
     }
 
     [Fact]
@@ -82,7 +82,7 @@ public class McpAgentTests
     {
         await using var world = new McpWorld();
         var first = (await world.Definitions.ReadAsync("sample", CancellationToken.None)).ProfileHash;
-        world.Identity.RefuseDefinitions = true;
+        world.Source.Down = true;
 
         var failed = await world.Definitions.ReadAsync("sample", CancellationToken.None);
 
@@ -447,7 +447,7 @@ public class McpAgentTests
     }
 
     [Fact]
-    public async Task Undoing_a_change_after_the_grant_ended_fails_in_words_and_changes_nothing()
+    public async Task Undoing_a_change_the_source_refuses_fails_in_words_and_changes_nothing()
     {
         await using var world = new McpWorld();
         var hash = await world.ReadyAsync();
@@ -456,9 +456,7 @@ public class McpAgentTests
             await stream.ReadToEndAsync();
         using var client = world.Client();
         var held = (await client.GetFromJsonAsync(HarnessRoutes.Changes(McpWorld.Subject, "c1"), AgentContractsJsonContext.Default.HeldChanges))!.Changes.Single();
-        world.Identity.End(McpWorld.Subject);
-        // A product token already out lives its five minutes; the undo is made after it has lapsed.
-        world.Harness.Clock.Advance(TimeSpan.FromMinutes(10));
+        world.Source.Refused[McpWorld.Subject] = FakeHeaderSource.Ended;
 
         var undone = await client.PostAsJsonAsync(
             HarnessRoutes.Confirmation(McpWorld.Subject, held.ConversationId, held.Confirmation.Handle),

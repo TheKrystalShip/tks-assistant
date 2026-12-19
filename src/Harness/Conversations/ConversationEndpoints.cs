@@ -6,7 +6,7 @@ using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Attachments;
-using TheKrystalShip.Harness.Auth;
+using TheKrystalShip.Harness.Callers;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Harness.Turns;
 using TheKrystalShip.Llm.Backends;
@@ -19,7 +19,7 @@ namespace TheKrystalShip.Harness.Conversations;
 
 /// <summary>
 /// A person's conversations under the calling plugin: listing, starting, reading, hiding, rating a turn
-/// and compacting. The plugin names the person by subject; the key names the plugin. A conversation is
+/// and compacting. The caller names the person by subject and the plugin in its header. A conversation is
 /// filed under both (<see cref="ConversationKeys"/>), so an id in a route can only reach a conversation
 /// of that plugin and person.
 /// </summary>
@@ -117,7 +117,7 @@ internal static class ConversationEndpoints
             return NoSubject();
 
         var list = await harness.ListConversationsAsync(
-            FrontAuthentication.AgentOf(http), subject, includeHidden: false, http.RequestAborted);
+            AgentScope.AgentOf(http), subject, includeHidden: false, http.RequestAborted);
         return list.Refusal is { } refusal
             ? HarnessEndpoints.Refusal(refusal)
             : Results.Json(list.Value!, AgentContractsJsonContext.Default.ConversationList);
@@ -147,7 +147,7 @@ internal static class ConversationEndpoints
                 StatusCodes.Status400BadRequest, HarnessErrors.BadRequest,
                 "conversationId is at most 200 characters and holds no '/'.");
 
-        var plugin = FrontAuthentication.AgentOf(http);
+        var plugin = AgentScope.AgentOf(http);
         var key = ConversationKeys.Of(subject, id);
         var created = await store.CreateConversationAsync(plugin, key, http.RequestAborted);
         if (created)
@@ -179,7 +179,7 @@ internal static class ConversationEndpoints
             return HarnessEndpoints.Refusal(
                 StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body is not a branch request.");
 
-        var branched = await harness.BranchConversationAsync(FrontAuthentication.AgentOf(http), subject, id, request, http.RequestAborted);
+        var branched = await harness.BranchConversationAsync(AgentScope.AgentOf(http), subject, id, request, http.RequestAborted);
         if (branched.Refusal is { } refusal)
             return HarnessEndpoints.Refusal(refusal);
         return Results.Json(
@@ -199,7 +199,7 @@ internal static class ConversationEndpoints
             return NoSubject();
 
         var read = await harness.ReadConversationAsync(
-            FrontAuthentication.AgentOf(http), subject, id, clock.GetUtcNow(), http.RequestAborted);
+            AgentScope.AgentOf(http), subject, id, clock.GetUtcNow(), http.RequestAborted);
         return read.Refusal is { } refusal
             ? HarnessEndpoints.Refusal(refusal)
             : Results.Json(read.Value!, AgentContractsJsonContext.Default.ConversationHistory);
@@ -215,7 +215,7 @@ internal static class ConversationEndpoints
         if (Blank(subject))
             return NoSubject();
 
-        var read = await harness.ReadContextAsync(FrontAuthentication.AgentOf(http), subject, id, http.RequestAborted);
+        var read = await harness.ReadContextAsync(AgentScope.AgentOf(http), subject, id, http.RequestAborted);
         return read.Refusal is { } refusal
             ? HarnessEndpoints.Refusal(refusal)
             : Results.Json(read.Value!, AgentContractsJsonContext.Default.ContextBreakdown);
@@ -231,7 +231,7 @@ internal static class ConversationEndpoints
         if (Blank(subject))
             return NoSubject();
 
-        var warm = await harness.WarmConversationAsync(FrontAuthentication.AgentOf(http), subject, id, http.RequestAborted);
+        var warm = await harness.WarmConversationAsync(AgentScope.AgentOf(http), subject, id, http.RequestAborted);
         return warm.Refusal is { } refusal
             ? HarnessEndpoints.Refusal(refusal)
             : Results.Json(warm.Value!, AgentContractsJsonContext.Default.ConversationWarming, statusCode: StatusCodes.Status202Accepted);
@@ -249,7 +249,7 @@ internal static class ConversationEndpoints
         if (Blank(subject))
             return NoSubject();
 
-        var entries = await store.GetHistoryAsync(FrontAuthentication.AgentOf(http), ConversationKeys.Of(subject, id), http.RequestAborted);
+        var entries = await store.GetHistoryAsync(AgentScope.AgentOf(http), ConversationKeys.Of(subject, id), http.RequestAborted);
         // A change a branch inherits is addressed to the conversation that made it, where its decision is recorded.
         var key = ConversationKeys.Of(subject, id);
         var held = entries
@@ -276,7 +276,7 @@ internal static class ConversationEndpoints
             return NoSubject();
 
         return HarnessEndpoints.NoContentOr(
-            await harness.HideConversationAsync(FrontAuthentication.AgentOf(http), subject, id, http.RequestAborted));
+            await harness.HideConversationAsync(AgentScope.AgentOf(http), subject, id, http.RequestAborted));
     }
 
     private static async Task<IResult> FeedbackAsync(
@@ -295,7 +295,7 @@ internal static class ConversationEndpoints
                 StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body is not a feedback request.");
 
         return HarnessEndpoints.NoContentOr(
-            await harness.RateTurnAsync(FrontAuthentication.AgentOf(http), subject, id, recordId, request, http.RequestAborted));
+            await harness.RateTurnAsync(AgentScope.AgentOf(http), subject, id, recordId, request, http.RequestAborted));
     }
 
     // A decision acts on the change: keeping it records that, undoing it calls its undo on the agent's server as the person.
@@ -311,7 +311,7 @@ internal static class ConversationEndpoints
             return NoSubject();
 
         var request = await HarnessEndpoints.ReadAsync(http, AgentContractsJsonContext.Default.ConfirmationOutcomePost);
-        var plugin = FrontAuthentication.AgentOf(http);
+        var plugin = AgentScope.AgentOf(http);
         if (request?.Decision is { } decision)
         {
             var decided = await harness.DecideChangeAsync(plugin, subject, id, handle, decision, http.RequestAborted, request.TimeZone);
@@ -348,7 +348,7 @@ internal static class ConversationEndpoints
         // A reader that sends watch=1 only watches the log; the front keeps one open for each person it serves.
         var watching = http.Request.Query["watch"].ToString() is "1" or "true";
         await TurnStream.WriteAsync(
-            http, events.Follow(FrontAuthentication.AgentOf(http), subject), after, options.Value.Heartbeat, surface: !watching);
+            http, events.Follow(AgentScope.AgentOf(http), subject), after, options.Value.Heartbeat, surface: !watching);
     }
 
     private static async Task<IResult> CompactAsync(
@@ -362,7 +362,7 @@ internal static class ConversationEndpoints
 
         var request = await HarnessEndpoints.ReadAsync(http, AgentContractsJsonContext.Default.CompactRequest);
         var compacted = await harness.CompactAsync(
-            FrontAuthentication.AgentOf(http), subject, id, request?.ProfileHash ?? "", http.RequestAborted);
+            AgentScope.AgentOf(http), subject, id, request?.ProfileHash ?? "", http.RequestAborted);
         return compacted.Refusal is { } refusal
             ? HarnessEndpoints.Refusal(refusal)
             : Results.Json(compacted.Value!, AgentContractsJsonContext.Default.CompactionResult);

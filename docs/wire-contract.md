@@ -20,9 +20,9 @@ answers `401 unauthorized` without a valid one. The front exchanges it at the id
 token of the same person (RFC 8693), remembers the answer until it expires, and opens the agent whose audience the
 provider says the site's token carried: **a site's token opens its own agent and no other**, whatever the page sends.
 A caller never names an agent, and an agent header or query it sends is not read. The harness never sees the site's
-token. The first time the front sees a person, and again when the harness reports their grant has ended or gone
-unused, it hands the harness their `assistant` token, which starts the grant the agents act under when the person
-is not there. A person who does not hold the agent's product's `assistant.use` is `403 not-entitled`.
+token. The first time the front sees a person, and again when their grant has ended or gone unused, it starts the
+standing grant it holds for them from their `assistant` token: the agents act under it when the person is not there.
+A person who does not hold the agent's product's `assistant.use` is `403 not-entitled`.
 
 A browser client names the person's time zone on every call as `X-Time-Zone`, an IANA id
 (`Europe/Madrid`), absent where the browser names none. A zone the front does not know is no zone.

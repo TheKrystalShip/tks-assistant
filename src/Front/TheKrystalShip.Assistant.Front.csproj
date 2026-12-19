@@ -25,6 +25,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="..\Shared\LocalAddress.cs" Link="Shared\LocalAddress.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="TheKrystalShip.Assistant.Front.Tests" />
   </ItemGroup>
 

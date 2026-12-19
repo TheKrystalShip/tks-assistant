@@ -5,14 +5,12 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-using TheKrystalShip.Harness.Tools;
-
-namespace TheKrystalShip.Harness.Assistant;
+namespace TheKrystalShip.Assistant.Front.Identity;
 
 /// <summary>
-/// The harness's standing grant for each person, and the product tokens made from it. A grant is what lets the harness act
-/// as a person at a product without them present: it is started with the person's live <c>assistant</c> token, kept
-/// durably, and traded for a product's access token whenever a call needs one.
+/// The standing grant the front holds for each person, and the product tokens made from it. A grant is what lets the
+/// harness act as a person at a product without them present: it is started with the person's live <c>assistant</c>
+/// token, kept durably, and traded for a product's access token whenever the harness asks for the headers of a call.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -31,9 +29,9 @@ internal sealed class GrantBook
 {
     private const int StoreAttempts = 3;
 
-    private readonly AuthClient _auth;
+    private readonly GrantClient _auth;
     private readonly GrantStore _store;
-    private readonly AssistantOptions _options;
+    private readonly FrontOptions _options;
     private readonly TimeProvider _clock;
     private readonly ILogger<GrantBook> _logger;
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _locks = new(StringComparer.Ordinal);
@@ -43,7 +41,7 @@ internal sealed class GrantBook
     private readonly ConcurrentDictionary<(string Subject, string Audience), (string Token, DateTimeOffset Until)> _tokens = new();
 
     public GrantBook(
-        AuthClient auth, GrantStore store, IOptions<AssistantOptions> options, TimeProvider clock, ILogger<GrantBook> logger)
+        GrantClient auth, GrantStore store, IOptions<FrontOptions> options, TimeProvider clock, ILogger<GrantBook> logger)
     {
         _auth = auth;
         _store = store;
@@ -54,30 +52,18 @@ internal sealed class GrantBook
             _grants[grant.Subject] = grant;
     }
 
-    /// <summary>Raised, with the person's subject, when a grant is started: what waited on the person can go on.</summary>
-    public event Action<string>? Started;
-
     /// <summary>Whether the person's grant is held and has not ended.</summary>
     public bool Holds(string subject) => _grants.TryGetValue(subject, out var grant) && grant.EndedAt is null;
 
-    /// <summary>Where the person's grant stands, which never carries the grant itself.</summary>
-    public Agent.Contracts.GrantState StateOf(string subject) =>
-        _grants.TryGetValue(subject, out var grant)
-            ? new Agent.Contracts.GrantState
-            {
-                Active = grant.EndedAt is null,
-                StartedAt = grant.StartedAt,
-                UsedAt = grant.UsedAt,
-                EndedAt = grant.EndedAt,
-                EndedBecause = grant.EndedBecause,
-            }
-            : new Agent.Contracts.GrantState();
+    /// <summary>When the person's grant was last started or used; null when none is held, or it has ended.</summary>
+    public DateTimeOffset? LastUsed(string subject) =>
+        _grants.TryGetValue(subject, out var grant) && grant.EndedAt is null ? grant.UsedAt : null;
 
     /// <summary>
     /// Starts the person's grant from a live <c>assistant</c> access token of theirs, which also renews a grant they hold:
     /// a newer grant ends the older at the provider. The token must be the named person's.
     /// </summary>
-    /// <exception cref="AuthException">The provider refused the token, or could not be reached.</exception>
+    /// <exception cref="GrantException">The provider refused the token, or could not be reached.</exception>
     /// <exception cref="ArgumentException">The token is not a token of <paramref name="subject"/>.</exception>
     public async Task StartAsync(string subject, string accessToken, CancellationToken cancellationToken)
     {
@@ -85,55 +71,47 @@ internal sealed class GrantBook
             throw new ArgumentException("The token is not the person's.", nameof(accessToken));
 
         using var _ = await LockAsync(subject, cancellationToken);
-        var issued = await _auth.StartGrantAsync(accessToken, cancellationToken);
+        var issued = await _auth.StartAsync(accessToken, cancellationToken);
         var now = _clock.GetUtcNow();
         Keep(new GrantRecord { Subject = subject, RefreshToken = issued.Token, StartedAt = now, UsedAt = now });
         ForgetTokens(subject);
         _logger.LogInformation("Started the assistant grant of {Subject}", subject);
-        Started?.Invoke(subject);
     }
 
     /// <summary>
     /// The access token of the product whose audience is <paramref name="audience"/>, as the person. A grant not renewed
     /// for a while is renewed first.
     /// </summary>
-    /// <exception cref="AuthException">
-    /// <see cref="AuthFailure.GrantEnded"/> when the person has no live grant, <see cref="AuthFailure.NotEntitled"/> when
-    /// they no longer hold the product's assistant, and <see cref="AuthFailure.Unavailable"/> when the provider cannot answer.
+    /// <exception cref="GrantException">
+    /// <see cref="GrantFailure.Ended"/> when the person has no live grant, <see cref="GrantFailure.NotEntitled"/> when
+    /// they no longer hold the product's assistant, and <see cref="GrantFailure.Unavailable"/> when the provider cannot answer.
     /// </exception>
-    public async Task<string> ProductTokenAsync(string subject, string audience, CancellationToken cancellationToken)
+    public async Task<(string Token, DateTimeOffset Until)> ProductTokenAsync(string subject, string audience, CancellationToken cancellationToken)
     {
         using var _ = await LockAsync(subject, cancellationToken);
         var now = _clock.GetUtcNow();
         if (_tokens.TryGetValue((subject, audience), out var cached) && cached.Until > now)
-            return cached.Token;
+            return cached;
 
         if (!_grants.TryGetValue(subject, out var grant) || grant.EndedAt is not null)
-            throw new AuthException(AuthFailure.GrantEnded, "The person has no assistant grant.");
+            throw new GrantException(GrantFailure.Ended, "The person has no assistant grant.");
 
         try
         {
-            if (now - grant.UsedAt >= _options.GrantRenewAfter)
+            if (now - grant.UsedAt >= _options.GrantRotateAfter)
                 grant = await RenewAsync(grant, cancellationToken);
 
             var issued = await _auth.ProductTokenAsync(grant.RefreshToken, audience, cancellationToken);
             var until = _clock.GetUtcNow() + issued.Lifetime - _options.TokenSkew;
             _tokens[(subject, audience)] = (issued.Token, until);
             Keep(grant with { UsedAt = _clock.GetUtcNow() });
-            return issued.Token;
+            return (issued.Token, until);
         }
-        catch (AuthException ex) when (ex.Failure == AuthFailure.GrantEnded)
+        catch (GrantException ex) when (ex.Failure == GrantFailure.Ended)
         {
             End(grant, ex.Message);
             throw;
         }
-    }
-
-    /// <summary>Ends the person's grant as the harness learned it had ended elsewhere.</summary>
-    public void Ended(string subject, string because)
-    {
-        if (_grants.TryGetValue(subject, out var grant) && grant.EndedAt is null)
-            End(grant, because);
     }
 
     // The provider spends the refresh token it is given and answers the next one, so the answer is held and persisted before
@@ -141,7 +119,7 @@ internal sealed class GrantBook
     // refuses as an ended grant ends it here, and the person is asked to sign in.
     private async Task<GrantRecord> RenewAsync(GrantRecord grant, CancellationToken cancellationToken)
     {
-        var issued = await _auth.RenewGrantAsync(grant.RefreshToken, cancellationToken);
+        var issued = await _auth.RenewAsync(grant.RefreshToken, cancellationToken);
         var renewed = grant with { RefreshToken = issued.Token, UsedAt = _clock.GetUtcNow() };
         _grants[grant.Subject] = renewed;
         Keep(renewed);
@@ -224,7 +202,7 @@ internal sealed class GrantBook
         {
             var payload = parts[1].Replace('-', '+').Replace('_', '/');
             payload = payload.PadRight(payload.Length + (4 - payload.Length % 4) % 4, '=');
-            return JsonSerializer.Deserialize(Convert.FromBase64String(payload), AssistantJsonContext.Default.TokenClaims)?.Subject;
+            return JsonSerializer.Deserialize(Convert.FromBase64String(payload), AuthJsonContext.Default.TokenClaims)?.Sub;
         }
         catch (Exception ex) when (ex is FormatException or JsonException)
         {

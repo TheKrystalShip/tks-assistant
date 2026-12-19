@@ -47,9 +47,9 @@ public sealed class ScheduleBook
 
     internal ScheduleBook(
         IConversationStore store, PersonEvents events, TurnManager turns, ProfileRegistry registry, TimeProvider clock,
-        ILogger<ScheduleBook> logger, IAgentGrants? grants = null)
+        ILogger<ScheduleBook> logger, IAgentAccess? access = null)
     {
-        _grants = grants;
+        _access = access;
         _store = store;
         _events = events;
         _turns = turns;
@@ -60,7 +60,7 @@ public sealed class ScheduleBook
     }
 
     /// <summary>Raised when a schedule is made or removed, so the clock looks again at what is due.</summary>
-    private readonly IAgentGrants? _grants;
+    private readonly IAgentAccess? _access;
 
     internal event Action? Changed;
 
@@ -354,7 +354,7 @@ public sealed class ScheduleBook
 
     /// <summary>
     /// Fires every schedule of this harness's conversations that is due at <paramref name="now"/>, and answers when the
-    /// next one is due. A schedule whose plugin has no profile here waits for it, as does one whose person has no grant; one
+    /// next one is due. A schedule whose plugin has no profile here waits for it, as does one whose person the harness may not act for; one
     /// whose time passed fires once, late.
     /// </summary>
     internal async Task<DateTimeOffset?> FireDueAsync(DateTimeOffset now, CancellationToken cancellationToken)
@@ -397,14 +397,14 @@ public sealed class ScheduleBook
         var stands = ScheduleTimes.Latest(spec, due, now);
         var late = now - due > ScheduleTimes.Grace;
 
-        // Nothing runs as a person whose grant has ended or who no longer holds the product. The conversation is told
-        // once, and the schedule waits: it fires, late, when the person is back.
-        if (_grants is not null)
+        // Nothing runs as a person the harness may not act for. The conversation is told once, and the schedule waits: it
+        // fires, late, when the person's access is back.
+        if (_access is not null)
         {
-            var standing = await _grants.StandingAsync(state.Plugin, spec.Subject, cancellationToken);
-            if (standing == AgentStanding.Unknown)
+            var access = await _access.AccessAsync(state.Plugin, spec.Subject, cancellationToken);
+            if (access.State == AgentAccessState.Unknown)
                 return;
-            if (standing.SuspendedBecause("schedule") is { } because)
+            if (access.HeldBecause is { } because)
             {
                 if (state.Runs.Count == 0 || state.Runs[^1].Outcome != ScheduleOutcomes.Suspended)
                     await RecordAsync(state, conversationId, new ScheduleRun(spec.Id, stands, now, ScheduleOutcomes.Suspended, because), cancellationToken);
@@ -488,9 +488,9 @@ public sealed class ScheduleBook
     /// Records that a wake waiting in the inbox cannot start because the person cannot be acted for. The wake stays; the
     /// schedule says so once.
     /// </summary>
-    internal async Task SuspendWakeAsync(string plugin, string inputId, AgentStanding standing, CancellationToken cancellationToken)
+    internal async Task SuspendWakeAsync(string plugin, string inputId, AgentAccess access, CancellationToken cancellationToken)
     {
-        if (standing.SuspendedBecause("schedule") is not { } because
+        if (access.HeldBecause is not { } because
             || _turns.QueuedInput(plugin, inputId) is not { Row: { Source: { Kind: InputSources.Schedule } source } row })
             return;
 

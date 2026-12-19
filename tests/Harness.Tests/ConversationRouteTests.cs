@@ -12,7 +12,7 @@ public class ConversationRouteTests
 
     private static async Task SpeakAsync(
         HarnessFixture fx, string hash, string conversation, string prompt, string subject = Una,
-        string messageId = "", string? key = HarnessFixture.KgsmKey)
+        string messageId = "", string agent = "kgsm")
     {
         fx.Scheduler.Enqueue(Steps.Say("ok"));
         await using var stream = await fx.OpenTurnAsync(
@@ -20,15 +20,15 @@ public class ConversationRouteTests
             messageId: messageId.Length > 0 ? messageId : Guid.NewGuid().ToString("N"),
             prompt: prompt,
             conversation: conversation,
-            key: key,
+            agent: agent,
             shape: r => r.Person = new TurnPerson { Subject = subject, DisplayName = subject });
         await stream.ReadToEndAsync();
     }
 
     private static async Task<ConversationList> ListAsync(
-        HarnessFixture fx, string subject = Una, string? key = HarnessFixture.KgsmKey)
+        HarnessFixture fx, string subject = Una, string agent = "kgsm")
     {
-        using var client = fx.Client(key);
+        using var client = fx.Client(agent);
         return (await client.GetFromJsonAsync(HarnessRoutes.Conversations(subject), AgentContractsJsonContext.Default.ConversationList))!;
     }
 
@@ -84,7 +84,7 @@ public class ConversationRouteTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         await SpeakAsync(fx, hash, "c1", "kgsm chat");
 
-        (await ListAsync(fx, key: HarnessFixture.MoviesKey)).Conversations.Should().BeEmpty();
+        (await ListAsync(fx, agent: "movies")).Conversations.Should().BeEmpty();
     }
 
     [Fact]
@@ -278,12 +278,12 @@ public class ConversationRouteTests
     }
 
     [Fact]
-    public async Task A_route_needs_a_key_like_every_other()
+    public async Task A_route_names_its_agent_like_every_other()
     {
         await using var fx = new HarnessFixture();
-        using var client = fx.Client(key: null);
+        using var client = fx.Client(agent: null);
 
-        (await client.GetAsync(HarnessRoutes.Conversations(Una))).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await client.GetAsync(HarnessRoutes.Conversations(Una))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
     [Theory]

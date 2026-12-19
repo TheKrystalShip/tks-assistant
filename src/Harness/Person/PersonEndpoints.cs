@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 
 using TheKrystalShip.Agent.Contracts;
-using TheKrystalShip.Harness.Auth;
+using TheKrystalShip.Harness.Callers;
 
 namespace TheKrystalShip.Harness.Person;
 
@@ -43,7 +43,7 @@ internal static class PersonEndpoints
 
     private static async Task<IResult> ReadAsync(string subject, HttpContext http, [FromServices] LocalHarness harness)
     {
-        var read = await harness.ReadPersonAsync(FrontAuthentication.AgentOf(http), subject, http.RequestAborted);
+        var read = await harness.ReadPersonAsync(AgentScope.AgentOf(http), subject, http.RequestAborted);
         return read.Refusal is { } refusal
             ? HarnessEndpoints.Refusal(refusal)
             : Results.Json(read.Value!, AgentContractsJsonContext.Default.PersonProfile);
@@ -55,12 +55,12 @@ internal static class PersonEndpoints
         if (request is null)
             return HarnessEndpoints.Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body is not a field's value.");
 
-        var written = await harness.WritePersonFactAsync(FrontAuthentication.AgentOf(http), subject, key, request, http.RequestAborted);
+        var written = await harness.WritePersonFactAsync(AgentScope.AgentOf(http), subject, key, request, http.RequestAborted);
         return written.Refusal is { } refusal
             ? HarnessEndpoints.Refusal(refusal)
             : Results.Json(written.Value!, AgentContractsJsonContext.Default.PersonFact);
     }
 
     private static async Task<IResult> ClearFactAsync(string subject, string key, HttpContext http, [FromServices] LocalHarness harness) =>
-        HarnessEndpoints.NoContentOr(await harness.ClearPersonFactAsync(FrontAuthentication.AgentOf(http), subject, key, http.RequestAborted));
+        HarnessEndpoints.NoContentOr(await harness.ClearPersonFactAsync(AgentScope.AgentOf(http), subject, key, http.RequestAborted));
 }

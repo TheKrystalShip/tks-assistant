@@ -13,6 +13,7 @@ using TheKrystalShip.Assistant.Front.Identity;
 using TheKrystalShip.Assistant.Front.Presence;
 using TheKrystalShip.Assistant.Front.Push;
 using TheKrystalShip.Assistant.Front.Relay;
+using TheKrystalShip.Hosting;
 using TheKrystalShip.Notifications;
 
 namespace TheKrystalShip.Assistant.Front;
@@ -45,13 +46,23 @@ public static class FrontHost
 
         // A stream stays open for as long as a turn or a person's page does, so the harness's client has no timeout of its own.
         services.AddSingleton(provider =>
-            new HarnessClient(
-                new HttpClient { BaseAddress = new Uri(provider.GetRequiredService<IOptions<FrontOptions>>().Value.Harness.Address), Timeout = Timeout.InfiniteTimeSpan },
-                provider.GetRequiredService<IOptions<FrontOptions>>()));
+            new HarnessClient(LocalAddress.Client(provider.GetRequiredService<IOptions<FrontOptions>>().Value.Harness.Address, Timeout.InfiniteTimeSpan)));
         services.AddSingleton(provider =>
             new AuthClient(new HttpClient { Timeout = TimeSpan.FromSeconds(15) }, provider.GetRequiredService<IOptions<FrontOptions>>()));
+        services.AddSingleton(provider =>
+            new GrantClient(new HttpClient { Timeout = TimeSpan.FromSeconds(15) }, provider.GetRequiredService<IOptions<FrontOptions>>()));
+        services.AddSingleton(provider =>
+        {
+            var options = provider.GetRequiredService<IOptions<FrontOptions>>().Value;
+            var path = options.GrantsPath.Length > 0 ? options.GrantsPath
+                : options.DataDirectory.Length > 0 ? Path.Combine(options.DataDirectory, "assistant-grants.db")
+                : null;
+            return path is null ? GrantStore.InMemory() : new GrantStore(path);
+        });
+        services.AddSingleton<GrantBook>();
         services.AddSingleton<SignIns>();
         services.AddSingleton<GrantKeeper>();
+        services.AddSingleton<HeaderSource>();
         services.AddSingleton<PresenceBook>();
         services.AddSingleton<FrontEventHub>();
         services.AddSingleton<Notices>();
@@ -69,10 +80,10 @@ public static class FrontHost
 
         var app = builder.Build();
         var options = app.Services.GetRequiredService<IOptions<FrontOptions>>().Value;
-        if (options.Harness.Key.Length == 0)
-            app.Logger.LogError("Front:Harness:Key is not set: the harness will refuse the front and the assistant is unavailable.");
         if (options.Auth.Address.Length == 0 || options.Auth.ClientSecret.Length == 0)
             app.Logger.LogError("Front:Auth is not set: nobody can be signed in.");
+        if (options.GrantsPath.Length == 0 && options.DataDirectory.Length == 0)
+            app.Logger.LogWarning("Neither Front:GrantsPath nor Front:DataDirectory is set: the grants are kept in memory, and a restart holds every person's unwatched work until their next visit.");
 
         app.UseMiddleware<Cors>();
         MapRoutes(app);

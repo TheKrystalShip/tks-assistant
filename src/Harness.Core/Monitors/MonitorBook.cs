@@ -58,14 +58,14 @@ public sealed class MonitorBook
     private readonly TimeProvider _clock;
     private readonly MonitorOptions _options;
     private readonly ILogger<MonitorBook> _logger;
-    private readonly IAgentGrants? _grants;
+    private readonly IAgentAccess? _access;
     private readonly IAgentEvents? _events;
     private readonly PersonEvents? _people;
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _gates = new(StringComparer.Ordinal);
 
     internal MonitorBook(
         IMonitorStore store, TurnManager turns, ProfileRegistry registry, TimeProvider clock, IOptions<HarnessOptions> options,
-        ILogger<MonitorBook> logger, IAgentGrants? grants = null, IAgentEvents? events = null, PersonEvents? people = null)
+        ILogger<MonitorBook> logger, IAgentAccess? access = null, IAgentEvents? events = null, PersonEvents? people = null)
     {
         _store = store;
         _people = people;
@@ -74,7 +74,7 @@ public sealed class MonitorBook
         _clock = clock;
         _options = options.Value.Monitor;
         _logger = logger;
-        _grants = grants;
+        _access = access;
         _events = events;
         turns.Monitors = this;
     }
@@ -738,7 +738,7 @@ public sealed class MonitorBook
                 continue;
             try
             {
-                if (_grants is not null && await _grants.StandingAsync(listed.Plugin, listed.Subject, cancellationToken) != AgentStanding.Active)
+                if (_access is not null && (await _access.AccessAsync(listed.Plugin, listed.Subject, cancellationToken)).State != AgentAccessState.Active)
                     continue;
 
                 using var held = await GateAsync(listed.Plugin, listed.Id, cancellationToken);

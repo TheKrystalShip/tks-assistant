@@ -17,7 +17,7 @@ using ToolClasses = TheKrystalShip.Agent.Contracts.ToolClasses;
 namespace TheKrystalShip.Harness.Assistant;
 
 /// <summary>
-/// Reads each agent's definition from its MCP server, with the assistant's own token, and registers it as the profile the
+/// Reads each agent's definition from its MCP server, with the headers of a call that acts for nobody, and registers it as the profile the
 /// agent's turns run on. A definition is the same for everyone, so an agent is one prompt family: a changed definition has
 /// a new content hash and so a new family, and what was cached for the old one is left to age.
 /// </summary>
@@ -27,7 +27,7 @@ namespace TheKrystalShip.Harness.Assistant;
 /// marks hidden (an undo tool, a storage tool behind the mount) is never offered to the model. A read that fails leaves the profile registered before standing.
 /// </remarks>
 internal sealed class AgentDefinitions(
-    AuthClient auth, AgentLinks links, LocalHarness harness, Profiles.ProfileRegistry registry, IOptions<AssistantOptions> options,
+    AgentHeaders headers, AgentLinks links, LocalHarness harness, Profiles.ProfileRegistry registry, IOptions<AssistantOptions> options,
     TimeProvider clock, ILogger<AgentDefinitions> logger)
 {
     private readonly Lock _gate = new();
@@ -69,7 +69,6 @@ internal sealed class AgentDefinitions(
                 {
                     Id = agent,
                     Name = configured.Name,
-                    Application = configured.Application,
                     ProfileHash = registered.Value,
                     ReadAt = clock.GetUtcNow(),
                 };
@@ -87,10 +86,9 @@ internal sealed class AgentDefinitions(
                 {
                     Id = agent,
                     Name = configured.Name,
-                    Application = configured.Application,
                     ProfileHash = before?.ProfileHash,
                     ReadAt = before?.ReadAt,
-                    Problem = ex is AuthException or InvalidOperationException or McpException or HttpRequestException or JsonException
+                    Problem = ex is AgentRefusedException or InvalidOperationException or McpException or HttpRequestException or JsonException
                         ? ex.Message
                         : ex.GetType().Name,
                 };
@@ -115,13 +113,13 @@ internal sealed class AgentDefinitions(
                 ProfileHash = registry.Current(agent)?.Hash ?? info.ProfileHash,
                 Memory = registry.Current(agent)?.Profile.Memory == false ? false : null,
             }
-            : new AgentInfo { Id = agent, Name = configured.Name, Application = configured.Application };
+            : new AgentInfo { Id = agent, Name = configured.Name };
 
     private async Task<(PluginProfile Profile, TimeSpan Ttl)> DefineAsync(string agent, AgentOptions configured, CancellationToken cancellationToken)
     {
-        var token = await auth.ClientTokenAsync(configured.Audience, cancellationToken);
-        await using var link = await links.ConnectAsync(configured, token.Token, cancellationToken);
-        return await link.RunAsync(new CallScope(token.Token), client => ReadAsync(client, agent, cancellationToken));
+        var opening = await headers.ForAgentAsync(agent, cancellationToken);
+        await using var link = await links.ConnectAsync(configured, opening, cancellationToken);
+        return await link.RunAsync(new CallScope(opening), client => ReadAsync(client, agent, cancellationToken));
     }
 
     private async Task<(PluginProfile Profile, TimeSpan Ttl)> ReadAsync(McpClient client, string agent, CancellationToken cancellationToken)

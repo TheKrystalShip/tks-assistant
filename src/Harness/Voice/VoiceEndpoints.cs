@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Hosting;
 
 using TheKrystalShip.Agent.Contracts;
-using TheKrystalShip.Harness.Auth;
+using TheKrystalShip.Harness.Callers;
 using TheKrystalShip.Harness.Speech;
 using TheKrystalShip.Harness.Voice;
 
@@ -61,25 +61,25 @@ internal static class VoiceEndpoints
         if (body is null)
             return HarnessEndpoints.Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body is not a voice session to open.");
 
-        var opened = await desk.OpenAsync(FrontAuthentication.AgentOf(http), subject, body, http.RequestAborted);
+        var opened = await desk.OpenAsync(AgentScope.AgentOf(http), subject, body, http.RequestAborted);
         return opened.Refusal is { } refusal
             ? HarnessEndpoints.Refusal(StatusCodes.Status400BadRequest, refusal.Error, refusal.Message, refusal.Problems)
             : Results.Json(opened.Value!, AgentContractsJsonContext.Default.VoiceSession);
     }
 
     private static IResult Read(string subject, HttpContext http, [FromServices] VoiceDesk desk) =>
-        desk.Get(FrontAuthentication.AgentOf(http), subject) is { } session
+        desk.Get(AgentScope.AgentOf(http), subject) is { } session
             ? Results.Json(session, AgentContractsJsonContext.Default.VoiceSession)
             : HarnessEndpoints.Refusal(StatusCodes.Status404NotFound, HarnessErrors.VoiceClosed);
 
     private static IResult Close(string subject, HttpContext http, [FromServices] VoiceDesk desk)
     {
-        desk.Close(FrontAuthentication.AgentOf(http), subject);
+        desk.Close(AgentScope.AgentOf(http), subject);
         return Results.NoContent();
     }
 
     private static IResult Alive(string subject, HttpContext http, [FromServices] VoiceDesk desk) =>
-        desk.Alive(FrontAuthentication.AgentOf(http), subject)
+        desk.Alive(AgentScope.AgentOf(http), subject)
             ? Results.NoContent()
             : HarnessEndpoints.Refusal(StatusCodes.Status409Conflict, HarnessErrors.VoiceClosed);
 
@@ -88,7 +88,7 @@ internal static class VoiceEndpoints
         [FromHeader(Name = HarnessRoutes.SpeechVocabularyHeader)] string? vocabulary,
         [FromHeader(Name = HarnessRoutes.VoiceContinuesHeader)] string? continues)
     {
-        var plugin = FrontAuthentication.AgentOf(http);
+        var plugin = AgentScope.AgentOf(http);
         // A session that is not open answers before any audio is read or transcribed.
         if (!desk.Alive(plugin, subject))
             return HarnessEndpoints.Refusal(StatusCodes.Status409Conflict, HarnessErrors.VoiceClosed);

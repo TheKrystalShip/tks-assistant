@@ -43,8 +43,8 @@ restart.
 
 | Key | Meaning |
 |---|---|
-| `Harness__Listen` | The address served, which must be a loopback one: the harness refuses to start otherwise. `http://127.0.0.1:8082` by default. |
-| `Harness__FrontKeysPath` | The front's key file, `/etc/tks-assistant/front-keys` by default. |
+| `Harness__Listen` | The address served: the unit gives `unix:/run/tks-assistant/harness.sock`, in a runtime directory only the service's account enters, since the harness takes no key. A loopback `http://` address is the other choice, for a host no other account runs on; any other address stops the harness at start. |
+| `Assistant__Agents__<id>__HeaderSource` | Where a product's agent takes the headers of each call: the front's socket, `unix:/run/tks-assistant-front/headers.sock`. |
 | `Llm__Endpoint` | The model server, `http://127.0.0.1:8081` by default. |
 | `Llm__LlamaCpp__ApiKey` | The key the model server holds for this harness. |
 
@@ -52,16 +52,6 @@ The conversation store is one SQLite file, `/var/lib/tks-assistant/assistant.db`
 directory. Conversations, memories and the usage ledger are the record and are not written by a deploy.
 
 ## Keys
-
-**The front's keys.** `/etc/tks-assistant/front-keys` holds one `<name> <key>` per line under a `#`
-comment. `setup.sh` creates it with no key, and with none in it the harness refuses every request but `/health`.
-The file is read again whenever it changes, so adding or withdrawing a key needs no restart. Giving the front a key:
-
-```bash
-{ echo "front $(openssl rand -hex 32)"; } | sudo tee -a /etc/tks-assistant/front-keys
-```
-
-The front is given the same key as `Front__Harness__Key`. It holds several keys while one is rotated.
 
 **The model-server key.** The harness presents `Llm__LlamaCpp__ApiKey` to the model server. The same
 key is a line in `/etc/tks-model-server/api-keys` under the comment `# tks-assistant harness`. The model
@@ -91,9 +81,10 @@ nginx and certbot are installed and the name resolves, issues the certificate an
 (`TKS_ASSISTANT_FRONT_HOST`, `assistant.thekrystalship.com` by default).
 
 `/etc/tks-assistant-front/tks-assistant-front.env` is seeded from `front/tks-assistant-front.env.example` once and never
-overwritten; the template documents every key. The front needs a key in the harness's front-keys file, the `assistant`
-client's secret, and one block per agent naming its audience, application and site origin. The notification history, the
-push subscriptions and the people followed live in `/var/lib/tks-assistant-front`.
+overwritten; the template documents every key. The front needs the `assistant` client's secret and one block per agent
+naming its audience, application and site origin. The standing grants, the notification history, the push subscriptions
+and the people followed live in `/var/lib/tks-assistant-front`. The unit serves the header source the harness's product
+agents take their headers from on `/run/tks-assistant-front/headers.sock`, and reaches the harness on its socket.
 
 ```bash
 curl -s 127.0.0.1:8083/health                 # registered: true while the harness holds each agent's definition

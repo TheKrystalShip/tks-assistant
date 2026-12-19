@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Agent.Contracts;
-using TheKrystalShip.Harness.Auth;
+using TheKrystalShip.Harness.Callers;
 using TheKrystalShip.Llm.Conversation;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
@@ -83,7 +83,7 @@ internal static class MemoryEndpoints
 
     private static async Task<IResult> ListAsync(string subject, HttpContext http, [FromServices] LocalHarness harness)
     {
-        var listed = await harness.ListMemoriesAsync(FrontAuthentication.AgentOf(http), subject, http.RequestAborted);
+        var listed = await harness.ListMemoriesAsync(AgentScope.AgentOf(http), subject, http.RequestAborted);
         return listed.Refusal is { } refusal
             ? HarnessEndpoints.Refusal(refusal)
             : Results.Json(listed.Value!, AgentContractsJsonContext.Default.MemoryList);
@@ -102,7 +102,7 @@ internal static class MemoryEndpoints
         if (request is null)
             return Bad("The body is not a memory.");
 
-        var written = await harness.WriteMemoryAsync(FrontAuthentication.AgentOf(http), subject, key, request, http.RequestAborted);
+        var written = await harness.WriteMemoryAsync(AgentScope.AgentOf(http), subject, key, request, http.RequestAborted);
         return written.Refusal is { } refusal
             ? HarnessEndpoints.Refusal(refusal)
             : Results.Json(written.Value!, AgentContractsJsonContext.Default.MemoryEntry);
@@ -110,7 +110,7 @@ internal static class MemoryEndpoints
 
     private static async Task<IResult> ReadAsync(string subject, string key, HttpContext http, [FromServices] LocalHarness harness)
     {
-        var read = await harness.ReadMemoryAsync(FrontAuthentication.AgentOf(http), subject, key, http.RequestAborted);
+        var read = await harness.ReadMemoryAsync(AgentScope.AgentOf(http), subject, key, http.RequestAborted);
         return read.Refusal is { } refusal
             ? HarnessEndpoints.Refusal(refusal)
             : Results.Json(read.Value!, AgentContractsJsonContext.Default.MemoryEntry);
@@ -122,7 +122,7 @@ internal static class MemoryEndpoints
         if (request is null)
             return Bad("The body is an answer: { accept, day? }.");
 
-        var answered = await harness.AnswerMemoryProposalAsync(FrontAuthentication.AgentOf(http), subject, key, request, http.RequestAborted);
+        var answered = await harness.AnswerMemoryProposalAsync(AgentScope.AgentOf(http), subject, key, request, http.RequestAborted);
         return answered.Refusal is { } refusal
             ? HarnessEndpoints.Refusal(refusal)
             : Results.Json(answered.Value!, AgentContractsJsonContext.Default.MemoryEntry);
@@ -131,7 +131,7 @@ internal static class MemoryEndpoints
     // The person is done with the entry: it holds until today in their zone, and no reminder of it is owed.
     private static async Task<IResult> EndAsync(string subject, string key, HttpContext http, [FromServices] LocalHarness harness)
     {
-        var ended = await harness.EndMemoryAsync(FrontAuthentication.AgentOf(http), subject, key, http.RequestAborted);
+        var ended = await harness.EndMemoryAsync(AgentScope.AgentOf(http), subject, key, http.RequestAborted);
         return ended.Refusal is { } refusal
             ? HarnessEndpoints.Refusal(refusal)
             : Results.Json(ended.Value!, AgentContractsJsonContext.Default.MemoryEntry);
@@ -140,14 +140,14 @@ internal static class MemoryEndpoints
     private static async Task<IResult> ReadFileAsync(
         string subject, string key, string fileId, HttpContext http, [FromServices] LocalHarness harness)
     {
-        var read = await harness.ReadMemoryFileAsync(FrontAuthentication.AgentOf(http), subject, key, fileId, http.RequestAborted);
+        var read = await harness.ReadMemoryFileAsync(AgentScope.AgentOf(http), subject, key, fileId, http.RequestAborted);
         return read.Refusal is { } refusal
             ? HarnessEndpoints.Refusal(refusal)
             : Results.Bytes(read.Value!.Bytes, read.Value.MimeType);
     }
 
     private static async Task<IResult> DeleteAsync(string subject, string key, HttpContext http, [FromServices] LocalHarness harness) =>
-        HarnessEndpoints.NoContentOr(await harness.ForgetMemoryAsync(FrontAuthentication.AgentOf(http), subject, key, http.RequestAborted));
+        HarnessEndpoints.NoContentOr(await harness.ForgetMemoryAsync(AgentScope.AgentOf(http), subject, key, http.RequestAborted));
 
     private static IResult Bad(string message) =>
         HarnessEndpoints.Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, message);

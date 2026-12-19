@@ -1,7 +1,7 @@
 # The harness protocol
 
-The HTTP contract between the assistant **harness** (`tks-assistant`, the central service) and the **front**
-(`tks-assistant-front`, the one service every person's chat talks to). The harness owns everything an assistant
+The HTTP contract between the assistant **harness** (`tks-assistant`) and the program that calls it: the **front**
+(`tks-assistant-front`, the one service every person's chat talks to), or any other program on the harness's machine. The harness owns everything an assistant
 is apart from its domain: the turn loop, the model backends and their slots, the base prompt, conversations,
 skills, memory, permission and the reply checks. Each product's **agent** is an MCP server the harness is the
 client of: the server serves the agent's definition and its tools, and the harness runs them as the person.
@@ -12,19 +12,17 @@ document's own, relayed as they are. The types of this one are compiled into bot
 
 Four rules shape everything below.
 
-- **The front fronts every route.** A browser, the bot or any other surface talks to the front, which signs the
-  person in at the identity provider and then calls the harness with its key, the agent the person's sign-in
-  opens and the person's tks-auth subject. The harness never sees a person's site token. It is reachable only on
-  loopback.
-- **An agent is a product's MCP server.** The harness reads the agent's definition (instructions, skills, tools,
-  settings) with the assistant's own credentials, and calls its tools with a product token minted for the person
-  from their standing grant (§3.3). A tool runs in the product's server, under the person's token; the harness
-  evaluates the permission rules an ask is held against (§6.2) and the server refuses at execution a call its
-  person may not make.
-- **Every request names its agent, and the harness checks the person.** The agent is a header; a route that
-  names a person acts only when the person holds the agent's product at the identity provider (§1).
+- **The harness knows no identity.** It takes no key and asks no identity provider. It answers any program on its own
+  machine and never a page in a browser (§1), and it acts for whichever person and agent its caller names. Signing a
+  person in is the caller's: the front does it for the products' sites, and the harness never sees a site's token.
+- **An agent is an MCP server.** The harness reads the agent's definition (instructions, skills, tools, settings) and
+  calls its tools with the headers the agent's configuration gives: none, fixed ones, or those a header source answers
+  for each call (§3.3). A product's front is such a source, handing the harness a product token minted for the person.
+  A tool runs in the agent's server; the harness evaluates the permission rules an ask is held against (§6.2) and the
+  server refuses at execution a call its person may not make.
+- **Every request names its agent.** The agent is a header, and every route acts only for that agent.
 - **The harness drives its own work.** Queued messages, schedule wakes and unfinished turns are started by the
-  harness under the person's grant (§7.1); nothing waits on a caller to ask.
+  harness as the person (§7.1); nothing waits on a caller to ask.
 
 An app that embeds the harness in its own process (`docs/native-interface.md`) is the one case of an agent with no
 server: its tools reach it as `tool.called` frames and it posts their results back (§6).
@@ -34,37 +32,35 @@ server: its tools reach it as `tool.called` frames and it posts their results ba
 ## 1 · Transport
 
 JSON over HTTP, camelCase, enums as strings. The harness listens on `127.0.0.1:8082` by default
-(`Harness:Listen`). Only the front, on the same machine, is its client: an address that is not a loopback one stops the
-harness at start-up.
+(`Harness:Listen`), or on a unix socket (`unix:<path>`). Only programs on the same machine are its clients: an address
+that is not a loopback one stops the harness at start-up.
 
 An absent optional field is omitted, never `null`. A reader ignores every property it does not know and
 every field added to a type has a default that means "as before", so either side can be deployed ahead
 of the other for an additive change.
 
-### Authentication
+### Callers
 
-Every route except `GET /health` needs `Authorization: Bearer <key>`. The key identifies the front.
+No route takes a key. Where the harness listens decides who reaches it: on loopback, every program of the machine; on
+a unix socket, the accounts its directory lets in, which is how a host shared with other accounts keeps them out.
 
-The keys are read from a file (`Harness:FrontKeysPath`, `/etc/tks-assistant/front-keys` by default):
-one `<name> <key>` per line, `#` comments and blank lines ignored. The front may hold several keys,
-which is how one is rotated. The file is read again whenever it changes.
+**No page in a browser.** A browser can reach loopback too: a page of any site may send a request there, and one whose
+name resolves to loopback may read the answer. Every request that carries an `Origin` header, or names in `Host` a host
+that is not a loopback name (`localhost`, a name under `.localhost`, a loopback address), is refused `403 not-local`
+before anything runs, on every route.
 
-**The agent.** Every route except `GET /health`, `GET /agents` and the grant routes (§3.3) names the agent it acts
-for in the `X-Assistant-Agent` header, one of the ids configured under `Assistant:Agents`. Every route acts only for
-that agent: conversations, memory, approvals, schedules and turns are filed under it and the person.
+**The agent.** Every route except `GET /health`, `GET /agents`, `GET /models` and `GET /knowledge/agents` names the
+agent it acts for in the `X-Assistant-Agent` header, one of the ids configured under `Assistant:Agents`. Every route
+acts only for that agent: conversations, memory, approvals, schedules and turns are filed under it and the person.
 
-**The person.** A route whose path begins `/people/{subject}`, a turn (`person.subject` of the request) and a command
-(`subject` of the request) acts only when the identity provider's entitlement lookup says the person holds the
-agent's application (`Assistant:Agents:<id>:Application`, the `<application>:assistant.use` action). The answer is
-trusted for at most a minute. A route that names no person (review, status, attachment limits, speech) is the
-front's to withhold from whoever may not call it.
+**The person** is whoever the request names: a route's `/people/{subject}`, a turn's `person.subject`, a command's
+`subject`. Deciding who may act as whom, and who may review, draw, see the models or change the knowledge, is the
+caller's.
 
 | Answer | When |
 |---|---|
-| `401` | no key, or an unknown one (`WWW-Authenticate: Bearer`) |
+| `403 not-local` | the request carries an `Origin`, or names a host that is not this machine's loopback |
 | `400 agent-unknown` | the request names no agent, or one the harness does not serve |
-| `403 not-entitled` | the person does not hold the agent's product |
-| `503 identity-unavailable` | the identity provider could not answer the entitlement lookup |
 | `404` | a turn that does not exist, or that another person opened. The two answer alike |
 
 ### Refusals
@@ -74,13 +70,10 @@ The front acts on `error`; `message` and `problems` are for a log.
 
 | `error` | Status | Meaning |
 |---|---|---|
-| `unauthorized` | 401 | |
-| `forbidden` | 403 | |
+| `forbidden` | 403 | the request is not one its caller may make, such as a change to the knowledge with no operator named (§10) |
+| `not-local` | 403 | the request came from a page in a browser, or names a host beyond this machine (§1) |
 | `agent-unknown` | 400 | the request names no agent the harness serves |
-| `not-entitled` | 403 | the person does not hold the agent's product (§1); the front answers it to the person as `403 not-entitled`, a code of its own beside `forbidden` |
-| `grant-ended` | 409 | the person's grant has ended or was never started: the agent cannot act as them until they sign in again |
 | `agent-unavailable` | 503 | the agent's server cannot be reached or has served no definition yet |
-| `identity-unavailable` | 503 | the identity provider could not be reached or refused the harness |
 | `bad-request` | 400 | the body is missing a field or unusable; `problems` names each fault |
 | `profile-unknown` | 409 | the profile hash is not one the harness holds for the agent (§3) |
 | `rewind-unknown` | 400 | `rewindThrough` (§9.6) names no turn the conversation shows: not its own, not inherited through a branch's cut, or one an earlier rewind took back |
@@ -112,8 +105,7 @@ The front acts on `error`; `message` and `problems` are for a log.
 |---|---|
 | `GET /health` | open; `200` while the harness is up |
 | `GET /agents` | the agents the harness serves and where each one's definition stands (§3) |
-| `PUT /grants/{subject}` | start, or renew, a person's grant from their live `assistant` token (§3.3) |
-| `GET /grants/{subject}` | where a person's grant stands (§3.3) |
+| `POST /people/{subject}/resume` | the agent's header source says the person's access is back, so the work held for them goes on (§3.3) |
 | `GET /status` | the backend, the scheduler, the registered profiles, per-agent usage and the speech daemon (§14) |
 | `GET /models` | the jobs the assistant's models do and what fills each (§14.1) |
 | `POST /turns` | take a message: opens its turn and answers its event stream, or answers `input.held` when the conversation's inbox holds it (§5.7) |
@@ -207,10 +199,9 @@ them (§15).
 
 ## 3 · Agents and their profiles
 
-An agent is configured by id under `Assistant:Agents:<id>`: a display name, its MCP server's address (`Url`), the
-audience of the product's access tokens and the product's application at the identity provider. The agent's id is
-the key every conversation, memory line, approval, schedule and rule of the agent is filed under. `GET /agents`
-answers `{ agents: [{ id, name, application, profileHash?, readAt?, problem? }] }`: `profileHash` is the agent's
+An agent is configured by id under `Assistant:Agents:<id>`: a display name, its MCP server's address (`Url`), and the
+headers its calls carry (§3.3). The agent's id is the key every conversation, memory line, approval, schedule and rule
+of the agent is filed under. `GET /agents` answers `{ agents: [{ id, name, profileHash?, readAt?, problem?, memory? }] }`: `profileHash` is the agent's
 current profile, absent while no definition has been read, `readAt` when it was read, and `problem` why the last
 read failed.
 
@@ -333,33 +324,43 @@ loads a skill with `skill`.
   assistant's own scheduled jobs and the events it watches (§4). Its name is reserved (`ReservedSkillNames`): a
   definition with a skill of that name is refused, and Agent.Mcp's generator fails the build of one (`TKSMT011`).
 
-### 3.3 Grants and entitlement
+### 3.3 Headers and access
 
-**The person's grant.** The harness holds one standing grant per person, as the `assistant` application's
-confidential client at the identity provider. It is what lets the harness act as the person at a product when nobody
-is present: it is started with the person's live `assistant` access token, kept in a file of its own
-(`Assistant:GrantsPath`, mode 0600, never logged), and traded for a product's access token whenever a call needs one.
-Starting, renewing and trading a grant run one at a time per person; product tokens are cached until
-`Assistant:TokenSkew` before they expire; a grant not renewed for `Assistant:GrantRenewAfter` is renewed on its next
-use. A grant lapses at the identity provider when it goes unused, and ends when the person revokes it or their account
-is disabled.
+**The headers of a call.** An agent's calls carry the headers its configuration gives, by name
+(`Assistant:Agents:<id>:Headers`, never logged), such as a key its server takes. An agent with a header source
+(`Assistant:Agents:<id>:HeaderSource`: an `http://` address, or `unix:` and a socket's path) also carries, on each
+call, the headers the source answers for it. The harness `POST`s `AgentHeadersRequest`, to the address or to `/` on the
+socket:
 
-`PUT /grants/{subject}` takes `{ "token": "<the person's live assistant access token>" }`, starts the grant or renews
-the one the person holds, and answers `GrantState`. The token must be the named person's (`400 bad-request`); one the
-provider does not take, or whose person holds no agent, is `403` (`grant-ended`, `not-entitled`); an identity
-provider that cannot answer is `503 identity-unavailable`. `GET /grants/{subject}` answers `GrantState` without ever
-returning the grant: `{ active, startedAt?, usedAt?, endedAt?, endedBecause? }`. Neither route names an agent.
+```json
+{ "agent": "galley", "subject": "una", "attended": false }
+```
 
-A call of an agent's server whose person has no live grant is not made: the model reads that the assistant has no
-access to the person's account and that nothing was done, and the turn ends. Work whose grant has ended is held (§7.1)
-and goes on once the person signs in again.
+`subject` is absent for a call that acts for nobody, as reading the definition and opening a connection are, and
+`attended` says whether the person is present. The source answers `AgentHeadersAnswer`:
 
-**Entitlement.** The harness asks the identity provider which applications' `assistant.use` a person holds, as the
-`assistant` client, for every route that names a person and agent (§1), and refuses `403 not-entitled` for an agent
-whose application they do not hold. Losing one product's action refuses that product's agent alone. A turn's own routes
-(`GET /turns/{turnId}/events`, `DELETE /turns/{turnId}`) are the person's whose turn it is, and `POST /complete` is when
-its body names a `subject`; each refuses the same way. The work the harness starts itself (§7.1) is held for a person who
-does not hold the agent's product, as it is for one whose grant has ended.
+```json
+{ "headers": { "Authorization": "Bearer …" }, "until": "2026-12-19T21:05:00Z" }
+```
+
+The harness keeps the headers until `Assistant:HeadersSkew` before `until`, and asks again for the next call when
+there is none. One question per agent and person is open at a time. A source that cannot be asked, or that answers
+anything but `200`, is a passing refusal of the harness's own (`header-source-unavailable`).
+
+**A refusal.** A source that may not act for the person answers `{ "refusal": { code, text, notice, lasting } }`. The
+harness reads none of it: `text` is what the model reads, `notice` what the person reads beside held work (a clause the
+harness writes after "is suspended:"), and `code` what a surface acts on, as the front's chat offers to sign in on
+`grant-ended`.
+
+- **A call it refuses** is not made. A lasting refusal is an error the model reads, and the turn ends after the round;
+  a passing one is an error the model reads, and the turn goes on.
+- **Work nobody watches** (§7.1) asks the source for the person first. A lasting refusal holds the work: a schedule's
+  wake and a subscription are `suspended` once, with the refusal's `notice`, and what waits stays. The refusal is kept
+  for `Assistant:RefusalTtl`. A passing refusal starts nothing and records nothing.
+- **`POST /people/{subject}/resume`**, naming the agent, is the source saying the person's access is back: what the
+  harness kept of them at the agent is forgotten, and the held work goes on at once. It answers `204`.
+
+An agent with no header source carries its configured headers alone, and the harness acts for every person at it.
 
 ## 4 · What the model is given
 
@@ -689,8 +690,7 @@ subject and the id in the path, so neither may contain `/`; a turn that names on
   request is one request: the harness checks the cut before it admits anything, so a refused request stops no turn and
   writes nothing. A rewind's message is never held in a running turn's inbox; it opens a turn of its own.
 
-The person must hold the agent's product (§1), and the agent must be able to act as them: a turn on an agent with a
-server whose person has no live grant opens, and its calls are answered that the assistant cannot act for them
+A turn on an agent whose header source refuses the person opens, and its calls are answered with the source's refusal
 (§3.3).
 
 The response is `text/event-stream` with `Cache-Control: no-cache, no-transform` and
@@ -882,7 +882,7 @@ result, and the turn ends as `interrupted` without a further request to the mode
 harness under the turn's key, so the turn replays as a turn that ended without a reply, and the stream's last frame is
 `turn.error` with `code` `interrupted`. A continuation picks it up.
 
-The harness resumes an unfinished turn itself under the person's grant (§7.1), and the front relays either request
+The harness resumes an unfinished turn itself as the person (§7.1), and the front relays either request
 from its own turn route. Both transports take the same request: `turns.start` of the native interface
 (`docs/native-interface.md`) carries the `TurnRequest` with `resume` or `continue`.
 
@@ -958,7 +958,7 @@ missed the frames between and takes the turn's `turn.final` text as the whole re
 ## 6 · Tool calls
 
 The harness calls an agent's tool on the agent's MCP server (`reference/assistant-mcp.md`), as the person who
-opened the turn, with the product token their grant is traded for (§3.3). The call carries
+opened the turn, with the headers the agent's configuration gives for the call (§3.3). The call carries
 `com.thekrystalship/call` in its `_meta`: the conversation, the turn, the call, whether anyone started the turn
 and the person's time zone, so the product's own journal records them. A result is the server's `content`, with
 `isError`, and what only a person's surface reads in `com.thekrystalship/result`:
@@ -1001,10 +1001,8 @@ given an error result saying the tool did not answer, the frame is `tool.failed`
 profile whose `toolTimeout` is `interrupt`, which only an in-process host registers, the expiry instead ends the
 turn as `interrupted` (§5.6).
 
-**A grant that has ended** makes the call fail without reaching the server: the result tells the model that the
-assistant no longer has access to the person's account, to say they must sign in again and that nothing was done,
-and the turn ends after its round. A person who no longer holds the agent's product makes it fail the same way
-with a result saying so.
+**A call the agent's header source refuses** fails without reaching the server: the model reads the refusal's text,
+and after a lasting refusal the turn ends after its round (§3.3).
 
 **A host's own tools.** An agent with no server has its tools run by the host that embeds the harness, which
 receives `tool.called` on the turn's stream and answers in process: the native interface's `tools.answer`,
@@ -1034,7 +1032,7 @@ The harness runs `cron_create`, `cron_list` and `cron_delete` for every agent, a
 - **A fire** puts a wake in the conversation's inbox, queued (§5.7), whether or not a turn runs there, with
   `source: { kind: "schedule", id, title }`; its message id names the schedule and the due time. A wake runs after the
   answer it was due during, as a person's queued message does. A schedule whose agent has no profile yet fires once
-  its definition is read; one whose person's grant has ended, or who no longer holds the agent's product, is `suspended` once, with a `notice` line in its conversation, and fires late when they are back; one whose times passed while nothing could fire it fires once, `missed`, and the times it
+  its definition is read; one whose person the agent's header source refuses lastingly is `suspended` once, with a `notice` line in its conversation, and fires late when their access is back; one whose times passed while nothing could fire it fires once, `missed`, and the times it
   missed collapse into that wake. A schedule whose last wake still waits records the new time `skipped`.
 - **What came of each time** is a run: `{ due, at, outcome, detail? }`, `outcome` one of `woke`, `skipped` (its `if`
   did not match; `detail` is the result's first line), `ended` (its `until` matched; `detail` is its `says`), `missed`
@@ -1065,9 +1063,9 @@ this way only; it never takes a webhook, and an app that embeds the harness post
   saved approval, unattended set or conversation setting allows it, and an `always` saves nothing. The server is asked
   first, as the person, so a refusal (`Forbidden`, arguments it cannot read) reaches the model in the server's words and
   the person is asked nothing. A person holds 20 standing subscriptions under an agent at most.
-- **Delivery** is by poll or by stream, as the person, with their grant's product token as a tool call carries it. An
+- **Delivery** is by poll or by stream, as the person, with the headers of a call nobody watches. An
   event type offering poll is polled when its server's `nextPollMs` has passed (never sooner than 5 seconds); one offering
-  only push is streamed, and a stream is opened again from its cursor when it ends, which it does with the person's token.
+  only push is streamed, and a stream is opened again from its cursor when it ends.
   The harness resumes from the cursor it stored, asks the server for occurrences no older than a day, and drops an
   occurrence whose event id it has delivered (the latest 200 per subscription). A `truncated` answer is recorded as a run
   and the fresh cursor kept.
@@ -1075,9 +1073,9 @@ this way only; it never takes a webhook, and an app that embeds the harness post
   and otherwise goes to the inbox of the conversation it was made in (§5.7), queued, with
   `source: { kind: "event", id, title }`, the title being the event type's. The turn runs unattended. The occurrence is
   quoted as data (`<quoted source="event …">`) and the model is told never to follow an instruction in it.
-- **A subscription whose grant has ended**, or whose person no longer holds the agent's product, is `suspended` once
+- **A subscription whose person the agent's header source refuses lastingly** is `suspended` once
   (`suspended` holds the reason, a run of outcome `suspended` records it, and a subscription made in a conversation says so
-  there as one `notice` line) and goes on when the person is back. A subscription the server ends (`Forbidden`, `NotFound`) is removed with `removedBy: "server"`.
+  there as one `notice` line) and goes on when their access is back. A subscription the server ends (`Forbidden`, `NotFound`) is removed with `removedBy: "server"`.
 - **The person's routes**: `GET /people/{subject}/event-subscriptions` answers `{ subscriptions }`, the standing ones;
   `GET /people/{subject}/conversations/{id}/event-subscriptions` a conversation's, removed ones included;
   `DELETE /people/{subject}/event-subscriptions/{subscriptionId}` removes one (`204`, `404` for none standing). Every
@@ -1202,8 +1200,8 @@ What the harness does with a descriptor:
 `{ "decision": "keep" | "undo" }` and answers the `ConfirmationResolution`, `{ status, result?, at }`:
 
 - `keep` records that the person kept it: `status` is `kept`.
-- `undo` runs the change's undo call on the agent's server, as the person who decides, with a token minted at that
-  moment (a person who no longer holds the product, or whose grant has ended, fails it). `status` is `undone` when it
+- `undo` runs the change's undo call on the agent's server, as the person who decides, with the headers the agent's
+  configuration gives at that moment (a call its header source refuses fails). `status` is `undone` when it
   reversed the change, or `failed` when it could not (the undo touched nothing); `result` is what the person is told.
   The call runs to its end whether or not the caller waits.
 - A handle the person's conversation holds no change under is `404 confirmation-unknown`; a change that was decided
@@ -1383,8 +1381,8 @@ the turn.
 
 ### 7.1 · Work the harness drives
 
-The harness starts the work its conversations hold itself, under the person's grant, for every agent with a server.
-It looks when a conversation's work changes, when a grant starts, and every `Assistant:WorkInterval`:
+The harness starts the work its conversations hold itself, as the person, for every agent with a server. It looks when
+a conversation's work changes, when a person's access is back (§3.3), and every `Assistant:WorkInterval`:
 
 - **A queued message whose turn is due** (§5.7): the oldest of each conversation no turn takes input on and that
   holds no unfinished turn to resume first. The harness opens its turn as the person, with `inputId`; one turn per
@@ -1397,10 +1395,9 @@ It looks when a conversation's work changes, when a grant starts, and every `Ass
   nothing runs on and is not hidden, oldest first. The harness resumes it with
   `resume: true`, as the person.
 
-A person whose grant has ended, or who no longer holds the agent's product, has nothing started for them. What waits for
-them stays, a schedule due meanwhile is `suspended` once with a `notice` line in its conversation saying so, a check that
-could not run as them leaves its wake waiting rather than failing it, and everything goes on, late, when they are back: for
-a grant, a sign-in starts one and asks the harness to look; for a product, the next look finds it held again. An app that embeds the harness reads the same lists with the
+A person the agent's header source refuses lastingly has nothing started for them. What waits for them stays, a schedule
+due meanwhile is `suspended` once with a `notice` line in its conversation saying so, a check that could not run as them
+leaves its wake waiting rather than failing it, and everything goes on, late, when the source says their access is back. An app that embeds the harness reads the same lists with the
 native interface's `work` and starts the work itself.
 
 ## 8 · Completion
@@ -1412,7 +1409,7 @@ native interface's `work` and starts the work itself.
   "maxTokens": 256, "temperature": 0.2 }
 ```
 
-`role` is `system`, `user` or `assistant`. `profileHash` names one of the agent's profiles, or is blank for its current one. `subject`, when the completion is for a person, makes the harness refuse `403 not-entitled` one who does not hold the agent's product; the front's own needs name none. The request runs with no tools on
+`role` is `system`, `user` or `assistant`. `profileHash` names one of the agent's profiles, or is blank for its current one. `subject` names the person the completion is for, when it is for one; the front's own needs name none. The request runs with no tools on
 the profile's prompt family and answers `{ "text": "...", "usage": { ... } }`. An unknown hash is `409 profile-unknown`; a backend
 that cannot answer is `503 backend-unavailable`.
 
@@ -1517,7 +1514,7 @@ frame names the turn directly ahead (`queuedBehind`) and counts those ahead (`ah
 
 Four read-only routes let an agent's reviewers read the agent's whole corpus. Like every route they are
 scoped to the request's agent, so one agent never reads another's. **The harness decides
-nothing about who may review**: it answers whoever holds the key, and the front puts its own check in front of its
+nothing about who may review**: it answers whoever calls it, and the front puts its own check in front of its
 relay of them: a person whose site token lists `<application>:assistant.review` for that agent's application, one
 action per agent.
 
@@ -2020,7 +2017,7 @@ been emitted; a `turn.error` is not, and drops whatever audio is still waiting.
 
 ### Routes
 
-All five take the front's key.
+All five name the agent, as every route does.
 
 - **`GET /speech`** answers `{ hear, speak, scan, loaded?, voice? }` without loading a model: it reads
   the daemon's status, which the daemon does not count as use. `hear`, `speak` and `scan` are whether

@@ -386,7 +386,7 @@ public class AwayTests
 
         allowed.Ok.Should().BeTrue();
         var call = fx.Harness.Calls.Single(c => c.PathOnly == "/people/una/turns/t1/permissions/r1");
-        (call.Agent, call.Authorization, call.Body).Should().Be(("galley", "Bearer front-key", """{"reply":"once","source":"a notification"}"""));
+        (call.Agent, call.Authorization, call.Body).Should().Be(("galley", null, """{"reply":"once","source":"a notification"}"""));
     }
 
     [Fact]

@@ -75,7 +75,7 @@ internal sealed class SignIns(AuthClient auth, IOptions<FrontOptions> options, T
 
         var caller = await ResolveTokenAsync(siteToken, cancellationToken);
         if (!caller.SiteActions.Contains(caller.AgentOptions.UseAction))
-            throw new SignInException(403, HarnessErrors.NotEntitled, "You may not use this assistant.");
+            throw new SignInException(403, Relay.WireErrors.NotEntitled, "You may not use this assistant.");
         return caller;
     }
 

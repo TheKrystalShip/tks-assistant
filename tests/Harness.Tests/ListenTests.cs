@@ -1,6 +1,6 @@
 namespace TheKrystalShip.Harness.Tests;
 
-/// <summary>The harness is reached by the front on this machine alone, and refuses to start on any other address.</summary>
+/// <summary>The harness answers programs on this machine alone, and refuses to start on any other address.</summary>
 public class ListenTests
 {
     [Theory]
@@ -8,7 +8,8 @@ public class ListenTests
     [InlineData("http://localhost:8082")]
     [InlineData("http://[::1]:8082")]
     [InlineData("http://127.0.0.1:8082;http://[::1]:8082")]
-    public void A_loopback_address_is_taken(string listen) =>
+    [InlineData("unix:/run/tks-assistant/harness.sock")]
+    public void A_loopback_address_or_a_socket_is_taken(string listen) =>
         new Action(() => HarnessHost.RequireLoopback(listen)).Should().NotThrow();
 
     [Theory]

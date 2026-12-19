@@ -4346,80 +4346,12 @@
         }
       }
     },
-    "/grants/{subject}": {
-      "put": {
+    "/people/{subject}/resume": {
+      "post": {
         "tags": [
           "agents"
         ],
-        "operationId": "startGrant",
-        "parameters": [
-          {
-            "name": "subject",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/GrantStart"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GrantState"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "get": {
-        "tags": [
-          "agents"
-        ],
-        "operationId": "grant",
+        "operationId": "resume",
         "parameters": [
           {
             "name": "subject",
@@ -4431,15 +4363,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GrantState"
-                }
-              }
-            }
+          "204": {
+            "description": "No Content"
           }
         }
       }
@@ -5391,10 +5316,6 @@
           "name": {
             "type": "string",
             "description": "What a person is shown."
-          },
-          "application": {
-            "type": "string",
-            "description": "The application at the identity provider whose \u0060assistant.use\u0060 action opens the agent."
           },
           "profileHash": {
             "type": "string",
@@ -6807,49 +6728,6 @@
           }
         },
         "description": "The body of the request that rates a turn."
-      },
-      "GrantStart": {
-        "type": "object",
-        "properties": {
-          "token": {
-            "type": "string",
-            "description": "The access token. Never logged and never stored; it is the subject of one exchange."
-          }
-        },
-        "description": "The body of \u0060PUT /people/{subject}/grant\u0060: a live access token of the person for the assistant application, which the harness trades at the identity provider for the person\u0027s standing grant."
-      },
-      "GrantState": {
-        "type": "object",
-        "properties": {
-          "active": {
-            "type": "boolean",
-            "description": "Whether the harness holds a grant for the person that has not ended."
-          },
-          "startedAt": {
-            "type": "string",
-            "description": "When the grant was started.",
-            "format": "date-time",
-            "nullable": true
-          },
-          "usedAt": {
-            "type": "string",
-            "description": "When the identity provider last accepted the grant\u0027s use or renewal.",
-            "format": "date-time",
-            "nullable": true
-          },
-          "endedAt": {
-            "type": "string",
-            "description": "When the grant ended; absent while it has not.",
-            "format": "date-time",
-            "nullable": true
-          },
-          "endedBecause": {
-            "type": "string",
-            "description": "Why it ended, as the identity provider said; absent while it has not.",
-            "nullable": true
-          }
-        },
-        "description": "Where a person\u0027s grant stands. Never carries the grant itself."
       },
       "HarnessError": {
         "type": "object",

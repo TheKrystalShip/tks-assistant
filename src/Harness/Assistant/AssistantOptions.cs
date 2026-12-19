@@ -1,15 +1,12 @@
 namespace TheKrystalShip.Harness.Assistant;
 
 /// <summary>
-/// The harness's side of the assistant service (<c>Assistant</c> section): the identity provider it acts through and the
-/// agents it serves. An agent is one product's assistant, read from the product's MCP server.
+/// The agents the harness serves (<c>Assistant</c> section). An agent is one product's assistant, read from the product's MCP
+/// server and called with the headers its configuration gives.
 /// </summary>
 public sealed class AssistantOptions
 {
     public const string Section = "Assistant";
-
-    /// <summary>How the harness reaches the identity provider as the <c>assistant</c> application's confidential client.</summary>
-    public AuthOptions Auth { get; set; } = new();
 
     /// <summary>The agents the harness serves, by agent id (<c>galley</c>, <c>moviebot</c>, <c>kgsm</c>).</summary>
     public Dictionary<string, AgentOptions> Agents { get; set; } = new(StringComparer.Ordinal);
@@ -20,23 +17,11 @@ public sealed class AssistantOptions
     /// </summary>
     public bool Background { get; set; } = true;
 
-    /// <summary>
-    /// Where the standing grants are kept: a file of its own, readable by the harness's account alone. Empty keeps it
-    /// beside the conversation database.
-    /// </summary>
-    public string GrantsPath { get; set; } = "";
+    /// <summary>How long before a header source's headers stop holding the harness stops using them and asks again.</summary>
+    public TimeSpan HeadersSkew { get; set; } = TimeSpan.FromSeconds(30);
 
-    /// <summary>
-    /// How long a grant goes without the identity provider renewing it before the harness renews it on its next use. The
-    /// provider also counts every product token it mints from the grant as a use, so this only rotates the refresh token.
-    /// </summary>
-    public TimeSpan GrantRenewAfter { get; set; } = TimeSpan.FromDays(1);
-
-    /// <summary>How long a person's entitlement is trusted before the identity provider is asked again; at most a minute.</summary>
-    public TimeSpan EntitlementTtl { get; set; } = TimeSpan.FromSeconds(30);
-
-    /// <summary>How long before a product token expires the harness stops using it and mints another.</summary>
-    public TimeSpan TokenSkew { get; set; } = TimeSpan.FromSeconds(30);
+    /// <summary>How long a refusal by a header source is kept before the source is asked again for the same person.</summary>
+    public TimeSpan RefusalTtl { get; set; } = TimeSpan.FromSeconds(30);
 
     /// <summary>How long after a definition could not be read the harness tries again.</summary>
     public TimeSpan DefinitionRetry { get; set; } = TimeSpan.FromSeconds(30);
@@ -46,19 +31,6 @@ public sealed class AssistantOptions
 
     /// <summary>How often the harness looks for work it is to start itself: queued input, schedule wakes and unfinished turns.</summary>
     public TimeSpan WorkInterval { get; set; } = TimeSpan.FromSeconds(30);
-}
-
-/// <summary>The identity provider (tks-auth) and the <c>assistant</c> client the harness authenticates as.</summary>
-public sealed class AuthOptions
-{
-    /// <summary>The provider's address, such as <c>https://auth.example.com</c>.</summary>
-    public string Address { get; set; } = "";
-
-    /// <summary>The <c>assistant</c> client's id.</summary>
-    public string ClientId { get; set; } = "assistant";
-
-    /// <summary>The client's secret. Held in the environment or a file of the service's own, never in a log.</summary>
-    public string ClientSecret { get; set; } = "";
 }
 
 /// <summary>One agent: a product's assistant.</summary>
@@ -73,9 +45,13 @@ public sealed class AgentOptions
     /// </summary>
     public string Url { get; set; } = "";
 
-    /// <summary>The audience of the product's access tokens: what a token for the agent's server is minted for.</summary>
-    public string Audience { get; set; } = "";
+    /// <summary>Headers sent on every request to the agent's server, by name, such as a key the server takes. Never logged.</summary>
+    public Dictionary<string, string> Headers { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>The product's application id at the identity provider, whose <c>assistant.use</c> action opens the agent.</summary>
-    public string Application { get; set; } = "";
+    /// <summary>
+    /// Where the headers of each call are asked for (<see cref="Agent.Contracts.AgentHeadersRequest"/>): an <c>http://</c>
+    /// address, or <c>unix:</c> and a socket's path. Empty sends <see cref="Headers"/> alone, and the harness acts for every
+    /// person at the agent.
+    /// </summary>
+    public string HeaderSource { get; set; } = "";
 }

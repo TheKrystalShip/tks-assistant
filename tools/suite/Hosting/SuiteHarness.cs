@@ -1,6 +1,5 @@
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using System.Security.Cryptography;
+
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
@@ -10,7 +9,7 @@ using Microsoft.Extensions.Logging;
 
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness;
-using TheKrystalShip.Harness.Auth;
+using TheKrystalShip.Harness.Callers;
 using TheKrystalShip.Harness.Knowledge;
 using TheKrystalShip.Harness.Person;
 using ITextEmbedder = TheKrystalShip.Embedding.ITextEmbedder;
@@ -21,16 +20,14 @@ namespace TheKrystalShip.Assistant.Suite.Hosting;
 /// <summary>Where the in-process harness finds its model and its agent.</summary>
 /// <param name="Agent">The agent's id: what its conversations are filed under.</param>
 /// <param name="McpUrl">The agent's MCP endpoint, the world server's <c>/mcp</c>.</param>
-/// <param name="Application">The agent's application at the identity provider.</param>
-/// <param name="Audience">The audience of the agent's tokens.</param>
-/// <param name="IdentityAddress">The fake identity provider's address.</param>
+/// <param name="HeaderSource">The address of the header source the agent's calls take their headers from.</param>
 /// <param name="ModelEndpoint">The model server.</param>
 /// <param name="ModelKey">The model server's key; never written anywhere but the harness's configuration in memory.</param>
 /// <param name="Family">The model family the server runs.</param>
 /// <param name="Variant">The variant of the family.</param>
 /// <param name="WebSearchDirectory">The recordings a suite conversation's web searches are answered from.</param>
 public sealed record HarnessSetup(
-    string Agent, string McpUrl, string Application, string Audience, string IdentityAddress,
+    string Agent, string McpUrl, string HeaderSource,
     string ModelEndpoint, string ModelKey, string Family, string Variant, string WebSearchDirectory)
 {
     /// <summary>The embedding router, its model and the runner's key of it; null finds memory by words alone.</summary>
@@ -39,20 +36,17 @@ public sealed record HarnessSetup(
 
 /// <summary>
 /// The harness, built as its service builds it, on an in-process test server: its state in a directory of its own that
-/// is deleted when it stops, its model the real model server, its one agent the world server, and its identity provider
-/// the fake one. Its routes are reached through <see cref="Client"/>, as the front reaches them.
+/// is deleted when it stops, its model the real model server, its one agent the world server, and the headers of its
+/// calls the fake source's. Its routes are reached through <see cref="Client"/>, as the front reaches them.
 /// </summary>
 public sealed class SuiteHarness : IAsyncDisposable
 {
     private readonly WebApplication _app;
     private readonly string _root;
-    private readonly string _key;
-
-    private SuiteHarness(WebApplication app, string root, string key, HarnessSetup setup)
+    private SuiteHarness(WebApplication app, string root, HarnessSetup setup)
     {
         _app = app;
         _root = root;
-        _key = key;
         Setup = setup;
     }
 
@@ -63,26 +57,15 @@ public sealed class SuiteHarness : IAsyncDisposable
     {
         var root = Path.Combine(Path.GetTempPath(), "tks-assistant-suite-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
-        var key = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-        var keys = Path.Combine(root, "front-keys");
-        await File.WriteAllTextAsync(keys, $"suite {key}\n", cancellationToken);
-        if (!OperatingSystem.IsWindows())
-            File.SetUnixFileMode(keys, UnixFileMode.UserRead | UnixFileMode.UserWrite);
 
         var agent = $"Assistant:Agents:{setup.Agent}";
         var settings = new Dictionary<string, string?>
         {
-            ["Harness:FrontKeysPath"] = keys,
             ["Conversation:DatabasePath"] = Path.Combine(root, "state.db"),
-            ["Assistant:GrantsPath"] = Path.Combine(root, "grants.db"),
-            ["Assistant:Auth:Address"] = setup.IdentityAddress,
-            ["Assistant:Auth:ClientId"] = "assistant",
-            ["Assistant:Auth:ClientSecret"] = "suite",
             ["Assistant:DefinitionRetry"] = "00:00:02",
             [$"{agent}:Name"] = setup.Agent,
             [$"{agent}:Url"] = setup.McpUrl,
-            [$"{agent}:Audience"] = setup.Audience,
-            [$"{agent}:Application"] = setup.Application,
+            [$"{agent}:HeaderSource"] = setup.HeaderSource,
             ["Llm:Provider"] = "LlamaCpp",
             ["Llm:Endpoint"] = setup.ModelEndpoint,
             ["Llm:LlamaCpp:ApiKey"] = setup.ModelKey,
@@ -119,7 +102,7 @@ public sealed class SuiteHarness : IAsyncDisposable
             builder.Logging.AddFilter("Microsoft", LogLevel.Error);
         });
         await app.StartAsync(cancellationToken);
-        return new SuiteHarness(app, root, key, setup);
+        return new SuiteHarness(app, root, setup);
     }
 
     /// <summary>
@@ -140,8 +123,7 @@ public sealed class SuiteHarness : IAsyncDisposable
     {
         var client = _app.GetTestClient();
         client.Timeout = Timeout.InfiniteTimeSpan;
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _key);
-        client.DefaultRequestHeaders.Add(FrontAuthentication.AgentHeader, Setup.Agent);
+        client.DefaultRequestHeaders.Add(AgentScope.AgentHeader, Setup.Agent);
         return client;
     }
 
@@ -226,19 +208,6 @@ public sealed class SuiteHarness : IAsyncDisposable
         }
 
         return problem ?? "the harness read no definition of the agent";
-    }
-
-    /// <summary>Starts, or renews, the person's grant with their token.</summary>
-    public async Task StartGrantAsync(string subject, string token, CancellationToken cancellationToken)
-    {
-        using var client = Client();
-        using var response = await client.PutAsync(
-            "/grants/" + Uri.EscapeDataString(subject),
-            JsonContent.Create(new GrantStart { Token = token }, AgentContractsJsonContext.Default.GrantStart),
-            cancellationToken);
-        if (!response.IsSuccessStatusCode)
-            throw new InvalidOperationException(
-                $"The harness did not start the grant of {subject}: {(int)response.StatusCode} {await response.Content.ReadAsStringAsync(cancellationToken)}");
     }
 
     public async ValueTask DisposeAsync()

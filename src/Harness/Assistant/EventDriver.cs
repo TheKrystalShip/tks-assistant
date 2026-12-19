@@ -8,11 +8,11 @@ namespace TheKrystalShip.Harness.Assistant;
 
 /// <summary>
 /// Follows what people subscribed to: it polls each subscription when the server asked it to, keeps a stream open for each
-/// one delivered by push, and looks again whenever a subscription is made or removed or a person signs in, which resumes
-/// the subscriptions their ended grant had suspended.
+/// one delivered by push, and looks again whenever a subscription is made or removed or a person's access is back, which
+/// resumes the subscriptions a lasting refusal had suspended.
 /// </summary>
 internal sealed class EventDriver(
-    EventBook book, GrantBook grants, IOptions<AssistantOptions> options, TimeProvider clock, ILogger<EventDriver> logger) : BackgroundService
+    EventBook book, AgentHeaders headers, IOptions<AssistantOptions> options, TimeProvider clock, ILogger<EventDriver> logger) : BackgroundService
 {
     private readonly SemaphoreSlim _asked = new(0);
     private readonly SemaphoreSlim _pass = new(1, 1);
@@ -25,7 +25,7 @@ internal sealed class EventDriver(
         void Ask() => _asked.Release();
         void AskPerson(string _) => _asked.Release();
         book.Changed += Ask;
-        grants.Started += AskPerson;
+        headers.Resumed += AskPerson;
         try
         {
             while (!stoppingToken.IsCancellationRequested)
@@ -49,7 +49,7 @@ internal sealed class EventDriver(
         finally
         {
             book.Changed -= Ask;
-            grants.Started -= AskPerson;
+            headers.Resumed -= AskPerson;
         }
     }
 

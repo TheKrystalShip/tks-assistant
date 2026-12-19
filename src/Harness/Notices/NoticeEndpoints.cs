@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 
 using TheKrystalShip.Agent.Contracts;
-using TheKrystalShip.Harness.Auth;
+using TheKrystalShip.Harness.Callers;
 
 namespace TheKrystalShip.Harness.Notices;
 
@@ -29,8 +29,8 @@ internal static class NoticeEndpoints
     }
 
     private static IResult ListAsync(string subject, HttpContext http, [FromServices] LocalHarness harness) =>
-        Results.Json(harness.Notices(FrontAuthentication.AgentOf(http), subject), AgentContractsJsonContext.Default.NoticeList);
+        Results.Json(harness.Notices(AgentScope.AgentOf(http), subject), AgentContractsJsonContext.Default.NoticeList);
 
     private static IResult Told(string subject, string noticeId, HttpContext http, [FromServices] LocalHarness harness) =>
-        HarnessEndpoints.NoContentOr(harness.NoticeTold(FrontAuthentication.AgentOf(http), subject, noticeId));
+        HarnessEndpoints.NoContentOr(harness.NoticeTold(AgentScope.AgentOf(http), subject, noticeId));
 }

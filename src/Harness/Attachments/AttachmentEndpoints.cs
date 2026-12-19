@@ -7,7 +7,7 @@ using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Llm.Agent;
 using TheKrystalShip.Agent.Contracts;
-using TheKrystalShip.Harness.Auth;
+using TheKrystalShip.Harness.Callers;
 using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Llm.Backends;
 using TheKrystalShip.Llm.Context;
@@ -96,7 +96,7 @@ internal static class AttachmentEndpoints
         LocalHarness harness,
         AttachmentOptions limits)
     {
-        var plugin = FrontAuthentication.AgentOf(http);
+        var plugin = AgentScope.AgentOf(http);
 
         // The harness reads a request body of a few megabytes at most; an upload alone reads as much as
         // the largest file it takes.
@@ -148,7 +148,7 @@ internal static class AttachmentEndpoints
         string subject, string id, string attachmentId, HttpContext http,
         [FromServices] IAttachmentStore store, [FromServices] IConversationStore conversations)
     {
-        var plugin = FrontAuthentication.AgentOf(http);
+        var plugin = AgentScope.AgentOf(http);
         var key = ConversationKeys.Of(subject, id);
         var stored = await store.GetAsync(plugin, attachmentId, http.RequestAborted);
         if (stored is null

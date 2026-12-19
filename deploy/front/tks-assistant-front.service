@@ -26,9 +26,16 @@ StateDirectory=tks-assistant-front
 StateDirectoryMode=0700
 Environment=Front__DataDirectory=/var/lib/tks-assistant-front
 
-# The harness's address and the key it holds for this front, the identity provider and the assistant client's
-# secret, and each agent's audience, application and site origin. Host choices and secrets, so they live in
-# the env file.
+# The header source the harness asks for the headers of each call to a product's agent: a unix socket in the runtime
+# directory, which only the account above enters, since whoever reaches it acts as any person. The harness runs as the
+# same account, and the front reaches it on the harness's own socket.
+RuntimeDirectory=tks-assistant-front
+RuntimeDirectoryMode=0700
+Environment=Front__HeaderSource__Listen=unix:/run/tks-assistant-front/headers.sock
+Environment=Front__Harness__Address=unix:/run/tks-assistant/harness.sock
+
+# The identity provider and the assistant client's secret, and each agent's audience, application and site origin.
+# Host choices and secrets, so they live in the env file.
 EnvironmentFile=/etc/tks-assistant-front/tks-assistant-front.env
 
 # Started means serving: the unit counts as started only once /health answers, retrying while the port is not

@@ -63,13 +63,6 @@ package() {
     install -Dm640 -g 0 "${repo}/deploy/harness/tks-assistant.env.example" \
         "${pkgdir}/etc/${pkgname}/${pkgname}.env"
 
-    # The front key file, created once and never touched again: no package may carry a credential, and
-    # an upgrade must not empty the keys an administrator added. The harness reads it as the service
-    # account.
-    install -Dm644 /dev/stdin "${pkgdir}/usr/lib/tmpfiles.d/${pkgname}.conf" <<'TMPFILES'
-f /etc/tks-assistant/front-keys 0640 root kgsm - # One line per key: <name> <key>. The front may hold several, which is how a key is rotated.\n
-TMPFILES
-
     install -Dm644 "${repo}/deploy/README.md" "${pkgdir}/usr/share/doc/${pkgname}/README.md"
     install -Dm644 "${repo}/docs/harness-protocol.md" "${pkgdir}/usr/share/doc/${pkgname}/harness-protocol.md"
     install -Dm644 "${repo}/LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"

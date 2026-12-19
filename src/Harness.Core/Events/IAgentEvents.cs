@@ -1,5 +1,7 @@
 using System.Text.Json;
 
+using TheKrystalShip.Agent.Contracts;
+
 namespace TheKrystalShip.Harness.Events;
 
 /// <summary>
@@ -19,7 +21,7 @@ public interface IAgentEvents
     /// server closes it (the person's token ran out: the caller opens it again with its cursor), when it fails, or when
     /// <paramref name="cancellationToken"/> does.
     /// </summary>
-    Task<AgentEventFailure> StreamAsync(AgentEventAsk ask, Func<AgentEventFrame, Task> onFrame, CancellationToken cancellationToken);
+    Task<AgentEventEnd> StreamAsync(AgentEventAsk ask, Func<AgentEventFrame, Task> onFrame, CancellationToken cancellationToken);
 }
 
 /// <summary>A subscription as the server is asked about it.</summary>
@@ -51,11 +53,8 @@ public enum AgentEventFailure
     /// <summary>It did not fail.</summary>
     None,
 
-    /// <summary>The person's grant has ended.</summary>
-    GrantEnded,
-
-    /// <summary>The person no longer holds the agent's <c>assistant.use</c>.</summary>
-    NotEntitled,
+    /// <summary>The harness may not act for the person until their access is back (<see cref="AgentRefusal.Lasting"/>).</summary>
+    Held,
 
     /// <summary>The server refuses this person these arguments, or ended the subscription.</summary>
     Forbidden,
@@ -86,6 +85,23 @@ public sealed record AgentEventPoll
 
     /// <summary>What a person reads of a failure.</summary>
     public string? Reason { get; init; }
+
+    /// <summary>The refusal that holds the subscription, with <see cref="AgentEventFailure.Held"/>.</summary>
+    public AgentRefusal? Refusal { get; init; }
+}
+
+/// <summary>Why a stream ended: <see cref="AgentEventFailure.None"/> when the server ended it as it should.</summary>
+public sealed record AgentEventEnd
+{
+    public static readonly AgentEventEnd Normal = new();
+
+    public AgentEventFailure Failure { get; init; }
+
+    /// <summary>What a person reads of a failure.</summary>
+    public string? Reason { get; init; }
+
+    /// <summary>The refusal that holds the subscription, with <see cref="AgentEventFailure.Held"/>.</summary>
+    public AgentRefusal? Refusal { get; init; }
 }
 
 /// <summary>What a stream sent: an occurrence, a heartbeat, or a confirmation.</summary>

@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Routing;
 
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Assistant;
-using TheKrystalShip.Harness.Auth;
+using TheKrystalShip.Harness.Callers;
 
 namespace TheKrystalShip.Harness.Memory;
 
@@ -160,7 +160,7 @@ internal static class KnowledgeEndpoints
 
     private static string By(HttpContext http) => OperatorOf(http)!;
 
-    private static string Agent(HttpContext http) => FrontAuthentication.AgentOf(http);
+    private static string Agent(HttpContext http) => AgentScope.AgentOf(http);
 
     private static async Task<IResult> AgentsAsync(
         HttpContext http, [FromServices] LocalHarness harness, [FromServices] AgentDefinitions definitions) =>

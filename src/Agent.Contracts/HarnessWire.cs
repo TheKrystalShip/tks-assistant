@@ -39,6 +39,12 @@ public static class HarnessRoutes
     /// <summary><c>GET</c>: the notices of a person that are due (<see cref="NoticeList"/>).</summary>
     public static string Notices(string subject) => $"/people/{Uri.EscapeDataString(subject)}/notices";
 
+    /// <summary>
+    /// <c>POST</c>: the agent's header source says it can act for the person again, so the work held by a lasting refusal
+    /// (<see cref="AgentRefusal.Lasting"/>) goes on. Answered <c>204</c>.
+    /// </summary>
+    public static string Resume(string subject) => $"/people/{Uri.EscapeDataString(subject)}/resume";
+
     /// <summary><c>PUT</c>: records a notice as told. Idempotent.</summary>
     public static string NoticeTold(string subject, string noticeId) =>
         $"{Notices(subject)}/{Uri.EscapeDataString(noticeId)}/told";
@@ -360,26 +366,20 @@ public static class HarnessRoutes
 /// <summary>The error codes of a refusal body (<see cref="HarnessError.Error"/>).</summary>
 public static class HarnessErrors
 {
-    /// <summary>The key is missing or unknown.</summary>
-    public const string Unauthorized = "unauthorized";
-
     /// <summary>The request names no agent, or one this harness does not serve.</summary>
     public const string AgentUnknown = "agent-unknown";
-
-    /// <summary>The person does not hold the agent's product at the identity provider, so the agent is not theirs to reach.</summary>
-    public const string NotEntitled = "not-entitled";
-
-    /// <summary>The person's grant has ended or was never started: the agent cannot act as them until they sign in again.</summary>
-    public const string GrantEnded = "grant-ended";
 
     /// <summary>The agent's server cannot be reached or has served no definition yet.</summary>
     public const string AgentUnavailable = "agent-unavailable";
 
-    /// <summary>The identity provider could not be reached or refused the harness.</summary>
-    public const string IdentityUnavailable = "identity-unavailable";
-
-    /// <summary>The request is not one the key may make.</summary>
+    /// <summary>The request is not one its caller may make, such as a change to the knowledge with no operator named.</summary>
     public const string Forbidden = "forbidden";
+
+    /// <summary>
+    /// The request came from a page in a browser (it carries an <c>Origin</c>) or names a host that is not this machine's
+    /// loopback: the harness answers only programs on its own machine.
+    /// </summary>
+    public const string NotLocal = "not-local";
 
     /// <summary>The profile hash is not registered; the agent's definition is read again and the request is sent again.</summary>
     public const string ProfileUnknown = "profile-unknown";

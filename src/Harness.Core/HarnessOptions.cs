@@ -5,15 +5,11 @@ public sealed class HarnessOptions
 {
     public const string Section = "Harness";
 
-    /// <summary>The address the harness listens on. Loopback by default; listening on the LAN is a deployment's choice.</summary>
-    public string Listen { get; set; } = "http://127.0.0.1:8082";
-
     /// <summary>
-    /// The front's key file: one <c>&lt;name&gt; &lt;key&gt;</c> per line, <c>#</c> comments and blank
-    /// lines ignored, read again whenever the file changes. A key identifies the front that calls the harness;
-    /// the agent and the person each request acts for are named in the request.
+    /// The address the harness listens on: a loopback <c>http://</c> address, or <c>unix:</c> and a socket's path, whose
+    /// directory decides which accounts reach it. The agent and the person each request acts for are named in the request.
     /// </summary>
-    public string FrontKeysPath { get; set; } = "/etc/tks-assistant/front-keys";
+    public string Listen { get; set; } = "http://127.0.0.1:8082";
 
     /// <summary>The directory the base prompt files are read from. Blank means <c>prompts</c> beside the binary.</summary>
     public string? PromptsDirectory { get; set; }

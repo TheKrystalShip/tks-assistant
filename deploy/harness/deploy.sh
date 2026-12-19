@@ -78,12 +78,12 @@ sysctl_do start "$SERVICE"
 STOPPED=0
 
 # ── 4. Verify (an actual 200 from /health) ────────────────────────────────────
-log "waiting for ${SERVICE} to report healthy on 127.0.0.1:$(listen_port) ..."
+log "waiting for ${SERVICE} to report healthy on ${SOCKET} ..."
 if wait_health; then
     log "${PROJECT} is up and healthy ✓"
     systemctl --no-pager --lines=0 status "$SERVICE" 2>/dev/null | head -n 4 || true
 else
-    err "service started but GET /health on 127.0.0.1:$(listen_port) did not return 200 within ${HEALTH_TRIES}s. Recent logs:"
+    err "service started but GET /health on ${SOCKET} did not return 200 within ${HEALTH_TRIES}s. Recent logs:"
     journalctl -u "$SERVICE" -n 30 --no-pager || true
     exit 1
 fi

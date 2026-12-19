@@ -463,16 +463,16 @@ internal sealed class AgentToolDispatcher(
 
     private static ToolResultPost PostOf(AgentCallResult result, long durationMs) => new()
     {
-        Text = result.GrantEnded
+        Text = result.Suspended
             ? $"Error: {result.Text}"
             : result.Text,
-        IsError = result.IsError || result.GrantEnded,
+        IsError = result.IsError || result.Suspended,
         Refused = result.Refused,
         Card = result.Card,
         Outcome = result.Outcome,
-        Terminate = result.Terminate || result.GrantEnded,
+        Terminate = result.Terminate || result.Suspended,
         DurationMs = durationMs,
-        Ask = result.IsError || result.GrantEnded ? null : result.Question,
+        Ask = result.IsError || result.Suspended ? null : result.Question,
         Pending = result.Change is { } change && !result.IsError ? ConfirmationOf(change) : null,
     };
 

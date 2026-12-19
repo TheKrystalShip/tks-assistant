@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Agent.Contracts;
-using TheKrystalShip.Harness.Auth;
+using TheKrystalShip.Harness.Callers;
 
 namespace TheKrystalShip.Harness.Turns;
 
@@ -56,7 +56,7 @@ internal static class PersonTurnEndpoints
 
     private static IResult Inbox(string subject, string id, HttpContext http, [FromServices] TurnManager turns) =>
         Results.Json(
-            new ConversationInbox { Inputs = turns.InboxOf(FrontAuthentication.AgentOf(http), subject, id) },
+            new ConversationInbox { Inputs = turns.InboxOf(AgentScope.AgentOf(http), subject, id) },
             AgentContractsJsonContext.Default.ConversationInbox);
 
     private static async Task<IResult> ChangeInputAsync(
@@ -67,14 +67,14 @@ internal static class PersonTurnEndpoints
             return HarnessEndpoints.Refusal(
                 StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The delivery is steer or queue.");
 
-        return turns.ChangeInput(FrontAuthentication.AgentOf(http), subject, id, inputId, patch.Delivery)
+        return turns.ChangeInput(AgentScope.AgentOf(http), subject, id, inputId, patch.Delivery)
             ? Results.NoContent()
             : HarnessEndpoints.Refusal(StatusCodes.Status404NotFound, HarnessErrors.InputUnknown);
     }
 
     private static IResult CancelInput(string subject, string id, string inputId, HttpContext http, [FromServices] TurnManager turns)
     {
-        turns.CancelInput(FrontAuthentication.AgentOf(http), subject, id, inputId);
+        turns.CancelInput(AgentScope.AgentOf(http), subject, id, inputId);
         return Results.NoContent();
     }
 
@@ -88,7 +88,7 @@ internal static class PersonTurnEndpoints
             {
                 Turns =
                 [
-                    .. turns.OpenTurnsOf(FrontAuthentication.AgentOf(http), subject).Select(t => new RunningTurn
+                    .. turns.OpenTurnsOf(AgentScope.AgentOf(http), subject).Select(t => new RunningTurn
                     {
                         TurnId = t.Id,
                         ConversationId = t.Request.ConversationId,
@@ -133,7 +133,7 @@ internal static class PersonTurnEndpoints
 
     // The plugin's turn, when it is the subject's own.
     private static HarnessTurn? Own(TurnManager turns, HttpContext http, string subject, string turnId) =>
-        turns.Find(FrontAuthentication.AgentOf(http), turnId) is { } turn
+        turns.Find(AgentScope.AgentOf(http), turnId) is { } turn
         && string.Equals(turn.Request.Person.Subject, subject, StringComparison.Ordinal)
             ? turn
             : null;

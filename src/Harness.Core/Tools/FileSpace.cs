@@ -174,7 +174,7 @@ internal sealed class AgentFilesMount(
 
     public bool Writable => mount.Writable;
 
-    /// <summary>Whether a storage call found that nothing can be done as the person: their grant ended, or they lost the product.</summary>
+    /// <summary>Whether a storage call found that nothing can be done as the person until their access is back.</summary>
     public bool Suspended { get; private set; }
 
     public async Task<Result<FileView>> ReadAsync(string inside, int offset, int limit, CancellationToken cancellationToken)

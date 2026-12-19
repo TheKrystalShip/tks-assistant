@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 
 using TheKrystalShip.Agent.Contracts;
-using TheKrystalShip.Harness.Auth;
+using TheKrystalShip.Harness.Callers;
 using TheKrystalShip.Harness.Turns;
 using TheKrystalShip.Llm.Interfaces;
 
@@ -97,18 +97,18 @@ internal static class PermissionEndpoints
                 $"reply is one of {string.Join(", ", PermissionReplies.All)}.");
 
         return HarnessEndpoints.NoContentOr(
-            await harness.ReplyAsync(FrontAuthentication.AgentOf(http), subject, turnId, requestId, post, http.RequestAborted));
+            await harness.ReplyAsync(AgentScope.AgentOf(http), subject, turnId, requestId, post, http.RequestAborted));
     }
 
     private static async Task<IResult> ListAsync(string subject, HttpContext http, [FromServices] LocalHarness harness) =>
         Results.Json(
-            await harness.ListApprovalsAsync(FrontAuthentication.AgentOf(http), subject, http.RequestAborted),
+            await harness.ListApprovalsAsync(AgentScope.AgentOf(http), subject, http.RequestAborted),
             AgentContractsJsonContext.Default.PermissionList);
 
     private static async Task<IResult> ConversationRulesAsync(
         string subject, string conversationId, HttpContext http, [FromServices] LocalHarness harness) =>
         Results.Json(
-            await harness.ListConversationRulesAsync(FrontAuthentication.AgentOf(http), subject, conversationId, http.RequestAborted),
+            await harness.ListConversationRulesAsync(AgentScope.AgentOf(http), subject, conversationId, http.RequestAborted),
             AgentContractsJsonContext.Default.ConversationRuleList);
 
     private static async Task<IResult> SetConversationRuleAsync(
@@ -118,7 +118,7 @@ internal static class PermissionEndpoints
         if (post is null || string.IsNullOrWhiteSpace(post.Permission))
             return HarnessEndpoints.Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body names no permission.");
 
-        var set = await harness.SetConversationRuleAsync(FrontAuthentication.AgentOf(http), subject, conversationId, post, http.RequestAborted);
+        var set = await harness.SetConversationRuleAsync(AgentScope.AgentOf(http), subject, conversationId, post, http.RequestAborted);
         return set.Refusal is { } refusal
             ? HarnessEndpoints.Refusal(refusal)
             : Results.Json(set.Value!, AgentContractsJsonContext.Default.ConversationRuleList);
@@ -126,51 +126,51 @@ internal static class PermissionEndpoints
 
     private static async Task<IResult> SchedulesAsync(string subject, HttpContext http, [FromServices] LocalHarness harness) =>
         Results.Json(
-            await harness.SchedulesAsync(FrontAuthentication.AgentOf(http), subject, http.RequestAborted),
+            await harness.SchedulesAsync(AgentScope.AgentOf(http), subject, http.RequestAborted),
             AgentContractsJsonContext.Default.ScheduleList);
 
     private static async Task<IResult> ConversationSchedulesAsync(
         string subject, string conversationId, HttpContext http, [FromServices] LocalHarness harness) =>
         Results.Json(
-            await harness.ConversationSchedulesAsync(FrontAuthentication.AgentOf(http), subject, conversationId, http.RequestAborted),
+            await harness.ConversationSchedulesAsync(AgentScope.AgentOf(http), subject, conversationId, http.RequestAborted),
             AgentContractsJsonContext.Default.ScheduleList);
 
     private static async Task<IResult> RemoveScheduleAsync(
         string subject, string conversationId, string scheduleId, HttpContext http, [FromServices] LocalHarness harness) =>
         HarnessEndpoints.NoContentOr(await harness.RemoveScheduleAsync(
-            FrontAuthentication.AgentOf(http), subject, conversationId, scheduleId, http.RequestAborted));
+            AgentScope.AgentOf(http), subject, conversationId, scheduleId, http.RequestAborted));
 
     private static async Task<IResult> MonitorsAsync(string subject, HttpContext http, [FromServices] LocalHarness harness) =>
         Results.Json(
-            await harness.MonitorsAsync(FrontAuthentication.AgentOf(http), subject, http.RequestAborted),
+            await harness.MonitorsAsync(AgentScope.AgentOf(http), subject, http.RequestAborted),
             AgentContractsJsonContext.Default.MonitorList);
 
     private static async Task<IResult> ConversationMonitorsAsync(
         string subject, string conversationId, HttpContext http, [FromServices] LocalHarness harness) =>
         Results.Json(
-            await harness.ConversationMonitorsAsync(FrontAuthentication.AgentOf(http), subject, conversationId, http.RequestAborted),
+            await harness.ConversationMonitorsAsync(AgentScope.AgentOf(http), subject, conversationId, http.RequestAborted),
             AgentContractsJsonContext.Default.MonitorList);
 
     private static async Task<IResult> StopMonitorAsync(
         string subject, string monitorId, HttpContext http, [FromServices] LocalHarness harness) =>
-        HarnessEndpoints.NoContentOr(await harness.StopMonitorAsync(FrontAuthentication.AgentOf(http), subject, monitorId, http.RequestAborted));
+        HarnessEndpoints.NoContentOr(await harness.StopMonitorAsync(AgentScope.AgentOf(http), subject, monitorId, http.RequestAborted));
 
     private static async Task<IResult> EventsAsync(string subject, HttpContext http, [FromServices] LocalHarness harness) =>
         Results.Json(
-            await harness.EventsAsync(FrontAuthentication.AgentOf(http), subject, http.RequestAborted),
+            await harness.EventsAsync(AgentScope.AgentOf(http), subject, http.RequestAborted),
             AgentContractsJsonContext.Default.EventSubscriptionList);
 
     private static async Task<IResult> ConversationEventsAsync(
         string subject, string conversationId, HttpContext http, [FromServices] LocalHarness harness) =>
         Results.Json(
-            await harness.ConversationEventsAsync(FrontAuthentication.AgentOf(http), subject, conversationId, http.RequestAborted),
+            await harness.ConversationEventsAsync(AgentScope.AgentOf(http), subject, conversationId, http.RequestAborted),
             AgentContractsJsonContext.Default.EventSubscriptionList);
 
     private static async Task<IResult> RemoveEventAsync(
         string subject, string subscriptionId, HttpContext http, [FromServices] LocalHarness harness) =>
         HarnessEndpoints.NoContentOr(await harness.RemoveEventAsync(
-            FrontAuthentication.AgentOf(http), subject, subscriptionId, http.RequestAborted));
+            AgentScope.AgentOf(http), subject, subscriptionId, http.RequestAborted));
 
     private static async Task<IResult> RemoveAsync(string subject, string id, HttpContext http, [FromServices] LocalHarness harness) =>
-        HarnessEndpoints.NoContentOr(await harness.RemoveApprovalAsync(FrontAuthentication.AgentOf(http), subject, id, http.RequestAborted));
+        HarnessEndpoints.NoContentOr(await harness.RemoveApprovalAsync(AgentScope.AgentOf(http), subject, id, http.RequestAborted));
 }

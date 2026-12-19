@@ -392,7 +392,7 @@ public class FileSpaceTests
 
     private static async Task<AttachmentInfo> UploadAsync(HarnessFixture fx, byte[] bytes, string name)
     {
-        var response = await fx.Client(HarnessFixture.KgsmKey).PostAsync(
+        var response = await fx.Client("kgsm").PostAsync(
             $"/people/user-1/attachments?name={Uri.EscapeDataString(name)}", new ByteArrayContent(bytes));
         response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
         return (await response.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.AttachmentInfo))!;

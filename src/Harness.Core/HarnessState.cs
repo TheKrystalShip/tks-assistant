@@ -6,7 +6,7 @@ namespace TheKrystalShip.Harness;
 
 /// <summary>
 /// Where the harness keeps its state on disk, resolved once from the conversation database's path: the directory
-/// holds the database, the web-search counts, the grants and every agent's knowledge folder.
+/// holds the database, the web-search counts and every agent's knowledge folder.
 /// </summary>
 public sealed class HarnessState(IOptions<ConversationOptions> conversation)
 {

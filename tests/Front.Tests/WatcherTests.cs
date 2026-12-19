@@ -16,7 +16,7 @@ public class WatcherTests
 
         await Eventually.Holds(() => fx.Harness.Calls.Any(c => c.PathOnly == "/people/una/events"), "the front follows una");
         var follow = fx.Harness.Calls.First(c => c.PathOnly == "/people/una/events");
-        (follow.Agent, follow.Authorization).Should().Be(("galley", "Bearer front-key"));
+        (follow.Agent, follow.Authorization).Should().Be(("galley", null));
         follow.Path.Should().Contain("watch=1", "the permanent reader only watches, so the person is not counted as following their turns");
     }
 
@@ -101,13 +101,13 @@ public class WatcherTests
     }
 
     [Fact]
-    public async Task A_person_who_no_longer_holds_the_agent_is_not_followed_again_until_they_sign_in()
+    public async Task A_person_whose_agent_the_harness_no_longer_serves_is_not_followed_again_until_they_sign_in()
     {
         await using var fx = new FrontFixture();
-        fx.Harness.Answer("GET", "/people/una/events", 403, """{"error":"not-entitled"}""");
+        fx.Harness.Answer("GET", "/people/una/events", 400, """{"error":"agent-unknown"}""");
 
         await fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience)).GetAsync("/conversations");
 
-        await Eventually.Holds(() => fx.Services.GetRequiredService<PersonWatcher>().Followed.Count == 0, "the refused person is dropped");
+        await Eventually.Holds(() => fx.Services.GetRequiredService<PersonWatcher>().Followed.Count == 0, "the person is dropped");
     }
 }

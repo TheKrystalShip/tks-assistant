@@ -2,17 +2,24 @@ using System.Globalization;
 
 using Microsoft.Data.Sqlite;
 
-namespace TheKrystalShip.Harness.Assistant;
+namespace TheKrystalShip.Assistant.Front.Identity;
 
 /// <summary>
-/// The standing grants, in a SQLite file of their own that only the harness's account reads. A grant is a refresh token:
-/// whoever holds it can act as the person at every product they use the assistant with, so the file is created readable
-/// by its owner alone and nothing here logs a token.
+/// The standing grants, in a SQLite file of their own that only the front's account reads, or in memory alone
+/// (<see cref="InMemory"/>). A grant is a refresh token: whoever holds it can act as the person at every product they use
+/// the assistant with, so the file is created readable by its owner alone and nothing here logs a token.
 /// </summary>
 internal sealed class GrantStore
 {
-    private readonly string _connectionString;
+    private readonly string? _connectionString;
     private readonly Lock _gate = new();
+
+    /// <summary>A store that keeps nothing: the grants live in memory alone, and a restart asks every person's next visit for theirs.</summary>
+    public static GrantStore InMemory() => new();
+
+    private GrantStore()
+    {
+    }
 
     public GrantStore(string path)
     {
@@ -56,6 +63,9 @@ internal sealed class GrantStore
     /// <summary>Every grant held, ended ones included, as they were last written.</summary>
     public IReadOnlyList<GrantRecord> All()
     {
+        if (_connectionString is null)
+            return [];
+
         lock (_gate)
         {
             using var connection = Open();
@@ -80,6 +90,9 @@ internal sealed class GrantStore
     /// <summary>Keeps the grant as given, replacing the person's earlier one.</summary>
     public void Write(GrantRecord grant)
     {
+        if (_connectionString is null)
+            return;
+
         lock (_gate)
         {
             using var connection = Open();
@@ -112,4 +125,20 @@ internal sealed class GrantStore
     private static string Text(DateTimeOffset at) => at.ToString("O", CultureInfo.InvariantCulture);
 
     private static DateTimeOffset Parse(string text) => DateTimeOffset.Parse(text, CultureInfo.InvariantCulture);
+}
+
+/// <summary>A grant as the store keeps it.</summary>
+internal sealed record GrantRecord
+{
+    public string Subject { get; init; } = "";
+
+    public string RefreshToken { get; init; } = "";
+
+    public DateTimeOffset StartedAt { get; init; }
+
+    public DateTimeOffset UsedAt { get; init; }
+
+    public DateTimeOffset? EndedAt { get; init; }
+
+    public string? EndedBecause { get; init; }
 }

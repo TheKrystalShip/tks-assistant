@@ -141,7 +141,7 @@ public static class HarnessCoreServices
             sp.GetRequiredService<ProfileRegistry>(),
             sp.GetRequiredService<TimeProvider>(),
             sp.GetRequiredService<ILogger<ScheduleBook>>(),
-            sp.GetService<IAgentGrants>()));
+            sp.GetService<IAgentAccess>()));
         services.AddSingleton(sp => new SubagentBook(
             sp.GetRequiredService<IConversationStore>(),
             sp.GetRequiredService<PersonEvents>(),
@@ -156,7 +156,7 @@ public static class HarnessCoreServices
             sp.GetRequiredService<ProfileRegistry>(),
             sp.GetRequiredService<TimeProvider>(),
             sp.GetRequiredService<ILogger<EventBook>>(),
-            sp.GetService<IAgentGrants>(),
+            sp.GetService<IAgentAccess>(),
             sp.GetService<IAgentEvents>()));
         services.AddSingleton(sp => new Monitors.MonitorBook(
             sp.GetRequiredService<IMonitorStore>(),
@@ -165,7 +165,7 @@ public static class HarnessCoreServices
             sp.GetRequiredService<TimeProvider>(),
             sp.GetRequiredService<IOptions<HarnessOptions>>(),
             sp.GetRequiredService<ILogger<Monitors.MonitorBook>>(),
-            sp.GetService<IAgentGrants>(),
+            sp.GetService<IAgentAccess>(),
             sp.GetService<IAgentEvents>(),
             sp.GetRequiredService<PersonEvents>()));
         services.AddSingleton<ContextBreakdowns>();

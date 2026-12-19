@@ -52,13 +52,13 @@ public sealed class EventBook
     private readonly ProfileRegistry _registry;
     private readonly TimeProvider _clock;
     private readonly ILogger<EventBook> _logger;
-    private readonly IAgentGrants? _grants;
+    private readonly IAgentAccess? _access;
     private readonly IAgentEvents? _source;
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _gates = new(StringComparer.Ordinal);
 
     internal EventBook(
         IEventStore store, PersonEvents events, TurnManager turns, ProfileRegistry registry, TimeProvider clock,
-        ILogger<EventBook> logger, IAgentGrants? grants = null, IAgentEvents? source = null)
+        ILogger<EventBook> logger, IAgentAccess? access = null, IAgentEvents? source = null)
     {
         _store = store;
         _events = events;
@@ -66,7 +66,7 @@ public sealed class EventBook
         _registry = registry;
         _clock = clock;
         _logger = logger;
-        _grants = grants;
+        _access = access;
         _source = source;
         turns.Events = this;
     }
@@ -232,8 +232,6 @@ public sealed class EventBook
 
     private static string Said(AgentEventFailure failure, string? reason) => failure switch
     {
-        AgentEventFailure.GrantEnded => "The assistant no longer has access to the person's account here. Tell them to sign in again.",
-        AgentEventFailure.NotEntitled => "The person does not have access to this assistant.",
         AgentEventFailure.Forbidden => reason is { Length: > 0 } ? reason : "The server does not let this person follow that.",
         AgentEventFailure.Gone => reason is { Length: > 0 } ? reason : "The server offers no such event.",
         _ => "The server could not be asked now. Try again shortly.",
@@ -424,7 +422,7 @@ public sealed class EventBook
         {
             var poll = await _source!.PollAsync(AskOf(sub, cursor, PageSize), cancellationToken);
             if (poll.Failure != AgentEventFailure.None)
-                return await FailedAsync(sub, poll.Failure, poll.Reason, now, cancellationToken);
+                return await FailedAsync(sub, poll.Failure, poll.Reason, poll.Refusal, now, cancellationToken);
 
             if (!await ApplyAsync(sub.Plugin, sub.Id, poll.Events, poll.Cursor, poll.Truncated, poll.HasMore ? null : poll.Next ?? RetryAfter, cancellationToken))
                 return null;
@@ -447,17 +445,17 @@ public sealed class EventBook
         MaxAge = MaxReplayAge,
     };
 
-    // Whether the person's standing lets the harness follow the subscription; one that cannot is suspended, one that is back resumes.
+    // Whether the harness may follow the subscription as the person; one it may not is suspended, one that is back resumes.
     private async Task<bool> HoldsAsync(EventSubscriptionRecord sub, CancellationToken cancellationToken)
     {
-        if (_grants is null)
+        if (_access is null)
             return true;
 
-        var standing = await _grants.StandingAsync(sub.Plugin, sub.Subject, cancellationToken);
-        if (standing == AgentStanding.Active)
+        var access = await _access.AccessAsync(sub.Plugin, sub.Subject, cancellationToken);
+        if (access.State == AgentAccessState.Active)
             return true;
 
-        if (standing.SuspendedBecause("subscription") is { } because && sub.Suspended is null)
+        if (access.HeldBecause is { } because && sub.Suspended is null)
             await SuspendAsync(sub, because, cancellationToken);
         return false;
     }
@@ -479,15 +477,13 @@ public sealed class EventBook
 
     // What a failed poll or stream does to the subscription; answers when to look again.
     private async Task<DateTimeOffset?> FailedAsync(
-        EventSubscriptionRecord sub, AgentEventFailure failure, string? reason, DateTimeOffset now, CancellationToken cancellationToken)
+        EventSubscriptionRecord sub, AgentEventFailure failure, string? reason, AgentRefusal? refusal, DateTimeOffset now,
+        CancellationToken cancellationToken)
     {
         switch (failure)
         {
-            case AgentEventFailure.GrantEnded:
-                await SuspendAsync(sub, AgentStanding.GrantEnded.SuspendedBecause("subscription")!, cancellationToken);
-                return null;
-            case AgentEventFailure.NotEntitled:
-                await SuspendAsync(sub, AgentStanding.NotEntitled.SuspendedBecause("subscription")!, cancellationToken);
+            case AgentEventFailure.Held when refusal is not null:
+                await SuspendAsync(sub, refusal.Notice, cancellationToken);
                 return null;
             case AgentEventFailure.Forbidden or AgentEventFailure.Gone:
             {
@@ -562,14 +558,14 @@ public sealed class EventBook
                 if (await _store.GetAsync(plugin, id, cancellationToken) is not { RemovedAt: null } sub)
                     return;
 
-                var failure = await _source!.StreamAsync(
+                var ended = await _source!.StreamAsync(
                     AskOf(sub, sub.Cursor, null),
                     frame => TakeAsync(plugin, id, frame, cancellationToken),
                     cancellationToken);
-                if (failure != AgentEventFailure.None)
+                if (ended.Failure != AgentEventFailure.None)
                 {
-                    await FailedAsync(sub, failure, null, _clock.GetUtcNow(), cancellationToken);
-                    if (failure is not AgentEventFailure.Unavailable)
+                    await FailedAsync(sub, ended.Failure, ended.Reason, ended.Refusal, _clock.GetUtcNow(), cancellationToken);
+                    if (ended.Failure is not AgentEventFailure.Unavailable)
                         return;
                 }
 

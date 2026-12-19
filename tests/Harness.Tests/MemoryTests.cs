@@ -12,13 +12,13 @@ public class MemoryTests
     private const string Una = "user-1";
 
     private static async Task<HttpResponseMessage> PutAsync(
-        HarnessFixture fx, string key, MemoryWrite write, string subject = Una, string? plugin = HarnessFixture.KgsmKey)
+        HarnessFixture fx, string key, MemoryWrite write, string subject = Una, string? plugin = "kgsm")
     {
         using var client = fx.Client(plugin);
         return await client.PutAsJsonAsync(HarnessRoutes.Memory(subject, key), write, AgentContractsJsonContext.Default.MemoryWrite);
     }
 
-    private static async Task<MemoryList> ListAsync(HarnessFixture fx, string subject = Una, string? plugin = HarnessFixture.KgsmKey)
+    private static async Task<MemoryList> ListAsync(HarnessFixture fx, string subject = Una, string? plugin = "kgsm")
     {
         using var client = fx.Client(plugin);
         return (await client.GetFromJsonAsync(HarnessRoutes.Memories(subject), AgentContractsJsonContext.Default.MemoryList))!;
@@ -31,10 +31,10 @@ public class MemoryTests
 
         (await PutAsync(fx, "Favourite Game", new MemoryWrite { Summary = "Prefers Terraria.", Body = "For tests." }))
             .StatusCode.Should().Be(HttpStatusCode.OK);
-        await PutAsync(fx, "film-night", new MemoryWrite { Summary = "Fridays." }, plugin: HarnessFixture.MoviesKey);
+        await PutAsync(fx, "film-night", new MemoryWrite { Summary = "Fridays." }, plugin: "movies");
 
         var own = await ListAsync(fx);
-        var other = await ListAsync(fx, plugin: HarnessFixture.MoviesKey);
+        var other = await ListAsync(fx, plugin: "movies");
 
         own.Memories.Select(m => (m.Key, m.Plugin)).Should().Equal([("favourite-game", "kgsm")]);
         own.Memories.Single().Should().Match<MemoryEntry>(m => m.Body == "For tests." && m.Source == "person");
@@ -47,13 +47,13 @@ public class MemoryTests
         await using var fx = new HarnessFixture();
         await PutAsync(fx, "tz", new MemoryWrite { Summary = "Lives in Girona." });
 
-        var elsewhere = await PutAsync(fx, "tz", new MemoryWrite { Summary = "Moved to Lisbon." }, plugin: HarnessFixture.MoviesKey);
-        using (var movies = fx.Client(HarnessFixture.MoviesKey))
+        var elsewhere = await PutAsync(fx, "tz", new MemoryWrite { Summary = "Moved to Lisbon." }, plugin: "movies");
+        using (var movies = fx.Client("movies"))
             (await movies.DeleteAsync(HarnessRoutes.Memory(Una, "tz"))).StatusCode.Should().Be(HttpStatusCode.NoContent);
 
         elsewhere.StatusCode.Should().Be(HttpStatusCode.OK, "the key is the other agent's own, and nothing says another agent holds it");
         (await ListAsync(fx)).Memories.Should().ContainSingle().Which.Summary.Should().Be("Lives in Girona.");
-        (await ListAsync(fx, plugin: HarnessFixture.MoviesKey)).Memories.Should().BeEmpty("the other agent forgot its own line");
+        (await ListAsync(fx, plugin: "movies")).Memories.Should().BeEmpty("the other agent forgot its own line");
     }
 
     [Fact]
@@ -141,7 +141,7 @@ public class MemoryTests
         await PutAsync(fx, "older", new MemoryWrite { Summary = "Likes Factorio." });
         fx.Clock.Advance(TimeSpan.FromSeconds(1));
         await PutAsync(fx, "newer", new MemoryWrite { Summary = "Plays Fridays." });
-        await PutAsync(fx, "film-night", new MemoryWrite { Summary = "Watches comedies." }, plugin: HarnessFixture.MoviesKey);
+        await PutAsync(fx, "film-night", new MemoryWrite { Summary = "Watches comedies." }, plugin: "movies");
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
 
         await using var stream = await fx.OpenTurnAsync(hash);
@@ -292,7 +292,7 @@ public class MemoryTests
 
     private static async Task<string> UploadAsync(HarnessFixture fx, byte[] bytes, string name, string subject = Una)
     {
-        var response = await fx.Client(HarnessFixture.KgsmKey).PostAsync(
+        var response = await fx.Client("kgsm").PostAsync(
             $"/people/{subject}/attachments?name={Uri.EscapeDataString(name)}", new ByteArrayContent(bytes));
         response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
         return (await response.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.AttachmentInfo))!.Id;

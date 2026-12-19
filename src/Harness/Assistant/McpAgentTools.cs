@@ -19,7 +19,7 @@ using QuestionOption = TheKrystalShip.Agent.Contracts.QuestionOption;
 namespace TheKrystalShip.Harness.Assistant;
 
 /// <summary>
-/// Runs an agent's tools on its MCP server as the person, with the product token the person's grant is traded for.
+/// Runs an agent's tools on its MCP server as the person, with the headers the agent's configuration gives for the call.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -37,7 +37,7 @@ namespace TheKrystalShip.Harness.Assistant;
 /// </para>
 /// </remarks>
 internal sealed class McpAgentTools(
-    IOptions<AssistantOptions> options, GrantBook grants, AgentLinks links, ILogger<McpAgentTools> logger) : IAgentTools
+    IOptions<AssistantOptions> options, AgentHeaders headers, AgentLinks links, ILogger<McpAgentTools> logger) : IAgentTools
 {
     private const int MaxRounds = 3;
 
@@ -86,31 +86,19 @@ internal sealed class McpAgentTools(
         var state = resume is null ? null : ResumeOf(resume);
         for (var round = 0; round < MaxRounds; round++)
         {
-            string token;
+            IReadOnlyDictionary<string, string> sent;
+            AgentLink link;
             try
             {
-                token = await grants.ProductTokenAsync(subject, configured.Audience, cancellationToken);
+                sent = await headers.ForPersonAsync(agent, subject, meta.Attended, cancellationToken);
+                link = await links.LinkAsync(agent, cancellationToken);
             }
-            catch (AuthException ex) when (ex.Failure == AuthFailure.GrantEnded)
+            catch (AgentRefusedException ex)
             {
-                return new AgentCallResult
-                {
-                    GrantEnded = true,
-                    Text = $"The assistant no longer has access to the person's {configured.Name} account. "
-                        + "Tell them to sign in again, and that nothing was done.",
-                };
-            }
-            catch (AuthException ex) when (ex.Failure == AuthFailure.NotEntitled)
-            {
-                return AgentCallResult.Failure($"The person does not have access to the {configured.Name} assistant, so nothing was done.") with { NotEntitled = true };
-            }
-            catch (AuthException)
-            {
-                return AgentCallResult.Failure("The identity provider could not be reached, so nothing was done. Try again shortly.");
+                return ex.Refusal.Lasting ? AgentCallResult.AccessRefused(ex.Refusal) : AgentCallResult.Failure(ex.Refusal.Text);
             }
 
-            var link = await links.LinkAsync(agent, cancellationToken);
-            var scope = new CallScope(token, session, progressToken: CallScope.ProgressTokenOf(meta.CallId));
+            var scope = new CallScope(sent, session, progressToken: CallScope.ProgressTokenOf(meta.CallId));
             try
             {
                 var result = await link.RunAsync(scope, client => client.CallToolAsync(Request(tool, arguments, meta, state), cancellationToken).AsTask());

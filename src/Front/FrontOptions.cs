@@ -2,7 +2,7 @@ namespace TheKrystalShip.Assistant.Front;
 
 /// <summary>
 /// What the front is configured with (the <c>Front</c> section): the harness it calls, the identity provider it signs
-/// people in through, the agents it opens and the sites that reach it.
+/// people in through, the standing grants it holds for them, the agents it opens and the sites that reach it.
 /// </summary>
 public sealed class FrontOptions
 {
@@ -11,8 +11,11 @@ public sealed class FrontOptions
     /// <summary>The address the front serves.</summary>
     public string Listen { get; set; } = "http://127.0.0.1:8083";
 
-    /// <summary>The harness, which the front reaches over loopback.</summary>
+    /// <summary>The harness, which the front reaches on this machine.</summary>
     public HarnessLinkOptions Harness { get; set; } = new();
+
+    /// <summary>The header source the harness asks for the headers of each call to a product's agent.</summary>
+    public HeaderSourceOptions HeaderSource { get; set; } = new();
 
     /// <summary>The identity provider, and the <c>assistant</c> client the front exchanges tokens as.</summary>
     public AuthLinkOptions Auth { get; set; } = new();
@@ -38,11 +41,23 @@ public sealed class FrontOptions
     /// <summary>The most sign-ins the front remembers at once; the oldest are forgotten past it.</summary>
     public int MaxRememberedSignIns { get; set; } = 10_000;
 
-    /// <summary>How often the front asks the harness whether a person's grant stands, at most.</summary>
-    public TimeSpan GrantCheckInterval { get; set; } = TimeSpan.FromSeconds(30);
+    /// <summary>
+    /// Where the standing grants are kept: a file of its own, readable by the front's account alone. Empty keeps it in
+    /// <see cref="DataDirectory"/>, and with no data directory either, in memory alone.
+    /// </summary>
+    public string GrantsPath { get; set; } = "";
 
     /// <summary>How long a grant goes without being started or used before the front starts it again with the person's token.</summary>
     public TimeSpan GrantRenewAfter { get; set; } = TimeSpan.FromHours(12);
+
+    /// <summary>
+    /// How long a grant goes without the identity provider renewing it before the front renews it on its next use. The
+    /// provider also counts every product token it mints from the grant as a use, so this only rotates the refresh token.
+    /// </summary>
+    public TimeSpan GrantRotateAfter { get; set; } = TimeSpan.FromDays(1);
+
+    /// <summary>How long before a token expires the front stops handing it out and takes another.</summary>
+    public TimeSpan TokenSkew { get; set; } = TimeSpan.FromSeconds(30);
 
     /// <summary>How long a person goes unseen before the front stops following their event stream.</summary>
     public TimeSpan WatchRetention { get; set; } = TimeSpan.FromDays(30);
@@ -51,14 +66,21 @@ public sealed class FrontOptions
     public PushOptions Push { get; set; } = new();
 }
 
-/// <summary>Where the harness is, and the key the front presents to it.</summary>
+/// <summary>Where the harness is.</summary>
 public sealed class HarnessLinkOptions
 {
-    /// <summary>Where the harness listens, such as <c>http://127.0.0.1:8082</c>.</summary>
+    /// <summary>Where the harness listens: <c>http://127.0.0.1:8082</c>, or <c>unix:</c> and its socket's path.</summary>
     public string Address { get; set; } = "http://127.0.0.1:8082";
+}
 
-    /// <summary>The front's key in the harness's front-keys file. Sent as a bearer token and never logged.</summary>
-    public string Key { get; set; } = "";
+/// <summary>Where the header source listens.</summary>
+public sealed class HeaderSourceOptions
+{
+    /// <summary>
+    /// <c>unix:</c> and the path of the socket the header source answers on, in a directory the harness's account alone can
+    /// enter. Empty serves none.
+    /// </summary>
+    public string Listen { get; set; } = "";
 }
 
 /// <summary>The identity provider and the <c>assistant</c> application's confidential client.</summary>

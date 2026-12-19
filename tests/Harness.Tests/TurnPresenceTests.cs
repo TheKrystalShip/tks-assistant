@@ -13,9 +13,9 @@ public class TurnPresenceTests
     private static Task<SseStream> FollowAsync(HarnessFixture fx, string subject = Una) =>
         SseStream.OpenAsync(fx.Client(), new HttpRequestMessage(HttpMethod.Get, HarnessRoutes.PersonEvents(subject)));
 
-    private static async Task<RunningTurns> RunningAsync(HarnessFixture fx, string subject = Una, string? key = HarnessFixture.KgsmKey)
+    private static async Task<RunningTurns> RunningAsync(HarnessFixture fx, string subject = Una, string agent = "kgsm")
     {
-        using var client = fx.Client(key);
+        using var client = fx.Client(agent);
         return (await client.GetFromJsonAsync(HarnessRoutes.PersonTurns(subject), AgentContractsJsonContext.Default.RunningTurns))!;
     }
 
@@ -141,12 +141,12 @@ public class TurnPresenceTests
         await fx.Scheduler.WaitForRequestsAsync(1);
 
         using var client = fx.Client();
-        using var otherPlugin = fx.Client(HarnessFixture.MoviesKey);
+        using var otherPlugin = fx.Client("movies");
         (await client.GetAsync(HarnessRoutes.PersonTurnEvents("user-2", turnId))).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await otherPlugin.GetAsync(HarnessRoutes.PersonTurnEvents(Una, turnId))).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await client.DeleteAsync(HarnessRoutes.PersonTurnCancel("user-2", turnId))).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await RunningAsync(fx, "user-2")).Turns.Should().BeEmpty();
-        (await RunningAsync(fx, key: HarnessFixture.MoviesKey)).Turns.Should().BeEmpty();
+        (await RunningAsync(fx, agent: "movies")).Turns.Should().BeEmpty();
         (await RunningAsync(fx)).Turns.Should().ContainSingle("the owner still has it, uncancelled");
 
         await client.DeleteAsync(HarnessRoutes.PersonTurnCancel(Una, turnId));

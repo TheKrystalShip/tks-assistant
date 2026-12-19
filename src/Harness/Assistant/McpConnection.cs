@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
@@ -28,22 +27,22 @@ internal sealed class AgentHttp(HttpClient client)
 internal sealed record CapturedQuestion(string InputKey, ElicitRequestParams Request, string? RequestState);
 
 /// <summary>
-/// What one request over a shared connection is made as. The connection holds no person: each request names the product
-/// token it carries, the session that answers a permission ask during it, and where a question a tool puts is left.
+/// What one request over a shared connection is made as. The connection holds no person: each request names the headers it
+/// carries, the session that answers a permission ask during it, and where a question a tool puts is left.
 /// </summary>
 /// <remarks>
 /// A scope is set for the duration of one call (<see cref="AgentLink.RunAsync{T}"/>) and read where the SDK's client, which
-/// has no per-request seams of its own, reaches the wire (<see cref="BearerHandler"/>), answers an elicitation, or sees a
+/// has no per-request seams of its own, reaches the wire (<see cref="HeadersHandler"/>), answers an elicitation, or sees a
 /// result (<see cref="QuestionEndsCallTransport"/>). It flows with the call's own asynchronous work and nowhere else, so
 /// concurrent calls of different people never see each other's.
 /// </remarks>
-internal sealed class CallScope(string token, IAgentCallSession? session = null, string? progressToken = null)
+internal sealed class CallScope(IReadOnlyDictionary<string, string> headers, IAgentCallSession? session = null, string? progressToken = null)
 {
     /// <summary>The <c>progressToken</c> a call's progress notifications name.</summary>
     public static string ProgressTokenOf(string callId) => "progress-" + callId;
 
-    /// <summary>The product token the request is sent with.</summary>
-    public string Token { get; } = token;
+    /// <summary>The headers the request is sent with, as the agent's configuration gave them. Never logged.</summary>
+    public IReadOnlyDictionary<string, string> Headers { get; } = headers;
 
     /// <summary>The call's session: it answers a permission ask and shows progress. Null for a call nobody watches.</summary>
     public IAgentCallSession? Session { get; } = session;
@@ -60,7 +59,7 @@ internal sealed class CallScope(string token, IAgentCallSession? session = null,
 
 /// <summary>
 /// One connection to an agent's MCP server, shared by every call to it. Stateless Streamable HTTP means the connection holds
-/// no person, so the first call's discovery serves them all and each request carries its own bearer.
+/// no person, so the first call's discovery serves them all and each request carries its own headers.
 /// </summary>
 internal sealed class AgentLink : IAsyncDisposable
 {
@@ -94,12 +93,13 @@ internal sealed class AgentLink : IAsyncDisposable
     }
 
     /// <summary>
-    /// Connects, reading the server's <c>server/discover</c> with <paramref name="token"/>, which the connection's own
+    /// Connects, reading the server's <c>server/discover</c> with <paramref name="headers"/>, which the connection's own
     /// work then no longer holds on to.
     /// </summary>
-    public static async Task<AgentLink> ConnectAsync(AgentHttp agentHttp, AgentOptions agent, string token, CancellationToken cancellationToken)
+    public static async Task<AgentLink> ConnectAsync(
+        AgentHttp agentHttp, AgentOptions agent, IReadOnlyDictionary<string, string> headers, CancellationToken cancellationToken)
     {
-        var http = new HttpClient(new BearerHandler(agentHttp.Client), disposeHandler: false);
+        var http = new HttpClient(new HeadersHandler(agentHttp.Client), disposeHandler: false);
         var transport = new QuestionEndsCallTransport(
             new HttpClientTransport(
                 new HttpClientTransportOptions
@@ -113,7 +113,7 @@ internal sealed class AgentLink : IAsyncDisposable
 
         AgentLink? link = null;
         var previous = Ambient.Value;
-        Ambient.Value = new CallScope(token);
+        Ambient.Value = new CallScope(headers);
         try
         {
             var client = await McpClient.CreateAsync(
@@ -206,10 +206,10 @@ internal sealed class AgentLink : IAsyncDisposable
     internal static CallScope? Current => Ambient.Value;
 
     /// <summary>
-    /// Puts the bearer of the call's scope on each request. A request made outside any scope is refused rather than sent
-    /// without one, or with another call's.
+    /// Puts the headers of the call's scope on each request. A request made outside any scope is refused rather than sent
+    /// without them, or with another call's.
     /// </summary>
-    private sealed class BearerHandler(HttpClient inner) : HttpMessageHandler
+    private sealed class HeadersHandler(HttpClient inner) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -225,7 +225,11 @@ internal sealed class AgentLink : IAsyncDisposable
             };
             foreach (var header in request.Headers)
                 forwarded.Headers.TryAddWithoutValidation(header.Key, header.Value);
-            forwarded.Headers.Authorization = new AuthenticationHeaderValue("Bearer", scope.Token);
+            foreach (var (name, value) in scope.Headers)
+            {
+                forwarded.Headers.Remove(name);
+                forwarded.Headers.TryAddWithoutValidation(name, value);
+            }
             return inner.SendAsync(forwarded, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         }
     }
@@ -236,13 +240,16 @@ internal sealed class AgentLink : IAsyncDisposable
 /// reopened when it has closed.
 /// </summary>
 internal sealed class AgentLinks(
-    AgentHttp http, AuthClient auth, Microsoft.Extensions.Options.IOptions<AssistantOptions> options,
+    AgentHttp http, AgentHeaders headers, Microsoft.Extensions.Options.IOptions<AssistantOptions> options,
     Microsoft.Extensions.Logging.ILogger<AgentLinks> logger) : IAsyncDisposable
 {
     private readonly Dictionary<string, AgentLink> _links = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _opening = new(1, 1);
 
-    /// <summary>The agent's shared connection, connected with the assistant's own token when there is none open.</summary>
+    /// <summary>
+    /// The agent's shared connection, connected with the headers of a call that acts for nobody when there is none open.
+    /// </summary>
+    /// <exception cref="AgentRefusedException">The agent's header source refused, or could not be asked.</exception>
     public async Task<AgentLink> LinkAsync(string agent, CancellationToken cancellationToken)
     {
         await _opening.WaitAsync(cancellationToken);
@@ -259,8 +266,8 @@ internal sealed class AgentLinks(
             }
 
             var configured = options.Value.Agents[agent];
-            var token = await auth.ClientTokenAsync(configured.Audience, cancellationToken);
-            return _links[agent] = await AgentLink.ConnectAsync(http, configured, token.Token, cancellationToken);
+            var opening = await headers.ForAgentAsync(agent, cancellationToken);
+            return _links[agent] = await AgentLink.ConnectAsync(http, configured, opening, cancellationToken);
         }
         finally
         {
@@ -269,8 +276,8 @@ internal sealed class AgentLinks(
     }
 
     /// <summary>A connection of its own, for reading a definition: its capabilities are those the server has now.</summary>
-    public Task<AgentLink> ConnectAsync(AgentOptions agent, string clientToken, CancellationToken cancellationToken) =>
-        AgentLink.ConnectAsync(http, agent, clientToken, cancellationToken);
+    public Task<AgentLink> ConnectAsync(AgentOptions agent, IReadOnlyDictionary<string, string> agentHeaders, CancellationToken cancellationToken) =>
+        AgentLink.ConnectAsync(http, agent, agentHeaders, cancellationToken);
 
     public async ValueTask DisposeAsync()
     {

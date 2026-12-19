@@ -53,7 +53,7 @@ public class RelayTests
         var relayed = fx.Harness.Calls.Where(c => c.PathOnly is "/people/una/conversations" or "/people/una/memories").ToList();
         relayed.Should().HaveCount(2);
         relayed.Should().OnlyContain(c => c.Agent == "galley");
-        relayed.Should().OnlyContain(c => c.Authorization == "Bearer front-key");
+        relayed.Should().OnlyContain(c => c.Authorization == null);
     }
 
     [Fact]
@@ -65,8 +65,8 @@ public class RelayTests
             {
                 Agents =
                 [
-                    new AgentInfo { Id = "kgsm", Name = "KGSM", Application = "kgsm", ProfileHash = "k1" },
-                    new AgentInfo { Id = "galley", Name = "Galley", Application = "galley", ProfileHash = "g1", Problem = "connection refused (127.0.0.1:5191)", Memory = false },
+                    new AgentInfo { Id = "kgsm", Name = "KGSM", ProfileHash = "k1" },
+                    new AgentInfo { Id = "galley", Name = "Galley", ProfileHash = "g1", Problem = "connection refused (127.0.0.1:5191)", Memory = false },
                 ],
             },
             AgentContractsJsonContext.Default.AgentList));
@@ -76,7 +76,7 @@ public class RelayTests
 
         galley.StatusCode.Should().Be(HttpStatusCode.OK);
         var text = await galley.Content.ReadAsStringAsync();
-        text.Should().Be("""{"id":"galley","name":"Galley","application":"galley","profileHash":"g1","memory":false}""");
+        text.Should().Be("""{"id":"galley","name":"Galley","profileHash":"g1","memory":false}""");
         (await kgsm.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.AgentInfo))!.Should()
             .Match<AgentInfo>(a => a.Id == "kgsm" && a.Memory == null);
     }
@@ -105,51 +105,45 @@ public class RelayTests
     }
 
     [Fact]
-    public async Task A_person_the_front_has_not_seen_has_their_grant_handed_to_the_harness_with_their_assistant_token()
+    public async Task A_person_the_front_has_not_seen_has_their_grant_started_and_the_harness_told_their_work_goes_on()
     {
         await using var fx = new FrontFixture();
         var site = fx.Auth.Site("una", FrontFixture.GalleyAudience);
 
         await fx.Client(site).GetAsync("/conversations");
 
-        var caller = await fx.Services.GetRequiredService<SignIns>().ResolveAsync(site.Token, CancellationToken.None);
-        var calls = fx.Harness.Calls.Where(c => c.PathOnly.StartsWith("/grants/")).ToList();
-        calls.Select(c => (c.Method, c.PathOnly)).Should().Equal(("GET", "/grants/una"), ("PUT", "/grants/una"));
-        calls[1].Authorization.Should().Be("Bearer front-key");
-        JsonSerializer.Deserialize(calls[1].Body, AgentContractsJsonContext.Default.GrantStart)!.Token.Should().Be(caller.AssistantToken);
-        calls.Max(c => fx.Harness.Calls.ToList().IndexOf(c)).Should().BeLessThan(
-            fx.Harness.Calls.ToList().FindIndex(c => c.PathOnly == "/people/una/conversations"), "the grant stands before the first relayed call");
+        fx.Auth.Starts.Should().Be(1);
+        fx.Services.GetRequiredService<GrantBook>().Holds("una").Should().BeTrue();
+        var calls = fx.Harness.Calls.ToList();
+        calls.Where(c => c.PathOnly == "/people/una/resume").Select(c => (c.Method, c.Agent))
+            .Should().BeEquivalentTo([("POST", (string?)"galley"), ("POST", (string?)"kgsm")]);
+        calls.FindLastIndex(c => c.PathOnly == "/people/una/resume").Should().BeLessThan(
+            calls.FindIndex(c => c.PathOnly == "/people/una/conversations"), "the grant stands before the first relayed call");
+        calls.Should().OnlyContain(c => c.Authorization == null, "the harness takes no key");
     }
 
     [Fact]
-    public async Task A_grant_that_stands_is_asked_after_at_most_once_an_interval_and_is_started_again_only_when_it_has_ended()
+    public async Task A_grant_that_stands_is_left_alone_and_is_started_again_once_it_has_ended_or_gone_unused()
     {
         await using var fx = new FrontFixture();
-        var client = fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience, lives: TimeSpan.FromHours(2)));
-        int Puts() => fx.Harness.Calls.Count(c => c is { Method: "PUT" } && c.PathOnly == "/grants/una");
-        int Gets() => fx.Harness.Calls.Count(c => c is { Method: "GET" } && c.PathOnly == "/grants/una");
+        var client = fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience, lives: TimeSpan.FromDays(2)));
 
         await client.GetAsync("/conversations");
         await client.GetAsync("/conversations");
-        (Gets(), Puts()).Should().Be((1, 1));
+        fx.Auth.Starts.Should().Be(1);
 
-        // Within the interval nothing is asked; past it the harness is asked, and a grant that stands is left alone.
-        fx.Harness.Grant = new GrantState { Active = true, StartedAt = fx.Clock.GetUtcNow(), UsedAt = fx.Clock.GetUtcNow() };
-        fx.Clock.Advance(TimeSpan.FromSeconds(31));
+        // The grant ended at the provider, and the front learns it when a call as the person is refused.
+        fx.Auth.End("una");
+        var refused = await fx.Services.GetRequiredService<HeaderSource>().AnswerAsync(
+            new AgentHeadersRequest { Agent = "galley", Subject = "una" }, CancellationToken.None);
+        refused.Answer!.Refusal!.Code.Should().Be(WireErrors.GrantEnded);
         await client.GetAsync("/conversations");
-        (Gets(), Puts()).Should().Be((2, 1));
-
-        // The harness learned the grant ended: the next look hands it the person's token again.
-        fx.Harness.Grant = new GrantState { Active = false, EndedAt = fx.Clock.GetUtcNow(), EndedBecause = "revoked" };
-        fx.Clock.Advance(TimeSpan.FromSeconds(31));
-        await client.GetAsync("/conversations");
-        (Gets(), Puts()).Should().Be((3, 2));
+        fx.Auth.Starts.Should().Be(2);
 
         // A grant long unused is started again too.
-        fx.Harness.Grant = new GrantState { Active = true, StartedAt = fx.Clock.GetUtcNow() - TimeSpan.FromDays(3), UsedAt = fx.Clock.GetUtcNow() - TimeSpan.FromHours(13) };
-        fx.Clock.Advance(TimeSpan.FromSeconds(31));
+        fx.Clock.Advance(TimeSpan.FromHours(13));
         await client.GetAsync("/conversations");
-        (Gets(), Puts()).Should().Be((4, 3));
+        fx.Auth.Starts.Should().Be(3);
     }
 
     [Fact]
@@ -467,12 +461,12 @@ public class RelayTests
     {
         await using var fx = new FrontFixture();
         var client = fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience));
-        fx.Harness.Answer("GET", "/people/una/conversations", 403, """{"error":"not-entitled"}""");
+        fx.Harness.Answer("GET", "/people/una/conversations", 403, """{"error":"confirmation-foreign"}""");
         fx.Harness.Answer("GET", "/people/una/memories", 503, """{"error":"agent-unavailable"}""");
 
         var forbidden = await client.GetAsync("/conversations");
         forbidden.StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        (await forbidden.Content.ReadAsStringAsync()).Should().Contain("\"code\":\"not-entitled\"");
+        (await forbidden.Content.ReadAsStringAsync()).Should().Contain("\"code\":\"confirmation-foreign\"");
 
         var unavailable = await client.GetAsync("/memories");
         unavailable.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);

@@ -57,8 +57,8 @@ public sealed class AttachmentRouteTests
     }
 
     private static async Task<HttpResponseMessage> UploadAsync(
-        HarnessFixture fx, byte[] bytes, string name, string subject = Subject, string? key = HarnessFixture.KgsmKey) =>
-        await fx.Client(key).PostAsync(
+        HarnessFixture fx, byte[] bytes, string name, string subject = Subject, string agent = "kgsm") =>
+        await fx.Client(agent).PostAsync(
             $"/people/{subject}/attachments?name={Uri.EscapeDataString(name)}", new ByteArrayContent(bytes));
 
     private static async Task<AttachmentInfo> UploadedAsync(HarnessFixture fx, byte[] bytes, string name)
@@ -237,7 +237,7 @@ public sealed class AttachmentRouteTests
 
         (await fx.Client().GetAsync($"/people/user-2/conversations/c1/attachments/{picture.Id}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await fx.Client().GetAsync($"/people/{Subject}/conversations/c2/attachments/{picture.Id}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
-        (await fx.Client(HarnessFixture.MoviesKey).GetAsync($"/people/{Subject}/conversations/c1/attachments/{picture.Id}"))
+        (await fx.Client("movies").GetAsync($"/people/{Subject}/conversations/c1/attachments/{picture.Id}"))
             .StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 

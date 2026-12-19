@@ -21,13 +21,13 @@ public class PersonTests
     private static PluginProfile Reading(params string[] groups) => Profiles.Kgsm() with { PersonGroups = groups };
 
     private static async Task<HttpResponseMessage> SetAsync(
-        HarnessFixture fx, string key, PersonFactWrite write, string? plugin = HarnessFixture.KgsmKey)
+        HarnessFixture fx, string key, PersonFactWrite write, string? plugin = "kgsm")
     {
         using var client = fx.Client(plugin);
         return await client.PutAsJsonAsync(HarnessRoutes.PersonFact(Una, key), write, AgentContractsJsonContext.Default.PersonFactWrite);
     }
 
-    private static async Task<PersonProfile> ReadAsync(HarnessFixture fx, string? plugin = HarnessFixture.KgsmKey)
+    private static async Task<PersonProfile> ReadAsync(HarnessFixture fx, string? plugin = "kgsm")
     {
         using var client = fx.Client(plugin);
         return (await client.GetFromJsonAsync(HarnessRoutes.Person(Una), AgentContractsJsonContext.Default.PersonProfile))!;
@@ -116,7 +116,7 @@ public class PersonTests
         (await SetAsync(fx, "name", new PersonFactWrite { Value = "  Heisen " })).StatusCode.Should().Be(HttpStatusCode.OK);
         (await SetAsync(fx, "units", new PersonFactWrite { Value = "Metric" })).StatusCode.Should().Be(HttpStatusCode.OK);
 
-        var read = await ReadAsync(fx, HarnessFixture.MoviesKey);
+        var read = await ReadAsync(fx, "movies");
         read.Facts.Select(f => (f.Key, f.Value)).Should().Equal(("name", "Heisen"), ("units", "metric"));
         read.Facts[0].Plugin.Should().Be("kgsm");
         read.Fields.Should().Contain(f => f.Key == "call-them");
@@ -179,7 +179,7 @@ public class PersonTests
         (await SetAsync(fx, "games", new PersonFactWrite { Value = "Terraria" })).StatusCode.Should().Be(HttpStatusCode.OK);
 
         (await ReadAsync(fx)).Facts.Single().Should().Match<PersonFact>(f => f.Key == "games" && f.Value == "Terraria");
-        (await ReadAsync(fx, HarnessFixture.MoviesKey)).Facts.Should().BeEmpty();
+        (await ReadAsync(fx, "movies")).Facts.Should().BeEmpty();
     }
 
     // ---- in a turn ----------------------------------------------------------------------------
@@ -208,7 +208,7 @@ public class PersonTests
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Reading("places"));
         await SetAsync(fx, "home", new PersonFactWrite { Value = "Carrer Major 3, Girona" });
-        using (var client = fx.Client(HarnessFixture.KgsmKey))
+        using (var client = fx.Client("kgsm"))
             await client.PutAsJsonAsync(HarnessRoutes.Memory(Una, "old"), new MemoryWrite { Summary = "Lives on Carrer Nou." },
                 AgentContractsJsonContext.Default.MemoryWrite);
 

@@ -1,7 +1,7 @@
 namespace TheKrystalShip.Agent.Contracts;
 
-// The agents the harness serves, and the standing grant it holds for each person. They follow the
-// compatibility rule of PluginProfile: a reader ignores every property it does not know.
+// The agents the harness serves, and the headers it calls them with. They follow the compatibility rule of PluginProfile: a
+// reader ignores every property it does not know.
 
 /// <summary>An agent the harness serves: one product's assistant, read from that product's MCP server.</summary>
 public sealed record AgentInfo
@@ -11,9 +11,6 @@ public sealed record AgentInfo
 
     /// <summary>What a person is shown.</summary>
     public string Name { get; set; } = "";
-
-    /// <summary>The application at the identity provider whose <c>assistant.use</c> action opens the agent.</summary>
-    public string Application { get; set; } = "";
 
     /// <summary>
     /// The content hash of the profile the agent's turns run under now; absent while the harness has read no
@@ -41,32 +38,60 @@ public sealed record AgentList
 }
 
 /// <summary>
-/// The body of <c>PUT /people/{subject}/grant</c>: a live access token of the person for the assistant
-/// application, which the harness trades at the identity provider for the person's standing grant.
+/// What the harness asks an agent's header source (<c>POST</c> to the address the agent is configured with): the headers of
+/// one call to the agent's server.
 /// </summary>
-public sealed record GrantStart
+public sealed record AgentHeadersRequest
 {
-    /// <summary>The access token. Never logged and never stored; it is the subject of one exchange.</summary>
-    public string Token { get; set; } = "";
+    /// <summary>The agent the call is to.</summary>
+    public string Agent { get; set; } = "";
+
+    /// <summary>The person the call acts for; absent when the harness reads the agent's definition, which acts for nobody.</summary>
+    public string? Subject { get; set; }
+
+    /// <summary>Whether the person is present: false for work nobody watches (schedules, monitors, events, queued input).</summary>
+    public bool Attended { get; set; }
 }
 
-/// <summary>Where a person's grant stands. Never carries the grant itself.</summary>
-public sealed record GrantState
+/// <summary>
+/// A header source's answer: the headers of the call and how long they hold, or a refusal. The harness keeps the headers
+/// until shortly before <see cref="Until"/> and never logs them.
+/// </summary>
+public sealed record AgentHeadersAnswer
 {
-    /// <summary>Whether the harness holds a grant for the person that has not ended.</summary>
-    public bool Active { get; set; }
+    /// <summary>The headers to send, by name. Empty when the call needs none.</summary>
+    public Dictionary<string, string> Headers { get; set; } = new(StringComparer.Ordinal);
 
-    /// <summary>When the grant was started.</summary>
-    public DateTimeOffset? StartedAt { get; set; }
+    /// <summary>Until when the headers hold; absent when the harness asks again for the next call.</summary>
+    public DateTimeOffset? Until { get; set; }
 
-    /// <summary>When the identity provider last accepted the grant's use or renewal.</summary>
-    public DateTimeOffset? UsedAt { get; set; }
+    /// <summary>Why the call cannot be made as the person; absent when it can.</summary>
+    public AgentRefusal? Refusal { get; set; }
+}
 
-    /// <summary>When the grant ended; absent while it has not.</summary>
-    public DateTimeOffset? EndedAt { get; set; }
+/// <summary>
+/// Why the harness cannot act for a person at an agent. The harness reads none of it: it gives <see cref="Text"/> to the model,
+/// <see cref="Notice"/> to the person, and <see cref="Code"/> to a surface, as the source wrote them.
+/// </summary>
+public sealed record AgentRefusal
+{
+    /// <summary>The source's own code, which a surface acts on, such as offering to sign in.</summary>
+    public string Code { get; set; } = "";
 
-    /// <summary>Why it ended, as the identity provider said; absent while it has not.</summary>
-    public string? EndedBecause { get; set; }
+    /// <summary>What the model reads, about the person in the third person: why nothing could be done and what they can do.</summary>
+    public string Text { get; set; } = "";
+
+    /// <summary>
+    /// What the person reads beside work that is held, addressed to them, as a clause with no closing stop: the harness
+    /// writes it after "is suspended:", as in "the assistant's access to your account has ended; sign in again and it goes on".
+    /// </summary>
+    public string Notice { get; set; } = "";
+
+    /// <summary>
+    /// Whether it lasts until the source says the person's access is back (<c>POST /people/{subject}/resume</c>): the
+    /// person's work nobody watches is held until then. False when it passes by itself, and nothing is held.
+    /// </summary>
+    public bool Lasting { get; set; }
 }
 
 /// <summary>One tool of an agent's catalog, as the chat's options menu lists it.</summary>

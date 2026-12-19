@@ -10,8 +10,8 @@ namespace TheKrystalShip.Harness.Tests;
 
 public class PersonEventsTests
 {
-    private static Task<SseStream> FollowAsync(HarnessFixture fx, string subject = "user-1", long after = 0, string? key = HarnessFixture.KgsmKey) =>
-        SseStream.OpenAsync(fx.Client(key), new HttpRequestMessage(HttpMethod.Get, HarnessRoutes.PersonEvents(subject, after)));
+    private static Task<SseStream> FollowAsync(HarnessFixture fx, string subject = "user-1", long after = 0, string agent = "kgsm") =>
+        SseStream.OpenAsync(fx.Client(agent), new HttpRequestMessage(HttpMethod.Get, HarnessRoutes.PersonEvents(subject, after)));
 
     private static async Task StartConversationAsync(HarnessFixture fx, string id, string subject = "user-1")
     {
@@ -67,7 +67,7 @@ public class PersonEventsTests
 
         (await mine.NextAsync())!.Str("conversationId").Should().Be("mine");
 
-        await using var other = await FollowAsync(fx, key: HarnessFixture.MoviesKey);
+        await using var other = await FollowAsync(fx, agent: "movies");
         await StartConversationAsync(fx, "again");
         (await mine.NextAsync())!.Str("conversationId").Should().Be("again");
         (await other.NextAsync(TimeSpan.FromMilliseconds(300)).ContinueWith(t => t.IsCanceled || t.IsFaulted ? null : t.Result))
@@ -177,11 +177,11 @@ public class PersonEventsTests
     }
 
     [Fact]
-    public async Task The_stream_needs_the_plugins_key()
+    public async Task The_stream_names_its_plugin()
     {
         await using var fx = new HarnessFixture();
 
-        using var client = fx.Client(key: null);
-        (await client.GetAsync(HarnessRoutes.PersonEvents("user-1"))).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        using var client = fx.Client(agent: null);
+        (await client.GetAsync(HarnessRoutes.PersonEvents("user-1"))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 }

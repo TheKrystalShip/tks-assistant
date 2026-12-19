@@ -11,7 +11,7 @@ using Microsoft.Extensions.Options;
 using TheKrystalShip.Agent;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Attachments;
-using TheKrystalShip.Harness.Auth;
+using TheKrystalShip.Harness.Callers;
 using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Harness.Images;
 using TheKrystalShip.Harness.Memory;
@@ -31,8 +31,8 @@ using TheKrystalShip.Llm.Models;
 namespace TheKrystalShip.Harness;
 
 /// <summary>
-/// The harness's routes (<c>reference/assistant-harness-protocol.md</c>). Authentication has already named the agent
-/// behind every request except <c>/health</c>, the agents and the grants; each route acts only for that agent.
+/// The harness's routes (<c>reference/assistant-harness-protocol.md</c>). <see cref="Callers.AgentScope"/> has already named
+/// the agent behind every request except <c>/health</c> and the harness's own routes; each route acts only for that agent.
 /// </summary>
 internal static class HarnessEndpoints
 {
@@ -101,10 +101,7 @@ internal static class HarnessEndpoints
         if (request is null)
             return Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body is not a turn request.");
 
-        if (await FrontAuthentication.EntitlementAsync(http, request.Person.Subject) is { } entitlement)
-            return Refusal(FrontAuthentication.StatusOf(entitlement.Error), entitlement.Error);
-
-        var admitted = await harness.AdmitAsync(FrontAuthentication.AgentOf(http), request, http.RequestAborted);
+        var admitted = await harness.AdmitAsync(AgentScope.AgentOf(http), request, http.RequestAborted);
         if (admitted.Refusal is { } refusal)
             return Refusal(refusal);
 
@@ -125,11 +122,8 @@ internal static class HarnessEndpoints
         [FromServices] LocalHarness harness,
         [FromServices] IOptions<HarnessOptions> options)
     {
-        if (harness.Find(FrontAuthentication.AgentOf(http), turnId) is not { } turn)
+        if (harness.Find(AgentScope.AgentOf(http), turnId) is not { } turn)
             return Refusal(StatusCodes.Status404NotFound, HarnessErrors.TurnUnknown);
-        if (await FrontAuthentication.EntitlementAsync(http, turn.Request.Person.Subject) is { } entitlement)
-            return Refusal(FrontAuthentication.StatusOf(entitlement.Error), entitlement.Error);
-
         // `after` names the last frame the reader has; a browser's EventSource sends the same thing as Last-Event-ID.
         var named = http.Request.Query["after"].ToString();
         if (named.Length == 0)
@@ -142,12 +136,9 @@ internal static class HarnessEndpoints
 
     private static async Task<IResult> DeleteTurnAsync(string turnId, HttpContext http, [FromServices] LocalHarness harness)
     {
-        if (harness.Find(FrontAuthentication.AgentOf(http), turnId) is not { } turn)
+        if (harness.Find(AgentScope.AgentOf(http), turnId) is not { } turn)
             return Refusal(StatusCodes.Status404NotFound, HarnessErrors.TurnUnknown);
-        if (await FrontAuthentication.EntitlementAsync(http, turn.Request.Person.Subject) is { } entitlement)
-            return Refusal(FrontAuthentication.StatusOf(entitlement.Error), entitlement.Error);
-
-        return harness.Cancel(FrontAuthentication.AgentOf(http), turnId)
+        return harness.Cancel(AgentScope.AgentOf(http), turnId)
             ? Results.NoContent()
             : Refusal(StatusCodes.Status404NotFound, HarnessErrors.TurnUnknown);
     }
@@ -163,9 +154,6 @@ internal static class HarnessEndpoints
         if (request is null)
             return Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body is not a completion request.");
 
-        if (!string.IsNullOrWhiteSpace(request.Subject)
-            && await FrontAuthentication.EntitlementAsync(http, request.Subject) is { } entitlement)
-            return Refusal(FrontAuthentication.StatusOf(entitlement.Error), entitlement.Error);
 
         var messages = new List<LlmMessage>();
         var problems = new List<string>();
@@ -186,8 +174,8 @@ internal static class HarnessEndpoints
             return Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, problems: problems);
 
         if ((string.IsNullOrWhiteSpace(request.ProfileHash)
-                ? registry.Current(FrontAuthentication.AgentOf(http))
-                : registry.Find(FrontAuthentication.AgentOf(http), request.ProfileHash)) is not { } profile)
+                ? registry.Current(AgentScope.AgentOf(http))
+                : registry.Find(AgentScope.AgentOf(http), request.ProfileHash)) is not { } profile)
             return Refusal(StatusCodes.Status409Conflict, HarnessErrors.ProfileUnknown);
 
         var result = await scheduler.ChatAsync(
@@ -261,11 +249,8 @@ internal static class HarnessEndpoints
 
     internal static int StatusOf(string code) => code switch
     {
-        HarnessErrors.Unauthorized => StatusCodes.Status401Unauthorized,
-        HarnessErrors.Forbidden => StatusCodes.Status403Forbidden,
-        HarnessErrors.NotEntitled => StatusCodes.Status403Forbidden,
-        HarnessErrors.GrantEnded => StatusCodes.Status409Conflict,
-        HarnessErrors.AgentUnavailable or HarnessErrors.IdentityUnavailable => StatusCodes.Status503ServiceUnavailable,
+        HarnessErrors.Forbidden or HarnessErrors.NotLocal => StatusCodes.Status403Forbidden,
+        HarnessErrors.AgentUnavailable => StatusCodes.Status503ServiceUnavailable,
         HarnessErrors.AgentUnknown => StatusCodes.Status400BadRequest,
         HarnessErrors.TurnUnknown or HarnessErrors.CallUnknown or HarnessErrors.PermissionUnknown or HarnessErrors.NotFound
             or HarnessErrors.ConfirmationUnknown => StatusCodes.Status404NotFound,

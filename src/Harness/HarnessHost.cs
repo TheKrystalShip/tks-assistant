@@ -7,7 +7,8 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Harness.Assistant;
-using TheKrystalShip.Harness.Auth;
+using TheKrystalShip.Harness.Callers;
+using TheKrystalShip.Hosting;
 using TheKrystalShip.Embedding.LlamaCpp;
 using TheKrystalShip.Gpu;
 using TheKrystalShip.Harness.Images;
@@ -26,17 +27,22 @@ using ITextEmbedder = TheKrystalShip.Embedding.ITextEmbedder;
 namespace TheKrystalShip.Harness;
 
 /// <summary>
-/// Builds the harness served over HTTP: the core, the daemons behind their sockets, the front's keys, the agents it reaches
-/// over MCP as the people it holds grants for, and the routes.
+/// Builds the harness served over HTTP: the core, the daemons behind their sockets, the agents it reaches over MCP with the
+/// headers each agent's configuration gives, and the routes.
 /// </summary>
 public static class HarnessHost
 {
-    /// <summary>Refuses a listen address that is not on this machine alone: every address must be a loopback one.</summary>
-    /// <exception cref="InvalidOperationException">An address is not loopback.</exception>
+    /// <summary>
+    /// Refuses a listen address that is not on this machine alone: every address must be a loopback one or a unix socket.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">An address is neither.</exception>
     internal static void RequireLoopback(string urls)
     {
         foreach (var url in urls.Split([';', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
+            if (LocalAddress.IsSocket(url) || url.StartsWith("http://unix:", StringComparison.Ordinal))
+                continue;
+
             // Kestrel's wildcard forms (+, *, 0.0.0.0, [::]) do not parse as a host here, and are all non-loopback.
             var host = Uri.TryCreate(url.Replace("://+", "://wildcard", StringComparison.Ordinal).Replace("://*", "://wildcard", StringComparison.Ordinal), UriKind.Absolute, out var uri)
                 ? uri.Host
@@ -45,8 +51,8 @@ public static class HarnessHost
                 || (System.Net.IPAddress.TryParse(host.Trim('[', ']'), out var address) && System.Net.IPAddress.IsLoopback(address));
             if (!loopback)
                 throw new InvalidOperationException(
-                    $"Harness:Listen '{url}' is not a loopback address. The harness is reached by the front on this machine only; "
-                    + "listen on http://127.0.0.1:<port>.");
+                    $"Harness:Listen '{url}' is not a loopback address. The harness answers programs on this machine only; "
+                    + "listen on http://127.0.0.1:<port> or unix:<path>.");
         }
     }
 
@@ -61,13 +67,14 @@ public static class HarnessHost
         builder.Logging.ClearProviders();
         builder.Logging.AddSystemdConsole();
 
-        // The listen address is the harness's own setting unless the host was given one outright. Only the front, on this
-        // machine, reaches the harness: an address beyond loopback is refused.
+        // The listen address is the harness's own setting unless the host was given one outright. Only programs on this
+        // machine reach the harness: an address beyond loopback is refused. On a unix socket, the socket's directory decides
+        // which accounts reach it.
         var listen = builder.Configuration[WebHostDefaults.ServerUrlsKey] is { Length: > 0 } given
             ? given
             : builder.Configuration[$"{HarnessOptions.Section}:{nameof(HarnessOptions.Listen)}"] ?? new HarnessOptions().Listen;
         RequireLoopback(listen);
-        builder.WebHost.UseUrls(listen);
+        builder.WebHost.UseUrls(LocalAddress.ListenUrl(listen));
 
         // A profile can carry skills with bodies, so the bound is generous. An attachment's upload raises it
         // for its own request to the largest file it takes.
@@ -98,7 +105,6 @@ public static class HarnessHost
 
         services.AddHarnessCore(builder.Configuration);
 
-        services.AddSingleton<FrontKeyStore>();
         services.AddAssistant(builder.Configuration);
         services.AddSingleton<StatusReader>();
         // The embedding model is the host's router (Llm:Embedding), holding the card through its broker when the host
@@ -141,37 +147,25 @@ public static class HarnessHost
         configure?.Invoke(builder);
 
         var app = builder.Build();
-        app.Use(FrontAuthentication.InvokeAsync);
+        app.Use(LocalOnly.InvokeAsync);
+        app.Use(AgentScope.InvokeAsync);
         app.MapHarness();
         return app;
     }
 }
 
-/// <summary>The services of the assistant service: the grants, the agents' definitions and the MCP client that runs their tools.</summary>
+/// <summary>The services of the assistant service: the agents' headers, their definitions and the MCP client that runs their tools.</summary>
 internal static class AssistantServices
 {
     public static IServiceCollection AddAssistant(this IServiceCollection services, IConfiguration configuration)
     {
         services.Configure<AssistantOptions>(configuration.GetSection(AssistantOptions.Section));
 
-        services.AddSingleton(provider =>
-            new AuthClient(new HttpClient(), provider.GetRequiredService<IOptions<AssistantOptions>>()));
+        services.AddSingleton(_ => new HeaderSourceHttp());
+        services.AddSingleton<AgentHeaders>();
+        services.AddSingleton<IAgentAccess>(provider => provider.GetRequiredService<AgentHeaders>());
         services.AddSingleton(_ => new AgentHttp(new HttpClient()));
         services.AddSingleton<AgentLinks>();
-        services.AddSingleton(provider =>
-        {
-            var configured = provider.GetRequiredService<IOptions<AssistantOptions>>().Value.GrantsPath;
-            if (string.IsNullOrWhiteSpace(configured))
-            {
-                configured = Path.Combine(provider.GetRequiredService<HarnessState>().Directory, "assistant-grants.db");
-            }
-
-            return new GrantStore(configured);
-        });
-        services.AddSingleton<GrantBook>();
-        services.AddSingleton<EntitlementBook>();
-        services.AddSingleton<StandingBook>();
-        services.AddSingleton<IAgentGrants>(provider => provider.GetRequiredService<StandingBook>());
         services.AddSingleton<AgentDefinitions>();
         services.AddSingleton<McpAgentTools>();
         services.AddSingleton<IAgentTools>(provider => provider.GetRequiredService<McpAgentTools>());
@@ -182,7 +176,7 @@ internal static class AssistantServices
         services.AddSingleton(provider => new MonitorDriver(
             provider.GetRequiredService<Monitors.MonitorBook>(),
             provider.GetRequiredService<IAgentTools>(),
-            provider.GetRequiredService<GrantBook>(),
+            provider.GetRequiredService<AgentHeaders>(),
             provider.GetRequiredService<IOptions<AssistantOptions>>(),
             provider.GetRequiredService<TimeProvider>(),
             provider.GetRequiredService<ILogger<MonitorDriver>>()));

@@ -24,7 +24,7 @@ public class VoiceRelayTests
         var voice = fx.Harness.Calls.Where(c => c.PathOnly.Contains("/voice")).ToList();
         voice.Select(c => (c.Method, c.PathOnly)).Should().Equal(
             ("PUT", "/people/una/voice"), ("GET", "/people/una/voice"), ("POST", "/people/una/voice/alive"), ("DELETE", "/people/una/voice"));
-        voice.Should().OnlyContain(c => c.Agent == "galley" && c.Authorization == "Bearer front-key");
+        voice.Should().OnlyContain(c => c.Agent == "galley" && c.Authorization == null);
         JsonSerializer.Deserialize(voice[0].Body, AgentContractsJsonContext.Default.VoiceOpen)!.ConversationId.Should().Be("c1");
     }
 

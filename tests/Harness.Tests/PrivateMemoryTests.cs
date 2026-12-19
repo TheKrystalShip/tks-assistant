@@ -24,13 +24,13 @@ public class PrivateMemoryTests
 
     private static async Task<HttpResponseMessage> PutAsync(HarnessFixture fx, string key, MemoryWrite write)
     {
-        using var client = fx.Client(HarnessFixture.KgsmKey);
+        using var client = fx.Client("kgsm");
         return await client.PutAsJsonAsync(HarnessRoutes.Memory(Una, key), write, AgentContractsJsonContext.Default.MemoryWrite);
     }
 
     private static async Task<MemoryList> ListAsync(HarnessFixture fx)
     {
-        using var client = fx.Client(HarnessFixture.KgsmKey);
+        using var client = fx.Client("kgsm");
         return (await client.GetFromJsonAsync(HarnessRoutes.Memories(Una), AgentContractsJsonContext.Default.MemoryList))!;
     }
 

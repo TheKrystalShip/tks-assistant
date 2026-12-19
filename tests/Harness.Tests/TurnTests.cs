@@ -81,11 +81,11 @@ public class TurnTests
     {
         await using var fx = new HarnessFixture();
         var kgsm = await fx.RegisterAsync(Profiles.Kgsm());
-        var movies = await fx.RegisterAsync(Profiles.Kgsm() with { Id = "movies" }, HarnessFixture.MoviesKey);
+        var movies = await fx.RegisterAsync(Profiles.Kgsm() with { Id = "movies" }, "movies");
 
         await using var one = await fx.OpenTurnAsync(kgsm, messageId: "shared");
         var oneFrames = await one.ReadToEndAsync();
-        await using var other = await fx.OpenTurnAsync(movies, messageId: "shared", key: HarnessFixture.MoviesKey);
+        await using var other = await fx.OpenTurnAsync(movies, messageId: "shared", agent: "movies");
         var otherFrames = await other.ReadToEndAsync();
 
         otherFrames.First().Str("turnId").Should().NotBe(oneFrames.First().Str("turnId"));

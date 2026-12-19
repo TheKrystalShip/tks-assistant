@@ -90,14 +90,14 @@ public class StreamTests
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
-        await fx.RegisterAsync(Profiles.Kgsm() with { Id = "movies" }, HarnessFixture.MoviesKey);
+        await fx.RegisterAsync(Profiles.Kgsm() with { Id = "movies" }, "movies");
         fx.Scheduler.Enqueue(Steps.Hang());
         await using var live = await fx.OpenTurnAsync(hash);
         var turnId = await TurnIdOfAsync(live);
 
-        await using var events = await fx.ReattachAsync(turnId, key: HarnessFixture.MoviesKey);
+        await using var events = await fx.ReattachAsync(turnId, agent: "movies");
         events.Status.Should().Be(HttpStatusCode.NotFound);
-        using var other = fx.Client(HarnessFixture.MoviesKey);
+        using var other = fx.Client("movies");
         (await other.DeleteAsync(HarnessRoutes.Turn(turnId))).StatusCode.Should().Be(HttpStatusCode.NotFound);
 
         using var owner = fx.Client();

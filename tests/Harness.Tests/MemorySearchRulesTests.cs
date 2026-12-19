@@ -54,7 +54,7 @@ public class MemorySearchRulesTests
 
     private static async Task PutAsync(HarnessFixture fx, string key, string summary, string body)
     {
-        using var client = fx.Client(HarnessFixture.KgsmKey);
+        using var client = fx.Client("kgsm");
         var put = await client.PutAsJsonAsync(
             HarnessRoutes.Memory(Una, key), new MemoryWrite { Summary = summary, Body = body, Always = false },
             AgentContractsJsonContext.Default.MemoryWrite);

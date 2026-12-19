@@ -24,9 +24,9 @@ public class VoiceTests
 
     private static async Task<HttpResponseMessage> OpenAsync(
         HarnessFixture fx, string conversation = "c1", string opener = VoiceOpeners.Button, bool speak = false,
-        string? key = HarnessFixture.KgsmKey, string subject = Una)
+        string agent = "kgsm", string subject = Una)
     {
-        using var client = fx.Client(key);
+        using var client = fx.Client(agent);
         return await client.PutAsync(
             HarnessRoutes.Voice(subject),
             JsonContent.Create(
@@ -41,9 +41,9 @@ public class VoiceTests
         return (await response.Content.ReadFromJsonAsync(Json.VoiceSession))!;
     }
 
-    private static async Task<HttpResponseMessage> SayAsync(HarnessFixture fx, string text, string? key = HarnessFixture.KgsmKey)
+    private static async Task<HttpResponseMessage> SayAsync(HarnessFixture fx, string text, string agent = "kgsm")
     {
-        using var client = fx.Client(key);
+        using var client = fx.Client(agent);
         return await client.PostAsync(
             HarnessRoutes.VoiceUtterances(Una), JsonContent.Create(new VoiceUtterance { Text = text }, Json.VoiceUtterance));
     }
@@ -180,7 +180,7 @@ public class VoiceTests
         await using var fx = new HarnessFixture();
         await OpenedAsync(fx);
 
-        using var movies = fx.Client(HarnessFixture.MoviesKey);
+        using var movies = fx.Client("movies");
         (await movies.GetAsync(HarnessRoutes.Voice(Una))).StatusCode.Should().Be(HttpStatusCode.NotFound);
         using var kgsm = fx.Client();
         (await kgsm.GetAsync(HarnessRoutes.Voice("user-2"))).StatusCode.Should().Be(HttpStatusCode.NotFound);
@@ -189,16 +189,6 @@ public class VoiceTests
         (await OpenAsync(fx, "c9", subject: "user-2")).StatusCode.Should().Be(HttpStatusCode.OK);
         (await kgsm.DeleteAsync(HarnessRoutes.Voice("user-2"))).StatusCode.Should().Be(HttpStatusCode.NoContent);
         (await kgsm.GetAsync(HarnessRoutes.Voice(Una))).StatusCode.Should().Be(HttpStatusCode.OK);
-    }
-
-    [Fact]
-    public async Task A_person_who_does_not_hold_the_agent_s_product_opens_nothing()
-    {
-        await using var fx = new HarnessFixture();
-        fx.Auth.Holds = _ => [];
-
-        (await OpenAsync(fx)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        (await SayAsync(fx, "hello")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
     [Theory]

@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 
 using TheKrystalShip.Agent.Contracts;
-using TheKrystalShip.Harness.Auth;
+using TheKrystalShip.Harness.Callers;
 
 namespace TheKrystalShip.Harness.Images;
 
@@ -79,7 +79,7 @@ internal static class ImageEndpoints
                 StatusCodes.Status400BadRequest, HarnessErrors.BadRequest,
                 "conversationId is required, at most 200 characters, and may not contain '/'.");
 
-        var context = new ImageContext(FrontAuthentication.AgentOf(http), subject, request.ConversationId, "");
+        var context = new ImageContext(AgentScope.AgentOf(http), subject, request.ConversationId, "");
         var (imageId, refusal) = await images.SubmitAsync(context, request.Job, http.RequestAborted);
         if (imageId is not null)
             return Results.Json(new ImageAccepted { ImageId = imageId }, AgentContractsJsonContext.Default.ImageAccepted, statusCode: StatusCodes.Status202Accepted);
@@ -93,19 +93,19 @@ internal static class ImageEndpoints
     }
 
     private static IResult CancelAsync(string subject, string imageId, HttpContext http, [FromServices] ImageService images) =>
-        images.Cancel(FrontAuthentication.AgentOf(http), subject, imageId)
+        images.Cancel(AgentScope.AgentOf(http), subject, imageId)
             ? Results.NoContent()
             : HarnessEndpoints.Refusal(StatusCodes.Status404NotFound, HarnessErrors.NotFound, "There is no such picture job.");
 
     private static async Task<IResult> ListAsync(string subject, string id, HttpContext http, [FromServices] ImageService images) =>
         Results.Json(
-            await images.ListAsync(FrontAuthentication.AgentOf(http), subject, id, http.RequestAborted),
+            await images.ListAsync(AgentScope.AgentOf(http), subject, id, http.RequestAborted),
             AgentContractsJsonContext.Default.ImageList);
 
     // The person's own, and a review's: only a picture of this conversation, or of one it is made from.
     private static async Task<IResult> ReadAsync(string subject, string id, string imageId, HttpContext http, [FromServices] ImageService images)
     {
-        if (await images.HeldAsync(FrontAuthentication.AgentOf(http), subject, id, imageId, http.RequestAborted) is not { } stored)
+        if (await images.HeldAsync(AgentScope.AgentOf(http), subject, id, imageId, http.RequestAborted) is not { } stored)
             return HarnessEndpoints.Refusal(StatusCodes.Status404NotFound, HarnessErrors.NotFound, "There is no such picture.");
 
         http.Response.Headers.CacheControl = "private, max-age=31536000, immutable";
@@ -114,13 +114,13 @@ internal static class ImageEndpoints
 
     private static async Task<IResult> KeepAsync(
         string subject, string id, string imageId, HttpContext http, [FromServices] ImageService images) =>
-        await images.KeepAsync(FrontAuthentication.AgentOf(http), subject, id, imageId, http.RequestAborted)
+        await images.KeepAsync(AgentScope.AgentOf(http), subject, id, imageId, http.RequestAborted)
             ? Results.NoContent()
             : HarnessEndpoints.Refusal(StatusCodes.Status404NotFound, HarnessErrors.NotFound, "There is no such picture.");
 
     private static async Task<IResult> DiscardAsync(
         string subject, string id, string imageId, HttpContext http, [FromServices] ImageService images) =>
-        await images.DiscardAsync(FrontAuthentication.AgentOf(http), subject, id, imageId, http.RequestAborted)
+        await images.DiscardAsync(AgentScope.AgentOf(http), subject, id, imageId, http.RequestAborted)
             ? Results.NoContent()
             : HarnessEndpoints.Refusal(StatusCodes.Status404NotFound, HarnessErrors.NotFound, "There is no such picture.");
 

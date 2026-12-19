@@ -9,8 +9,21 @@ using TheKrystalShip.Assistant.Front.Identity;
 namespace TheKrystalShip.Assistant.Front.Relay;
 
 /// <summary>
+/// The wire contract's own error codes, which the front answers from a person's sign-in and grant
+/// (<c>reference/assistant-wire-contract.md</c>).
+/// </summary>
+internal static class WireErrors
+{
+    /// <summary>The person does not hold the agent's product, so the agent is not theirs to reach.</summary>
+    public const string NotEntitled = "not-entitled";
+
+    /// <summary>The person's grant has ended: the agent cannot act for them until they sign in again.</summary>
+    public const string GrantEnded = "grant-ended";
+}
+
+/// <summary>
 /// Turns refusals into the wire contract's: a status, a sentence a person can read and a code a client acts on. A harness
-/// the front cannot use at all (unreachable, a key it rejects, a model it cannot reach) is one answer to the person,
+/// the front cannot use at all (unreachable, a model it cannot reach) is one answer to the person,
 /// <c>503 assistant-unavailable</c>.
 /// </summary>
 internal static class Refusals
@@ -22,7 +35,7 @@ internal static class Refusals
         switch (ex.Error)
         {
             case HarnessException.Unreachable:
-            case HarnessErrors.Unauthorized:
+            case HarnessErrors.NotLocal:
             case HarnessErrors.Forbidden:
             case HarnessErrors.ProfileUnknown:
             case HarnessErrors.ProfileInvalid:
@@ -32,16 +45,8 @@ internal static class Refusals
             case HarnessErrors.AgentUnknown:
             case "bad-response":
                 return (StatusCodes.Status503ServiceUnavailable, new RefusalBody("The assistant is unavailable.", Unavailable));
-            case HarnessErrors.IdentityUnavailable:
-                return (StatusCodes.Status502BadGateway, new RefusalBody(
-                    "Sign-in is unavailable right now. Try again in a moment.", "upstream-unavailable"));
-            case HarnessErrors.NotEntitled:
-                return (StatusCodes.Status403Forbidden, new RefusalBody("You may not use this assistant.", HarnessErrors.NotEntitled));
             case HarnessErrors.ConfirmationForeign:
                 return (StatusCodes.Status403Forbidden, new RefusalBody("That change is not yours to decide.", HarnessErrors.ConfirmationForeign));
-            case HarnessErrors.GrantEnded:
-                return (StatusCodes.Status409Conflict, new RefusalBody(
-                    "The assistant cannot act for you until you sign in again.", HarnessErrors.GrantEnded));
             case HarnessErrors.QueueFull:
                 return (StatusCodes.Status409Conflict, new RefusalBody(
                     "Too many turns are already waiting on this conversation. Wait for one to finish, or cancel one.", HarnessErrors.QueueFull));
@@ -89,7 +94,7 @@ internal static class Refusals
 
     /// <summary>Whether the refusal means the front is misconfigured or the harness is down, which an operator acts on.</summary>
     public static bool IsOperational(HarnessException ex) =>
-        ex.Error is HarnessException.Unreachable or HarnessErrors.Unauthorized or HarnessErrors.Forbidden
+        ex.Error is HarnessException.Unreachable or HarnessErrors.NotLocal or HarnessErrors.Forbidden
             or HarnessErrors.ProfileInvalid or HarnessErrors.PromptUnavailable or HarnessErrors.BackendUnavailable
             or HarnessErrors.AgentUnavailable or HarnessErrors.AgentUnknown;
 

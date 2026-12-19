@@ -14,8 +14,7 @@ The calls are the harness protocol's (`docs/harness-protocol.md`) made in proces
 over HTTP the embedding app does here through one entry point; what differs is only how the bytes travel. The app
 is its own front and its own agent: it names its person, runs its own tools (the agent has no server, so its tools
 reach it as `tool.called` frames, `docs/harness-protocol.md` §6, as do the hidden storage tools of a mount its profile
-declares, `files_read` and `files_bytes` answered with their JSON as the text; outside a turn the host answers the same calls through its files function, below) and decides who may do what. There is no sign-in,
-grant or entitlement in process. A request's `plugin` is the id of the agent the call acts for.
+declares, `files_read` and `files_bytes` answered with their JSON as the text; outside a turn the host answers the same calls through its files function, below) and decides who may do what. A request's `plugin` is the id of the agent the call acts for.
 
 ## Exports
 

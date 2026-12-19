@@ -29,7 +29,7 @@ public sealed record EmbeddingSetup(string Endpoint, string Model, string Key);
 /// Runs cases one after another against one world server: the model server is shared and answers a turn at a time. The
 /// harness is started once for the agent's application and audience, and again only if a case names others.
 /// </summary>
-public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeIdentity identity, string runId) : IAsyncDisposable
+public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeHeaderSource headers, string runId) : IAsyncDisposable
 {
     /// <summary>How a suite conversation's id starts, which the harness answers web searches from recordings for.</summary>
     public const string ConversationPrefix = "suite-";
@@ -38,6 +38,7 @@ public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeIdentity ide
     public const string DisplayName = "Alex";
 
     private SuiteHarness? _harness;
+    private (string Application, string Audience) _product;
 
     /// <summary>The model profile the run's harness resolved; null before a case has started it.</summary>
     public string? ProfileName => _harness?.ProfileName;
@@ -47,7 +48,6 @@ public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeIdentity ide
         var outcome = new CaseOutcome { Id = spec.Id, Group = spec.Group, Title = spec.Title };
         var loaded = await world.LoadCaseAsync(spec.Path, cancellationToken);
         var harness = await HarnessForAsync(loaded, cancellationToken);
-        await harness.StartGrantAsync(loaded.Subject, await world.PersonTokenAsync(loaded.Subject, cancellationToken), cancellationToken);
 
         using var client = harness.Client();
         var conversation = $"{ConversationPrefix}{spec.Id}-{runId}";
@@ -191,9 +191,8 @@ public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeIdentity ide
 
     private async Task<SuiteHarness> HarnessForAsync(WorldCase loaded, CancellationToken cancellationToken)
     {
-        identity.Application = loaded.Application;
-        identity.Audience = loaded.Audience;
-        if (_harness is { } running && running.Setup.Application == loaded.Application && running.Setup.Audience == loaded.Audience)
+        // A case of another product reads another definition from the world server, so it gets a harness of its own.
+        if (_harness is { } running && _product == (loaded.Application, loaded.Audience))
             return running;
 
         if (_harness is not null)
@@ -201,12 +200,13 @@ public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeIdentity ide
 
         _harness = await SuiteHarness.StartAsync(
             new HarnessSetup(
-                setup.Agent, new Uri(setup.World, "mcp").ToString(), loaded.Application, loaded.Audience, identity.Address,
+                setup.Agent, new Uri(setup.World, "mcp").ToString(), headers.Address,
                 setup.ModelEndpoint, setup.ModelKey, setup.Family, setup.Variant, setup.WebSearchDirectory)
             {
                 Embedding = setup.Embedding,
             },
             cancellationToken);
+        _product = (loaded.Application, loaded.Audience);
         if (await _harness.DefinitionReadAsync(TimeSpan.FromSeconds(60), cancellationToken) is { } problem)
             throw new InvalidOperationException($"The harness could not read the agent's definition from the world server: {problem}");
         if (setup.Knowledge is { Count: > 0 } knowledge)

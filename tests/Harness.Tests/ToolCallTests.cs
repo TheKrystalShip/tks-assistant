@@ -263,7 +263,7 @@ public class ToolCallTests
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
-        await fx.RegisterAsync(Profiles.Kgsm() with { Id = "movies" }, HarnessFixture.MoviesKey);
+        await fx.RegisterAsync(Profiles.Kgsm() with { Id = "movies" }, "movies");
         fx.Scheduler.Enqueue(Steps.Call(("get_status", """{"name":"x"}""")), Steps.Say("ok"));
 
         await using var stream = await fx.OpenTurnAsync(hash);
@@ -273,7 +273,7 @@ public class ToolCallTests
         (await fx.PostResultAsync(turnId, "tc_99", new ToolResultPost())).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await fx.PostResultAsync("t_nope", callId, new ToolResultPost())).StatusCode.Should().Be(HttpStatusCode.NotFound);
         // Another plugin's key finds no such turn, and cannot answer for it.
-        (await fx.PostResultAsync(turnId, callId, new ToolResultPost(), HarnessFixture.MoviesKey)).StatusCode
+        (await fx.PostResultAsync(turnId, callId, new ToolResultPost(), "movies")).StatusCode
             .Should().Be(HttpStatusCode.NotFound);
 
         await fx.PostResultAsync(turnId, callId, new ToolResultPost { Text = "ok" });

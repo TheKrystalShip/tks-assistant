@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Logging;
 
 using TheKrystalShip.Agent.Contracts;
-using TheKrystalShip.Harness.Auth;
+using TheKrystalShip.Harness.Callers;
 using TheKrystalShip.Harness.Memory;
 using TheKrystalShip.Harness.Profiles;
 
@@ -48,7 +48,7 @@ internal static class ToolSwitchEndpoints
         HarnessEndpoints.Refusal(StatusCodes.Status503ServiceUnavailable, HarnessErrors.AgentUnavailable, "The agent's definition has not been read.");
 
     private static async Task<IResult> ListAsync(HttpContext http, [FromServices] ToolSwitchBook book) =>
-        await book.ListAsync(FrontAuthentication.AgentOf(http), http.RequestAborted) is { } list
+        await book.ListAsync(AgentScope.AgentOf(http), http.RequestAborted) is { } list
             ? Results.Json(list, AgentContractsJsonContext.Default.ToolSwitchList)
             : Unread();
 
@@ -59,7 +59,7 @@ internal static class ToolSwitchEndpoints
         if (body is null)
             return HarnessEndpoints.Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body needs on: true or false.");
 
-        var agent = FrontAuthentication.AgentOf(http);
+        var agent = AgentScope.AgentOf(http);
         var by = KnowledgeEndpoints.OperatorOf(http)!;
         switch (await book.SetAsync(agent, tool, body.On, by, http.RequestAborted))
         {

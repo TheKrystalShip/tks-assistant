@@ -9,15 +9,15 @@ namespace TheKrystalShip.Harness.Tests;
 /// <summary>Token accounting per model request, its accumulation per plugin, and the status route that reports it.</summary>
 public class UsageAndStatusTests
 {
-    private static async Task<HarnessStatus> StatusAsync(HarnessFixture fx, string? key = HarnessFixture.KgsmKey)
+    private static async Task<HarnessStatus> StatusAsync(HarnessFixture fx, string agent = "kgsm")
     {
-        using var client = fx.Client(key);
+        using var client = fx.Client(agent);
         return (await client.GetFromJsonAsync(HarnessRoutes.Status, AgentContractsJsonContext.Default.HarnessStatus))!;
     }
 
-    private static async Task RunTurnAsync(HarnessFixture fx, string hash, string messageId, string? key = HarnessFixture.KgsmKey)
+    private static async Task RunTurnAsync(HarnessFixture fx, string hash, string messageId, string agent = "kgsm")
     {
-        await using var stream = await fx.OpenTurnAsync(hash, messageId: messageId, key: key);
+        await using var stream = await fx.OpenTurnAsync(hash, messageId: messageId, agent: agent);
         await stream.ReadToEndAsync();
     }
 
@@ -64,16 +64,16 @@ public class UsageAndStatusTests
         await using var fx = new HarnessFixture();
         var kgsm = await fx.RegisterAsync(Profiles.Kgsm());
         var movies = await fx.RegisterAsync(
-            new PluginProfile { Id = "movies", Version = "1", PromptAppendix = "Films." }, HarnessFixture.MoviesKey);
+            new PluginProfile { Id = "movies", Version = "1", PromptAppendix = "Films." }, "movies");
 
         fx.Scheduler.Enqueue(Steps.Say("a", usage: new LlmUsage(200, 10, 4096, CachedTokens: 150)));
         await RunTurnAsync(fx, kgsm, "m1");
         fx.Scheduler.Enqueue(Steps.Say("b", usage: new LlmUsage(100, 5, 4096, CachedTokens: 50)));
         await RunTurnAsync(fx, kgsm, "m2");
         fx.Scheduler.Enqueue(Steps.Say("c", usage: new LlmUsage(300, 7, 4096)));
-        await RunTurnAsync(fx, movies, "m3", HarnessFixture.MoviesKey);
+        await RunTurnAsync(fx, movies, "m3", "movies");
 
-        var usage = (await StatusAsync(fx, HarnessFixture.MoviesKey)).Usage;
+        var usage = (await StatusAsync(fx, "movies")).Usage;
 
         var k = usage.Single(u => u.Plugin == "kgsm");
         (k.Turns, k.Steps, k.PromptTokens, k.CachedTokens, k.CompletionTokens).Should().Be((2, 2, 300, 200, 15));
@@ -173,12 +173,12 @@ public class UsageAndStatusTests
     }
 
     [Fact]
-    public async Task Status_needs_a_valid_key_and_any_plugins_will_do()
+    public async Task Status_names_a_plugin_and_any_will_do()
     {
         await using var fx = new HarnessFixture();
-        using var anonymous = fx.Client(key: null);
+        using var anonymous = fx.Client(agent: null);
 
-        (await anonymous.GetAsync(HarnessRoutes.Status)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
-        (await StatusAsync(fx, HarnessFixture.MoviesKey)).Should().NotBeNull();
+        (await anonymous.GetAsync(HarnessRoutes.Status)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await StatusAsync(fx, "movies")).Should().NotBeNull();
     }
 }

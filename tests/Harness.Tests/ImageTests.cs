@@ -81,8 +81,8 @@ public sealed class ImageTests
     private static async Task<ImageList> ListAsync(HarnessFixture fx, string conversation = "c1") =>
         (await fx.Client().GetFromJsonAsync(HarnessRoutes.ConversationImages(Subject, conversation), AgentContractsJsonContext.Default.ImageList))!;
 
-    private static async Task<HttpStatusCode> PostAsync(HarnessFixture fx, string route, string? key = HarnessFixture.KgsmKey) =>
-        (await fx.Client(key).PostAsync(route, new StringContent("{}", Encoding.UTF8, "application/json"))).StatusCode;
+    private static async Task<HttpStatusCode> PostAsync(HarnessFixture fx, string route, string agent = "kgsm") =>
+        (await fx.Client(agent).PostAsync(route, new StringContent("{}", Encoding.UTF8, "application/json"))).StatusCode;
 
     private static ImageJobBody Roll(string prompt = "spring rolls on a slate plate") => new() { Prompt = prompt };
 
@@ -414,7 +414,7 @@ public sealed class ImageTests
 
         using var response = await fx.Client().DeleteAsync(HarnessRoutes.Image("user-2", accepted.ImageId));
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
-        using var otherPlugin = await fx.Client(HarnessFixture.MoviesKey).DeleteAsync(HarnessRoutes.Image(Subject, accepted.ImageId));
+        using var otherPlugin = await fx.Client("movies").DeleteAsync(HarnessRoutes.Image(Subject, accepted.ImageId));
         otherPlugin.StatusCode.Should().Be(HttpStatusCode.NotFound);
         using var own = await fx.Client().DeleteAsync(HarnessRoutes.Image(Subject, accepted.ImageId));
         own.StatusCode.Should().Be(HttpStatusCode.NoContent);
@@ -475,11 +475,11 @@ public sealed class ImageTests
             .Should().Be(HttpStatusCode.NotFound, "another conversation of the person's");
         (await fx.Client().GetAsync(HarnessRoutes.ConversationImage("user-2", "c1", accepted.ImageId))).StatusCode
             .Should().Be(HttpStatusCode.NotFound, "another person");
-        (await fx.Client(HarnessFixture.MoviesKey).GetAsync(read)).StatusCode.Should().Be(HttpStatusCode.NotFound, "another plugin");
+        (await fx.Client("movies").GetAsync(read)).StatusCode.Should().Be(HttpStatusCode.NotFound, "another plugin");
         (await PostAsync(fx, HarnessRoutes.KeepImage("user-2", "c1", accepted.ImageId))).Should().Be(HttpStatusCode.NotFound);
         (await PostAsync(fx, HarnessRoutes.DiscardImage(Subject, "elsewhere", accepted.ImageId))).Should().Be(HttpStatusCode.NotFound);
         (await ListAsync(fx, "elsewhere")).Images.Should().BeEmpty();
-        (await fx.Client(null).GetAsync(read)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await fx.Client(null).GetAsync(read)).StatusCode.Should().Be(HttpStatusCode.BadRequest, "no plugin");
         (await fx.Client().GetAsync(HarnessRoutes.ReviewImage(Subject, "c1", accepted.ImageId))).StatusCode.Should().Be(HttpStatusCode.OK);
     }
 

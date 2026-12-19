@@ -8,17 +8,15 @@ post_install() {
 
     cat <<'MSG'
 
-  The assistant harness is installed and not running. Four steps put it to work:
+  The assistant harness is installed and not running. Three steps put it to work:
 
     1. Give the harness a key at the model server: a line under a "# tks-assistant harness" comment in
        /etc/tks-model-server/api-keys, restarting the model server afterwards.
     2. Set the same key and the model server's address in /etc/tks-assistant/tks-assistant.env
        (Llm__LlamaCpp__ApiKey, Llm__Endpoint).
-    3. Give the front a key, one "front <key>" line in /etc/tks-assistant/front-keys, and the same key
-       as Front__Harness__Key. The harness reads the file again when it changes.
-    4. Load it at boot and now:   systemctl enable --now tks-assistant
+    3. Load it at boot and now:   systemctl enable --now tks-assistant
 
-  It listens on 127.0.0.1:8082, and only on loopback: the front on this machine is its one client.
+  It listens on /run/tks-assistant/harness.sock, which only the service's account reaches: it takes no key.
 
 MSG
 }

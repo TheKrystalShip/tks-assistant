@@ -17,8 +17,8 @@ public interface IAgentTools
     /// <summary>
     /// Calls a tool of the agent as the person <paramref name="call"/> names. Progress and asks go to
     /// <paramref name="session"/> as the call makes them. A failure the model reads is a result with
-    /// <see cref="AgentCallResult.IsError"/>; one the harness itself must tell the person of is a result with
-    /// <see cref="AgentCallResult.GrantEnded"/> set.
+    /// <see cref="AgentCallResult.IsError"/>; one that holds the person's work until their access is back is a result with
+    /// a lasting <see cref="AgentCallResult.Refusal"/>.
     /// </summary>
     Task<AgentCallResult> CallAsync(AgentCall call, IAgentCallSession session, CancellationToken cancellationToken);
 
@@ -125,59 +125,59 @@ public sealed record AgentCallResult
     /// <summary>The subject of the agent's reference notes the harness puts after <see cref="Text"/>.</summary>
     public AgentKnowledgeReference? Knowledge { get; init; }
 
-    /// <summary>Whether the call could not run because the person's grant has ended.</summary>
-    public bool GrantEnded { get; init; }
+    /// <summary>Why the call could not be made as the person, as the agent's header source said.</summary>
+    public AgentRefusal? Refusal { get; init; }
 
-    /// <summary>Whether the call could not run because the person no longer holds the agent's product.</summary>
-    public bool NotEntitled { get; init; }
-
-    /// <summary>Whether nothing could be done as the person: their grant has ended or they no longer hold the product.</summary>
-    public bool Suspended => GrantEnded || NotEntitled;
+    /// <summary>
+    /// Whether nothing can be done as the person until their access is back: the call was refused, and the refusal lasts.
+    /// The turn ends after the round, and work nobody watches is held.
+    /// </summary>
+    public bool Suspended => Refusal is { Lasting: true };
 
     public static AgentCallResult Failure(string text) => new() { Text = text, IsError = true };
+
+    /// <summary>The call refused as the person; the model reads the refusal's text.</summary>
+    public static AgentCallResult AccessRefused(AgentRefusal refusal) => new() { Text = refusal.Text, IsError = true, Refusal = refusal };
 }
 
 /// <summary>A subject of the agent's reference notes a result names, which the harness reads and puts after the result's text.</summary>
 public sealed record AgentKnowledgeReference(
     string Subject, string? About, IReadOnlyDictionary<string, string>? Replace, string? Missing);
 
-/// <summary>Whether the harness may act as a person for an agent, and if not, why.</summary>
-public enum AgentStanding
+/// <summary>Whether the harness may act for a person at an agent now.</summary>
+public enum AgentAccessState
 {
-    /// <summary>The harness holds the person's grant and the person holds the agent's product.</summary>
+    /// <summary>It may.</summary>
     Active,
 
-    /// <summary>The person's grant has ended or was never started: they must sign in again.</summary>
-    GrantEnded,
+    /// <summary>It may not until the person's access is back: their work nobody watches is held, and says why.</summary>
+    Held,
 
-    /// <summary>The person no longer holds the agent's product.</summary>
-    NotEntitled,
-
-    /// <summary>The identity provider could not be asked, so nothing is known; nothing is started and nothing is recorded.</summary>
+    /// <summary>Nothing is known now; nothing is started and nothing is recorded, and it is asked again later.</summary>
     Unknown,
 }
 
-/// <summary>
-/// Whether the harness may act as a person for an agent without them present: it holds their grant, the grant has not
-/// ended, and they still hold the agent's product.
-/// </summary>
-public interface IAgentGrants
+/// <summary>Whether the harness may act for a person at an agent, and the refusal that holds their work when it may not.</summary>
+public sealed record AgentAccess(AgentAccessState State, AgentRefusal? Refusal = null)
 {
-    /// <summary>
-    /// Where the person stands with <paramref name="agent"/>. An agent whose tools are an in-process host's acts for its
-    /// own person, who is always <see cref="AgentStanding.Active"/>.
-    /// </summary>
-    Task<AgentStanding> StandingAsync(string agent, string subject, CancellationToken cancellationToken);
+    public static readonly AgentAccess Active = new(AgentAccessState.Active);
+
+    public static readonly AgentAccess Unknown = new(AgentAccessState.Unknown);
+
+    /// <summary>The access a refusal leaves: held when it lasts, unknown when it passes.</summary>
+    public static AgentAccess Of(AgentRefusal refusal) =>
+        refusal.Lasting ? new AgentAccess(AgentAccessState.Held, refusal) : Unknown;
+
+    /// <summary>What a held schedule or subscription says to the person; null when nothing is held.</summary>
+    public string? HeldBecause => State == AgentAccessState.Held ? Refusal?.Notice : null;
 }
 
-/// <summary>The words a person reads when work is held because of where they stand.</summary>
-public static class AgentStandings
+/// <summary>
+/// Whether the harness may act for a person at an agent with nobody present. With none registered, the harness acts for
+/// every person at every agent.
+/// </summary>
+public interface IAgentAccess
 {
-    /// <summary>The sentence a suspended schedule or subscription carries; null when nothing is held.</summary>
-    public static string? SuspendedBecause(this AgentStanding standing, string what) => standing switch
-    {
-        AgentStanding.GrantEnded => $"the assistant's access to your account has ended; sign in again and this {what} goes on",
-        AgentStanding.NotEntitled => $"you no longer have access to this assistant; this {what} goes on if it is given back",
-        _ => null,
-    };
+    /// <summary>Whether the harness may act for the person at <paramref name="agent"/> now.</summary>
+    Task<AgentAccess> AccessAsync(string agent, string subject, CancellationToken cancellationToken);
 }

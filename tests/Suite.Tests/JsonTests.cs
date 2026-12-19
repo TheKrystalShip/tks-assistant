@@ -61,14 +61,4 @@ public sealed class JsonTests
     [InlineData("""{"note":null}""", """{"note":null}""", true)]
     public void Expected_arguments_are_a_subset_of_the_calls(string actual, string expected, bool holds) =>
         Holds(actual, expected).Should().Be(holds);
-
-    [Fact]
-    public void The_subject_of_a_token_is_read_from_its_payload()
-    {
-        var payload = Convert.ToBase64String("""{"sub":"una","aud":"kgsm"}"""u8.ToArray()).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-
-        FakeIdentity.SubjectOf($"header.{payload}.signature").Should().Be("una");
-        FakeIdentity.SubjectOf("not-a-token").Should().BeNull();
-        FakeIdentity.SubjectOf("a.!!!.c").Should().BeNull();
-    }
 }

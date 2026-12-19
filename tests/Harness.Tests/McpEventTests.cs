@@ -263,10 +263,9 @@ public class McpEventTests
         kept.Should().NotBeNullOrEmpty();
 
         // Nothing is held in memory by the harness that starts again: the subscription, its cursor and the ids it delivered are the
-        // store's, and the person's grant is the grants file's.
+        // store's.
         await using var restarted = new McpWorld(world);
         await restarted.Definitions.ReadAsync("sample", CancellationToken.None);
-        restarted.Grants.Holds(Una).Should().BeTrue("the grant is kept in its file");
         restarted.Recipes.Add(new Recipe("galette", "Galette", "french"));
         restarted.Harness.Clock.Advance(TimeSpan.FromMinutes(1));
         var polls = restarted.Tap.Bodies.Count(b => b.Contains("\"events/poll\""));
@@ -296,21 +295,22 @@ public class McpEventTests
     }
 
     [Fact]
-    public async Task A_subscription_whose_grant_has_ended_is_suspended_and_goes_on_when_the_person_signs_in_again()
+    public async Task A_subscription_the_source_refuses_is_suspended_and_goes_on_when_the_persons_access_is_back()
     {
         await using var world = new McpWorld();
         var hash = await world.ReadyAsync();
         await SubscribeAsync(world, hash, French);
-        world.Grants.Ended(Una, "revoked");
+        world.Source.Refused[Una] = FakeHeaderSource.Ended;
 
         await PollAsync(world);
 
-        (await TheSubscriptionAsync(world)).Suspended.Should().Contain("sign in again");
+        (await TheSubscriptionAsync(world)).Suspended.Should().Be(FakeHeaderSource.Ended.Notice);
         using var client = world.Client();
         (await client.GetFromJsonAsync(HarnessRoutes.EventSubscriptions(Una), AgentContractsJsonContext.Default.EventSubscriptionList))!
             .Subscriptions.Single().Suspended.Should().NotBeNull();
 
-        await world.Grants.StartAsync(Una, world.Server.PersonToken(Una), CancellationToken.None);
+        world.Source.Refused.Remove(Una);
+        await world.ResumeAsync(Una);
         world.Recipes.Add(new Recipe("crepes", "Crepes", "french"));
         await PollAsync(world);
 

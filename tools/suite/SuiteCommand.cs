@@ -259,8 +259,8 @@ public static class SuiteCommand
         var outcomes = new List<CaseOutcome>();
 
         string? profile;
-        await using (var identity = await FakeIdentity.StartAsync(world, cancel.Token))
-        await using (var run = new SuiteRun(setup, world, identity, runId))
+        await using (var headers = await FakeHeaderSource.StartAsync(world, cancel.Token))
+        await using (var run = new SuiteRun(setup, world, headers, runId))
         {
             foreach (var spec in cases)
             {

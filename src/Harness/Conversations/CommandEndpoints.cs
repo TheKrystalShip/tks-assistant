@@ -6,7 +6,7 @@ using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Agent.Commands;
 using TheKrystalShip.Agent.Contracts;
-using TheKrystalShip.Harness.Auth;
+using TheKrystalShip.Harness.Callers;
 using TheKrystalShip.Harness.Memory;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Llm.Backends;
@@ -75,10 +75,8 @@ internal static class CommandEndpoints
         if (command.Options.Count > 0 && !ChatCommandCatalog.TryReadState(request.Argument, out requested))
             return Bad($"/{command.Name} takes {ChatCommandCatalog.On} or {ChatCommandCatalog.Off}, or nothing at all to toggle it.");
 
-        var plugin = FrontAuthentication.AgentOf(http);
+        var plugin = AgentScope.AgentOf(http);
         var subject = request.Subject;
-        if (await FrontAuthentication.EntitlementAsync(http, subject) is { } entitlement)
-            return HarnessEndpoints.Refusal(FrontAuthentication.StatusOf(entitlement.Error), entitlement.Error);
         var conversationId = request.ConversationId?.Trim();
 
         switch (command.Name)

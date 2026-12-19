@@ -4,23 +4,23 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Assistant.Front.Harness;
+using TheKrystalShip.Assistant.Front.Relay;
 
 namespace TheKrystalShip.Assistant.Front.Identity;
 
 /// <summary>
-/// Sees that the harness holds a standing grant for each person the front signs in, so the agents can act as them when
-/// nobody is watching. The first time the front sees a person, whenever the harness says their grant has ended and
-/// whenever it has gone unused for <see cref="FrontOptions.GrantRenewAfter"/>, it hands the harness the person's
-/// <c>assistant</c> token. The harness is asked how the grant stands at most once per
-/// <see cref="FrontOptions.GrantCheckInterval"/> for a person.
+/// Sees that the front holds a standing grant for each person it signs in, so the agents can act as them when nobody is
+/// watching. The first time the front sees a person, whenever their grant has ended, and whenever it has gone unused for
+/// <see cref="FrontOptions.GrantRenewAfter"/>, it starts the grant again from the person's <c>assistant</c> token, and
+/// tells the harness that what it held for the person goes on.
 /// </summary>
-internal sealed class GrantKeeper(HarnessClient harness, IOptions<FrontOptions> options, TimeProvider clock, ILogger<GrantKeeper> logger)
+internal sealed class GrantKeeper(
+    GrantBook grants, HarnessClient harness, IOptions<FrontOptions> options, TimeProvider clock, ILogger<GrantKeeper> logger)
 {
     private readonly FrontOptions _options = options.Value;
-    private readonly ConcurrentDictionary<string, DateTimeOffset> _checked = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _gates = new(StringComparer.Ordinal);
 
-    /// <summary>Makes sure the person's grant stands. A refusal or an unreachable harness is a <see cref="HarnessException"/>.</summary>
+    /// <summary>Makes sure the person's grant stands. A grant the provider will not start is a <see cref="SignInException"/>.</summary>
     public async Task EnsureAsync(Caller caller, CancellationToken cancellationToken)
     {
         if (Fresh(caller.Subject))
@@ -33,15 +33,21 @@ internal sealed class GrantKeeper(HarnessClient harness, IOptions<FrontOptions> 
             if (Fresh(caller.Subject))
                 return;
 
-            var state = await harness.GrantAsync(caller.Subject, cancellationToken);
-            var last = state.UsedAt ?? state.StartedAt;
-            if (!state.Active || last is null || clock.GetUtcNow() - last.Value >= _options.GrantRenewAfter)
+            try
             {
-                await harness.StartGrantAsync(caller.Subject, caller.AssistantToken, cancellationToken);
-                logger.LogInformation("Handed the harness the grant of {Subject}", caller.Subject);
+                await grants.StartAsync(caller.Subject, caller.AssistantToken, cancellationToken);
+            }
+            catch (GrantException ex)
+            {
+                throw RefusalOf(ex);
+            }
+            catch (ArgumentException)
+            {
+                throw new SignInException(502, "upstream-unavailable", "Sign-in is unavailable right now. Try again in a moment.");
             }
 
-            _checked[caller.Subject] = clock.GetUtcNow();
+            logger.LogInformation("Started the grant of {Subject}", caller.Subject);
+            await ResumeAsync(caller.Subject, cancellationToken);
         }
         finally
         {
@@ -50,5 +56,29 @@ internal sealed class GrantKeeper(HarnessClient harness, IOptions<FrontOptions> 
     }
 
     private bool Fresh(string subject) =>
-        _checked.TryGetValue(subject, out var at) && clock.GetUtcNow() - at < _options.GrantCheckInterval;
+        grants.LastUsed(subject) is { } last && clock.GetUtcNow() - last < _options.GrantRenewAfter;
+
+    // A grant that starts may be one that had ended: every agent's harness work held for the person goes on.
+    private async Task ResumeAsync(string subject, CancellationToken cancellationToken)
+    {
+        foreach (var agent in _options.Agents.Keys)
+        {
+            try
+            {
+                await harness.ResumeAsync(agent, subject, cancellationToken);
+            }
+            catch (HarnessException ex)
+            {
+                logger.LogWarning("Could not tell the harness that {Subject} is back at {Agent}: {Error}", subject, agent, ex.Error);
+            }
+        }
+    }
+
+    private static SignInException RefusalOf(GrantException ex) => ex.Failure switch
+    {
+        GrantFailure.NotEntitled => new SignInException(403, WireErrors.NotEntitled, "You may not use this assistant."),
+        GrantFailure.Ended => new SignInException(409, WireErrors.GrantEnded, "The assistant cannot act for you until you sign in again."),
+        GrantFailure.Unavailable => new SignInException(502, "upstream-unavailable", "Sign-in is unavailable right now. Try again in a moment."),
+        _ => new SignInException(503, Refusals.Unavailable, "The assistant is unavailable."),
+    };
 }

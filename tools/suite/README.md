@@ -9,7 +9,7 @@ Two processes take part.
 
 - **The runner** (this project, `tks-assistant-suite`) hosts the harness in process (`src/Harness`, built by
   `HarnessHost` as the service builds it, on an in-process test server) with the llama.cpp backend on the model server,
-  a fake identity provider of its own on a loopback port, and one agent: the product's world server. It reads the
+  a fake header source of its own on a loopback port, and one agent: the product's world server. It reads the
   product's case files, runs each case's turns, answers permission asks and questions as the case says, applies its own
   checks, asks the world server for the product's checks, and writes the report.
 - **The world server** (one per product, in the product's repository) runs the product's agent server in process with
@@ -59,14 +59,13 @@ argument, an unreadable case, no key, or a world server that does not answer).
 ## How a case runs
 
 1. `POST /suite/case` loads the case's world and person; the answer names the person and the agent's application and
-   audience. The harness is started for that application and audience (again only when a later case names others),
-   and the runner waits until it has read the agent's definition.
-2. The person's grant is started at the harness with the person token the world server mints.
-3. For each turn, `POST /suite/before` with the turn's index, then the turn: `POST /turns` with the conversation
+   audience. The harness is started for that product (again only when a later case names another), and the runner
+   waits until it has read the agent's definition.
+2. For each turn, `POST /suite/before` with the turn's index, then the turn: `POST /turns` with the conversation
    `suite-<case>-<run>`, the person and their message or answers. Each permission ask is answered `once` when the case
    (or the turn) sets `allow`, and otherwise rejected with the feedback "The person declined."; a turn not ended within
    the timeout is cancelled. A turn that does not complete leaves the later turns unrun.
-4. `GET /suite/changes`, the runner's checks, then `POST /suite/check` once with every turn.
+3. `GET /suite/changes`, the runner's checks, then `POST /suite/check` once with every turn.
 
 A turn with `wake` lets time pass instead of carrying a message: the turn's `before` is applied, the harness's monitors
 run once (`MonitorDriver.PassAsync`) as of the harness's clock plus every length the case's steps have let pass, and
@@ -79,10 +78,9 @@ Because every conversation id starts with `suite-`, the harness answers `web_sea
 product's `web-search/` folder beside its cases (`WebSearch:ReplayDirectory`) and never reaches the provider. Speech
 and pictures are off, and the harness's state lives in a temporary directory deleted when the run ends.
 
-The fake identity provider answers the harness's token endpoint and entitlement lookup: a grant starts from the person
-token, a product token is the world server's person token for the case running now (issued already expired, so the
-harness never reuses one across cases), the assistant's own token is the world server's, and the person holds the
-application the world server named.
+The fake header source answers the harness's questions for the headers of a call: a call as the person carries the world
+server's person token for the case running now, and a call that acts for nobody the world server's assistant token.
+Its headers name no time they hold until, so the harness asks for every call and never reuses a token across cases.
 
 ## The contract
 
@@ -94,9 +92,9 @@ this runner and every product's world server: kgsm-docs `reference/assistant-beh
 | Path | What it does |
 |---|---|
 | `SuiteCommand.cs` | the command line, the run, the exit code |
-| `SuiteRun.cs` | one case: the world's routes, the grant, the turns, the checks |
+| `SuiteRun.cs` | one case: the world's routes, the turns, the checks |
 | `Hosting/SuiteHarness.cs` | the harness in process, configured for the model server and the world server |
-| `Hosting/FakeIdentity.cs` | the identity provider the harness meets |
+| `Hosting/FakeHeaderSource.cs` | the header source the harness asks for the headers of the world server's calls |
 | `Turns/TurnClient.cs` | one turn: its stream folded into calls, asks, questions and the reply, its asks answered |
 | `Checks/SuiteChecks.cs` | the checks over a case's turns and its world's changes |
 | `Report/SuiteReport.cs` | `report.md` and the case records |

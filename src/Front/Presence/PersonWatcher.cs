@@ -198,9 +198,9 @@ internal sealed class PersonWatcher(
             {
                 return;
             }
-            catch (HarnessException ex) when (ex.Error is HarnessErrors.NotEntitled or HarnessErrors.AgentUnknown)
+            catch (HarnessException ex) when (ex.Error is HarnessErrors.AgentUnknown)
             {
-                // The person holds no such agent now; the next time they sign in they are followed again.
+                // The harness serves no such agent now; the next time the person signs in they are followed again.
                 logger.LogInformation("Stopped following {Subject} under {Agent}: {Error}", subject, agent, ex.Error);
                 lock (_gate)
                 {

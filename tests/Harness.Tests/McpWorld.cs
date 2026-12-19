@@ -10,6 +10,7 @@ using Microsoft.Extensions.Options;
 
 using Sample::TheKrystalShip.Agent.Mcp.Sample;
 
+using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Agent.Mcp.Testing;
 using TheKrystalShip.Harness.Assistant;
 
@@ -18,66 +19,100 @@ using SampleProgram = Sample::Program;
 namespace TheKrystalShip.Harness.Tests;
 
 /// <summary>
-/// The identity provider the harness's MCP client meets: it starts grants, renews them, trades them for product tokens
-/// the sample's server accepts, and answers which agents a person holds. A test narrows what it grants, ends a grant, or holds
-/// an exchange open to see how the harness orders its calls.
+/// The header source the harness's MCP client asks: a call that acts for nobody carries the sample server's assistant
+/// token, and a call as a person carries the sample's token for them. A test refuses a person, takes the source down, gives
+/// the headers a time they hold until, or holds a question open to see how the harness orders its calls.
 /// </summary>
-internal sealed class FakeIdentity(AgentMcpHost<SampleProgram> server) : HttpMessageHandler
+internal sealed class FakeHeaderSource(AgentMcpHost<SampleProgram> server) : HttpMessageHandler
 {
+    /// <summary>The address the agent is configured with.</summary>
+    public const string Address = "http://source.test/";
+
     private readonly Lock _gate = new();
-    private readonly Dictionary<string, string> _live = new(StringComparer.Ordinal);
-    private int _issued;
+    private readonly List<AgentHeadersRequest> _asked = [];
     private int _inFlight;
 
-    /// <summary>The applications a person holds.</summary>
-    public Func<string, IReadOnlyList<string>> Holds { get; set; } = _ => ["sample"];
+    /// <summary>The refusal each person is given, by subject.</summary>
+    public Dictionary<string, AgentRefusal> Refused { get; } = new(StringComparer.Ordinal);
 
-    /// <summary>The people whose grant is refused a product token as not entitled.</summary>
-    public HashSet<string> NotEntitled { get; } = [];
+    /// <summary>Whether the source answers <c>503</c> to every question.</summary>
+    public bool Down { get; set; }
 
-    /// <summary>Whether the provider refuses the assistant's own token, with which a definition is read.</summary>
-    public bool RefuseDefinitions { get; set; }
+    /// <summary>Until when the headers it answers hold; null asks for them again on every call.</summary>
+    public DateTimeOffset? Until { get; set; }
 
-    /// <summary>Held open until it completes, when set, by each request to <c>/token</c>.</summary>
-    public Func<string, Task>? Gate { get; set; }
+    /// <summary>Held open until it completes, when set, by each question.</summary>
+    public Func<AgentHeadersRequest, Task>? Gate { get; set; }
 
-    /// <summary>How many requests to <c>/token</c> ran at once, at most.</summary>
+    /// <summary>How many questions ran at once, at most.</summary>
     public int MostAtOnce { get; private set; }
 
-    public int Starts { get; private set; }
-
-    public int Renewals { get; private set; }
-
-    public int ProductTokens { get; private set; }
-
-    public int Definitions { get; private set; }
-
-    /// <summary>Ends a person's grant at the provider: every refresh token of theirs is refused from now on.</summary>
-    public void End(string subject)
+    /// <summary>Every question asked, in order.</summary>
+    public IReadOnlyList<AgentHeadersRequest> Asked
     {
-        lock (_gate)
-            foreach (var token in _live.Where(l => l.Value == subject).Select(l => l.Key).ToList())
-                _live.Remove(token);
+        get { lock (_gate) return [.. _asked]; }
+    }
+
+    /// <summary>A refusal that holds the person's work until their access is back, as an ended grant's does.</summary>
+    public static AgentRefusal Ended { get; } = new()
+    {
+        Code = "grant-ended",
+        Text = "The assistant no longer has access to the person's Recipes account. Tell them to sign in again, and that nothing was done.",
+        Notice = "the assistant's access to your account has ended; sign in again and it goes on",
+        Lasting = true,
+    };
+
+    /// <summary>A refusal that passes by itself.</summary>
+    public static AgentRefusal Passing { get; } = new()
+    {
+        Code = "busy",
+        Text = "Recipes is busy, so nothing was done. Try again shortly.",
+        Notice = "Recipes is busy",
+        Lasting = false,
+    };
+
+    /// <summary>The person a bearer the source gave names: its token's <c>sub</c>, read without verifying it.</summary>
+    public static string SubjectOf(string? bearer)
+    {
+        var payload = bearer!.Split('.')[1].Replace('-', '+').Replace('_', '/');
+        payload = payload.PadRight(payload.Length + (4 - payload.Length % 4) % 4, '=');
+        return JsonSerializer.Deserialize(Convert.FromBase64String(payload), TokenJsonContext.Default.TokenSubject)!.Sub;
     }
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        var path = request.RequestUri!.AbsolutePath;
-        if (path == "/assistant/entitlements")
+        var asked = JsonSerializer.Deserialize(
+            await request.Content!.ReadAsStringAsync(cancellationToken), AgentContractsJsonContext.Default.AgentHeadersRequest)!;
+        lock (_gate)
         {
-            var subject = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken)).RootElement.GetProperty("subject").GetString()!;
-            var held = string.Join(",", Holds(subject).Select(id => $$"""{"id":"{{id}}","name":"{{id}}","audience":"{{id}}","action":"{{id}}:assistant.use"}"""));
-            return Json($$"""{"subject":"{{subject}}","applications":[{{held}}]}""");
+            _asked.Add(asked);
+            MostAtOnce = Math.Max(MostAtOnce, ++_inFlight);
         }
 
-        var form = Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
-        lock (_gate)
-            MostAtOnce = Math.Max(MostAtOnce, ++_inFlight);
         try
         {
             if (Gate is { } gate)
-                await gate(form.GetValueOrDefault("grant_type", ""));
-            return Answer(form);
+                await gate(asked);
+            if (Down)
+                return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+
+            AgentHeadersAnswer answer;
+            lock (_gate)
+                answer = asked.Subject is { } subject && Refused.TryGetValue(subject, out var refusal)
+                    ? new AgentHeadersAnswer { Refusal = refusal }
+                    : new AgentHeadersAnswer
+                    {
+                        Headers = new Dictionary<string, string>(StringComparer.Ordinal)
+                        {
+                            ["Authorization"] = "Bearer " + (asked.Subject is { } person ? server.PersonToken(person) : server.AssistantToken()),
+                        },
+                        Until = Until,
+                    };
+            return new HttpResponseMessage
+            {
+                Content = new StringContent(
+                    JsonSerializer.Serialize(answer, AgentContractsJsonContext.Default.AgentHeadersAnswer), Encoding.UTF8, "application/json"),
+            };
         }
         finally
         {
@@ -85,70 +120,13 @@ internal sealed class FakeIdentity(AgentMcpHost<SampleProgram> server) : HttpMes
                 _inFlight--;
         }
     }
-
-    private HttpResponseMessage Answer(Dictionary<string, string> form)
-    {
-        lock (_gate)
-        {
-            switch (form.GetValueOrDefault("grant_type"))
-            {
-                case "client_credentials":
-                    if (RefuseDefinitions)
-                        return Error("invalid_client");
-                    Definitions++;
-                    return Json($$"""{"access_token":"{{server.AssistantToken()}}","token_type":"Bearer","expires_in":300}""");
-
-                case "refresh_token":
-                {
-                    var presented = form["refresh_token"];
-                    if (!_live.Remove(presented, out var who))
-                        return Error("invalid_grant");
-                    Renewals++;
-                    var next = "refresh-" + ++_issued;
-                    _live[next] = who;
-                    return Json($$"""{"access_token":"unused","token_type":"Bearer","expires_in":300,"refresh_token":"{{next}}"}""");
-                }
-
-                default:
-                    if (form.GetValueOrDefault("subject_token_type") == "urn:ietf:params:oauth:token-type:refresh_token")
-                    {
-                        if (!_live.TryGetValue(form["subject_token"], out var subject))
-                            return Error("invalid_grant");
-                        if (NotEntitled.Contains(subject))
-                            return Error("access_denied");
-                        ProductTokens++;
-                        return Json($$"""{"access_token":"{{server.PersonToken(subject)}}","issued_token_type":"urn:ietf:params:oauth:token-type:access_token","token_type":"Bearer","expires_in":300}""");
-                    }
-
-                    Starts++;
-                    var started = SubjectOf(form["subject_token"]);
-                    foreach (var older in _live.Where(l => l.Value == started).Select(l => l.Key).ToList())
-                        _live.Remove(older);
-                    var refresh = "refresh-" + ++_issued;
-                    _live[refresh] = started;
-                    return Json($$"""{"access_token":"{{refresh}}","issued_token_type":"urn:ietf:params:oauth:token-type:refresh_token","token_type":"N_A","expires_in":2592000}""");
-            }
-        }
-    }
-
-    private static string SubjectOf(string jwt)
-    {
-        var payload = jwt.Split('.')[1].Replace('-', '+').Replace('_', '/');
-        payload = payload.PadRight(payload.Length + (4 - payload.Length % 4) % 4, '=');
-        return JsonDocument.Parse(Convert.FromBase64String(payload)).RootElement.GetProperty("sub").GetString()!;
-    }
-
-    private static Dictionary<string, string> Parse(string body) =>
-        body.Split('&', StringSplitOptions.RemoveEmptyEntries)
-            .Select(p => p.Split('=', 2))
-            .ToDictionary(p => Uri.UnescapeDataString(p[0].Replace('+', ' ')), p => Uri.UnescapeDataString(p[1].Replace('+', ' ')));
-
-    private static HttpResponseMessage Json(string body) =>
-        new() { Content = new StringContent(body, Encoding.UTF8, "application/json") };
-
-    private static HttpResponseMessage Error(string error) =>
-        new(HttpStatusCode.BadRequest) { Content = new StringContent($$"""{"error":"{{error}}"}""", Encoding.UTF8, "application/json") };
 }
+
+/// <summary>The claim of a token a test reads.</summary>
+internal sealed record TokenSubject([property: System.Text.Json.Serialization.JsonPropertyName("sub")] string Sub);
+
+[System.Text.Json.Serialization.JsonSerializable(typeof(TokenSubject))]
+internal sealed partial class TokenJsonContext : System.Text.Json.Serialization.JsonSerializerContext;
 
 /// <summary>Sees every request the harness sends the sample's server, and may change a response as it comes back.</summary>
 internal sealed class WireTap : DelegatingHandler
@@ -212,8 +190,8 @@ internal sealed class WireTap : DelegatingHandler
 }
 
 /// <summary>
-/// The harness, running a turn of the agent <c>sample</c> against the sample's MCP server in process, with the identity provider
-/// above in place of tks-auth.
+/// The harness, running a turn of the agent <c>sample</c> against the sample's MCP server in process, its calls taking their
+/// headers from the source above.
 /// </summary>
 internal sealed class McpWorld : IAsyncDisposable
 {
@@ -231,14 +209,14 @@ internal sealed class McpWorld : IAsyncDisposable
         _harnessServices = harnessServices;
         _settings = settings;
         Server = new AgentMcpHost<SampleProgram>("sample", "sample", Subject, [SampleActions.Edit], serverServices);
-        Identity = new FakeIdentity(Server);
+        Source = new FakeHeaderSource(Server);
         Tap = new WireTap();
         Harness = HarnessOver(null);
     }
 
     /// <summary>
-    /// The harness started again over what <paramref name="previous"/> left: the same database and grants file, the same
-    /// agent's server and identity provider, and nothing in memory. The earlier harness is left running, which a test that
+    /// The harness started again over what <paramref name="previous"/> left: the same database, the same agent's server and
+    /// header source, and nothing in memory. The earlier harness is left running, which a test that
     /// restarts it disposes itself.
     /// </summary>
     public McpWorld(McpWorld previous)
@@ -246,7 +224,7 @@ internal sealed class McpWorld : IAsyncDisposable
         _ownsServer = false;
         _settings = previous._settings;
         Server = previous.Server;
-        Identity = previous.Identity;
+        Source = previous.Source;
         Tap = new WireTap();
         Harness = HarnessOver(previous.Harness.Root);
     }
@@ -257,8 +235,7 @@ internal sealed class McpWorld : IAsyncDisposable
         {
             ["Assistant:Agents:sample:Name"] = "Recipes",
             ["Assistant:Agents:sample:Url"] = "http://localhost/mcp",
-            ["Assistant:Agents:sample:Audience"] = "sample",
-            ["Assistant:Agents:sample:Application"] = "sample",
+            ["Assistant:Agents:sample:HeaderSource"] = FakeHeaderSource.Address,
 
             // A test reads the definition and starts the work itself, so each happens when it says.
             ["Assistant:Background"] = "false",
@@ -268,15 +245,14 @@ internal sealed class McpWorld : IAsyncDisposable
         if (earlierRoot is not null)
         {
             settings["Conversation:DatabasePath"] = Path.Combine(earlierRoot, "state.db");
-            settings["Assistant:GrantsPath"] = Path.Combine(earlierRoot, "grants.db");
         }
 
         return new HarnessFixture(
             settings,
             configure: builder =>
             {
-                builder.Services.RemoveAll<AuthClient>();
-                builder.Services.AddSingleton(provider => new AuthClient(new HttpClient(Identity), provider.GetRequiredService<IOptions<AssistantOptions>>()));
+                builder.Services.RemoveAll<HeaderSourceHttp>();
+                builder.Services.AddSingleton(new HeaderSourceHttp(_ => new HttpClient(Source)));
                 builder.Services.RemoveAll<AgentHttp>();
                 builder.Services.AddSingleton(new AgentHttp(Server.Http(Tap)));
                 _harnessServices?.Invoke(builder.Services);
@@ -285,7 +261,7 @@ internal sealed class McpWorld : IAsyncDisposable
 
     public AgentMcpHost<SampleProgram> Server { get; }
 
-    public FakeIdentity Identity { get; }
+    public FakeHeaderSource Source { get; }
 
     public WireTap Tap { get; }
 
@@ -295,21 +271,27 @@ internal sealed class McpWorld : IAsyncDisposable
 
     public AgentDefinitions Definitions => Harness.Services.GetRequiredService<AgentDefinitions>();
 
-    internal GrantBook Grants => Harness.Services.GetRequiredService<GrantBook>();
+    internal AgentHeaders Headers => Harness.Services.GetRequiredService<AgentHeaders>();
 
-    /// <summary>Reads the agent's definition and starts the person's grant, as a person's sign-in does.</summary>
-    public async Task<string> ReadyAsync(string subject = Subject)
+    /// <summary>Reads the agent's definition, as the harness does at start.</summary>
+    public async Task<string> ReadyAsync()
     {
         var info = await Definitions.ReadAsync("sample", CancellationToken.None);
         info.Problem.Should().BeNull();
-        await Grants.StartAsync(subject, Server.PersonToken(subject), CancellationToken.None);
         return info.ProfileHash!;
+    }
+
+    /// <summary>The source says the person's access is back, as the front does when it starts their grant again.</summary>
+    public async Task ResumeAsync(string subject = Subject)
+    {
+        using var client = Client();
+        (await client.PostAsync(HarnessRoutes.Resume(subject), null)).StatusCode.Should().Be(HttpStatusCode.NoContent);
     }
 
     public Task<SseStream> OpenTurnAsync(string? hash, string messageId = "m1", string prompt = "hello", Action<Agent.Contracts.TurnRequest>? shape = null) =>
         Harness.OpenTurnAsync(hash ?? "", messageId, prompt, "c1", shape: shape, agent: "sample");
 
-    public HttpClient Client() => Harness.Client(HarnessFixture.KgsmKey, "sample");
+    public HttpClient Client() => Harness.Client("sample");
 
     public async ValueTask DisposeAsync()
     {

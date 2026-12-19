@@ -175,7 +175,7 @@ public class OpenApiDocumentTests
         paths.Should().Contain(
         [
             "/health", "/status", "/turns", "/turns/{turnId}/events", "/turns/{turnId}",
-            "/agents", "/grants/{subject}",
+            "/agents", "/people/{subject}/resume",
             "/complete", "/commands", "/commands/{name}", "/memories/limits",
             "/people/{subject}/conversations", "/people/{subject}/conversations/{id}",
             "/people/{subject}/conversations/{id}/compact",
@@ -194,7 +194,7 @@ public class OpenApiDocumentTests
         [
             "TurnAdmittedFrame", "TextDeltaFrame", "StepEndedFrame", "ToolCalledFrame", "ToolSuccessFrame",
             "ToolFailedFrame", "TurnFinalFrame", "TurnErrorFrame", "LogGapFrame", "HeartbeatFrame",
-            "TurnRequest", "AgentList", "GrantState", "HarnessStatus", "MemoryEntry", "ConversationHistory",
+            "TurnRequest", "AgentList", "HarnessStatus", "MemoryEntry", "ConversationHistory",
             "AudioDeltaFrame", "SpeechCapabilities", "SpeechTranscript", "SpeechScanResult", "SpeechSayRequest",
         ]);
     }

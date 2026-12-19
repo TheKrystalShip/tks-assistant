@@ -15,6 +15,7 @@ using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Assistant.Front.Harness;
+using TheKrystalShip.Assistant.Front.Identity;
 using TheKrystalShip.Assistant.Front.Relay;
 using TheKrystalShip.Harness;
 using TheKrystalShip.Llm.Backends.Scheduling;
@@ -22,40 +23,6 @@ using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 
 namespace TheKrystalShip.Assistant.Front.Tests;
-
-/// <summary>The identity provider the harness meets, on a loopback port this test owns: it starts grants and answers who holds which agent.</summary>
-internal sealed class LoopbackAuth : IAsyncDisposable
-{
-    private readonly WebApplication _app;
-
-    public LoopbackAuth()
-    {
-        var builder = WebApplication.CreateSlimBuilder();
-        builder.Logging.ClearProviders();
-        builder.WebHost.UseUrls("http://127.0.0.1:0");
-        _app = builder.Build();
-        _app.MapPost("/assistant/entitlements", (RequestDelegate)(http => Answer(http,
-            """{"subject":"anyone","applications":[{"id":"galley","name":"galley","audience":"galley-api","action":"galley:assistant.use"},{"id":"kgsm","name":"kgsm","audience":"kgsm-cluster","action":"kgsm:assistant.use"}]}""")));
-        _app.MapPost("/token", (RequestDelegate)(http => Answer(http,
-            """{"access_token":"grant-1","issued_token_type":"urn:ietf:params:oauth:token-type:refresh_token","token_type":"N_A","expires_in":3600,"refresh_token":"grant-1"}""")));
-        _app.StartAsync().GetAwaiter().GetResult();
-        Address = _app.Urls.First();
-    }
-
-    public string Address { get; }
-
-    private static async Task Answer(HttpContext http, string json)
-    {
-        http.Response.ContentType = "application/json";
-        await http.Response.WriteAsync(json);
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        await _app.StopAsync();
-        await _app.DisposeAsync();
-    }
-}
 
 /// <summary>A model that says what it is told to, one reply per request.</summary>
 internal sealed class ScriptedModel : IBackendScheduler
@@ -127,10 +94,7 @@ internal sealed class NoImages : ILlmImageInput
 /// <summary>The real harness, in process over a scripted model, with two agents that have no server of their own.</summary>
 internal sealed class InProcessHarness : IAsyncDisposable
 {
-    public const string FrontKey = "front-key-for-tests";
-
     private readonly WebApplication _app;
-    private readonly LoopbackAuth _auth = new();
 
     public InProcessHarness()
     {
@@ -138,20 +102,14 @@ internal sealed class InProcessHarness : IAsyncDisposable
         Directory.CreateDirectory(Path.Combine(Root, "prompts"));
         File.WriteAllText(Path.Combine(Root, "prompts", "base.generic.md"), "BASE-DEFAULT");
         File.WriteAllText(Path.Combine(Root, "prompts", "base.gemma4-12b.md"), "BASE-GEMMA");
-        File.WriteAllText(Path.Combine(Root, "front-keys"), $"front {FrontKey}\n");
 
         var configuration = new Dictionary<string, string?>
         {
-            ["Harness:FrontKeysPath"] = Path.Combine(Root, "front-keys"),
             ["Harness:PromptsDirectory"] = Path.Combine(Root, "prompts"),
             ["Harness:BackendCheckInterval"] = "00:00:00",
-            ["Assistant:Auth:Address"] = _auth.Address,
             ["Assistant:Background"] = "false",
-            ["Assistant:GrantsPath"] = Path.Combine(Root, "grants.db"),
             ["Assistant:Agents:galley:Name"] = "Galley",
-            ["Assistant:Agents:galley:Application"] = "galley",
             ["Assistant:Agents:kgsm:Name"] = "KGSM",
-            ["Assistant:Agents:kgsm:Application"] = "kgsm",
             ["Conversation:DatabasePath"] = Path.Combine(Root, "state.db"),
             ["Llm:Model"] = "test-model",
             ["Speech:Enabled"] = "false",
@@ -184,14 +142,13 @@ internal sealed class InProcessHarness : IAsyncDisposable
     public ScriptedModel Model { get; } = new();
 
     /// <summary>The front's client of this harness: its requests go to the harness's server in process.</summary>
-    public HarnessClient ClientFor(IOptions<FrontOptions> options) =>
-        new(new HttpClient(_app.GetTestServer().CreateHandler()) { BaseAddress = new Uri("http://harness.test") }, options);
+    public HarnessClient Client() =>
+        new(new HttpClient(_app.GetTestServer().CreateHandler()) { BaseAddress = new Uri("http://localhost") });
 
     public async ValueTask DisposeAsync()
     {
         await _app.StopAsync();
         await _app.DisposeAsync();
-        await _auth.DisposeAsync();
         try
         {
             Directory.Delete(Root, recursive: true);
@@ -209,11 +166,11 @@ public class EndToEndTests
     {
         await using var harness = new InProcessHarness();
         await using var fx = new FrontFixture(
-            new Dictionary<string, string?> { ["Front:Harness:Key"] = InProcessHarness.FrontKey },
+            null,
             builder =>
             {
                 builder.Services.RemoveAll<HarnessClient>();
-                builder.Services.AddSingleton(provider => harness.ClientFor(provider.GetRequiredService<IOptions<FrontOptions>>()));
+                builder.Services.AddSingleton(harness.Client());
             });
         harness.Model.Reply = "Hello from the galley assistant.";
         var galley = fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience));
@@ -241,9 +198,8 @@ public class EndToEndTests
         var other = await kgsm.GetFromJsonAsync("/conversations", AgentContractsJsonContext.Default.ConversationList);
         other!.Conversations.Should().BeEmpty();
 
-        // The grant was handed over on first sight, so the harness holds it.
-        var grant = await fx.Services.GetRequiredService<HarnessClient>().GrantAsync("una", CancellationToken.None);
-        grant.Active.Should().BeTrue();
+        // The grant was started on first sight, so the front holds it.
+        fx.Services.GetRequiredService<GrantBook>().Holds("una").Should().BeTrue();
     }
 
     [Fact]
@@ -251,11 +207,11 @@ public class EndToEndTests
     {
         await using var harness = new InProcessHarness();
         await using var fx = new FrontFixture(
-            new Dictionary<string, string?> { ["Front:Harness:Key"] = InProcessHarness.FrontKey },
+            null,
             builder =>
             {
                 builder.Services.RemoveAll<HarnessClient>();
-                builder.Services.AddSingleton(provider => harness.ClientFor(provider.GetRequiredService<IOptions<FrontOptions>>()));
+                builder.Services.AddSingleton(harness.Client());
             });
         harness.Model.Reply = "Four.";
 

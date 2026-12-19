@@ -74,41 +74,20 @@ env_value() {   # $1 = key, $2 = default
     printf '%s' "${value:-$2}"
 }
 
-# The address the harness listens on, as the unit gives it to the process: Harness__Listen.
-LISTEN_DEFAULT="http://127.0.0.1:8082"
-listen_address() { env_value Harness__Listen "$LISTEN_DEFAULT"; }
+# The socket the harness listens on, as the unit gives it to the process. Its directory is the unit's
+# runtime directory, entered by the account the harness runs as and by nobody else.
+SOCKET=/run/tks-assistant/harness.sock
 
-# The port of that address.
-listen_port() {
-    local port
-    port="${1:-$(listen_address)}"
-    port="${port##*:}"
-    printf '%s' "${port%%/*}"
-}
-
-# Health is HTTP on the harness's port, probed on the loopback whatever the unit binds to: what is
-# proven is that this daemon serves, not that a firewall lets somebody else reach it.
+# Health is HTTP on the harness's socket: what is proven is that this daemon serves.
 health_probe() {
-    curl -fsS -o /dev/null --max-time 2 "http://127.0.0.1:$(listen_port)/health" 2>/dev/null
+    curl -fsS -o /dev/null --max-time 2 --unix-socket "$SOCKET" http://localhost/health 2>/dev/null
 }
-
-# The front's keys: one "<name> <key>" per line, read again by the harness whenever the file
-# changes, so adding or withdrawing a key needs no restart. Readable by the account the harness runs
-# as, and by nobody else.
-KEY_FILE="$(env_value Harness__FrontKeysPath "${ENV_DIR}/front-keys")"
 
 # Anything else one-shot and privileged this project needs provisioned. setup.sh calls it once
 # the units are live; deploy.sh never does. Keep it idempotent — setup.sh is re-runnable. Use
 # "$SUDO" for privileged steps.
 setup_project_extras() {
-    # The key file exists from the start, holding no key, so the file the harness reads is always
-    # there. Its keys are secrets an administrator adds; nothing here writes one. With none in it the
-    # harness answers every request but /health with 401.
-    if ! $SUDO test -e "$KEY_FILE"; then
-        log "creating ${KEY_FILE} (the front has no key yet — the harness refuses every request but /health)"
-        printf '# One line per key: <name> <key>. The front may hold several, which is how a key is rotated.\n' \
-            | $SUDO install -m 0640 -g "$DEPLOY_GROUP" /dev/stdin "$KEY_FILE"
-    fi
+    :
 }
 # ── END PROJECT BLOCK ─────────────────────────────────────────────────────────
 

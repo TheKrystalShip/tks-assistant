@@ -38,12 +38,21 @@ internal sealed partial class TestJsonContext : JsonSerializerContext;
 internal sealed record SiteToken(string Token, string Subject, string Audience, string[] Actions, DateTimeOffset Expires);
 
 /// <summary>
-/// The identity provider as the front meets it: it exchanges the site tokens it was given for <c>assistant</c> tokens, and
-/// refuses any other. It holds the clock the tests move, and counts what it was asked.
+/// The identity provider as the front meets it: it exchanges the site tokens it was given for <c>assistant</c> tokens,
+/// starts and renews grants from those, trades a grant for a product's token, and gives the assistant's own token for an
+/// audience. It refuses anything else, holds the clock the tests move, and counts what it was asked.
 /// </summary>
 internal sealed class FakeAuth(FakeTimeProvider clock) : HttpMessageHandler
 {
+    private const string AccessTokenType = "urn:ietf:params:oauth:token-type:access_token";
+    private const string RefreshTokenType = "urn:ietf:params:oauth:token-type:refresh_token";
+
+    private readonly Lock _gate = new();
     private readonly Dictionary<string, SiteToken> _site = [];
+    private readonly Dictionary<string, string> _assistant = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _live = new(StringComparer.Ordinal);
+    private int _issued;
+    private int _inFlight;
 
     /// <summary>The actions an <c>assistant</c> token lists for a person.</summary>
     public Func<string, string[]> AssistantActions { get; set; } = _ => [];
@@ -54,7 +63,39 @@ internal sealed class FakeAuth(FakeTimeProvider clock) : HttpMessageHandler
     /// <summary>A status the provider answers every exchange with, when set (500 is unavailable).</summary>
     public int? Fails { get; set; }
 
+    /// <summary>How many site tokens were exchanged.</summary>
     public int Exchanges { get; private set; }
+
+    public int Starts { get; private set; }
+
+    public int Renewals { get; private set; }
+
+    public int ProductTokens { get; private set; }
+
+    public int ClientTokens { get; private set; }
+
+    /// <summary>The people whose grant is refused a product token as not entitled.</summary>
+    public HashSet<string> NotEntitled { get; } = [];
+
+    /// <summary>Held open until it completes, when set, by each grant request, with its <c>grant_type</c>.</summary>
+    public Func<string, Task>? Gate { get; set; }
+
+    /// <summary>How many grant requests ran at once, at most.</summary>
+    public int MostAtOnce { get; private set; }
+
+    /// <summary>The product token the provider gives a person for an audience: what a test expects a call to carry.</summary>
+    public static string ProductToken(string subject, string audience, int n) => $"product-{audience}-{subject}-{n}";
+
+    /// <summary>The assistant's own token for an audience.</summary>
+    public static string ClientToken(string audience) => "client-" + audience;
+
+    /// <summary>Ends a person's grant at the provider: every refresh token of theirs is refused from now on.</summary>
+    public void End(string subject)
+    {
+        lock (_gate)
+            foreach (var token in _live.Where(l => l.Value == subject).Select(l => l.Key).ToList())
+                _live.Remove(token);
+    }
 
     public List<string> Presented { get; } = [];
 
@@ -85,11 +126,36 @@ internal sealed class FakeAuth(FakeTimeProvider clock) : HttpMessageHandler
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
+        var form = (await request.Content!.ReadAsStringAsync(cancellationToken)).Split('&', StringSplitOptions.RemoveEmptyEntries)
+            .Select(p => p.Split('=', 2)).ToDictionary(p => Uri.UnescapeDataString(p[0].Replace('+', ' ')), p => Uri.UnescapeDataString(p[1].Replace('+', ' ')));
+        if (form.GetValueOrDefault("subject_token_type") == AccessTokenType && !form.ContainsKey("requested_token_type"))
+            return SiteExchange(request, form);
+        if (Fails is { } status)
+            return Error(status, status >= 500 ? "temporarily_unavailable" : "invalid_client");
+
+        var grant = form.GetValueOrDefault("grant_type", "");
+        lock (_gate)
+            MostAtOnce = Math.Max(MostAtOnce, ++_inFlight);
+        try
+        {
+            if (Gate is { } gate)
+                await gate(grant);
+            lock (_gate)
+                return GrantAnswer(grant, form);
+        }
+        finally
+        {
+            lock (_gate)
+                _inFlight--;
+        }
+    }
+
+    private HttpResponseMessage SiteExchange(HttpRequestMessage request, Dictionary<string, string> form)
+    {
         Exchanges++;
         LastAuthorization = request.Headers.Authorization?.ToString();
-        LastForm = (await request.Content!.ReadAsStringAsync(cancellationToken)).Split('&', StringSplitOptions.RemoveEmptyEntries)
-            .Select(p => p.Split('=', 2)).ToDictionary(p => Uri.UnescapeDataString(p[0]), p => Uri.UnescapeDataString(p[1]));
-        var presented = LastForm["subject_token"];
+        LastForm = form;
+        var presented = form["subject_token"];
         Presented.Add(presented);
 
         if (Fails is { } status)
@@ -98,8 +164,62 @@ internal sealed class FakeAuth(FakeTimeProvider clock) : HttpMessageHandler
             return Error(400, "invalid_grant");
 
         var assistant = Jwt(site.Subject, clock.GetUtcNow() + Lifetime, AssistantActions(site.Subject));
+        lock (_gate)
+            _assistant[assistant] = site.Subject;
         return Json(new ExchangeAnswer { AccessToken = assistant, ExpiresIn = (long)Lifetime.TotalSeconds, SubjectAudience = site.Audience });
     }
+
+    private HttpResponseMessage GrantAnswer(string grant, Dictionary<string, string> form)
+    {
+        switch (grant)
+        {
+            case "client_credentials":
+                ClientTokens++;
+                return Grant(new GrantTokenAnswer { AccessToken = ClientToken(form["audience"]), ExpiresIn = 300 });
+            case "refresh_token":
+            {
+                if (!_live.Remove(form["refresh_token"], out var who))
+                    return Error(400, "invalid_grant");
+                Renewals++;
+                var next = "refresh-" + ++_issued;
+                _live[next] = who;
+                return Grant(new GrantTokenAnswer { AccessToken = "unused", RefreshToken = next, ExpiresIn = 300 });
+            }
+            default:
+                if (form.GetValueOrDefault("subject_token_type") == RefreshTokenType)
+                {
+                    if (!_live.TryGetValue(form["subject_token"], out var subject))
+                        return Error(400, "invalid_grant");
+                    if (NotEntitled.Contains(subject))
+                        return Error(400, "access_denied");
+                    ProductTokens++;
+                    return Grant(new GrantTokenAnswer { AccessToken = ProductToken(subject, form["audience"], ProductTokens), ExpiresIn = 300 });
+                }
+
+                if (!_assistant.TryGetValue(form["subject_token"], out var started))
+                    return Error(400, "invalid_grant");
+                Starts++;
+                foreach (var older in _live.Where(l => l.Value == started).Select(l => l.Key).ToList())
+                    _live.Remove(older);
+                var refresh = "refresh-" + ++_issued;
+                _live[refresh] = started;
+                return Grant(new GrantTokenAnswer { AccessToken = refresh, ExpiresIn = 2_592_000 });
+        }
+    }
+
+    /// <summary>An <c>assistant</c> token of <paramref name="subject"/>, as a sign-in would have given the front.</summary>
+    public string AssistantToken(string subject)
+    {
+        var token = Jwt(subject, clock.GetUtcNow() + Lifetime, AssistantActions(subject), jti: Guid.NewGuid().ToString("N"));
+        lock (_gate)
+            _assistant[token] = subject;
+        return token;
+    }
+
+    private static HttpResponseMessage Grant(GrantTokenAnswer answer) => new()
+    {
+        Content = new StringContent(JsonSerializer.Serialize(answer, AuthJsonContext.Default.GrantTokenAnswer), Encoding.UTF8, "application/json"),
+    };
 
     private static HttpResponseMessage Json(ExchangeAnswer answer) => new()
     {
@@ -120,7 +240,7 @@ internal sealed record HarnessCall(string Method, string Path, string? Agent, st
 }
 
 /// <summary>
-/// The harness as the front meets it, scripted: it records every request, answers grants and agents from state the test sets,
+/// The harness as the front meets it, scripted: it records every request, answers the agents from state the test sets,
 /// answers a route a test taught it, and holds a person's event stream open for the test to write to.
 /// </summary>
 internal sealed class FakeHarness : HttpMessageHandler
@@ -133,7 +253,6 @@ internal sealed class FakeHarness : HttpMessageHandler
     private readonly List<Notice> _owed = [];
     private readonly HashSet<string> _told = [];
 
-    public GrantState Grant { get; set; } = new();
 
     /// <summary>When set, recording a notice as told is refused: the front told it and could not say so.</summary>
     public bool RefuseTold { get; set; }
@@ -215,12 +334,8 @@ internal sealed class FakeHarness : HttpMessageHandler
                     AgentContractsJsonContext.Default.AgentList));
         }
 
-        if (segments is ["grants", _])
-        {
-            if (call.Method == "PUT")
-                Grant = new GrantState { Active = true, StartedAt = DateTimeOffset.UnixEpoch.AddYears(60) };
-            return Json(JsonSerializer.Serialize(Grant, AgentContractsJsonContext.Default.GrantState));
-        }
+        if (segments is ["people", _, "resume"] && call.Method == "POST")
+            return new HttpResponseMessage(HttpStatusCode.NoContent);
 
         if (segments is ["people", var owed, "notices"] && call.Method == "GET")
         {
@@ -270,7 +385,6 @@ internal sealed class FrontFixture : IAsyncDisposable
         var configuration = new Dictionary<string, string?>
         {
             ["Front:Harness:Address"] = "http://harness.test",
-            ["Front:Harness:Key"] = "front-key",
             ["Front:Auth:Address"] = "http://auth.test",
             ["Front:Auth:ClientSecret"] = "secret",
             ["Front:Agents:galley:Audience"] = GalleyAudience,
@@ -297,10 +411,11 @@ internal sealed class FrontFixture : IAsyncDisposable
             builder.Services.RemoveAll<TimeProvider>();
             builder.Services.AddSingleton<TimeProvider>(Clock);
             builder.Services.RemoveAll<HarnessClient>();
-            builder.Services.AddSingleton(provider => new HarnessClient(
-                new HttpClient(Harness) { BaseAddress = new Uri("http://harness.test") }, provider.GetRequiredService<IOptions<FrontOptions>>()));
+            builder.Services.AddSingleton(new HarnessClient(new HttpClient(Harness) { BaseAddress = new Uri("http://harness.test") }));
             builder.Services.RemoveAll<AuthClient>();
             builder.Services.AddSingleton(provider => new AuthClient(new HttpClient(Auth), provider.GetRequiredService<IOptions<FrontOptions>>()));
+            builder.Services.RemoveAll<GrantClient>();
+            builder.Services.AddSingleton(provider => new GrantClient(new HttpClient(Auth), provider.GetRequiredService<IOptions<FrontOptions>>()));
             configure?.Invoke(builder);
         });
         _app.StartAsync().GetAwaiter().GetResult();
@@ -317,6 +432,9 @@ internal sealed class FrontFixture : IAsyncDisposable
     public CapturedLogs Logs { get; } = new();
 
     public IServiceProvider Services => _app.Services;
+
+    /// <summary>The front itself, as a host beside it (the header source) is built from.</summary>
+    public WebApplication App => _app;
 
     /// <summary>A client of the front that presents <paramref name="site"/> as its bearer token.</summary>
     public HttpClient Client(SiteToken? site = null, string? origin = null)

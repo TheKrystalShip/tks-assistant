@@ -17,7 +17,7 @@ repository.
 | `src/Front` | The application: `tks-assistant-front`, the service every person's chat talks to. It signs people in from the token they hold for a product's site, relays the wire contract and calls the harness. Ahead-of-time compiled; not a package. |
 | `src/Harness.Native` | `libtksharness.so`: the core behind a C interface, ahead-of-time compiled, for an app's own process, with the model on the host's LiteRT-LM engine (`docs/native-interface.md`). `scripts/build-android.sh` builds it for Android. Not a package. |
 | `TheKrystalShip.Llm` | The tool-calling agent loop over a local language model, the backend scheduler, and the conversation it keeps. |
-| `TheKrystalShip.Agent.Contracts` | The contract types the harness, the front and an embedding app share: the profile an agent's definition is read into, the turn request, the frames of a turn's stream, the agents and grants, with the source-generated JSON context all sides serialize them with. |
+| `TheKrystalShip.Agent.Contracts` | The contract types the harness, the front and an embedding app share: the profile an agent's definition is read into, the turn request, the frames of a turn's stream, the agents and the headers of their calls, with the source-generated JSON context all sides serialize them with. |
 | `TheKrystalShip.Agent.Mcp.Core` | What an MCP server's tools are made of, with no web host and no person: the tool declarations and the source generator that turns them into server tools, the call's context, the wire records, and the caller a host supplies (`IToolHost`, `IToolCaller`). `LocalToolHost` and `LocalOwner` serve a stdio server's tools to the machine's own owner. |
 | `TheKrystalShip.Agent.Mcp`, `TheKrystalShip.Agent.Mcp.Testing` | A product's agent server over the Model Context Protocol on ASP.NET Core, on `Agent.Mcp.Core`: bearer validation, the person as the caller, asks and questions as elicitations with sealed request state, events, and the conformance suite it passes. `AddAgentFiles<T>(mount, writable, description)` serves the agent's files from an `IAgentFiles` storage through hidden tools the harness's file tools call as the person. |
 | `TheKrystalShip.Agent` | What an assistant needs around the loop: its text on disk, the checks a reply is held to, the review and skills an agent's profile drives, memory tools and the command catalog. |
@@ -29,8 +29,8 @@ sibling checkout, and nothing here knows what it is being used to talk about.
 
 Two contracts:
 
-- **`docs/harness-protocol.md`** is the contract between the front and the harness: authentication, agents and
-  grants, turns, the frames of a turn's stream, permission and asks, changes, replay and cancellation, and the
+- **`docs/harness-protocol.md`** is the contract between the harness and its caller: who reaches it, agents and the
+  headers of their calls, turns, the frames of a turn's stream, permission and asks, changes, replay and cancellation, and the
   per-person event stream.
 - **`docs/wire-contract.md`** is the contract the front serves to a browser or bot: the turn stream (the harness's own
   frames, relayed as they are) and its reattach, conversations, memory, the person's profile, commands, answering an
@@ -455,7 +455,7 @@ whitespace.
 `src/Harness` builds `tks-assistant`: an ASP.NET Core minimal-API application, compiled ahead of time,
 with source-generated JSON and options binding throughout. It listens on `127.0.0.1:8082` by default
 (`Harness:Listen`). It is a transport over `TheKrystalShip.Harness.Core` (`src/Harness.Core`), which holds
-everything below but the routes, the front's keys, status, the image sweep, the backend watch and the speech and
+everything below but the routes, the agents' headers, status, the image sweep, the backend watch and the speech and
 image daemons' clients; the core registers with `AddHarnessCore` and references no web framework, so a host
 without HTTP embeds it. Every route answers through `LocalHarness`, the same calls a host makes
 in process, and maps each refusal's code to its status. The harness holds:
@@ -463,23 +463,22 @@ in process, and maps each refusal's code to its status. The harness holds:
 - **The loop and the backends.** `TheKrystalShip.Llm`'s streaming loop over its scheduler: one slot per
   profile's prompt family, warm-up on registration and after a backend restart (a timer asks the
   backend whether it restarted, `Harness:BackendCheckInterval`), the pre-flight context budget.
-- **The agents.** `Assistant:Agents:<id>` names an agent's display name, MCP server address, audience and
-  application. The harness reads each server's definition (instructions, tools, skills) with the `assistant`
-  client's own credentials, builds the profile, and reads it again when its time to live runs out. A profile is keyed
-  by agent id and content hash; a hidden tool is never offered to the model. `GET /agents` lists them.
-- **The grants.** The harness holds one standing grant per person at the identity provider, started from the
-  person's live `assistant` token (`PUT /grants/{subject}`), kept at mode 0600 and never logged. For each call to
-  an agent's server it exchanges the grant for the product's access token, so the call acts as the person, and
-  everything for one person runs one at a time. A person's route acts only when the identity provider says they
-  hold the agent's product's `assistant.use`.
+- **The agents.** `Assistant:Agents:<id>` names an agent's display name, its MCP server's address, and the headers its
+  calls carry. The harness reads each server's definition (instructions, tools, skills), builds the profile, and reads
+  it again when its time to live runs out. A profile is keyed by agent id and content hash; a hidden tool is never
+  offered to the model. `GET /agents` lists them.
+- **The headers of a call.** An agent's calls carry its configured headers (`Assistant:Agents:<id>:Headers`), and,
+  for an agent with a header source (`HeaderSource`), the headers the source answers for each call, kept until shortly
+  before they stop holding. A source may refuse a person; a lasting refusal holds their work nobody watches until the
+  source says their access is back (`POST /people/{subject}/resume`). The products' front is their source.
 - **The prompt.** The model profile's base prompt from the prompts directory beside the binary (one
   file per exact model, `base.<family>-<variant>.md`, and `base.generic.md`), the agent's appendix and
   the skills catalog with the harness's own skill `cron` beside the agent's, the same bytes every turn.
 - **The turns.** One at a time per conversation, each with a numbered, bounded log that the front
   reattaches to and replays. A tool call is an MCP call that carries the conversation and whether anyone is
   watching; a permission ask is an elicitation the permission engine answers.
-- **Its own work.** Queued input, schedule wakes and unfinished turns are started by the harness under the
-  person's grant, and a schedule's check runs as the person.
+- **Its own work.** Queued input, schedule wakes and unfinished turns are started by the harness as the person, and a
+  schedule's check runs as the person.
 - **The reply guards.** The fabricated-figures check and the deferred-look check, for every agent; a host turns
   the deferred-look check off with `Harness:DeferredLookCheck`.
 - **Permission, after OpenCode** (kgsm-docs decisions 0110 and 0114). Rules of a permission, a pattern and
@@ -549,7 +548,7 @@ Its routes, at a high level:
 | `GET /health` | open |
 | `GET /status` | backend, scheduler, profiles, per-agent usage and the speech daemon |
 | `GET /agents` | the agents, with the profile each runs under now |
-| `PUT /grants/{subject}`, `GET /grants/{subject}` | start or renew a person's grant from their `assistant` token, and say where it stands |
+| `POST /people/{subject}/resume` | an agent's header source says a person's access is back |
 | `POST /turns` | open a turn; the response is its event stream |
 | `GET /turns/{turnId}/events` | reattach and replay |
 | `DELETE /turns/{turnId}` | cancel |
@@ -564,10 +563,10 @@ Its routes, at a high level:
 | `GET /commands` and `POST /commands/{name}` | the base commands |
 | `GET /speech`, `POST /speech/wake`, `/speech/transcribe`, `/speech/scan`, `/speech/say` | speech |
 
-Every route but `/health` needs a front key (`Authorization: Bearer`), from a key file
-(`Harness:FrontKeysPath`) read again when it changes, and every route but `/agents` and `/grants` names the agent in
-`X-Assistant-Agent`. The harness never sees a person's site token and never decides who a person is: the front has
-signed them in, and the harness asks the identity provider whether they hold the agent before it acts for them.
+No route takes a key. The harness answers programs on its own machine, on loopback or on a unix socket
+(`Harness:Listen`, `unix:<path>`), and refuses every request from a page in a browser (one carrying `Origin`, or naming
+a host beyond loopback). Every route but `/health` and the harness's own lists names the agent in `X-Assistant-Agent`,
+and acts for whichever person the request names: who a person is, and what they may do, is the caller's.
 `docs/harness-protocol.md` holds the routes, frames, timeouts, idempotency and replay in full, and
 `docs/harness-openapi.json` is its OpenAPI document, generated by `tests/Harness.Tests` from the routes
 and the contract types and checked against the committed copy
@@ -582,7 +581,7 @@ dotnet publish src/Harness -c Release -r linux-x64    # the ahead-of-time binary
 
 `src/Front` builds `tks-assistant-front`: an ASP.NET Core minimal-API application, compiled ahead of time, that
 every person's chat calls at an origin of its own (`Front:Listen`, `127.0.0.1:8083` by default, behind nginx). It
-serves the routes of `docs/wire-contract.md`; the harness is reachable only on loopback and only with the front's key.
+serves the routes of `docs/wire-contract.md`, and reaches the harness on this machine (`Front:Harness:Address`).
 
 - **Sign-in.** A request carries the person's access token for a product's site as a bearer. The front exchanges it
   at the identity provider (RFC 8693, as the `assistant` application's confidential client) for an `assistant` token
@@ -590,9 +589,15 @@ serves the routes of `docs/wire-contract.md`; the harness is reachable only on l
   never logs or stores a token. The provider names the audience the site's token carried; `Front:Agents:<id>:Audience`
   maps it to the agent, and that agent is the only one the request reaches, whatever the page sends. It goes to the
   harness as `X-Assistant-Agent`.
-- **The grant.** The first time the front sees a person, whenever the harness says their grant has ended, and when it has
-  gone unused for `Front:GrantRenewAfter`, it hands the harness the person's `assistant` token
-  (`PUT /grants/{subject}`). It asks how the grant stands at most once per `Front:GrantCheckInterval`.
+- **The grant.** The front holds one standing grant per person, as the `assistant` application's confidential client,
+  started from the person's `assistant` token the first time it sees them, whenever it has ended, and when it has gone
+  unused for `Front:GrantRenewAfter`. It is kept at mode 0600 (`Front:GrantsPath`, in `Front:DataDirectory` by
+  default) and never logged; starting, renewing and trading it run one at a time per person. Starting one tells the
+  harness the person's access is back at every agent.
+- **The header source.** The front is the header source of the products' agents, on a unix socket of its own
+  (`Front:HeaderSource:Listen`) that the reverse proxy never reaches. A call that acts for nobody carries the assistant's
+  own token for the product's audience; a call as a person carries the product token their grant is traded for. A person
+  whose grant has ended is refused `grant-ended`, and one who no longer holds the product `not-entitled`, both lasting.
 - **Actions.** Review of other people's conversations needs `<application>:assistant.review` in the site's token;
   drawing needs `assistant:images` in the `assistant` token, and a turn tells the harness (`mayDraw`).
 - **Relay.** Every route of the contract is a relay of the harness's route for the signed-in person and agent: the turn

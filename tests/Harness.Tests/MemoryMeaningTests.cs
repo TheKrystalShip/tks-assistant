@@ -83,7 +83,7 @@ public class MemoryMeaningTests
 
     private static async Task PutAsync(HarnessFixture fx, string key, MemoryWrite write)
     {
-        using var client = fx.Client(HarnessFixture.KgsmKey);
+        using var client = fx.Client("kgsm");
         var put = await client.PutAsJsonAsync(HarnessRoutes.Memory(Una, key), write, AgentContractsJsonContext.Default.MemoryWrite);
         put.EnsureSuccessStatusCode();
     }
@@ -145,7 +145,7 @@ public class MemoryMeaningTests
             new MemoryUse { Key = "flat", Summary = "Holiday flat in Cadaqués: arrival details", Match = MemoryMatchKinds.Meaning });
         none.Should().NotContain(f => f.Event == FrameTypes.MemoryUsed, "no entry bears on a joke about penguins");
 
-        using var client = fx.Client(HarnessFixture.KgsmKey);
+        using var client = fx.Client("kgsm");
         var history = await client.GetFromJsonAsync(HarnessRoutes.Conversation(Una, "c-used"), AgentContractsJsonContext.Default.ConversationHistory);
         var turns = history!.Entries.Where(e => e.Turn is not null).Select(e => e.Turn!).ToList();
         turns[0].Memories.Should().BeEquivalentTo(entries);
@@ -180,7 +180,7 @@ public class MemoryMeaningTests
         var engine = fx.Services.GetRequiredService<EmbeddingEngine>();
         var heldWaiting = engine.ItemsWaiting(new ItemOwner(Una, "kgsm"));
         var nearBefore = await engine.NearestItemsAsync(new HostSearchRequest(ItemKinds.MemoryEntry, HostSearchCallers.Message, new ItemOwner(Una, "kgsm"), "router wifi", 5));
-        using (var client = fx.Client(HarnessFixture.KgsmKey))
+        using (var client = fx.Client("kgsm"))
             (await client.DeleteAsync(HarnessRoutes.Memory(Una, "flat"))).EnsureSuccessStatusCode();
         var nearAfter = await engine.NearestItemsAsync(new HostSearchRequest(ItemKinds.MemoryEntry, HostSearchCallers.Message, new ItemOwner(Una, "kgsm"), "router wifi", 5));
 

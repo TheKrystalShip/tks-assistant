@@ -12,7 +12,7 @@ namespace TheKrystalShip.Harness.Assistant;
 /// Runs the conversations' monitors on this host: each round fires the clocks and ends that are due and reads the event
 /// monitors (<see cref="MonitorBook.RoundAsync"/>), then calls each due poll's read tool on the agent's server as the person,
 /// asking nobody anything, and gives the book the answer. It sleeps until the next thing falls due, at most a minute, and
-/// looks again whenever a monitor is made, stops or wakes, or a person signs in.
+/// looks again whenever a monitor is made, stops or wakes, or a person's access is back.
 /// </summary>
 public sealed class MonitorDriver : BackgroundService
 {
@@ -20,7 +20,7 @@ public sealed class MonitorDriver : BackgroundService
 
     private readonly MonitorBook _book;
     private readonly IAgentTools _tools;
-    private readonly GrantBook _grants;
+    private readonly AgentHeaders _headers;
     private readonly IOptions<AssistantOptions> _options;
     private readonly TimeProvider _clock;
     private readonly ILogger<MonitorDriver> _logger;
@@ -28,12 +28,12 @@ public sealed class MonitorDriver : BackgroundService
     private readonly SemaphoreSlim _pass = new(1, 1);
 
     internal MonitorDriver(
-        MonitorBook book, IAgentTools tools, GrantBook grants, IOptions<AssistantOptions> options, TimeProvider clock,
+        MonitorBook book, IAgentTools tools, AgentHeaders headers, IOptions<AssistantOptions> options, TimeProvider clock,
         ILogger<MonitorDriver> logger)
     {
         _book = book;
         _tools = tools;
-        _grants = grants;
+        _headers = headers;
         _options = options;
         _clock = clock;
         _logger = logger;
@@ -47,7 +47,7 @@ public sealed class MonitorDriver : BackgroundService
         void Ask() => _asked.Release();
         void AskPerson(string _) => _asked.Release();
         _book.Changed += Ask;
-        _grants.Started += AskPerson;
+        _headers.Resumed += AskPerson;
         try
         {
             while (!stoppingToken.IsCancellationRequested)
@@ -70,7 +70,7 @@ public sealed class MonitorDriver : BackgroundService
         finally
         {
             _book.Changed -= Ask;
-            _grants.Started -= AskPerson;
+            _headers.Resumed -= AskPerson;
         }
     }
 

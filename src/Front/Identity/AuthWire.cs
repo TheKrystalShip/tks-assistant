@@ -14,6 +14,16 @@ internal sealed record ExchangeAnswer
     [JsonPropertyName("subject_audience")] public string? SubjectAudience { get; set; }
 }
 
+/// <summary>What <c>/token</c> answers a grant's start, renewal or exchange with.</summary>
+internal sealed record GrantTokenAnswer
+{
+    [JsonPropertyName("access_token")] public string AccessToken { get; set; } = "";
+
+    [JsonPropertyName("refresh_token")] public string? RefreshToken { get; set; }
+
+    [JsonPropertyName("expires_in")] public long ExpiresIn { get; set; }
+}
+
 /// <summary>An OAuth error body.</summary>
 internal sealed record OAuthErrorBody
 {
@@ -76,6 +86,7 @@ internal sealed class StringOrArrayConverter : JsonConverter<string[]>
 }
 
 [JsonSerializable(typeof(ExchangeAnswer))]
+[JsonSerializable(typeof(GrantTokenAnswer))]
 [JsonSerializable(typeof(OAuthErrorBody))]
 [JsonSerializable(typeof(TokenClaims))]
 internal sealed partial class AuthJsonContext : JsonSerializerContext;

@@ -96,7 +96,7 @@ public class NoticeTests
         using var client = fx.Client();
         (await client.GetFromJsonAsync(HarnessRoutes.Notices("someone-else"), Json.NoticeList))!.Notices.Should().BeEmpty();
         (await client.PutAsync(HarnessRoutes.NoticeTold("someone-else", requestId), null)).StatusCode.Should().Be(HttpStatusCode.NotFound);
-        using var other = fx.Client(HarnessFixture.MoviesKey);
+        using var other = fx.Client("movies");
         (await other.GetFromJsonAsync(HarnessRoutes.Notices(Una), Json.NoticeList))!.Notices.Should().BeEmpty();
         (await DueAsync(fx)).Notices.Should().ContainSingle();
     }

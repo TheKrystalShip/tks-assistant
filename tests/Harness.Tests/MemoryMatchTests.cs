@@ -15,7 +15,7 @@ public class MemoryMatchTests
 
     private static async Task PutAsync(HarnessFixture fx, string key, MemoryWrite write)
     {
-        using var client = fx.Client(HarnessFixture.KgsmKey);
+        using var client = fx.Client("kgsm");
         var put = await client.PutAsJsonAsync(HarnessRoutes.Memory(Una, key), write, AgentContractsJsonContext.Default.MemoryWrite);
         put.EnsureSuccessStatusCode();
     }

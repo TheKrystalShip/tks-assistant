@@ -3,26 +3,23 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 
-using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Agent.Contracts;
 
 namespace TheKrystalShip.Assistant.Front.Harness;
 
 /// <summary>
-/// The harness's routes over the contract types, called with the front's key. Every request that acts for an agent names it
-/// in <c>X-Assistant-Agent</c>; the front chooses it from the caller's sign-in and from nothing the page sent. A refusal
-/// is a <see cref="HarnessException"/> carrying the harness's error code.
+/// The harness's routes over the contract types. Every request that acts for an agent names it in <c>X-Assistant-Agent</c>;
+/// the front chooses it from the caller's sign-in and from nothing the page sent. A refusal is a
+/// <see cref="HarnessException"/> carrying the harness's error code.
 /// </summary>
-/// <remarks>The key travels only as the request's bearer token. No request body, header or query is logged.</remarks>
-internal sealed class HarnessClient(HttpClient http, IOptions<FrontOptions> options)
+/// <remarks>No request body, header or query is logged.</remarks>
+internal sealed class HarnessClient(HttpClient http)
 {
     /// <summary>The header that names the agent a request acts for.</summary>
     public const string AgentHeader = "X-Assistant-Agent";
 
     private static readonly AgentContractsJsonContext Contracts = AgentContractsJsonContext.Default;
-
-    private readonly string _key = options.Value.Harness.Key;
 
     /// <summary>Opens a turn and returns its stream: <c>turn.admitted</c> first, or <c>input.held</c> alone.</summary>
     public Task<HarnessFrameStream> OpenTurnAsync(string agent, TurnRequest turn, CancellationToken cancellationToken) =>
@@ -40,22 +37,12 @@ internal sealed class HarnessClient(HttpClient http, IOptions<FrontOptions> opti
         string agent, string subject, long after, bool watch, CancellationToken cancellationToken) =>
         OpenStreamAsync(Request(agent, HttpMethod.Get, HarnessRoutes.PersonEvents(subject, after, watch)), cancellationToken);
 
-    /// <summary>Where a person's grant stands.</summary>
-    public async Task<GrantState> GrantAsync(string subject, CancellationToken cancellationToken)
+    /// <summary>Tells the harness that the person's access at <paramref name="agent"/> is back, so the work it held goes on.</summary>
+    public async Task ResumeAsync(string agent, string subject, CancellationToken cancellationToken)
     {
-        using var request = Request(null, HttpMethod.Get, "/grants/" + Uri.EscapeDataString(subject));
+        using var request = Request(agent, HttpMethod.Post, HarnessRoutes.Resume(subject));
         using var response = await SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken);
-        return await ReadAsync(response, Contracts.GrantState, cancellationToken);
-    }
-
-    /// <summary>Starts, or renews, a person's grant from their live <c>assistant</c> token.</summary>
-    public async Task<GrantState> StartGrantAsync(string subject, string assistantToken, CancellationToken cancellationToken)
-    {
-        using var request = Request(
-            null, HttpMethod.Put, "/grants/" + Uri.EscapeDataString(subject),
-            JsonContent.Create(new GrantStart { Token = assistantToken }, Contracts.GrantStart));
-        using var response = await SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken);
-        return await ReadAsync(response, Contracts.GrantState, cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
     }
 
     /// <summary>The agents the harness serves.</summary>
@@ -153,7 +140,6 @@ internal sealed class HarnessClient(HttpClient http, IOptions<FrontOptions> opti
     private HttpRequestMessage Request(string? agent, HttpMethod method, string path, HttpContent? content = null)
     {
         var request = new HttpRequestMessage(method, path) { Content = content };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _key);
         if (agent is not null)
             request.Headers.TryAddWithoutValidation(AgentHeader, agent);
         return request;
@@ -239,7 +225,7 @@ internal sealed class HarnessClient(HttpClient http, IOptions<FrontOptions> opti
 
         return new HarnessException(
             status,
-            error is { Error.Length: > 0 } ? error.Error : status == 401 ? HarnessErrors.Unauthorized : $"http-{status}",
+            error is { Error.Length: > 0 } ? error.Error : $"http-{status}",
             error?.Message,
             error?.Problems);
     }

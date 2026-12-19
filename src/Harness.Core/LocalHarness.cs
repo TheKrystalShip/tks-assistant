@@ -1474,8 +1474,8 @@ public sealed class LocalHarness
     /// Holds the work of a person who cannot be acted for: a schedule's wake that waits in the inbox is recorded as
     /// <c>suspended</c> on its schedule, once, and stays in the inbox until the person is back.
     /// </summary>
-    internal Task SuspendWorkAsync(string plugin, string inputId, AgentStanding standing, CancellationToken cancellationToken) =>
-        _schedules.SuspendWakeAsync(plugin, inputId, standing, cancellationToken);
+    internal Task SuspendWorkAsync(string plugin, string inputId, AgentAccess access, CancellationToken cancellationToken) =>
+        _schedules.SuspendWakeAsync(plugin, inputId, access, cancellationToken);
 
     /// <summary>
     /// Takes what a wake's check answered and says whether the plugin starts its turn; <c>409 input-unknown</c> when the
