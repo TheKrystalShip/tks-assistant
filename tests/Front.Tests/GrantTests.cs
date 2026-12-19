@@ -251,14 +251,14 @@ public class GrantTests
     }
 
     [Fact]
-    public async Task A_person_with_no_grant_is_refused_lastingly_with_the_code_a_chat_offers_to_sign_in_on()
+    public async Task A_person_with_no_grant_is_refused_lastingly_and_told_to_sign_in_again()
     {
         await using var fx = new FrontFixture();
 
         var (_, answer) = await Source(fx).AnswerAsync(new AgentHeadersRequest { Agent = "galley", Subject = "una" }, CancellationToken.None);
 
         var refusal = answer!.Refusal!;
-        (refusal.Code, refusal.Lasting).Should().Be((WireErrors.GrantEnded, true));
+        refusal.Lasting.Should().BeTrue();
         refusal.Text.Should().Contain("Galley Site").And.Contain("sign in again").And.Contain("nothing was done");
         refusal.Notice.Should().NotEndWith(".", "the harness writes it after \"is suspended:\"");
     }
@@ -272,7 +272,8 @@ public class GrantTests
 
         var (_, answer) = await Source(fx).AnswerAsync(new AgentHeadersRequest { Agent = "galley", Subject = "una" }, CancellationToken.None);
 
-        (answer!.Refusal!.Code, answer.Refusal.Lasting).Should().Be((WireErrors.NotEntitled, true));
+        answer!.Refusal!.Lasting.Should().BeTrue();
+        answer.Refusal.Text.Should().Contain("does not have access");
         Grants(fx).Holds("una").Should().BeTrue("losing one product's action ends no grant");
     }
 

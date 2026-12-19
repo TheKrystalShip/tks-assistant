@@ -2,12 +2,22 @@ using TheKrystalShip.Assistant.Front;
 using TheKrystalShip.Assistant.Front.Identity;
 
 var front = FrontHost.Build(args);
-if (HeaderSourceHost.Build(front) is not { } source)
+
+// The header source starts first: a source that cannot listen stops the front before it serves anybody, since the
+// harness could then call no product's agent.
+var source = HeaderSourceHost.Build(front);
+if (source is not null)
+    await source.StartAsync();
+
+try
 {
     await front.RunAsync();
-    return;
 }
-
-// The header source lives and ends with the front.
-front.Lifetime.ApplicationStopping.Register(() => source.StopAsync().GetAwaiter().GetResult());
-await Task.WhenAll(front.RunAsync(), source.RunAsync());
+finally
+{
+    if (source is not null)
+    {
+        await source.StopAsync();
+        await source.DisposeAsync();
+    }
+}

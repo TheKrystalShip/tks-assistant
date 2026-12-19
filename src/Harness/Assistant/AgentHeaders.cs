@@ -52,8 +52,6 @@ internal sealed class HeaderSourceHttp(Func<string, HttpClient>? clientFor = nul
 internal sealed class AgentHeaders(
     IOptions<AssistantOptions> options, HeaderSourceHttp http, TimeProvider clock, ILogger<AgentHeaders> logger) : IAgentAccess
 {
-    private const string Unavailable = "header-source-unavailable";
-
     private readonly ConcurrentDictionary<(string Agent, string Subject), Kept> _kept = new();
     private readonly ConcurrentDictionary<(string Agent, string Subject), SemaphoreSlim> _gates = new();
 
@@ -169,7 +167,6 @@ internal sealed class AgentHeaders(
 
     private static AgentRefusedException Passing(AgentOptions configured, string why) => new(new AgentRefusal
     {
-        Code = Unavailable,
         Text = $"{configured.Name} could not be reached as the person ({why}), so nothing was done. Try again shortly.",
         Notice = $"{configured.Name} cannot be reached now",
         Lasting = false,

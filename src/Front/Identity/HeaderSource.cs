@@ -8,7 +8,6 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Agent.Contracts;
-using TheKrystalShip.Assistant.Front.Relay;
 using TheKrystalShip.Hosting;
 
 namespace TheKrystalShip.Assistant.Front.Identity;
@@ -67,14 +66,12 @@ internal sealed class HeaderSource(GrantBook grants, GrantClient client, IOption
     private static AgentRefusal RefusalOf(GrantFailure failure, string name) => failure == GrantFailure.Ended
         ? new AgentRefusal
         {
-            Code = WireErrors.GrantEnded,
             Text = $"The assistant no longer has access to the person's {name} account. Tell them to sign in again, and that nothing was done.",
             Notice = "the assistant's access to your account has ended; sign in again and it goes on",
             Lasting = true,
         }
         : new AgentRefusal
         {
-            Code = WireErrors.NotEntitled,
             Text = $"The person does not have access to the {name} assistant, so nothing was done.",
             Notice = "you no longer have access to this assistant; it goes on if that access is given back",
             Lasting = true,

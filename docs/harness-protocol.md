@@ -345,12 +345,11 @@ socket:
 
 The harness keeps the headers until `Assistant:HeadersSkew` before `until`, and asks again for the next call when
 there is none. One question per agent and person is open at a time. A source that cannot be asked, or that answers
-anything but `200`, is a passing refusal of the harness's own (`header-source-unavailable`).
+anything but `200`, is a passing refusal of the harness's own, which names the agent.
 
-**A refusal.** A source that may not act for the person answers `{ "refusal": { code, text, notice, lasting } }`. The
-harness reads none of it: `text` is what the model reads, `notice` what the person reads beside held work (a clause the
-harness writes after "is suspended:"), and `code` what a surface acts on, as the front's chat offers to sign in on
-`grant-ended`.
+**A refusal.** A source that may not act for the person answers `{ "refusal": { text, notice, lasting } }`. The
+harness reads none of it: `text` is what the model reads, and `notice` what the person reads beside held work (a clause
+the harness writes after "is suspended:").
 
 - **A call it refuses** is not made. A lasting refusal is an error the model reads, and the turn ends after the round;
   a passing one is an error the model reads, and the turn goes on.

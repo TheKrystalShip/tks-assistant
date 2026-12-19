@@ -136,7 +136,7 @@ public class RelayTests
         fx.Auth.End("una");
         var refused = await fx.Services.GetRequiredService<HeaderSource>().AnswerAsync(
             new AgentHeadersRequest { Agent = "galley", Subject = "una" }, CancellationToken.None);
-        refused.Answer!.Refusal!.Code.Should().Be(WireErrors.GrantEnded);
+        refused.Answer!.Refusal!.Lasting.Should().BeTrue();
         await client.GetAsync("/conversations");
         fx.Auth.Starts.Should().Be(2);
 

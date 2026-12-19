@@ -56,7 +56,6 @@ internal sealed class FakeHeaderSource(AgentMcpHost<SampleProgram> server) : Htt
     /// <summary>A refusal that holds the person's work until their access is back, as an ended grant's does.</summary>
     public static AgentRefusal Ended { get; } = new()
     {
-        Code = "grant-ended",
         Text = "The assistant no longer has access to the person's Recipes account. Tell them to sign in again, and that nothing was done.",
         Notice = "the assistant's access to your account has ended; sign in again and it goes on",
         Lasting = true,
@@ -65,7 +64,6 @@ internal sealed class FakeHeaderSource(AgentMcpHost<SampleProgram> server) : Htt
     /// <summary>A refusal that passes by itself.</summary>
     public static AgentRefusal Passing { get; } = new()
     {
-        Code = "busy",
         Text = "Recipes is busy, so nothing was done. Try again shortly.",
         Notice = "Recipes is busy",
         Lasting = false,

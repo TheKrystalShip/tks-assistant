@@ -70,14 +70,11 @@ public sealed record AgentHeadersAnswer
 }
 
 /// <summary>
-/// Why the harness cannot act for a person at an agent. The harness reads none of it: it gives <see cref="Text"/> to the model,
-/// <see cref="Notice"/> to the person, and <see cref="Code"/> to a surface, as the source wrote them.
+/// Why the harness cannot act for a person at an agent. The harness reads none of it: it gives <see cref="Text"/> to the model
+/// and <see cref="Notice"/> to the person, as the source wrote them.
 /// </summary>
 public sealed record AgentRefusal
 {
-    /// <summary>The source's own code, which a surface acts on, such as offering to sign in.</summary>
-    public string Code { get; set; } = "";
-
     /// <summary>What the model reads, about the person in the third person: why nothing could be done and what they can do.</summary>
     public string Text { get; set; } = "";
 
