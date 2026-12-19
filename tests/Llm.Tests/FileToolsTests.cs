@@ -224,7 +224,9 @@ public class FileToolsTests
     }
 
     [Theory]
-    [InlineData("""{"pattern":"("}""", "The pattern is not a regular expression grep -E reads:")]
+    [InlineData("""{"pattern":"("}""", "The pattern is a regular expression, as grep -E takes it, never a glob:")]
+    [InlineData("""{"pattern":"*.md"}""", "The pattern is a regular expression, as grep -E takes it, never a glob:")]
+    [InlineData("""{"pattern":"**/*.md"}""", "The pattern is a regular expression, as grep -E takes it, never a glob:")]
     [InlineData("""{"pattern":"x","context":51}""", "context is 0 to 50.")]
     public async Task Grep_refuses_a_pattern_it_cannot_read_and_options_out_of_bounds(string arguments, string refusal)
     {
@@ -232,6 +234,28 @@ public class FileToolsTests
 
         grep.IsError.Should().BeTrue();
         grep.Summary.Should().StartWith(refusal);
+    }
+
+    [Fact]
+    public async Task Grep_ignores_case_unless_asked_not_to()
+    {
+        var mount = Attachments(File("armor.md", "| Chain mail | 75 gp |\n| chain shirt | 50 gp |\n| Longbow | 50 gp |"));
+
+        (await Run("grep", """{"pattern":"chain|longbow"}""", mount)).Summary
+            .Should().Be("grep in /: 3 matching lines in 1 file.\n<quoted source=\"grep\">\n/conversation/attachments/armor.md:1:| Chain mail | 75 gp |\n"
+                + "/conversation/attachments/armor.md:2:| chain shirt | 50 gp |\n/conversation/attachments/armor.md:3:| Longbow | 50 gp |\n</quoted>");
+        (await Run("grep", """{"pattern":"chain|longbow","ignore_case":false}""", mount)).Summary
+            .Should().Be("grep in /: 1 matching line in 1 file.\n<quoted source=\"grep\">\n/conversation/attachments/armor.md:2:| chain shirt | 50 gp |\n</quoted>");
+    }
+
+    [Fact]
+    public void The_grep_tool_says_it_ignores_case_and_takes_a_regular_expression_never_a_glob()
+    {
+        var grep = FileTools.Definitions(["/conversation/attachments"], []).Single(t => t.Name == FileTools.Grep);
+
+        grep.Description.Should().StartWith("grep -rniE over the files");
+        grep.Parameters.Single(p => p.Name == "pattern").Description.Should().Contain("never a glob");
+        grep.Parameters.Single(p => p.Name == "ignore_case").Description.Should().Be("-i, on unless false: false matches case exactly.");
     }
 
     [Fact]

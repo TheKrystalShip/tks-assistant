@@ -113,12 +113,12 @@ public static class FileTools
         }
 
         tools.Add(new LlmToolDefinition(new Tool(Grep),
-            $"grep -rnE over the files under {Join(mounts)}: \"path:N:line\" for a match, \"path-N-line\" for a context line, \"--\" between groups.",
+            $"grep -rniE over the files under {Join(mounts)}: \"path:N:line\" for a match, \"path-N-line\" for a context line, \"--\" between groups.",
             [
-                new LlmToolParameter("pattern", "The regular expression, as grep -E takes it."),
+                new LlmToolParameter("pattern", "A regular expression, as grep -E takes it; never a glob: `.*` matches any characters, and `*` repeats what stands before it."),
                 new LlmToolParameter("path", "A file or folder, searched through every subfolder. Default /: every mount.", Required: false),
                 new LlmToolParameter("include", "--include: only files whose name matches this glob, such as *.log.", Required: false),
-                new LlmToolParameter("ignore_case", "-i: match regardless of case.", Required: false, Type: "boolean"),
+                new LlmToolParameter("ignore_case", "-i, on unless false: false matches case exactly.", Required: false, Type: "boolean"),
                 new LlmToolParameter("context", "-C: lines of context before and after each match.", Required: false, Type: "integer"),
                 new LlmToolParameter("before_context", "-B: lines of context before each match.", Required: false, Type: "integer"),
                 new LlmToolParameter("after_context", "-A: lines of context after each match.", Required: false, Type: "integer"),
@@ -285,7 +285,7 @@ public static class FileTools
         }
         catch (ArgumentException ex)
         {
-            throw new Refusal($"The pattern is not a regular expression grep -E reads: {ex.Message}");
+            throw new Refusal($"The pattern is a regular expression, as grep -E takes it, never a glob: {ex.Message}");
         }
 
         var context = Within(call, "context", 0, MaxContext);
@@ -293,7 +293,7 @@ public static class FileTools
         {
             Pattern = pattern,
             Include = string.IsNullOrWhiteSpace(call.GetString("include")) ? null : call.GetString("include")!.Trim(),
-            IgnoreCase = call.GetBool("ignore_case") == true,
+            IgnoreCase = call.GetBool("ignore_case") != false,
             Before = Within(call, "before_context", 0, MaxContext) ?? context ?? 0,
             After = Within(call, "after_context", 0, MaxContext) ?? context ?? 0,
             Count = call.GetBool("count") == true,

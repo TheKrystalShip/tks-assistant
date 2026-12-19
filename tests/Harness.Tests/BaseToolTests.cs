@@ -147,7 +147,7 @@ public class BaseToolTests
         tools["read"].Description.Should().StartWith("Read a file, or list a folder. The files are under /conversation/attachments, /conversation/results, /skills, /knowledge and /servers;");
         tools["write"].Description.Should().StartWith("Write a whole file").And.Contain("Files under /servers can be changed");
         tools["edit"].Description.Should().StartWith("Replace exact text in a file.");
-        tools["grep"].Description.Should().StartWith("grep -rnE over the files");
+        tools["grep"].Description.Should().StartWith("grep -rniE over the files");
         tools["glob"].Description.Should().StartWith("Find files by a glob pattern");
         Catalog().For(WithDeferred()).Select(t => t.Name).Should().NotContain(["write", "edit"], "no mount is writable");
     }

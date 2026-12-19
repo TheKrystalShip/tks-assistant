@@ -35,6 +35,16 @@ public sealed record AgentSettings
 
     /// <summary>What the person may say beside requests in a voice session; the harness matches it with no model. Absent: none.</summary>
     public VoiceCommand[]? VoiceCommands { get; init; }
+
+    /// <summary>
+    /// How the agent's knowledge is placed beside a message: the most documents, whole or as their best passages, their
+    /// links followed, a budget and floors of its own. Absent: the best passages over the deployment's floor. The server
+    /// refuses to start on a fault (<see cref="ProfileKnowledge.Problems"/>).
+    /// </summary>
+    public ProfileKnowledge? Knowledge { get; init; }
+
+    /// <summary>Whether the agent has the person's memory; false turns it off. Absent: it has.</summary>
+    public bool? Memory { get; init; }
 }
 
 /// <summary>The body of a protected resource's metadata document (RFC 9728), as far as the harness reads it.</summary>

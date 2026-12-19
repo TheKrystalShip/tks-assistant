@@ -26,6 +26,12 @@ public sealed record AgentInfo
 
     /// <summary>Why the last read failed; absent when it succeeded.</summary>
     public string? Problem { get; set; }
+
+    /// <summary>
+    /// False when the agent's definition turns the person's memory off, so a surface offers no memory page for it; absent
+    /// when the agent has the memory.
+    /// </summary>
+    public bool? Memory { get; set; }
 }
 
 /// <summary>The answer to <c>GET /agents</c>.</summary>

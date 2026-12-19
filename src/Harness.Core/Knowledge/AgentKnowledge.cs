@@ -201,7 +201,19 @@ public sealed class AgentKnowledge(
         if (engine.ListCollections(agent).FirstOrDefault(c => string.Equals(c.Spec.Root, path, StringComparison.Ordinal)) is { } same)
             return Answer<KnowledgeSource>.Refused(HarnessErrors.Conflict, $"\"{path}\" is a source already ({SourceName(same.Spec)}).");
 
-        var name = "dir-" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(path)))[..8];
+        string name;
+        if (!string.IsNullOrWhiteSpace(add.Name))
+        {
+            name = add.Name.Trim();
+            if (KnowledgeSourceNames.Problem(name) is { } problem)
+                return Answer<KnowledgeSource>.Refused(HarnessErrors.BadRequest, problem);
+            // Putting a collection under a name the agent holds would replace it, so a taken name is refused first.
+            if (engine.GetCollection(name, agent) is not null)
+                return Answer<KnowledgeSource>.Refused(HarnessErrors.Conflict, $"The agent has a source named '{name}' already.");
+        }
+        else
+            name = KnowledgeSourceNames.GeneratedPrefix + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(path)))[..8];
+
         var spec = new CollectionSpec(name, path, [], [])
         {
             Owner = agent, Subject = Blank(add.Subject) ?? "", Kind = KnowledgeBook.KindOf(add.Kind) ?? "",

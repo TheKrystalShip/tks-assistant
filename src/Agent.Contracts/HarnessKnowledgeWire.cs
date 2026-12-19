@@ -170,6 +170,34 @@ public static class KnowledgeSourceKinds
     public const string FolderId = "folder";
 }
 
+/// <summary>The rule a name an operator gives a directory keeps (<see cref="KnowledgeDirectoryAdd.Name"/>).</summary>
+public static class KnowledgeSourceNames
+{
+    /// <summary>The longest a name may be.</summary>
+    public const int MaxLength = 48;
+
+    /// <summary>The start of the ids the harness gives a directory added with no name; no name may take it.</summary>
+    public const string GeneratedPrefix = "dir-";
+
+    /// <summary>
+    /// Why <paramref name="name"/> breaks the rule, in a sentence; null when it keeps it: 1 to <see cref="MaxLength"/> of
+    /// <c>a-z</c>, <c>0-9</c>, <c>.</c>, <c>-</c> and <c>_</c>, starting with a letter or digit, never
+    /// <see cref="KnowledgeSourceKinds.FolderId"/> and never starting <see cref="GeneratedPrefix"/>.
+    /// </summary>
+    public static string? Problem(string name)
+    {
+        if (name.Length is 0 or > MaxLength)
+            return $"A directory's name is 1 to {MaxLength} characters.";
+        if (!name.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '.' or '-' or '_'))
+            return "A directory's name is made of a-z, 0-9, '.', '-' and '_'.";
+        if (name[0] is '.' or '-' or '_')
+            return "A directory's name starts with a letter or a digit.";
+        if (name == KnowledgeSourceKinds.FolderId || name.StartsWith(GeneratedPrefix, StringComparison.Ordinal))
+            return $"'{KnowledgeSourceKinds.FolderId}' and names starting '{GeneratedPrefix}' are the harness's own.";
+        return null;
+    }
+}
+
 /// <summary>What <see cref="KnowledgeDocumentRow.FileKind"/> says a document is.</summary>
 public static class KnowledgeFileKinds
 {
@@ -320,6 +348,14 @@ public sealed record KnowledgeDirectoryAdd
 {
     /// <summary>An absolute path of an existing directory.</summary>
     public string Path { get; set; } = "";
+
+    /// <summary>
+    /// The source's id, the engine's collection name and the folder under <c>/knowledge</c> the model reads it at: 1 to 48
+    /// of <c>a-z</c>, <c>0-9</c>, <c>.</c>, <c>-</c> and <c>_</c>, starting with a
+    /// letter or digit, never <c>folder</c> and never starting <c>dir-</c>. Absent: <c>dir-</c> and eight hex digits of the
+    /// path's hash.
+    /// </summary>
+    public string? Name { get; set; }
 
     /// <summary>The subject its documents carry.</summary>
     public string? Subject { get; set; }

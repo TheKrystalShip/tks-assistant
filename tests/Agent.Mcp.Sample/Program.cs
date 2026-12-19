@@ -13,7 +13,19 @@ builder.Services.AddAgentMcp(o =>
     o.Json = SampleJsonContext.Default;
     o.Application = "sample";
     o.Instructions = "You help a person keep their recipe book. Search before you change anything.";
-    o.Agent = new AgentSettings { Steps = 12, BudgetWarningRatio = 0.75 };
+    o.Agent = new AgentSettings
+    {
+        Steps = 12,
+        BudgetWarningRatio = 0.75,
+        Knowledge = new TheKrystalShip.Agent.Contracts.ProfileKnowledge
+        {
+            Documents = 5,
+            Whole = true,
+            Links = true,
+            Budget = 8_000,
+            Floors = [new() { Collection = "folder", Floor = 0.72, Model = "embeddinggemma-2/q8_0", Width = 256 }],
+        },
+    };
     o.SkillsDirectory = Path.Combine(AppContext.BaseDirectory, "skills");
     o.AddGeneratedTools();
     o.AddAgentFiles<SampleFiles>("/notebook", writable: true, "the person's recipe notebook");

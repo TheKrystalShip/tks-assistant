@@ -45,8 +45,8 @@ public sealed class PersonKnowledge(
     /// </summary>
     internal RecallTool Recall(
         string subject, string plugin, TimeZoneInfo zone, TimeProvider clock, PictureReading images,
-        Func<string, MemoryRecord, CancellationToken, Task<MemoryOpening?>>? open = null) =>
-        new(subject, plugin, memories, search, engine, knowledge, window, options.Value, zone, clock, images, open);
+        Func<string, MemoryRecord, CancellationToken, Task<MemoryOpening?>>? open = null, bool memory = true) =>
+        new(subject, plugin, memories, search, engine, knowledge, window, options.Value, zone, clock, images, open, memory);
 
     /// <summary>The fields of <paramref name="profile"/> that hold something for <paramref name="subject"/>, in the order they are shown.</summary>
     public async Task<IReadOnlyList<(ReadField Field, PersonFactRecord Fact)>> FactsAsync(
@@ -76,7 +76,7 @@ public sealed class PersonKnowledge(
     /// private one, an expired one and one past the share are not listed with them: the titles of those found when needed
     /// that hold and are not private follow, newest first under a line saying <c>recall</c> reads them, as many as the
     /// share still takes, and a closing line counts the rest. Null when there is nothing to show. They stand before the conversation, where a small model reads
-    /// them.
+    /// them. A profile without memory reads <c>person</c> alone, with nothing said of a memory it does not have.
     /// </summary>
     public async Task<string?> PreambleAsync(
         PluginProfile profile, string plugin, string subject, TimeZoneInfo zone, CancellationToken cancellationToken,
@@ -84,7 +84,8 @@ public sealed class PersonKnowledge(
     {
         var facts = await FactsAsync(profile, subject, cancellationToken);
         // An agent reads the lines its own id wrote, and no other agent's.
-        var entries = await memories.ListAsync(subject, plugin, cancellationToken);
+        var memory = profile.Memory != false;
+        IReadOnlyList<MemoryRecord> entries = memory ? await memories.ListAsync(subject, plugin, cancellationToken) : [];
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime((clock ?? TimeProvider.System).GetUtcNow(), zone).DateTime);
         var lines = entries.Where(m => m.Always && !m.Private && !m.ExpiredOn(today)).ToList();
         if (facts.Count == 0 && entries.Count == 0)
@@ -127,7 +128,7 @@ public sealed class PersonKnowledge(
                 block.Append('\n');
             block.Append("<person>\n")
                 .Append("Each line below is something the person added about themselves. It is true: answer from it and never ask ")
-                .Append("for what is here. If a line in <memory> disagrees, this block is right. Follow what it says about your ")
+                .Append(memory ? "for what is here. If a line in <memory> disagrees, this block is right. Follow what it says about your " : "for what is here. Follow what it says about your ")
                 .Append("replies (their length, the units, the clock).\n");
             foreach (var (field, fact) in facts)
                 block.Append("- ").Append(field.Key).Append(": ").Append(PersonValues.Render(fact, field.Field.Type)).Append('\n');

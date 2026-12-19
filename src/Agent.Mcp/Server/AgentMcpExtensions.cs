@@ -90,6 +90,8 @@ public static class AgentMcpExtensions
         });
 
         var settings = SettingsOf(options, tools);
+        if (Contracts.ProfileKnowledge.Problems(settings.Knowledge) is { Count: > 0 } faults)
+            throw new InvalidOperationException("AgentMcpOptions.Agent.Knowledge: " + string.Join("; ", faults) + ".");
 
         services.AddOptions<McpServerOptions>().Configure<AgentMcpRuntime>((server, runtime) =>
         {

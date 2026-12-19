@@ -114,7 +114,8 @@ internal sealed class BaseToolHost : IToolDispatcher
             // A key shaped like a note's is the person's own entry when their memory holds it.
             async (key, cancel) => await memories.GetAsync(subject, plugin, key, cancel) is null
                 && await memories.GetAsync(MemoryOwners.Knowledge, plugin, key, cancel) is not null);
-        _recall = person.Recall(subject, plugin, zone ?? TimeZoneInfo.Utc, clock ?? TimeProvider.System, imageInput, openPrivate);
+        _recall = person.Recall(
+            subject, plugin, zone ?? TimeZoneInfo.Utc, clock ?? TimeProvider.System, imageInput, openPrivate, memory: profile.Memory != false);
         _fetcher = fetcher;
         _skills = skills;
         _deferred = deferred;

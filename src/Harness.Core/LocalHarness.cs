@@ -810,13 +810,17 @@ public sealed class LocalHarness
 
     /// <summary>
     /// Writes a memory the person entered or corrected under <paramref name="key"/>, which a listing's key
-    /// rewrites rather than duplicates. Once a person has written a memory it is theirs.
+    /// rewrites rather than duplicates. Once a person has written a memory it is theirs. An agent whose definition turns the
+    /// memory off takes no new entry; what it holds stays the person's to read and remove.
     /// </summary>
     public async Task<Answer<MemoryEntry>> WriteMemoryAsync(
         string plugin, string subject, string key, MemoryWrite write, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(subject) || Llm.Models.MemoryOwners.IsKnowledge(subject))
             return Answer<MemoryEntry>.Refused(HarnessErrors.BadRequest, "The person's subject is required.");
+        if (_registry.Current(plugin)?.Profile.Memory == false)
+            return Answer<MemoryEntry>.Refused(
+                HarnessErrors.MemoryOff, $"The definition of {plugin} turns the person's memory off (memory: false); nothing new is saved.");
         if (MemoryKey.Sanitize(key) is not { } sanitized)
             return Answer<MemoryEntry>.Refused(HarnessErrors.BadRequest, "A memory needs a name made of letters and numbers.");
 

@@ -3,6 +3,39 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 17.5.0, Harness.Native 13.4.0, Llm 31.5.0, Agent.Contracts 10.4.0, Agent.Mcp 3.3.0: the knowledge cut, the memory switch, a directory's name, and grep ignoring case
+
+- **The knowledge cut.** An agent's definition (`AgentSettings.Knowledge`, `PluginProfile.Knowledge`, the type
+  `ProfileKnowledge`) sets how its knowledge is placed beside a message: `documents` (1 to 20, required), `whole`, `links`,
+  `budget` (1,000 to 100,000 characters) and `floors`, one per collection, each with the embedding model's vector id and
+  the width it was measured at. `ProfileKnowledge.Problems` holds the rules: the agent's server refuses to start on a fault,
+  naming the field, and the harness leaves a faulty cut out whole with a warning while the profile stands. The cut is no part
+  of the content hash; the registry keeps the one the definition gave last, and a turn reads it there, so a changed cut holds
+  from the next turn without a new prompt family. The search beside a message carries it to the engine
+  (`KnowledgeSearchRequest.Cut`, with `FileLimit` set to `Harness:KnowledgeMatchLimit`); with no cut the request is the one
+  built before, field for field, and a limit of 0 still places nothing. A whole document stands with its first heading as
+  its title, and a passage placed because a found document links to it is recorded with the match `link`
+  (`MemoryMatchKinds.Link`). Registration logs, once per change, each floor measured on another model or width than the
+  host runs (naming the floor that applies instead) and each floor standing in place of `Harness:KnowledgeMatchFloor`.
+- **The memory switch.** `memory: false` in the definition (`AgentSettings.Memory`, `PluginProfile.Memory`, part of the
+  hash; `true` registers as absent) denies `remember` and `forget` over every pattern, so neither is offered; `recall` takes a
+  definition of its own and searches the agent's knowledge alone; the base prompts' memory wording, marked
+  `<!-- memory -->` and `<!-- /memory -->`, is dropped (an agent with memory reads every prompt byte for byte as before, the
+  marks dropped; a prompt with no marks composed for an agent without memory is logged as a warning naming the file); the
+  `<memory>` block and the `<person>` block's sentence about it are left out; no saved entry is searched beside a message;
+  no memory review starts. `PUT /memories/{key}` answers `409 memory_off`, and the native `memories.write` the same refusal; reading, the
+  entry's actions and `DELETE` stay. `AgentInfo.Memory` is written `false` for such an agent.
+- **A directory's name.** `KnowledgeDirectoryAdd.Name` is the source's id, its collection's name and its folder under
+  `/knowledge`: 1 to 48 of `a-z`, `0-9`, `.`, `-` and `_`, starting with a letter or digit, never `folder` and never starting
+  `dir-` (`KnowledgeSourceNames`); `400 bad-request` for one that breaks the rule, `409 conflict` for one the agent's
+  sources hold, before the engine is given the collection. Absent, the id is `dir-` and eight hex digits of the path's hash.
+- **grep ignores case unless asked not to.** `ignore_case` is on unless a call gives `false`. The tool reads
+  `grep -rniE over the files under …`, `pattern` says it is a regular expression and never a glob, and a pattern that is no
+  regular expression (`*.md`, `**/*.md`) is refused in those words.
+- The harness takes `TheKrystalShip.Embedding` and `.Contracts` 0.2.0. Goldens recorded before the change hold a profile's
+  hash, each base prompt composed for an agent with memory, the blocks before the conversation and the engine's request
+  with no cut. `docs/harness-openapi.json` follows.
+
 ## TheKrystalShip.Harness 17.4.0, Harness.Native 13.3.0, Agent.Contracts 10.3.0: unheard speech is asked again where an answer is awaited
 
 - `VoiceUtterance.Unheard`: the client heard speech and its recogniser returned no words. It is decided before every other

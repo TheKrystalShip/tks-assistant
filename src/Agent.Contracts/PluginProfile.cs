@@ -75,6 +75,23 @@ public sealed record PluginProfile
     /// </summary>
     public IReadOnlyList<VoiceCommand>? VoiceCommands { get; set; }
 
+    /// <summary>
+    /// How the agent's knowledge is placed beside a message: the most documents, each whole or as its best passage, the
+    /// links of what is placed followed, a budget, and floors of the agent's own (<see cref="ProfileKnowledge"/>). Null
+    /// places the best passages over the deployment's floor. It changes nothing before the conversation, so it is no part
+    /// of <see cref="ContentHash"/>: a cut measured again holds from the next turn without moving the agent to a new
+    /// prompt family.
+    /// </summary>
+    public ProfileKnowledge? Knowledge { get; set; }
+
+    /// <summary>
+    /// Whether the agent has the person's memory: false takes away <c>remember</c> and <c>forget</c>, the memory's wording
+    /// of the base prompt, the <c>&lt;memory&gt;</c> block, the memory's search beside a message and the memory review, and
+    /// <c>recall</c> searches the agent's knowledge alone. Null and true have it; the harness registers true as null, so
+    /// saying the default hashes as leaving it out.
+    /// </summary>
+    public bool? Memory { get; set; }
+
     /// <summary>The data the harness's reply guards are driven by.</summary>
     public ProfileGuards Guards { get; set; } = new();
 
@@ -123,7 +140,7 @@ public sealed record PluginProfile
     /// </summary>
     public string ContentHash()
     {
-        var element = JsonSerializer.SerializeToElement(this with { VoiceCommands = null }, AgentContractsJsonContext.Default.PluginProfile);
+        var element = JsonSerializer.SerializeToElement(this with { VoiceCommands = null, Knowledge = null },AgentContractsJsonContext.Default.PluginProfile);
         return Convert.ToHexStringLower(TheKrystalShip.Hashing.Sha256.HashData(Encoding.UTF8.GetBytes(CanonicalJson.Write(element))));
     }
 
@@ -264,6 +281,102 @@ public sealed record ProfileSkill
     /// hashes as before.
     /// </summary>
     public IReadOnlyList<string>? AllowedTools { get; set; }
+}
+
+/// <summary>
+/// How an agent's knowledge is placed beside a message (<see cref="PluginProfile.Knowledge"/>). <see cref="Problems"/> holds
+/// its rules: the agent's server refuses to start on a fault, and the harness leaves a faulty one out whole.
+/// </summary>
+public sealed record ProfileKnowledge
+{
+    /// <summary>The fewest documents <see cref="Documents"/> may name.</summary>
+    public const int MinDocuments = 1;
+
+    /// <summary>The most documents <see cref="Documents"/> may name.</summary>
+    public const int MaxDocuments = 20;
+
+    /// <summary>The fewest characters <see cref="Budget"/> may name.</summary>
+    public const int MinBudget = 1_000;
+
+    /// <summary>The most characters <see cref="Budget"/> may name.</summary>
+    public const int MaxBudget = 100_000;
+
+    /// <summary>The most documents found by meaning, each once at its best passage's similarity; required.</summary>
+    public int? Documents { get; set; }
+
+    /// <summary>Whether a found document is placed whole rather than its best passage; absent: false.</summary>
+    public bool? Whole { get; set; }
+
+    /// <summary>
+    /// Whether the links of the text placed for each found document (the whole document's, or its passage's) are followed
+    /// one step, placing each linked document's first passage; absent: false.
+    /// </summary>
+    public bool? Links { get; set; }
+
+    /// <summary>The most characters placed beside one message; absent: no budget.</summary>
+    public int? Budget { get; set; }
+
+    /// <summary>Floors of the agent's own, one per collection; absent: the deployment's floor for every collection.</summary>
+    public IReadOnlyList<ProfileKnowledgeFloor>? Floors { get; set; }
+
+    /// <summary>Each fault of <paramref name="knowledge"/>, naming its field; empty when it has none or is null.</summary>
+    public static IReadOnlyList<string> Problems(ProfileKnowledge? knowledge)
+    {
+        if (knowledge is null)
+            return [];
+        var problems = new List<string>();
+        if (knowledge.Documents is not { } documents)
+            problems.Add("knowledge.documents is required");
+        else if (documents is < MinDocuments or > MaxDocuments)
+            problems.Add($"knowledge.documents is {documents}; it is {MinDocuments} to {MaxDocuments}");
+        if (knowledge.Budget is { } budget && budget is < MinBudget or > MaxBudget)
+            problems.Add($"knowledge.budget is {budget}; it is {MinBudget} to {MaxBudget}");
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var floors = knowledge.Floors ?? [];
+        for (var i = 0; i < floors.Count; i++)
+        {
+            var at = $"knowledge.floors[{i}]";
+            if (floors[i] is not { } floor)
+            {
+                problems.Add($"{at} is empty");
+                continue;
+            }
+
+            if (string.IsNullOrWhiteSpace(floor.Collection))
+                problems.Add($"{at}.collection is required");
+            else if (!seen.Add(floor.Collection))
+                problems.Add($"{at}.collection '{floor.Collection}' has a floor already");
+            if (floor.Floor is not { } value)
+                problems.Add($"{at}.floor is required");
+            else if (!(value > 0 && value < 1))
+                problems.Add($"{at}.floor is {value.ToString(System.Globalization.CultureInfo.InvariantCulture)}; it is strictly between 0 and 1");
+            if (string.IsNullOrWhiteSpace(floor.Model))
+                problems.Add($"{at}.model is required");
+            if (floor.Width is not { } width)
+                problems.Add($"{at}.width is required");
+            else if (width <= 0)
+                problems.Add($"{at}.width is {width}; it is a positive number of dimensions");
+        }
+
+        return problems;
+    }
+}
+
+/// <summary>A floor of an agent's own for one collection's passages, measured on one embedding model at one width.</summary>
+public sealed record ProfileKnowledgeFloor
+{
+    /// <summary>The collection: the name an operator gave the directory, or <c>folder</c> for the agent's folder.</summary>
+    public string Collection { get; set; } = "";
+
+    /// <summary>The least similarity a passage needs, strictly between 0 and 1.</summary>
+    public double? Floor { get; set; }
+
+    /// <summary>The embedding model it was measured on, as the engine's vector id (<c>embeddinggemma-2/q8_0</c>).</summary>
+    public string Model { get; set; } = "";
+
+    /// <summary>The width of the vectors it was measured on.</summary>
+    public int? Width { get; set; }
 }
 
 /// <summary>The checks the harness holds an agent's replies to, as data.</summary>

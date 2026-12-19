@@ -47,7 +47,8 @@ internal static class MemoryEndpoints
             .WithName("writeMemory").WithTags(Tag)
             .Accepts<MemoryWrite>("application/json")
             .Produces<MemoryEntry>()
-            .Produces<HarnessError>(StatusCodes.Status400BadRequest);
+            .Produces<HarnessError>(StatusCodes.Status400BadRequest)
+            .Produces<HarnessError>(StatusCodes.Status409Conflict);
 
         routes.MapGet("/people/{subject}/memories/{key}/files/{fileId}", ReadFileAsync)
             .WithName("readMemoryFile").WithTags(Tag)

@@ -37,13 +37,16 @@ public sealed record Registration(IReadOnlyList<string> Problems, RegisteredProf
 /// switch changed registers the agent's profile again (<see cref="Given"/>), under a new hash.
 /// </summary>
 public sealed class ProfileRegistry(
-    IOptions<HarnessOptions> options, PromptComposer composer, ToolSwitches switches, Microsoft.Extensions.Logging.ILogger<ProfileRegistry> logger)
+    IOptions<HarnessOptions> options, PromptComposer composer, ToolSwitches switches, Microsoft.Extensions.Logging.ILogger<ProfileRegistry> logger,
+    Knowledge.KnowledgeFloorCheck? floors = null)
 {
     private readonly Lock _gate = new();
     private readonly Dictionary<string, List<RegisteredProfile>> _byPlugin = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _current = new(StringComparer.Ordinal);
     private readonly Dictionary<string, PluginProfile> _given = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IReadOnlyList<VoiceCommand>> _voice = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ProfileKnowledge> _knowledge = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, IReadOnlyList<string>> _floorNotes = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Validates <paramref name="profile"/>, applies the agent's tool switches to it and keeps it. A profile with a hash
@@ -70,14 +73,36 @@ public sealed class ProfileRegistry(
         foreach (var (name, why) in dropped)
             logger.LogWarning("The voice command '{Command}' of {Agent} is left out: {Why}", name, plugin, why);
 
+        // A cut with any fault is left out whole, and the agent places its knowledge as one with none does.
+        var knowledge = profile.Knowledge;
+        if (ProfileKnowledge.Problems(knowledge) is { Count: > 0 } faults)
+        {
+            logger.LogWarning("The knowledge settings of {Agent} are left out: {Faults}", plugin, string.Join("; ", faults));
+            knowledge = null;
+        }
+
         var given = profile;
-        profile = switches.Apply(plugin, profile);
+        profile = WithoutMemoryTools(switches.Apply(plugin, profile));
         var hash = profile.ContentHash();
+        var notes = knowledge is null || floors is null ? [] : floors.Notes(knowledge);
         lock (_gate)
         {
             _given[plugin] = given;
-            // The commands are no part of the hash, so a profile registered again under its hash still brings the agent's latest.
+            // The commands and the cut are no part of the hash, so a profile registered again under its hash still brings the
+            // agent's latest.
             _voice[plugin] = voice;
+            if (knowledge is null)
+                _knowledge.Remove(plugin);
+            else
+                _knowledge[plugin] = knowledge;
+            // The definition is read again every few minutes: a note is logged when what it says changes.
+            if (!_floorNotes.TryGetValue(plugin, out var logged) || !logged.SequenceEqual(notes, StringComparer.Ordinal))
+            {
+                _floorNotes[plugin] = notes;
+                foreach (var note in notes)
+                    logger.LogInformation("The knowledge of {Agent}: {Note}", plugin, note);
+            }
+
             if (Touch(plugin, hash) is { } existing)
             {
                 _current[plugin] = hash;
@@ -137,6 +162,16 @@ public sealed class ProfileRegistry(
             return _voice.GetValueOrDefault(plugin) ?? [];
     }
 
+    /// <summary>
+    /// How the agent's knowledge is placed beside a message, as the definition it registered last gives it; null when it
+    /// gives none, or one with a fault. A turn reads it here, so a changed cut holds from the next turn of every conversation.
+    /// </summary>
+    public ProfileKnowledge? Knowledge(string plugin)
+    {
+        lock (_gate)
+            return _knowledge.GetValueOrDefault(plugin);
+    }
+
     /// <summary>Every registered profile, ordered by plugin and then least to most recently used.</summary>
     public IReadOnlyList<RegisteredProfile> All()
     {
@@ -163,8 +198,26 @@ public sealed class ProfileRegistry(
     /// <summary>The prompt family a plugin's profile runs under.</summary>
     public static string FamilyOf(string plugin, string hash) => $"{plugin}:{hash}";
 
+    // An agent without memory has no remember and no forget: each is denied over every pattern, as a tool switched off is,
+    // which leaves it out of the model's list.
+    private static PluginProfile WithoutMemoryTools(PluginProfile profile) => profile.Memory != false
+        ? profile
+        : profile with
+        {
+            Permissions =
+            [
+                .. profile.Permissions ?? [],
+                .. new[] { BaseTools.Remember, BaseTools.Forget }.Select(tool => new PermissionRule
+                {
+                    Permission = tool, Pattern = "*", Action = PermissionActions.Deny,
+                }),
+            ],
+        };
+
     private static PluginProfile Normalize(PluginProfile profile) => profile with
     {
+        // Saying the default is leaving it out, so the two hash alike.
+        Memory = profile.Memory == false ? false : null,
         Id = profile.Id ?? "",
         Version = profile.Version ?? "",
         PromptAppendix = profile.PromptAppendix ?? "",

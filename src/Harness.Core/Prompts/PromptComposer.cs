@@ -70,6 +70,7 @@ public sealed class PromptComposer
     private readonly ILlmContextWindow _window;
     private readonly double _share;
     private readonly double _charsPerToken;
+    private readonly ILogger<PromptComposer> _logger;
 
     public PromptComposer(
         IOptions<HarnessOptions> options,
@@ -81,6 +82,7 @@ public sealed class PromptComposer
         ILogger<PromptComposer> logger)
     {
         _options = options.Value;
+        _logger = logger;
         _model = model;
         _baseTools = baseTools;
         _window = window;
@@ -124,7 +126,12 @@ public sealed class PromptComposer
     {
         var file = _model.Profile.BasePrompt;
         // Hermes's steering note stands with the base prompt's guidance: every profile has tools, so every turn can be steered.
-        var prompt = new StringBuilder(_prompts.Require(file)).Append("\n\n").Append(SteerMarker.Note);
+        // The base prompt's wording about the memory stands for an agent with memory and is dropped for one without.
+        var memory = profile.Memory != false;
+        var basePrompt = MemoryMarks.Apply(_prompts.Require(file), memory, out var spans);
+        if (!memory && spans == 0)
+            _logger.LogWarning("The base prompt {File} marks no wording about the memory, so {Agent} without memory reads all of it", file, profile.Id);
+        var prompt = new StringBuilder(basePrompt).Append("\n\n").Append(SteerMarker.Note);
 
         var baseLength = prompt.Length;
         var appendix = profile.PromptAppendix.Trim();

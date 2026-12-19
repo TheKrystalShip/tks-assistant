@@ -75,6 +75,7 @@ public static class HarnessCoreServices
         // The operators' switches of each agent's tools, applied to every profile the registry registers.
         services.AddSingleton(sp => new ToolSwitches(
             sp.GetRequiredService<IOptions<HarnessOptions>>(), sp.GetService<TheKrystalShip.Llm.Interfaces.IToolSwitchStore>()));
+        services.AddSingleton<Knowledge.KnowledgeFloorCheck>();
         services.AddSingleton<ProfileRegistry>();
         services.AddSingleton<ProfileWarmer>();
         services.AddSingleton<PageFetcher>();

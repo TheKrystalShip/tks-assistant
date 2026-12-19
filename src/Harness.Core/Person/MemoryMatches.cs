@@ -36,15 +36,16 @@ public sealed class MemoryMatches(IMemoryStore memories, MemorySearch search, Em
     /// The section of the reminder listing the entries of <paramref name="plugin"/>'s for <paramref name="subject"/> that bear
     /// on <paramref name="message"/>, at most <paramref name="limit"/>, best first, with each entry and how it was found; no
     /// section and no entries when none does. The agent's knowledge follows them under a limit of its own, without the
-    /// sections in <paramref name="knowledgeAbove"/>, which stand beside an earlier message.
+    /// sections in <paramref name="knowledgeAbove"/>, which stand beside an earlier message, placed by the agent's
+    /// <paramref name="cut"/> when it gives one. An agent without <paramref name="memory"/> gets its knowledge alone.
     /// </summary>
     public async Task<MemoryMatchResult> ComposeAsync(
         string subject, string plugin, string message, int limit, TimeZoneInfo zone, DateOnly today,
         CancellationToken cancellationToken, int knowledgeLimit = 0,
-        IReadOnlyDictionary<string, DateTimeOffset>? knowledgeAbove = null)
+        IReadOnlyDictionary<string, DateTimeOffset>? knowledgeAbove = null, ProfileKnowledge? cut = null, bool memory = true)
     {
-        var person = await PersonAsync(subject, plugin, message, limit, zone, today, cancellationToken);
-        var knowledge = await KnowledgeAsync(plugin, message, knowledgeLimit, knowledgeAbove, cancellationToken);
+        var person = memory ? await PersonAsync(subject, plugin, message, limit, zone, today, cancellationToken) : MemoryMatchResult.None;
+        var knowledge = await KnowledgeAsync(plugin, message, knowledgeLimit, knowledgeAbove, cut, cancellationToken);
         if (knowledge.Section is null)
             return person;
         return new MemoryMatchResult(
@@ -65,16 +66,20 @@ public sealed class MemoryMatches(IMemoryStore memories, MemorySearch search, Em
     /// (its path, kind, day, place and what it is, which <c>read</c> opens). Words find passages of none: the documents of
     /// one product share most of their words. A host with no embedding model, or a model with no measured floor, puts no
     /// passage beside a message. What stands beside an earlier message of the conversation as it reads now
-    /// (<paramref name="above"/>, by the engine's key) keeps its place among the best and is not written out again.
+    /// (<paramref name="above"/>, by the engine's key) keeps its place among the best and is not written out again. An
+    /// agent's <paramref name="cut"/> places documents instead of passages: the most it names, each once, whole or as its best
+    /// passage, the first passage of each document their text links to, within its budget, over its floors (the engine's
+    /// rules); the file lines stay at most <paramref name="limit"/>.
     /// </summary>
     private async Task<MemoryMatchResult> KnowledgeAsync(
-        string plugin, string message, int limit, IReadOnlyDictionary<string, DateTimeOffset>? above, CancellationToken cancellationToken)
+        string plugin, string message, int limit, IReadOnlyDictionary<string, DateTimeOffset>? above, ProfileKnowledge? cut,
+        CancellationToken cancellationToken)
     {
         if (limit <= 0 || string.IsNullOrWhiteSpace(message))
             return MemoryMatchResult.None;
 
         await knowledge.FolderAsync(plugin, cancellationToken);
-        var found = await engine.SearchKnowledgeAsync(KnowledgeRequest(plugin, message, limit, above), cancellationToken);
+        var found = await engine.SearchKnowledgeAsync(KnowledgeRequest(plugin, message, limit, above, cut), cancellationToken);
         if (found.Passages.Count == 0 && found.Files.Count == 0)
             return MemoryMatchResult.None;
 
@@ -86,11 +91,14 @@ public sealed class MemoryMatches(IMemoryStore memories, MemorySearch search, Em
             foreach (var hit in found.Passages)
             {
                 text.Append("- ").Append(hit.Title).Append(" (").Append(knowledge.DisplayPath(plugin, hit.Collection, hit.Path)).Append(")\n");
-                foreach (var line in hit.Text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n'))
+                // A whole document ends on a line break, which would stand as a blank line of its own.
+                var body = hit.Text.Replace("\r\n", "\n", StringComparison.Ordinal);
+                foreach (var line in (hit.Whole ? body.TrimEnd('\n') : body).Split('\n'))
                     text.Append("  ").Append(line).Append('\n');
                 if (hit.Attribution?.Credit is { Length: > 0 } credit)
                     text.Append("  (").Append(credit).Append(")\n");
-                used.Add(new MemoryUseRecord(hit.Key, hit.Title, MemoryMatchKinds.Meaning, Knowledge: true));
+                used.Add(new MemoryUseRecord(
+                    hit.Key, hit.Title, hit.Found == KnowledgeFound.Link ? MemoryMatchKinds.Link : MemoryMatchKinds.Meaning, Knowledge: true));
             }
         }
 
@@ -120,11 +128,23 @@ public sealed class MemoryMatches(IMemoryStore memories, MemorySearch search, Em
 
     /// <summary>
     /// The engine's search beside <paramref name="message"/> for <paramref name="plugin"/>'s knowledge: at most
-    /// <paramref name="limit"/> passages, without the sections the conversation still replays (<paramref name="above"/>).
+    /// <paramref name="limit"/> passages, without the sections the conversation still replays (<paramref name="above"/>);
+    /// with the agent's <paramref name="cut"/>, its documents as the cut places them and at most <paramref name="limit"/>
+    /// file lines.
     /// </summary>
     internal static KnowledgeSearchRequest KnowledgeRequest(
-        string plugin, string message, int limit, IReadOnlyDictionary<string, DateTimeOffset>? above) =>
-        new(plugin, message, limit) { Replayed = [.. above?.Keys ?? []] };
+        string plugin, string message, int limit, IReadOnlyDictionary<string, DateTimeOffset>? above, ProfileKnowledge? cut = null) =>
+        cut?.Documents is not { } documents
+            ? new(plugin, message, limit) { Replayed = [.. above?.Keys ?? []] }
+            : new(plugin, message, limit)
+            {
+                Replayed = [.. above?.Keys ?? []],
+                // With a cut the limit counts no passages, so the file lines are held to it by name.
+                FileLimit = limit,
+                Cut = new KnowledgeCut(
+                    documents, cut.Whole == true, cut.Links == true, cut.Budget,
+                    [.. (cut.Floors ?? []).Select(f => new KnowledgeFloor(f.Collection, f.Model, f.Width ?? 0, f.Floor ?? 0))]),
+            };
 
     /// <summary>The opening of the lines for files of the agent's knowledge.</summary>
     internal const string FilesLead = "Files of this assistant's knowledge that may bear on this message; open one with the read tool.";

@@ -671,6 +671,9 @@ public static class MemoryMatchKinds
 
     /// <summary>By both.</summary>
     public const string Both = "both";
+
+    /// <summary>A section of the agent's knowledge placed because a document found by meaning links to its document.</summary>
+    public const string Link = "link";
 }
 
 /// <summary>Why a host left a private entry closed.</summary>

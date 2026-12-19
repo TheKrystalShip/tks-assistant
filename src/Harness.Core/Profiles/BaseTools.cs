@@ -204,7 +204,9 @@ public sealed class BaseToolCatalog
     {
         var tools = new List<LlmToolDefinition>
         {
-            RememberTools.Remember(_notes), RememberTools.Forget, RecallTool.Definition, _webFetch,
+            RememberTools.Remember(_notes), RememberTools.Forget,
+            // An agent without the person's memory searches its own knowledge alone.
+            profile.Memory == false ? RecallTool.KnowledgeDefinition : RecallTool.Definition, _webFetch,
         };
         if (_webSearch is not null)
             tools.Add(_webSearch);

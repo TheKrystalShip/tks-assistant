@@ -38,6 +38,9 @@ public class McpAgentTests
         var profile = registered.Profile;
         profile.PromptAppendix.Should().Be("You help a person keep their recipe book. Search before you change anything.");
         (profile.Steps, profile.BudgetWarningRatio).Should().Be((12, 0.75));
+        profile.Knowledge!.Documents.Should().Be(5);
+        world.Harness.Services.GetRequiredService<ProfileRegistry>().Knowledge("sample")!.Floors!.Single().Collection.Should().Be("folder");
+        profile.Memory.Should().BeNull();
         profile.Tools.Select(t => (t.Name, t.Class)).Should().BeEquivalentTo(
         [
             ("list_recipes", ToolClasses.Search),

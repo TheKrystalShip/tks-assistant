@@ -450,6 +450,9 @@ public static class HarnessErrors
     /// <summary>The person has no open voice session: an utterance or a keep-alive reached none.</summary>
     public const string VoiceClosed = "voice-closed";
 
+    /// <summary>The agent's definition turns the person's memory off, so nothing new is written to it.</summary>
+    public const string MemoryOff = "memory_off";
+
     /// <summary>The conversation, turn record, memory or command named in the route does not exist for this plugin and person.</summary>
     public const string NotFound = "not-found";
 

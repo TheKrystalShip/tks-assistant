@@ -106,10 +106,15 @@ internal sealed class AgentDefinitions(
 
     private static readonly JsonElement EmptySchema = JsonDocument.Parse("""{"type":"object","properties":{}}""").RootElement.Clone();
 
-    // The hash is the agent's current profile, which a tool switch moves without a read of the definition.
+    // The hash is the agent's current profile, which a tool switch moves without a read of the definition; the memory
+    // switch is that profile's.
     private AgentInfo InfoOf(string agent, AgentOptions configured) =>
         _info.GetValueOrDefault(agent) is { } info
-            ? info with { ProfileHash = registry.Current(agent)?.Hash ?? info.ProfileHash }
+            ? info with
+            {
+                ProfileHash = registry.Current(agent)?.Hash ?? info.ProfileHash,
+                Memory = registry.Current(agent)?.Profile.Memory == false ? false : null,
+            }
             : new AgentInfo { Id = agent, Name = configured.Name, Application = configured.Application };
 
     private async Task<(PluginProfile Profile, TimeSpan Ttl)> DefineAsync(string agent, AgentOptions configured, CancellationToken cancellationToken)
@@ -202,6 +207,8 @@ internal sealed class AgentDefinitions(
             Unattended = settings?.Unattended,
             Mount = settings?.Mount,
             VoiceCommands = settings?.VoiceCommands,
+            Knowledge = settings?.Knowledge,
+            Memory = settings?.Memory,
         }, ttl);
     }
 

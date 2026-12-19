@@ -17,8 +17,11 @@ namespace TheKrystalShip.Harness.Turns;
 /// The sections of the agent's knowledge that stand beside an earlier message the conversation still replays: each key,
 /// and when that message's turn began. They are not written out again.
 /// </param>
+/// <param name="Knowledge">How the agent's knowledge is placed beside the message, as its definition registered last gives it; null: as an agent that gives none.</param>
+/// <param name="Memory">Whether the turn's profile has the person's memory; without it no saved entry is searched for the message.</param>
 public sealed record ReminderRequest(
-    string Plugin, TurnRequest Request, TimeZoneInfo Zone, IReadOnlyDictionary<string, DateTimeOffset>? KnowledgeAbove = null);
+    string Plugin, TurnRequest Request, TimeZoneInfo Zone, IReadOnlyDictionary<string, DateTimeOffset>? KnowledgeAbove = null,
+    ProfileKnowledge? Knowledge = null, bool Memory = true);
 
 /// <summary>
 /// The text appended to the latest user message of a turn: what is true now, and the saved entries that bear on the
@@ -51,7 +54,7 @@ public sealed class TurnReminder(
         var found = await matches.ComposeAsync(
             turn.Request.Person.Subject, turn.Plugin, turn.Request.Prompt, options.Value.MemoryMatchLimit, turn.Zone,
             DateOnly.FromDateTime(now.DateTime), cancellationToken,
-            options.Value.KnowledgeMatchLimit, turn.KnowledgeAbove);
+            options.Value.KnowledgeMatchLimit, turn.KnowledgeAbove, turn.Knowledge, turn.Memory);
         if (found.Section is { } section)
             text.Append(section).Append('\n');
 

@@ -105,6 +105,25 @@ public sealed class SampleBehaviour
         Assert.Equal(12, settings!.Steps);
         var rule = Assert.Single(settings.Permissions!);
         Assert.Equal(("delete_recipe", "*", "ask", "Delete recipes"), (rule.Permission, rule.Pattern, rule.Action, rule.Title));
+        var knowledge = settings.Knowledge!;
+        Assert.Equal((5, true, true, 8_000), (knowledge.Documents, knowledge.Whole, knowledge.Links, knowledge.Budget));
+        var floor = Assert.Single(knowledge.Floors!);
+        Assert.Equal(("folder", 0.72, "embeddinggemma-2/q8_0", 256), (floor.Collection, floor.Floor, floor.Model, floor.Width));
+        Assert.Null(settings.Memory);
+    }
+
+    [Fact]
+    public void A_server_whose_knowledge_settings_have_a_fault_refuses_to_start_naming_the_field()
+    {
+        var refused = Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddAgentMcp(o =>
+        {
+            o.Json = SampleJsonContext.Default;
+            o.Application = "sample";
+            o.Instructions = "You help.";
+            o.Agent = new AgentSettings { Knowledge = new TheKrystalShip.Agent.Contracts.ProfileKnowledge { Documents = 30 } };
+        }));
+
+        Assert.Contains("knowledge.documents is 30", refused.Message);
     }
 
     [Fact]

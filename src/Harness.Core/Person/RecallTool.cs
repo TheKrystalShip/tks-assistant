@@ -28,11 +28,16 @@ namespace TheKrystalShip.Harness.Person;
 /// shown for the turn and kept for its later pages, never written back; left closed, the result says so and why. With no
 /// <paramref name="open"/>, as on a harness whose host seals nothing, a private entry stays closed.
 /// </para>
+/// <para>
+/// For an agent without the person's <paramref name="memory"/>, it searches the agent's knowledge alone, under a definition
+/// of its own (<see cref="KnowledgeDefinition"/>) that speaks of the agent's reference notes and of nothing saved about the
+/// person.
+/// </para>
 /// </remarks>
 internal sealed class RecallTool(
     string subject, string plugin, IMemoryStore memories, MemorySearch search, EmbeddingEngine engine, AgentKnowledge knowledge, ILlmContextWindow window, HarnessOptions options,
     TimeZoneInfo zone, TimeProvider clock, PictureReading images,
-    Func<string, MemoryRecord, CancellationToken, Task<MemoryOpening?>>? open = null)
+    Func<string, MemoryRecord, CancellationToken, Task<MemoryOpening?>>? open = null, bool memory = true)
 {
     // The private entries the turn opened, by key, and the ones the person left closed: a later page of an opened entry
     // reads what was opened, and an entry the person declined is not put to them again in the same turn.
@@ -71,11 +76,27 @@ internal sealed class RecallTool(
         Kind = ToolClasses.Read,
     };
 
+    /// <summary>The definition of <c>recall</c> for an agent without the person's memory: its reference notes alone.</summary>
+    public static LlmToolDefinition KnowledgeDefinition { get; } = new(
+        new Tool(BaseTools.Recall),
+        "Searches this assistant's reference notes by their words and meaning.\n"
+        + "- Give words a note would hold; open a document it lists whole with the read tool.",
+        [new LlmToolParameter("query", "Words the note would hold.")])
+    {
+        ResultLimit = 64_000,
+        Title = "Recall \"{query}\"",
+        Kind = ToolClasses.Read,
+    };
+
     public async Task<ToolOutput> RecallAsync(LlmToolCall call, CancellationToken cancellationToken)
     {
         var query = (call.Arg("query") ?? string.Empty).Trim();
         if (query.Length == 0)
-            return $"Error: {BaseTools.Recall} needs query: words the saved entry would hold, or its key.";
+            return memory
+                ? $"Error: {BaseTools.Recall} needs query: words the saved entry would hold, or its key."
+                : $"Error: {BaseTools.Recall} needs query: words a reference note would hold.";
+        if (!memory)
+            return await NotesAsync(query, cancellationToken);
 
         var budget = await BudgetAsync(cancellationToken);
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), zone).DateTime);
@@ -128,6 +149,27 @@ internal sealed class RecallTool(
         }
 
         return listing + passages.ToString().TrimEnd('\n');
+    }
+
+    // The agent's reference notes that hold the query, by their words and by meaning, for an agent without memory.
+    private async Task<ToolOutput> NotesAsync(string query, CancellationToken cancellationToken)
+    {
+        await knowledge.FolderAsync(plugin, cancellationToken);
+        var notes = (await engine.SearchAsync(
+            new SearchRequest(query, SearchCallers.Model, [], MaxMatches) { Owner = plugin }, cancellationToken)).Hits;
+        if (notes.Count == 0)
+            return $"No reference note of this assistant holds \"{query}\". Answer from another tool when one holds it.";
+
+        var text = new StringBuilder("Reference notes of this assistant's knowledge match; open a document whole with the read tool:\n");
+        foreach (var hit in notes)
+        {
+            var excerpt = Flat(hit.Excerpt);
+            text.Append("- ").Append(hit.Title).Append(" (").Append(knowledge.DisplayPath(plugin, hit.Collection, hit.Path)).Append(")\n");
+            if (excerpt.Length > 0 && excerpt != Flat(hit.Title))
+                text.Append("  ").Append(excerpt).Append('\n');
+        }
+
+        return text.ToString().TrimEnd('\n');
     }
 
     // A private entry read by its key: opened by the host for this turn, or left closed with the reason.

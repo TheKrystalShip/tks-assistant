@@ -108,6 +108,9 @@ internal sealed class TurnManager : IDisposable
     private readonly Dictionary<string, Lane> _lanes = new(StringComparer.Ordinal);
     private readonly CancellationTokenSource _shutdown = new();
 
+    // Where a turn reads its agent's cut, which the definition registered last gives whatever profile the turn runs under.
+    private readonly Profiles.ProfileRegistry? _profiles;
+
     public TurnManager(
         IOptions<HarnessOptions> options,
         IOptions<LlmAgentOptions> agentOptions,
@@ -137,8 +140,10 @@ internal sealed class TurnManager : IDisposable
         ILogger<HarnessTurn> turnLogger,
         IAgentTools? agents = null,
         MemoryReview? review = null,
-        IAttachmentStore? attachments = null)
+        IAttachmentStore? attachments = null,
+        Profiles.ProfileRegistry? profiles = null)
     {
+        _profiles = profiles;
         _attachments = attachments;
         _review = review;
         _agents = agents;
@@ -1139,7 +1144,10 @@ internal sealed class TurnManager : IDisposable
             }
         }
 
-        var composed = await _reminder.ComposeAsync(new ReminderRequest(turn.Plugin, request, zone, knowledgeAbove), token);
+        var composed = await _reminder.ComposeAsync(
+            new ReminderRequest(
+                turn.Plugin, request, zone, knowledgeAbove, _profiles?.Knowledge(turn.Plugin), registered.Profile.Memory != false),
+            token);
         var reminder = composed.Text;
         // The entries put beside the message, for the person to see what the answer drew on.
         if (composed.MemoryUses.Count > 0)
@@ -1333,7 +1341,9 @@ internal sealed class TurnManager : IDisposable
             Holds = turn.Provisional is { } gate ? tool => holds.Contains(tool) ? gate.Settled : null : null,
         };
 
-        turn.ReviewBasis = agentTurn;
+        // An agent without memory has nothing to review a turn into.
+        if (registered.Profile.Memory != false)
+            turn.ReviewBasis = agentTurn;
 
         // Read aloud while it is written, when the turn asked for it and this host can speak. The reader is
         // fed the same text the stream carries and emits its own frames beside them; nothing waits for it

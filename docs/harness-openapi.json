@@ -2043,6 +2043,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
           }
         }
       },
@@ -5401,6 +5411,11 @@
             "type": "string",
             "description": "Why the last read failed; absent when it succeeded.",
             "nullable": true
+          },
+          "memory": {
+            "type": "boolean",
+            "description": "False when the agent\u0027s definition turns the person\u0027s memory off, so a surface offers no memory page for it; absent when the agent has the memory.",
+            "nullable": true
           }
         },
         "description": "An agent the harness serves: one product\u0027s assistant, read from that product\u0027s MCP server."
@@ -8107,6 +8122,11 @@
           "path": {
             "type": "string",
             "description": "An absolute path of an existing directory."
+          },
+          "name": {
+            "type": "string",
+            "description": "The source\u0027s id, the engine\u0027s collection name and the folder under \u0060/knowledge\u0060 the model reads it at: 1 to 48 of \u0060a-z\u0060, \u00600-9\u0060, \u0060.\u0060, \u0060-\u0060 and \u0060_\u0060, starting with a letter or digit, never \u0060folder\u0060 and never starting \u0060dir-\u0060. Absent: \u0060dir-\u0060 and eight hex digits of the path\u0027s hash.",
+            "nullable": true
           },
           "subject": {
             "type": "string",
