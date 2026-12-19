@@ -74,6 +74,7 @@ public static class HarnessHost
             ? given
             : builder.Configuration[$"{HarnessOptions.Section}:{nameof(HarnessOptions.Listen)}"] ?? new HarnessOptions().Listen;
         RequireLoopback(listen);
+        LocalAddress.ClaimSocket(listen);
         builder.WebHost.UseUrls(LocalAddress.ListenUrl(listen));
 
         // A profile can carry skills with bodies, so the bound is generous. An attachment's upload raises it

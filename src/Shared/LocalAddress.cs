@@ -20,6 +20,35 @@ internal static class LocalAddress
     public static string ListenUrl(string address) => IsSocket(address) ? "http://unix:" + SocketPath(address) : address;
 
     /// <summary>
+    /// Readies a socket's path to be listened on. A file a process left when it ended without closing its socket would
+    /// refuse the bind, so a socket nobody answers on is removed; one a running process answers on is left to it.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">A running process listens on the path.</exception>
+    public static void ClaimSocket(string address)
+    {
+        if (!IsSocket(address))
+            return;
+
+        var path = SocketPath(address);
+        if (!File.Exists(path))
+            return;
+
+        using (var probe = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified))
+        {
+            try
+            {
+                probe.Connect(new UnixDomainSocketEndPoint(path));
+                throw new InvalidOperationException($"Another process listens on {path}.");
+            }
+            catch (SocketException)
+            {
+            }
+        }
+
+        File.Delete(path);
+    }
+
+    /// <summary>
     /// A client of the service at <paramref name="address"/>, with that address as its base. A socket's requests name the
     /// host <c>localhost</c>.
     /// </summary>

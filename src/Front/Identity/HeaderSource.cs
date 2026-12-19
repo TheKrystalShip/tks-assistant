@@ -99,10 +99,7 @@ public static class HeaderSourceHost
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
         builder.Logging.AddSystemdConsole();
-        // A socket left by a process that ended without closing it would refuse the bind.
-        var path = LocalAddress.SocketPath(listen);
-        if (File.Exists(path))
-            File.Delete(path);
+        LocalAddress.ClaimSocket(listen);
         builder.WebHost.UseUrls(LocalAddress.ListenUrl(listen));
 
         builder.Services.AddSingleton(front.Services.GetRequiredService<HeaderSource>());
