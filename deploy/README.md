@@ -15,6 +15,8 @@ This repository deploys three projects. Each is a template instance (`setup.sh` 
 ./deploy/front/setup.sh        && ./deploy/front/deploy.sh
 ```
 
+`windows/` runs all three on one Windows computer for the person signed in to it; see "On Windows" below.
+
 The model server's flags, slots, context window and card budget are in
 [`model-server/README.md`](model-server/README.md). The harness is its client.
 
@@ -91,3 +93,27 @@ agents take their headers from on `/run/tks-assistant-front/headers.sock`, and r
 curl -s 127.0.0.1:8083/health                 # registered: true while the harness holds each agent's definition
 journalctl -u tks-assistant-front -n 30
 ```
+
+# On Windows
+
+`windows/` runs the model server, the harness and a front that signs nobody in on one Windows computer, for the person
+signed in to it, with everything on that computer. They are programs of the signed-in session, not services: an agent
+the harness starts as its child, such as one that drives the desktop, must run in the session whose desktop it drives.
+
+One folder holds everything, the scripts of `windows/` beside it:
+
+| Path | What |
+|---|---|
+| `llama.cpp\` | llama.cpp's Windows CUDA release (`llama-server.exe` and its CUDA runtime), the build hotrod runs |
+| `models\` | the model files `settings.env` names |
+| `harness\`, `front\` | `dotnet publish -r win-x64` of `src/Harness` and `src/Front` |
+| `page\` | `page/dist`, the chat page the front serves at its own address |
+| `agents\` | the programs the harness starts as agents |
+| `settings.env` | from `settings.env.example`: `KEY=VALUE` lines every program reads from its environment |
+| `logs\` | each program's output, and `run.log`, what `run.ps1` started and restarted |
+
+`install.ps1` registers the scheduled task "TKS Assistant", which runs `run.ps1` with no window when the person signs
+in, in their session and never elevated; `Start-ScheduledTask "TKS Assistant"` starts it at once. `run.ps1` starts each
+program and starts it again when it exits. `stop.ps1` stops them all, and `uninstall.ps1` stops them and removes the
+task. The chat is at `http://127.0.0.1:8083`, and the harness keeps its state in `%LOCALAPPDATA%\tks-assistant`.
+

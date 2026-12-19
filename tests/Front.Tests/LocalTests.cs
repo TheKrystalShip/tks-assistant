@@ -204,6 +204,43 @@ public class LocalTests
     }
 
     [Fact]
+    public async Task The_front_serves_its_page_and_the_page_opens_the_agent_whose_origin_is_the_front_s_own()
+    {
+        var page = Path.Combine(Path.GetTempPath(), "front-page-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(page, "assets"));
+        File.WriteAllText(Path.Combine(page, "index.html"), "<!doctype html><p>the chat</p>");
+        File.WriteAllText(Path.Combine(page, "assets", "app.js"), "export {};");
+        try
+        {
+            // The test server answers as localhost, so the page's origin is http://localhost.
+            await using var fx = new FrontFixture(Local(s =>
+            {
+                s["Front:PageDirectory"] = page;
+                s["Front:Agents:galley:Origin"] = "http://localhost";
+            }));
+            using var opened = new HttpRequestMessage(HttpMethod.Get, "/");
+            opened.Headers.Add("Sec-Fetch-Site", "none");
+            using var asset = new HttpRequestMessage(HttpMethod.Get, "/assets/app.js");
+            asset.Headers.Add("Sec-Fetch-Site", "same-origin");
+
+            var index = await fx.Client().SendAsync(opened);
+            var script = await fx.Client().SendAsync(asset);
+            await fx.Client(origin: "http://localhost").PostAsync("/turn", Json("""{"prompt":"hi"}"""));
+
+            index.StatusCode.Should().Be(HttpStatusCode.OK);
+            (await index.Content.ReadAsStringAsync()).Should().Contain("the chat");
+            script.StatusCode.Should().Be(HttpStatusCode.OK);
+            fx.Harness.Calls.Single(c => c.Path == "/turns").Agent.Should().Be("galley");
+            (await fx.Client().GetAsync("/no-such-file.js")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+            (await fx.Client(origin: "https://evil.test").GetAsync("/")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        }
+        finally
+        {
+            Directory.Delete(page, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task The_harness_s_answer_reaches_the_site_with_the_site_s_origin_allowed()
     {
         await using var fx = new FrontFixture(Local());

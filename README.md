@@ -604,6 +604,9 @@ serves the routes of `docs/wire-contract.md`, and reaches the harness on this ma
   (`Front:HeaderSource:Listen`) that the reverse proxy never reaches. A call that acts for nobody carries the assistant's
   own token for the product's audience; a call as a person carries the product token their grant is traded for. A person
   whose grant has ended is refused `grant-ended`, and one who no longer holds the product `not-entitled`, both lasting.
+- **The page.** `Front:PageDirectory` names a directory the front serves at its own address, `index.html` for `/`: the
+  chat page of `page/` (Krystal's chat, holding no sign-in), which a front that signs nobody in opens to an agent whose
+  `Origin` is the front's own address. A path that is no file goes on to the routes.
 - **Signing nobody in.** A front with no identity provider (`Front:Auth:Address` empty) serves one person,
   `Front:Person:Subject` (`local` by default) under `Front:Person:DisplayName` (the account's name by default), who holds
   every action below. A request opens the agent whose `Origin` it comes from, and one with no `Origin`, from a program,
@@ -707,8 +710,12 @@ dotnet build          # the solution
 dotnet test           # the suites
 ```
 
+`page/` is the chat page a front that signs nobody in serves (`npm install`, then `npm run build`, `npm run lint` and
+`npm run lint:css`); its packages come from the organisation's npm feed.
+
 `tools/standalone-check/check.sh` runs the assistant standalone on this machine, end to end: the harness and a front
 that signs nobody in, published ahead of time, with a model server beside them and nothing else. Its agent is the stdio
 sample, which the harness starts as its child, and the person is a page in a browser on the agent's own site. It
 asserts the answer, the guards' refusals of other sites' pages and of browsers at the harness, where the state is kept,
-and that a harness killed outright leaves no program behind, then stops what it started and checks that nothing is left.
+that a harness killed outright leaves no program behind, and that the chat page of `page/dist`, served by the front,
+sends a message and shows the answer, then stops what it started and checks that nothing is left.

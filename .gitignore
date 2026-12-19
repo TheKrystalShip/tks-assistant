@@ -10,3 +10,7 @@ packaging/model-server/*.pkg.tar.zst*
 packaging/harness/pkg/
 packaging/harness/src/
 packaging/harness/*.pkg.tar.zst*
+
+# The chat page's packages and build.
+page/node_modules/
+page/dist/

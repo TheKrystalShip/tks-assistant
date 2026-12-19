@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -96,6 +97,13 @@ public static class FrontHost
 
         app.UseMiddleware<LocalGuard>();
         app.UseMiddleware<Cors>();
+        if (options.PageDirectory.Length > 0)
+        {
+            // The page is files alone: a path that is no file goes on to the routes, and one that is neither is a 404.
+            var page = new PhysicalFileProvider(Path.GetFullPath(options.PageDirectory));
+            app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = page });
+            app.UseStaticFiles(new StaticFileOptions { FileProvider = page });
+        }
         MapRoutes(app);
         return app;
     }

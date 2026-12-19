@@ -1,0 +1,5 @@
+/* The chat is the whole page. */
+@layer site.reset {
+  html, body, #root { height: 100%; }
+  body { margin: 0; }
+}

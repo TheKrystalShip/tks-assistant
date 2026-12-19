@@ -40,6 +40,12 @@ public sealed class FrontOptions
     public string DataDirectory { get; set; } = "";
 
     /// <summary>
+    /// A directory of files the front serves at its own address, <c>index.html</c> for <c>/</c>: the chat page a front
+    /// that signs nobody in opens, whose agent names the front's own address as its <c>Origin</c>. Blank serves none.
+    /// </summary>
+    public string PageDirectory { get; set; } = "";
+
+    /// <summary>
     /// The absolute address the front is served at, such as <c>https://assistant.example.com</c>. A notification's Allow
     /// and Reject buttons post to <c>{PublicBaseUrl}/push/actions/{handle}</c>. Blank sends notifications without buttons.
     /// </summary>

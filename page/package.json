@@ -1,0 +1,29 @@
+{
+  "name": "tks-assistant-page",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "The chat page a front that signs nobody in serves at its own address.",
+  "scripts": {
+    "build": "vite build",
+    "lint": "eslint src vite.config.js identity.js eslint.config.js",
+    "lint:css": "stylelint \"src/**/*.css\""
+  },
+  "dependencies": {
+    "@thekrystalship/krystal": "29.2.0",
+    "@thekrystalship/krystal-chat": "29.2.0",
+    "lucide-react": "^0.460.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.4",
+    "@vitejs/plugin-react": "^4.3.4",
+    "eslint": "^9.39.4",
+    "eslint-plugin-react": "^7.37.5",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "globals": "^17.7.0",
+    "stylelint": "^16.26.1",
+    "vite": "^6.0.5"
+  }
+}

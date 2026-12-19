@@ -9,7 +9,8 @@
 # --bin reuses binaries an earlier run published there (harness/, front/, sample/). The model server is Llm__Endpoint
 # (default http://127.0.0.1:8081), its key read from TKS_SUITE_MODEL_KEY_FILE (default ~/.config/tks-assistant-suite/model-key),
 # as the behaviour suites read it; the key is handed to the harness's environment and never printed. Playwright is the
-# one in PLAYWRIGHT_DIR (default the workspace's scripts/visual-harness/node_modules/playwright).
+# one in PLAYWRIGHT_DIR (default the workspace's scripts/visual-harness/node_modules/playwright). The chat page is the one
+# built in page/dist (PAGE_DIR names another); KEEP_SCREENSHOT names a file to keep the chat's screenshot in.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -28,6 +29,7 @@ done
 model="${Llm__Endpoint:-http://127.0.0.1:8081}"
 key_file="${TKS_SUITE_MODEL_KEY_FILE:-$HOME/.config/tks-assistant-suite/model-key}"
 playwright="${PLAYWRIGHT_DIR:-$workspace/scripts/visual-harness/node_modules/playwright}"
+page="${PAGE_DIR:-$repo/page/dist}"
 family="${Llm__Family:-gemma4}"
 variant="${Llm__Variant:-12b}"
 [[ -s "$key_file" ]] || { echo "No model key in $key_file" >&2; exit 2; }
@@ -133,7 +135,8 @@ start_harness
     export Front__Person__DisplayName="Sam Tester"
     exec ./tks-assistant-front >"$root/logs/front.log" 2>&1
 ) &
-pids+=($!)
+front_pid=$!
+pids+=("$front_pid")
 (exec python3 -m http.server "$site_port" --bind 127.0.0.1 --directory "$root/site" >"$root/logs/site.log" 2>&1) &
 pids+=($!)
 (exec python3 -m http.server "$other_port" --bind 127.0.0.1 --directory "$root/other" >"$root/logs/other.log" 2>&1) &
@@ -196,6 +199,29 @@ again="$(curl -s -H 'Content-Type: application/json' -d '{"prompt":"Whose machin
 check "a program that names no site reaches the front's only agent, and is answered" grep -qi -- "$person" <<<"$again"
 second="$(child)"
 check "the program was started again" test -n "$second" -a "$second" != "$first"
+
+echo "The chat page, served by the front at its own address:"
+if [[ ! -f "$page/index.html" ]]; then
+    fail "the page is built at $page (npm run build in page/)"
+else
+    kill "$front_pid"; wait "$front_pid" 2>/dev/null || true
+    (
+        cd "$bin/front"
+        path="$PATH" user="${USER:-}"
+        clean
+        export PATH="$path" HOME="$home" USER="$user"
+        export Front__Listen="$front" Front__Harness__Address="$harness" Front__Agents__local__Origin="$front"
+        export Front__Person__DisplayName="Sam Tester" Front__PageDirectory="$page"
+        exec ./tks-assistant-front >>"$root/logs/front.log" 2>&1
+    ) &
+    pids+=($!)
+    until_true 60 registered || fail "the front started again with its page"
+    chat="$(node "$here/chat.mjs" "$playwright" "$front" "$person" "$root/logs/chat.png")"
+    result="$chat"
+    check "the chat sends a message and the reply names the machine's owner" test "$(field answered)" = True
+    check "no request of the page was refused" test "$(field refused)" = "[]"
+    [[ -n "${KEEP_SCREENSHOT:-}" ]] && cp "$root/logs/chat.png" "$KEEP_SCREENSHOT"
+fi
 
 echo
 if [[ $failures -eq 0 ]]; then echo "Every check passed."; else echo "$failures check(s) failed."; exit 1; fi

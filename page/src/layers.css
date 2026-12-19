@@ -1,0 +1,3 @@
+/* The cascade order. `site.reset` sits before the design system's layers, so the system's document rules win over the
+   reset, and every rule outside a layer wins over all of them. Imported before the design system's sheets. */
+@layer site.reset, krystal.tokens, krystal.base, krystal.components;

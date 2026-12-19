@@ -27,6 +27,8 @@ dotnet build tks-assistant.slnx                       # 0 warnings expected
 dotnet test  tks-assistant.slnx                       # hermetic
 dotnet publish src/Harness/TheKrystalShip.Harness.csproj -c Release -r linux-x64   # zero IL/ILC warnings
 ./deploy/harness/deploy.sh                            # the harness on this host; deploy/front and deploy/model-server alike
+(cd page && npm run build && npm run lint && npm run lint:css)   # the chat page a local front serves
+tools/standalone-check/check.sh                       # the assistant standalone, end to end, on this machine
 ```
 
 The behavioural suites run from each product's repository (`kgsm-assistant/tests/KgsmAssistant.Suite/suite.sh`,
