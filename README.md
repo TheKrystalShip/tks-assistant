@@ -609,8 +609,9 @@ serves the routes of `docs/wire-contract.md`, and reaches the harness on this ma
   `Origin` is the front's own address. A path that is no file goes on to the routes.
 - **Signing nobody in.** A front with no identity provider (`Front:Auth:Address` empty) serves one person,
   `Front:Person:Subject` (`local` by default) under `Front:Person:DisplayName` (the account's name by default), who holds
-  every action below. A request opens the agent whose `Origin` it comes from, and one with no `Origin`, from a program,
-  opens the front's only agent. It listens on loopback alone, and refuses `403 not-local` every request that names a
+  every action below. A request opens the agent whose `Origin` it comes from, a same-origin read of the front's own
+  page (which carries no `Origin`) the agent whose `Origin` is the front's address, and one from a program, with
+  neither, the front's only agent. It listens on loopback alone, and refuses `403 not-local` every request that names a
   host beyond loopback, comes from an origin that is no agent's, or comes from another site's page with no `Origin`
   (`Sec-Fetch-Site`). It takes nothing of identity: a secret, an agent's audience or application, or a header source
   stops it at start-up, so a front that loses its provider's address does not serve everyone as one person.

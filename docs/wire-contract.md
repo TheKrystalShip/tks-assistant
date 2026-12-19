@@ -25,8 +25,10 @@ standing grant it holds for them from their `assistant` token: the agents act un
 A person who does not hold the agent's product's `assistant.use` is `403 not-entitled`.
 
 **A front that signs nobody in.** A front configured with no identity provider takes no bearer token: every request is
-its one configured person's, and opens the agent whose site its `Origin` is, or, with no `Origin`, the front's only
-agent (`400 agent-unknown` at a front with several). It answers this machine alone: a request naming a host that is not
+its one configured person's, and opens the agent whose site its `Origin` is. A page the front serves itself
+(`Front:PageDirectory`) is same-origin, and a browser sends its reads with no `Origin`: a request marked
+`Sec-Fetch-Site: same-origin` opens the agent whose site is the front's own address. A request with neither, from a
+program, opens the front's only agent (`400 agent-unknown` at a front with several). It answers this machine alone: a request naming a host that is not
 a loopback name, from an origin that is no agent's, or from another site's page with no `Origin` (`Sec-Fetch-Site`
 other than `same-origin` or `none`) is `403 not-local`, on every route.
 

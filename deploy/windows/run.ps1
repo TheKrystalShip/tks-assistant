@@ -25,6 +25,17 @@ foreach ($line in Get-Content $settings) {
     [Environment]::SetEnvironmentVariable($name, $value, 'Process')
 }
 
+# The model server's key, made once beside this script: llama-server answers any page's origin, so without a key every
+# site open in a browser on this computer could use the model. The harness presents it; nothing else is given it.
+$keyFile = Join-Path $root 'model-server.key'
+if (-not (Test-Path $keyFile)) {
+    $bytes = New-Object byte[] 32
+    [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+    Set-Content -Path $keyFile -Value (($bytes | ForEach-Object { $_.ToString('x2') }) -join '') -Encoding ASCII -NoNewline
+}
+[Environment]::SetEnvironmentVariable('LLAMA_ARG_API_KEY_FILE', $keyFile, 'Process')
+[Environment]::SetEnvironmentVariable('Llm__LlamaCpp__ApiKey', (Get-Content $keyFile -Raw).Trim(), 'Process')
+
 # The model server's flags that are not settings: hotrod's (deploy/model-server/tks-model-server.service).
 $llamaFlags = '--jinja -r "</s>" -ngl 999 --cache-type-k q8_0 --cache-type-v q8_0 --flash-attn on -b 2048 -ub 1280 ' +
     '--spec-draft-n-ubatch 512 --cache-ram 0 --ctx-checkpoints 4 --context-shift --keep 4 --no-ui'

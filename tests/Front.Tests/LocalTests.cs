@@ -241,6 +241,20 @@ public class LocalTests
     }
 
     [Fact]
+    public async Task A_read_of_the_front_s_own_page_opens_the_agent_whose_origin_is_the_front_s_own_among_several()
+    {
+        // The test server answers as localhost; kgsm keeps a site of its own.
+        await using var fx = new FrontFixture(Local(s => s["Front:Agents:galley:Origin"] = "http://localhost"));
+        using var read = new HttpRequestMessage(HttpMethod.Get, "/conversations");
+        read.Headers.Add("Sec-Fetch-Site", "same-origin");
+
+        var response = await fx.Client().SendAsync(read);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        fx.Harness.Calls.Single(c => c.PathOnly.EndsWith("/conversations")).Agent.Should().Be("galley");
+    }
+
+    [Fact]
     public async Task The_harness_s_answer_reaches_the_site_with_the_site_s_origin_allowed()
     {
         await using var fx = new FrontFixture(Local());

@@ -31,8 +31,9 @@ internal sealed class TokenCallers(SignIns signIns, GrantKeeper grants) : ICalle
 
 /// <summary>
 /// A front that signs nobody in: every request is from the one configured person, who holds every action the front decides.
-/// A request opens the agent whose site its <c>Origin</c> is; one with no <c>Origin</c>, from a program rather than a page,
-/// opens the front's only agent. <see cref="Relay.LocalGuard"/> has already refused every page of another site.
+/// A request opens the agent whose site its <c>Origin</c> is, and a page's own request to the front (same-origin, which a
+/// browser sends a GET of without an <c>Origin</c>) the agent whose site is the front's own address; one with no
+/// <c>Origin</c>, from a program rather than a page, opens the front's only agent. <see cref="Relay.LocalGuard"/> has already refused every page of another site.
 /// </summary>
 internal sealed class LocalCallers(IOptions<FrontOptions> options) : ICallers
 {
@@ -40,7 +41,11 @@ internal sealed class LocalCallers(IOptions<FrontOptions> options) : ICallers
 
     public Task<Caller> SignInAsync(HttpContext http)
     {
+        // A browser sends no Origin on a GET from the page's own origin, and says the request is same-origin: the page the
+        // front serves at its own address, whose agent names that address.
         var origin = http.Request.Headers.Origin.ToString();
+        if (origin.Length == 0 && http.Request.Headers["Sec-Fetch-Site"] == "same-origin")
+            origin = $"{http.Request.Scheme}://{http.Request.Host}";
         var agent = origin.Length > 0
             ? _options.Agents.FirstOrDefault(a => Relay.LocalGuard.SameOrigin(a.Value.Origin, origin))
             : _options.Agents.Count == 1 ? _options.Agents.Single() : default;
