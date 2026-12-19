@@ -2,7 +2,8 @@ namespace TheKrystalShip.Assistant.Front;
 
 /// <summary>
 /// What the front is configured with (the <c>Front</c> section): the harness it calls, the identity provider it signs
-/// people in through, the standing grants it holds for them, the agents it opens and the sites that reach it.
+/// people in through, the standing grants it holds for them, the agents it opens and the sites that reach it. A front with
+/// no identity provider signs nobody in: it serves <see cref="Person"/> on this machine alone.
 /// </summary>
 public sealed class FrontOptions
 {
@@ -17,8 +18,17 @@ public sealed class FrontOptions
     /// <summary>The header source the harness asks for the headers of each call to a product's agent.</summary>
     public HeaderSourceOptions HeaderSource { get; set; } = new();
 
-    /// <summary>The identity provider, and the <c>assistant</c> client the front exchanges tokens as.</summary>
+    /// <summary>
+    /// The identity provider, and the <c>assistant</c> client the front exchanges tokens as. With no address the front signs
+    /// nobody in and serves <see cref="Person"/>.
+    /// </summary>
     public AuthLinkOptions Auth { get; set; } = new();
+
+    /// <summary>The one person a front with no identity provider serves, who holds every action the front decides.</summary>
+    public LocalPersonOptions Person { get; set; } = new();
+
+    /// <summary>Whether the front signs nobody in: it has no identity provider.</summary>
+    internal bool IsLocal => Auth.Address.Length == 0;
 
     /// <summary>The agents the front opens, by agent id: each is one product's assistant and one site that reaches it.</summary>
     public Dictionary<string, FrontAgentOptions> Agents { get; set; } = new(StringComparer.Ordinal);
@@ -83,6 +93,16 @@ public sealed class HeaderSourceOptions
     public string Listen { get; set; } = "";
 }
 
+/// <summary>The person a front that signs nobody in serves.</summary>
+public sealed class LocalPersonOptions
+{
+    /// <summary>The subject the harness files the person's conversations and memory under.</summary>
+    public string Subject { get; set; } = "local";
+
+    /// <summary>The person's name as the assistant reads it. Blank is the name of the account the front runs as.</summary>
+    public string DisplayName { get; set; } = "";
+}
+
 /// <summary>The identity provider and the <c>assistant</c> application's confidential client.</summary>
 public sealed class AuthLinkOptions
 {
@@ -102,7 +122,10 @@ public sealed class AuthLinkOptions
 /// <summary>One agent, and the site that embeds its chat.</summary>
 public sealed class FrontAgentOptions
 {
-    /// <summary>The audience of the product's access tokens: a site's token carrying it opens this agent and no other.</summary>
+    /// <summary>
+    /// The audience of the product's access tokens: a site's token carrying it opens this agent and no other. A front that
+    /// signs nobody in takes none.
+    /// </summary>
     public string Audience { get; set; } = "";
 
     /// <summary>
@@ -111,7 +134,10 @@ public sealed class FrontAgentOptions
     /// </summary>
     public string Application { get; set; } = "";
 
-    /// <summary>The product site's origin (scheme, host and port), which the front's CORS allows.</summary>
+    /// <summary>
+    /// The product site's origin (scheme, host and port), which the front's CORS allows. A front that signs nobody in opens
+    /// the agent to a request from this origin.
+    /// </summary>
     public string Origin { get; set; } = "";
 
     /// <summary>

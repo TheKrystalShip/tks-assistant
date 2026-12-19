@@ -1,0 +1,62 @@
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Options;
+
+using TheKrystalShip.Agent.Contracts;
+
+namespace TheKrystalShip.Assistant.Front.Identity;
+
+/// <summary>Whom a request is from, and the agent it opens; a <see cref="SignInException"/> says why nobody.</summary>
+internal interface ICallers
+{
+    Task<Caller> SignInAsync(HttpContext http);
+}
+
+/// <summary>
+/// The front's sign-in from a site's token: the bearer is exchanged for the person's <c>assistant</c> token, and their
+/// standing grant is seen to stand.
+/// </summary>
+internal sealed class TokenCallers(SignIns signIns, GrantKeeper grants) : ICallers
+{
+    public async Task<Caller> SignInAsync(HttpContext http)
+    {
+        var header = http.Request.Headers.Authorization.ToString();
+        const string scheme = "Bearer ";
+        var token = header.StartsWith(scheme, StringComparison.OrdinalIgnoreCase) ? header[scheme.Length..].Trim() : null;
+
+        var caller = await signIns.ResolveAsync(token, http.RequestAborted);
+        await grants.EnsureAsync(caller.Subject, caller.AssistantToken!, http.RequestAborted);
+        return caller;
+    }
+}
+
+/// <summary>
+/// A front that signs nobody in: every request is from the one configured person, who holds every action the front decides.
+/// A request opens the agent whose site its <c>Origin</c> is; one with no <c>Origin</c>, from a program rather than a page,
+/// opens the front's only agent. <see cref="Relay.LocalGuard"/> has already refused every page of another site.
+/// </summary>
+internal sealed class LocalCallers(IOptions<FrontOptions> options) : ICallers
+{
+    private readonly FrontOptions _options = options.Value;
+
+    public Task<Caller> SignInAsync(HttpContext http)
+    {
+        var origin = http.Request.Headers.Origin.ToString();
+        var agent = origin.Length > 0
+            ? _options.Agents.FirstOrDefault(a => Relay.LocalGuard.SameOrigin(a.Value.Origin, origin))
+            : _options.Agents.Count == 1 ? _options.Agents.Single() : default;
+        if (agent.Value is null)
+            throw new SignInException(400, HarnessErrors.AgentUnknown, "This assistant serves several sites: open it from the site of the one you want.");
+
+        var person = _options.Person;
+        return Task.FromResult(new Caller
+        {
+            Subject = person.Subject,
+            DisplayName = person.DisplayName.Length > 0 ? person.DisplayName : Environment.UserName,
+            Agent = agent.Key,
+            AgentOptions = agent.Value,
+            MayDraw = true,
+            MaySeeModels = true,
+            MayReview = true,
+        });
+    }
+}

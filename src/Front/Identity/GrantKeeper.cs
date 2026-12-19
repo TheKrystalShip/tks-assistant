@@ -21,21 +21,21 @@ internal sealed class GrantKeeper(
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _gates = new(StringComparer.Ordinal);
 
     /// <summary>Makes sure the person's grant stands. A grant the provider will not start is a <see cref="SignInException"/>.</summary>
-    public async Task EnsureAsync(Caller caller, CancellationToken cancellationToken)
+    public async Task EnsureAsync(string subject, string assistantToken, CancellationToken cancellationToken)
     {
-        if (Fresh(caller.Subject))
+        if (Fresh(subject))
             return;
 
-        var gate = _gates.GetOrAdd(caller.Subject, _ => new SemaphoreSlim(1, 1));
+        var gate = _gates.GetOrAdd(subject, _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(cancellationToken);
         try
         {
-            if (Fresh(caller.Subject))
+            if (Fresh(subject))
                 return;
 
             try
             {
-                await grants.StartAsync(caller.Subject, caller.AssistantToken, cancellationToken);
+                await grants.StartAsync(subject, assistantToken, cancellationToken);
             }
             catch (GrantException ex)
             {
@@ -46,8 +46,8 @@ internal sealed class GrantKeeper(
                 throw new SignInException(502, "upstream-unavailable", "Sign-in is unavailable right now. Try again in a moment.");
             }
 
-            logger.LogInformation("Started the grant of {Subject}", caller.Subject);
-            await ResumeAsync(caller.Subject, cancellationToken);
+            logger.LogInformation("Started the grant of {Subject}", subject);
+            await ResumeAsync(subject, cancellationToken);
         }
         finally
         {

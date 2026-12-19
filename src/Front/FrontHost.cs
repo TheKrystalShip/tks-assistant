@@ -37,12 +37,18 @@ public static class FrontHost
         builder.Logging.ClearProviders();
         builder.Logging.AddSystemdConsole();
 
-        if (string.IsNullOrEmpty(builder.Configuration[WebHostDefaults.ServerUrlsKey]))
-            builder.WebHost.UseUrls(builder.Configuration[$"{FrontOptions.Section}:{nameof(FrontOptions.Listen)}"] ?? new FrontOptions().Listen);
+        // A front that signs nobody in answers this machine alone: an address beyond loopback is refused.
+        var listen = builder.Configuration[WebHostDefaults.ServerUrlsKey] is { Length: > 0 } given
+            ? given
+            : builder.Configuration[$"{FrontOptions.Section}:{nameof(FrontOptions.Listen)}"] ?? new FrontOptions().Listen;
+        if (string.IsNullOrEmpty(builder.Configuration[$"{FrontOptions.Section}:{nameof(FrontOptions.Auth)}:{nameof(AuthLinkOptions.Address)}"]))
+            LocalAddress.RequireLoopback(listen, "Front:Listen");
+        builder.WebHost.UseUrls(listen);
 
         var services = builder.Services;
         services.Configure<FrontOptions>(builder.Configuration.GetSection(FrontOptions.Section));
-        services.AddOptions<FrontOptions>().Validate(Valid, "Front:Agents names an agent without its audience, application and origin, or two agents with one audience.").ValidateOnStart();
+        services.AddSingleton<IValidateOptions<FrontOptions>, FrontOptionsValidation>();
+        services.AddOptions<FrontOptions>().ValidateOnStart();
 
         // A stream stays open for as long as a turn or a person's page does, so the harness's client has no timeout of its own.
         services.AddSingleton(provider =>
@@ -62,6 +68,9 @@ public static class FrontHost
         services.AddSingleton<GrantBook>();
         services.AddSingleton<SignIns>();
         services.AddSingleton<GrantKeeper>();
+        services.AddSingleton<ICallers>(provider => provider.GetRequiredService<IOptions<FrontOptions>>().Value.IsLocal
+            ? new LocalCallers(provider.GetRequiredService<IOptions<FrontOptions>>())
+            : new TokenCallers(provider.GetRequiredService<SignIns>(), provider.GetRequiredService<GrantKeeper>()));
         services.AddSingleton<HeaderSource>();
         services.AddSingleton<PresenceBook>();
         services.AddSingleton<FrontEventHub>();
@@ -80,19 +89,16 @@ public static class FrontHost
 
         var app = builder.Build();
         var options = app.Services.GetRequiredService<IOptions<FrontOptions>>().Value;
-        if (options.Auth.Address.Length == 0 || options.Auth.ClientSecret.Length == 0)
-            app.Logger.LogError("Front:Auth is not set: nobody can be signed in.");
-        if (options.GrantsPath.Length == 0 && options.DataDirectory.Length == 0)
+        if (options.IsLocal)
+            app.Logger.LogInformation("Front:Auth names no identity provider: the front signs nobody in and serves {Subject} on this machine alone", options.Person.Subject);
+        else if (options.GrantsPath.Length == 0 && options.DataDirectory.Length == 0)
             app.Logger.LogWarning("Neither Front:GrantsPath nor Front:DataDirectory is set: the grants are kept in memory, and a restart holds every person's unwatched work until their next visit.");
 
+        app.UseMiddleware<LocalGuard>();
         app.UseMiddleware<Cors>();
         MapRoutes(app);
         return app;
     }
-
-    private static bool Valid(FrontOptions options) =>
-        options.Agents.Values.All(a => a.Audience.Length > 0 && a.Application.Length > 0 && a.Origin.Length > 0)
-        && options.Agents.Values.Select(a => a.Audience).Distinct(StringComparer.Ordinal).Count() == options.Agents.Count;
 
     // The shared notification library, configured from the front's options: the history and the push subscriptions live in the
     // data directory, and the buttons post to the front's own anonymous route.
@@ -169,5 +175,47 @@ public static class FrontHost
         http.Response.ContentType = "application/json";
         await http.Response.Body.WriteAsync(
             System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new HealthBody("ok", registered, held), FrontJsonContext.Default.HealthBody));
+    }
+}
+
+/// <summary>
+/// Refuses to start on a configuration that is neither a front signing people in nor one that signs nobody in. A front with
+/// an identity provider needs its client's secret, and each agent its audience, application and origin, with no audience
+/// shared. A front with none takes nothing of identity (no secret, audience, application or header source), so a hosted front
+/// that loses its provider's address stops rather than serving everyone as one person; each of its agents is opened by its
+/// own origin, so two may not share one, and only a front with a single agent may leave it out.
+/// </summary>
+internal sealed class FrontOptionsValidation : IValidateOptions<FrontOptions>
+{
+    public ValidateOptionsResult Validate(string? name, FrontOptions options)
+    {
+        var problems = new List<string>();
+        if (options.IsLocal)
+        {
+            if (options.Auth.ClientSecret.Length > 0)
+                problems.Add("Front:Auth:ClientSecret is set without Front:Auth:Address.");
+            if (options.HeaderSource.Listen.Length > 0)
+                problems.Add("Front:HeaderSource:Listen is set without Front:Auth:Address: the header source hands out the identity provider's tokens.");
+            foreach (var (id, agent) in options.Agents.Where(a => a.Value.Audience.Length > 0 || a.Value.Application.Length > 0))
+                problems.Add($"Front:Agents:{id} names an audience or an application without Front:Auth:Address.");
+            if (options.Agents.Count > 1)
+            {
+                foreach (var id in options.Agents.Where(a => a.Value.Origin.Length == 0).Select(a => a.Key))
+                    problems.Add($"Front:Agents:{id} has no origin, which a front serving several agents opens each by.");
+                if (options.Agents.Values.Where(a => a.Origin.Length > 0).GroupBy(a => a.Origin.TrimEnd('/'), StringComparer.OrdinalIgnoreCase).Any(g => g.Count() > 1))
+                    problems.Add("Front:Agents names two agents with one origin.");
+            }
+        }
+        else
+        {
+            if (options.Auth.ClientSecret.Length == 0)
+                problems.Add("Front:Auth:ClientSecret is not set: nobody can be signed in.");
+            foreach (var (id, agent) in options.Agents.Where(a => a.Value.Audience.Length == 0 || a.Value.Application.Length == 0 || a.Value.Origin.Length == 0))
+                problems.Add($"Front:Agents:{id} needs its audience, application and origin.");
+            if (options.Agents.Values.Select(a => a.Audience).Distinct(StringComparer.Ordinal).Count() != options.Agents.Count)
+                problems.Add("Front:Agents names two agents with one audience.");
+        }
+
+        return problems.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(problems);
     }
 }

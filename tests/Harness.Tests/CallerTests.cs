@@ -7,7 +7,8 @@ namespace TheKrystalShip.Harness.Tests;
 
 /// <summary>
 /// Whom the harness answers: any program on its own machine, with no key, for the agent each request names; never a page in
-/// a browser, which marks its requests with an <c>Origin</c> or names a host that is not this machine's loopback.
+/// a browser, which marks its requests with an <c>Origin</c> or <c>Sec-Fetch-Site</c>, or names a host that is not this
+/// machine's loopback.
 /// </summary>
 public class CallerTests
 {
@@ -70,6 +71,24 @@ public class CallerTests
 
         responses.Should().OnlyContain(r => r.StatusCode == HttpStatusCode.Forbidden);
         (await responses[1].Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.HarnessError))!.Error
+            .Should().Be(HarnessErrors.NotLocal);
+    }
+
+    [Theory]
+    [InlineData("cross-site")]
+    [InlineData("same-site")]
+    [InlineData("none")]
+    public async Task A_request_a_browser_sends_with_no_origin_is_refused(string site)
+    {
+        await using var fx = new HarnessFixture();
+        using var client = fx.Client();
+        using var request = new HttpRequestMessage(HttpMethod.Get, HarnessRoutes.Conversations("una"));
+        request.Headers.Add("Sec-Fetch-Site", site);
+
+        var response = await client.SendAsync(request);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await response.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.HarnessError))!.Error
             .Should().Be(HarnessErrors.NotLocal);
     }
 

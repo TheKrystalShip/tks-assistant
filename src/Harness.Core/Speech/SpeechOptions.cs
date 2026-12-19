@@ -8,6 +8,9 @@ public sealed class SpeechOptions
     /// <summary>Whether the harness uses a speech daemon at all; off answers every speech path as a host without one.</summary>
     public bool Enabled { get; set; } = true;
 
-    /// <summary>The unix socket of the speech daemon. The harness is its one client.</summary>
-    public string SocketPath { get; set; } = "/run/tks-voice/voice.sock";
+    /// <summary>
+    /// The unix socket of the speech daemon, such as <c>/run/tks-voice/voice.sock</c>. The harness is its one client. Empty
+    /// serves the harness without speech.
+    /// </summary>
+    public string SocketPath { get; set; } = "";
 }

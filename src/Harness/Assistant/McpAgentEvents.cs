@@ -23,7 +23,7 @@ internal sealed class McpAgentEvents(
     IOptions<AssistantOptions> options, AgentHeaders headers, AgentLinks links, ILogger<McpAgentEvents> logger) : IAgentEvents
 {
     public bool Serves(string agent) =>
-        options.Value.Agents.TryGetValue(agent, out var configured) && !string.IsNullOrWhiteSpace(configured.Url);
+        options.Value.Agents.TryGetValue(agent, out var configured) && configured.HasServer;
 
     public async Task<AgentEventPoll> PollAsync(AgentEventAsk ask, CancellationToken cancellationToken)
     {

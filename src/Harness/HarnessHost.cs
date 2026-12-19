@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Configuration.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
@@ -33,27 +34,18 @@ namespace TheKrystalShip.Harness;
 public static class HarnessHost
 {
     /// <summary>
-    /// Refuses a listen address that is not on this machine alone: every address must be a loopback one or a unix socket.
+    /// The account's own directory for the harness's state: <c>%LOCALAPPDATA%\tks-assistant</c> on Windows, and
+    /// <c>$XDG_STATE_HOME/tks-assistant</c> elsewhere, which is <c>~/.local/state/tks-assistant</c> when it is unset.
     /// </summary>
-    /// <exception cref="InvalidOperationException">An address is neither.</exception>
-    internal static void RequireLoopback(string urls)
+    internal static string UserStateDirectory()
     {
-        foreach (var url in urls.Split([';', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            if (LocalAddress.IsSocket(url) || url.StartsWith("http://unix:", StringComparison.Ordinal))
-                continue;
+        if (OperatingSystem.IsWindows())
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "tks-assistant");
 
-            // Kestrel's wildcard forms (+, *, 0.0.0.0, [::]) do not parse as a host here, and are all non-loopback.
-            var host = Uri.TryCreate(url.Replace("://+", "://wildcard", StringComparison.Ordinal).Replace("://*", "://wildcard", StringComparison.Ordinal), UriKind.Absolute, out var uri)
-                ? uri.Host
-                : url;
-            var loopback = host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
-                || (System.Net.IPAddress.TryParse(host.Trim('[', ']'), out var address) && System.Net.IPAddress.IsLoopback(address));
-            if (!loopback)
-                throw new InvalidOperationException(
-                    $"Harness:Listen '{url}' is not a loopback address. The harness answers programs on this machine only; "
-                    + "listen on http://127.0.0.1:<port> or unix:<path>.");
-        }
+        var state = Environment.GetEnvironmentVariable("XDG_STATE_HOME") is { Length: > 0 } given && Path.IsPathRooted(given)
+            ? given
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "state");
+        return Path.Combine(state, "tks-assistant");
     }
 
     /// <summary>
@@ -67,13 +59,23 @@ public static class HarnessHost
         builder.Logging.ClearProviders();
         builder.Logging.AddSystemdConsole();
 
+        // What the harness keeps lives in the state directory of the account it runs as, unless the host names a file: every
+        // other source of configuration comes before this one.
+        builder.Configuration.Sources.Insert(0, new MemoryConfigurationSource
+        {
+            InitialData = new Dictionary<string, string?>
+            {
+                ["Conversation:DatabasePath"] = Path.Combine(UserStateDirectory(), "assistant.db"),
+            },
+        });
+
         // The listen address is the harness's own setting unless the host was given one outright. Only programs on this
         // machine reach the harness: an address beyond loopback is refused. On a unix socket, the socket's directory decides
         // which accounts reach it.
         var listen = builder.Configuration[WebHostDefaults.ServerUrlsKey] is { Length: > 0 } given
             ? given
             : builder.Configuration[$"{HarnessOptions.Section}:{nameof(HarnessOptions.Listen)}"] ?? new HarnessOptions().Listen;
-        RequireLoopback(listen);
+        LocalAddress.RequireLoopback(listen, "Harness:Listen");
         LocalAddress.ClaimSocket(listen);
         builder.WebHost.UseUrls(LocalAddress.ListenUrl(listen));
 
@@ -102,7 +104,10 @@ public static class HarnessHost
 
         // The card the models share, as its broker divides it: whether a drawing job fits, and the Models panel's figures.
         services.Configure<CardOptions>(builder.Configuration.GetSection(CardOptions.Section));
-        services.AddSingleton<ICardShare, BrokerCardShare>();
+        services.AddSingleton<ICardShare>(provider =>
+            provider.GetRequiredService<IOptions<CardOptions>>() is { Value.SocketPath.Length: > 0 } card
+                ? new BrokerCardShare(card, provider.GetRequiredService<TimeProvider>())
+                : new NoCardShare());
 
         services.AddHarnessCore(builder.Configuration);
 
@@ -161,6 +166,8 @@ internal static class AssistantServices
     public static IServiceCollection AddAssistant(this IServiceCollection services, IConfiguration configuration)
     {
         services.Configure<AssistantOptions>(configuration.GetSection(AssistantOptions.Section));
+        services.AddSingleton<IValidateOptions<AssistantOptions>, AgentsValidation>();
+        services.AddOptions<AssistantOptions>().ValidateOnStart();
 
         services.AddSingleton(_ => new HeaderSourceHttp());
         services.AddSingleton<AgentHeaders>();
@@ -186,5 +193,18 @@ internal static class AssistantServices
         services.AddHostedService(provider => provider.GetRequiredService<WorkDriver>());
         services.AddHostedService<DefinitionReader>();
         return services;
+    }
+}
+
+/// <summary>Refuses to start on an agent whose configuration says two ways of reaching it, or gives what its way does not take.</summary>
+internal sealed class AgentsValidation : IValidateOptions<AssistantOptions>
+{
+    public ValidateOptionsResult Validate(string? name, AssistantOptions options)
+    {
+        var problems = options.Agents
+            .Where(a => a.Value.Problem is not null)
+            .Select(a => $"Assistant:Agents:{a.Key} {a.Value.Problem}.")
+            .ToList();
+        return problems.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(problems);
     }
 }

@@ -157,7 +157,7 @@ public class RelayTests
         var caller = await fx.Services.GetRequiredService<SignIns>().ResolveAsync(site.Token, CancellationToken.None);
 
         fx.Logs.Lines.Should().NotBeEmpty();
-        fx.Logs.Lines.Should().NotContain(l => l.Contains(site.Token) || l.Contains(caller.AssistantToken) || l.Contains("front-key"));
+        fx.Logs.Lines.Should().NotContain(l => l.Contains(site.Token) || l.Contains(caller.AssistantToken!));
     }
 
     [Fact]

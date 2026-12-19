@@ -39,6 +39,9 @@
          in process behind a fake issuer. The sample's own Program stands apart from the harness's. -->
     <ProjectReference Include="..\..\src\Agent.Mcp.Testing\TheKrystalShip.Agent.Mcp.Testing.csproj" />
     <ProjectReference Include="..\Agent.Mcp.Sample\Agent.Mcp.Sample.csproj" Aliases="Sample" />
+
+    <!-- A local agent the harness starts as its child over stdio: built beside the tests, never loaded into them. -->
+    <ProjectReference Include="..\Agent.Mcp.Core.Sample\Agent.Mcp.Core.Sample.csproj" ReferenceOutputAssembly="false" Private="false" />
   </ItemGroup>
 
   <!-- Small PDFs made with ghostscript: two pages of accented Spanish text, and a page that is only a picture. -->

@@ -24,6 +24,12 @@ token. The first time the front sees a person, and again when their grant has en
 standing grant it holds for them from their `assistant` token: the agents act under it when the person is not there.
 A person who does not hold the agent's product's `assistant.use` is `403 not-entitled`.
 
+**A front that signs nobody in.** A front configured with no identity provider takes no bearer token: every request is
+its one configured person's, and opens the agent whose site its `Origin` is, or, with no `Origin`, the front's only
+agent (`400 agent-unknown` at a front with several). It answers this machine alone: a request naming a host that is not
+a loopback name, from an origin that is no agent's, or from another site's page with no `Origin` (`Sec-Fetch-Site`
+other than `same-origin` or `none`) is `403 not-local`, on every route.
+
 A browser client names the person's time zone on every call as `X-Time-Zone`, an IANA id
 (`Europe/Madrid`), absent where the browser names none. A zone the front does not know is no zone.
 
@@ -35,7 +41,7 @@ route. A bearer token is the only credential: no cookie is read, and no credenti
 harness holds the definition of every configured agent (of one, with `?agent=<id>`), and `agents` maps each agent's id
 to the hash of the profile the harness runs it under, absent while it holds none.
 
-`GET /agent` answers `{ id, name, application, profileHash?, readAt?, memory? }`: the harness's `AgentInfo` of the agent
+`GET /agent` answers `{ id, name, profileHash?, readAt?, memory? }`: the harness's `AgentInfo` of the agent
 the caller's token reaches, and nothing of any other, with `problem` (why the harness's last read of the definition
 failed) left out. `memory` is written only as `false`, for an agent whose definition turns the person's memory off: a
 chat offers no memory page for it. While the harness serves no such agent it answers `503`.
@@ -1067,6 +1073,8 @@ client shows as given, and `code` is what a client acts on.
 | `bad-request` | 400 | the body is missing a field or holds an unusable one; `error` names what |
 | `forbidden` | 403 | the caller is known and may not do this: the site's token opens no agent, or the route needs an action their token does not list (drawing, review) |
 | `not-entitled` | 403 | the person does not hold the agent's product's `assistant.use` action: every signed-in route refuses them, the notification and push routes included |
+| `not-local` | 403 | a front that signs nobody in was asked by a page of a site that is no agent's, or by name of a host beyond this machine |
+| `agent-unknown` | 400 | a front that signs nobody in serves several agents, and the request names no site to choose one by |
 | `upstream-unavailable` | 502 | the identity provider could not be asked who is calling (checked before a token is judged bad) |
 | `not-found` | 404 | the conversation, turn record or command does not exist for this caller, or the address is not a route of the assistant |
 | `turn-unknown` | 404 | no such turn for this caller, or it is past its retention |
@@ -1082,7 +1090,7 @@ client shows as given, and `code` is what a client acts on.
 | `nothing-to-continue` | 409 | the conversation's last turn is not an interrupted one to continue |
 | `attachment-refused` | 400, 413 | a file cannot be attached, or the files of a message are more than it carries (§2.2) |
 | `images-unavailable` | 503 | this host has no image daemon, so there is nothing to draw with (§2.3) |
-| `grant-ended` | 409 | the harness cannot act for the person until they sign in again |
+| `grant-ended` | 409 | the identity provider ended the front's grant for the person: the assistant cannot act for them until they sign in again |
 | `cancelled` | 409 | the buffered form of a turn that was cancelled |
 | `push-unavailable` | 503 | the front keeps no push subscriptions (§8) |
 | `speech-unavailable` | 503 | there is no speech engine, model or card to do what a speech route asked (§10) |

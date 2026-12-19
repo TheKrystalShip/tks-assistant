@@ -55,6 +55,9 @@ public sealed class CardOptions
 {
     public const string Section = "Card";
 
-    /// <summary>The broker's socket; a harness that finds none there knows nothing of the card.</summary>
-    public string SocketPath { get; set; } = "/run/tks-gpu/gpu.sock";
+    /// <summary>
+    /// The broker's socket, such as <c>/run/tks-gpu/gpu.sock</c>. Empty, or a socket nobody answers on, and the harness knows
+    /// nothing of the card.
+    /// </summary>
+    public string SocketPath { get; set; } = "";
 }

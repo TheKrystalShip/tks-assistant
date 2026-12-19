@@ -43,7 +43,7 @@ internal sealed class McpAgentTools(
 
     // An agent with no server address is an in-process host's, whose tools reach it as tool.called frames.
     public bool Serves(string agent) =>
-        options.Value.Agents.TryGetValue(agent, out var configured) && !string.IsNullOrWhiteSpace(configured.Url);
+        options.Value.Agents.TryGetValue(agent, out var configured) && configured.HasServer;
 
     public async Task<AgentCallResult> CallAsync(AgentCall call, IAgentCallSession session, CancellationToken cancellationToken)
     {
@@ -97,6 +97,11 @@ internal sealed class McpAgentTools(
             {
                 return ex.Refusal.Lasting ? AgentCallResult.AccessRefused(ex.Refusal) : AgentCallResult.Failure(ex.Refusal.Text);
             }
+            catch (Exception ex) when (Unreachable(ex))
+            {
+                logger.LogWarning("Could not reach {Agent} for {Tool}: {Reason}", agent, tool, ex.Message);
+                return AgentCallResult.Failure($"The {tool} tool could not be reached, so nothing was done: {ex.Message}");
+            }
 
             var scope = new CallScope(sent, session, progressToken: CallScope.ProgressTokenOf(meta.CallId));
             try
@@ -127,7 +132,7 @@ internal sealed class McpAgentTools(
             {
                 return AgentCallResult.Failure($"The {tool} tool could not run: {ex.Message}");
             }
-            catch (HttpRequestException ex)
+            catch (Exception ex) when (Unreachable(ex))
             {
                 return AgentCallResult.Failure($"The {tool} tool could not be reached: {ex.Message}");
             }
@@ -135,6 +140,10 @@ internal sealed class McpAgentTools(
 
         return AgentCallResult.Failure($"The {tool} tool kept asking for a state it then refused, so nothing was done.");
     }
+
+    // What reaching an agent fails with: its server down or not answering, or its program not starting or ending mid-call.
+    private static bool Unreachable(Exception ex) =>
+        ex is HttpRequestException or TimeoutException or IOException;
 
     private static CallToolRequestParams Request(string tool, JsonElement arguments, CallMeta meta, ResumeState? state)
     {

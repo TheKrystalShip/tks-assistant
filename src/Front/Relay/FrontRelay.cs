@@ -19,14 +19,12 @@ using TheKrystalShip.Assistant.Front.Push;
 namespace TheKrystalShip.Assistant.Front.Relay;
 
 /// <summary>
-/// The routes a product site's chat calls (<c>reference/assistant-wire-contract.md</c>). Each resolves the caller from the
-/// bearer token, which opens one agent and no other, sees that the harness holds the person's grant, then acts on the
-/// harness for that person's subject and that agent: the harness files conversations and memory under both, so a path can
+/// The routes a product site's chat calls (<c>reference/assistant-wire-contract.md</c>). Each resolves the caller, who opens
+/// one agent and no other, then acts on the harness for that person's subject and that agent: the harness files conversations and memory under both, so a path can
 /// only reach the caller's own.
 /// </summary>
 internal sealed class FrontRelay(
-    SignIns signIns,
-    GrantKeeper grants,
+    ICallers callers,
     HarnessClient harness,
     IOptions<FrontOptions> options,
     PersonWatcher watcher,
@@ -69,7 +67,7 @@ internal sealed class FrontRelay(
         routes.MapMethods(pattern, [method], Authed(handler));
 
     /// <summary>
-    /// Signs the caller in, sees that the harness holds their grant and notes that they are to be followed, then runs
+    /// Signs the caller in and notes that they are to be followed, then runs
     /// <paramref name="handler"/>. A sign-in or a harness that refuses is the answer.
     /// </summary>
     public RequestDelegate Authed(Func<HttpContext, Caller, Task> handler) => async http =>
@@ -92,15 +90,10 @@ internal sealed class FrontRelay(
         }
     };
 
-    /// <summary>The caller a request's bearer token is, with the harness holding their grant.</summary>
+    /// <summary>The caller a request is from, as the front signs people in.</summary>
     public async Task<Caller> SignInAsync(HttpContext http)
     {
-        var header = http.Request.Headers.Authorization.ToString();
-        const string scheme = "Bearer ";
-        var token = header.StartsWith(scheme, StringComparison.OrdinalIgnoreCase) ? header[scheme.Length..].Trim() : null;
-
-        var caller = await signIns.ResolveAsync(token, http.RequestAborted);
-        await grants.EnsureAsync(caller, http.RequestAborted);
+        var caller = await callers.SignInAsync(http);
         watcher.Seen(caller.Agent, caller.Subject);
         return caller;
     }

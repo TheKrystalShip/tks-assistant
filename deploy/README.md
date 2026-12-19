@@ -22,8 +22,8 @@ The model server's flags, slots, context window and card budget are in
 
 `tks-assistant` is the one assistant service every product's agent runs in: the agent loop, conversations,
 memory and base tools behind the routes of `docs/harness-protocol.md`. Each product's tools are an MCP server the
-harness calls as the person; the front service presents its key, names the person and the agent, and is the only
-caller. The harness listens on loopback.
+harness calls as the person; the front service names the person and the agent, and is the only caller. The harness
+listens on a unix socket only the service's account reaches.
 
 `deploy.sh` publishes the Native-AOT binary as the deploying user (no .NET runtime on the host), stops
 the unit, replaces `/opt/tks-assistant` with the publish tree, starts it and waits for `GET /health`.
@@ -48,8 +48,9 @@ restart.
 | `Llm__Endpoint` | The model server, `http://127.0.0.1:8081` by default. |
 | `Llm__LlamaCpp__ApiKey` | The key the model server holds for this harness. |
 
-The conversation store is one SQLite file, `/var/lib/tks-assistant/assistant.db`, in the unit's state
-directory. Conversations, memories and the usage ledger are the record and are not written by a deploy.
+The unit names the daemons' sockets (`Speech__SocketPath`, `Images__SocketPath`, `Card__SocketPath`), with which the
+harness hears and speaks, draws and reads the card's division; without one it runs without that daemon. The
+conversation store is one SQLite file, `/var/lib/tks-assistant/assistant.db`, in the unit's state directory. Conversations, memories and the usage ledger are the record and are not written by a deploy.
 
 ## Keys
 
@@ -62,9 +63,9 @@ re-reads its prompt once.
 ## Checking it
 
 ```bash
-curl -s 127.0.0.1:8082/health                                  # 200 when it serves
-journalctl -u tks-assistant -n 30                              # the front keys read, the backend seen
-curl -s -H "Authorization: Bearer <front key>" 127.0.0.1:8082/status
+curl -s --unix-socket /run/tks-assistant/harness.sock http://localhost/health   # 200 when it serves
+journalctl -u tks-assistant -n 30                                                 # the agents read, the backend seen
+curl -s --unix-socket /run/tks-assistant/harness.sock http://localhost/status
 ```
 
 `/status` reports the backend as the model server answers it (model, slots, per-slot window), the
@@ -74,7 +75,7 @@ usage including the share of prompt tokens served from cache.
 # The front service
 
 `tks-assistant-front` is the one service every person's chat talks to: it signs people in from the token they hold
-for a product's site, relays the chat wire (`docs/wire-contract.md`) to each site and calls the harness over loopback
+for a product's site, relays the chat wire (`docs/wire-contract.md`) to each site and calls the harness on its socket
 (`docs/harness-protocol.md`). `deploy.sh` publishes the Native-AOT binary as the deploying user, replaces
 `/opt/tks-assistant-front`, starts the unit and waits for `GET /health`. `setup.sh` provisions the host once and, where
 nginx and certbot are installed and the name resolves, issues the certificate and installs the vhost for the public name

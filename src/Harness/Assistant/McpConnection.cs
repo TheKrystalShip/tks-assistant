@@ -4,6 +4,8 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
 using System.Threading.Channels;
 
+using Microsoft.Extensions.Logging;
+
 using ModelContextProtocol;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
@@ -93,15 +95,18 @@ internal sealed class AgentLink : IAsyncDisposable
     }
 
     /// <summary>
-    /// Connects, reading the server's <c>server/discover</c> with <paramref name="headers"/>, which the connection's own
-    /// work then no longer holds on to.
+    /// Connects, over HTTP to the agent's <see cref="AgentOptions.Url"/> or by starting its <see cref="AgentOptions.Command"/>,
+    /// and reads the server's capabilities with <paramref name="headers"/>, which the connection's own work then no longer
+    /// holds on to. Connecting takes at most <paramref name="timeout"/>.
     /// </summary>
     public static async Task<AgentLink> ConnectAsync(
-        AgentHttp agentHttp, AgentOptions agent, IReadOnlyDictionary<string, string> headers, CancellationToken cancellationToken)
+        AgentHttp agentHttp, string id, AgentOptions agent, IReadOnlyDictionary<string, string> headers, TimeSpan timeout,
+        ILogger logger, CancellationToken cancellationToken)
     {
         var http = new HttpClient(new HeadersHandler(agentHttp.Client), disposeHandler: false);
-        var transport = new QuestionEndsCallTransport(
-            new HttpClientTransport(
+        var transport = new QuestionEndsCallTransport(agent.IsProgram
+            ? new StdioClientTransport(ProgramOf(id, agent, logger))
+            : new HttpClientTransport(
                 new HttpClientTransportOptions
                 {
                     Endpoint = new Uri(agent.Url),
@@ -114,6 +119,8 @@ internal sealed class AgentLink : IAsyncDisposable
         AgentLink? link = null;
         var previous = Ambient.Value;
         Ambient.Value = new CallScope(headers);
+        using var bounded = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        bounded.CancelAfter(timeout);
         try
         {
             var client = await McpClient.CreateAsync(
@@ -126,8 +133,17 @@ internal sealed class AgentLink : IAsyncDisposable
                         ElicitationHandler = (request, ct) => AnswerAsync(request, Ambient.Value?.Session, ct),
                     },
                 },
-                cancellationToken: cancellationToken);
+                cancellationToken: bounded.Token);
             link = new AgentLink(http, transport, client);
+        }
+        catch (OperationCanceledException) when (bounded.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException($"{id} did not answer within {timeout.TotalSeconds:0} seconds of being reached.");
+        }
+        catch (IOException ex) when (agent.IsProgram)
+        {
+            // The transport's own message names neither the program nor why; the reason is the start's.
+            throw new IOException($"{agent.Command} did not start as an MCP server: {(ex.InnerException ?? ex).Message}", ex);
         }
         finally
         {
@@ -137,6 +153,29 @@ internal sealed class AgentLink : IAsyncDisposable
         }
 
         return link!;
+    }
+
+    // How the agent's program is started. Its environment is the harness's less the harness's own settings, which carry the
+    // keys of the model server and the search providers, then the agent's own variables. What it writes to standard error is
+    // its log, kept in the harness's.
+    private static StdioClientTransportOptions ProgramOf(string id, AgentOptions agent, ILogger logger)
+    {
+        var environment = new Dictionary<string, string?>(StringComparer.Ordinal);
+        foreach (var name in System.Environment.GetEnvironmentVariables().Keys.OfType<string>())
+            if (name.Contains("__", StringComparison.Ordinal) || name.StartsWith("ASPNETCORE_", StringComparison.OrdinalIgnoreCase))
+                environment[name] = null;
+        foreach (var (name, value) in agent.Environment)
+            environment[name] = value;
+
+        return new StdioClientTransportOptions
+        {
+            Name = id,
+            Command = agent.Command,
+            Arguments = [.. agent.Arguments],
+            EnvironmentVariables = environment,
+            WorkingDirectory = agent.WorkingDirectory.Length > 0 ? agent.WorkingDirectory : null,
+            StandardErrorLines = line => logger.LogInformation("{Agent}: {Line}", id, line),
+        };
     }
 
     /// <summary>Runs <paramref name="work"/> on the connection as <paramref name="scope"/>, and only as it.</summary>
@@ -237,54 +276,68 @@ internal sealed class AgentLink : IAsyncDisposable
 
 /// <summary>
 /// The harness's connections to the agents' servers: one for each agent, opened by the first call that needs it and
-/// reopened when it has closed.
+/// reopened when it has closed. An agent that is a program has exited when its connection has, and reopening starts it again.
 /// </summary>
 internal sealed class AgentLinks(
     AgentHttp http, AgentHeaders headers, Microsoft.Extensions.Options.IOptions<AssistantOptions> options,
-    Microsoft.Extensions.Logging.ILogger<AgentLinks> logger) : IAsyncDisposable
+    ILogger<AgentLinks> logger) : IAsyncDisposable
 {
     private readonly Dictionary<string, AgentLink> _links = new(StringComparer.Ordinal);
-    private readonly SemaphoreSlim _opening = new(1, 1);
+
+    // One gate for each agent, so an agent slow to answer holds up only the calls that need it.
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> _opening = new(StringComparer.Ordinal);
 
     /// <summary>
     /// The agent's shared connection, connected with the headers of a call that acts for nobody when there is none open.
     /// </summary>
     /// <exception cref="AgentRefusedException">The agent's header source refused, or could not be asked.</exception>
+    /// <exception cref="TimeoutException">The agent did not answer within <see cref="AssistantOptions.ConnectTimeout"/>.</exception>
     public async Task<AgentLink> LinkAsync(string agent, CancellationToken cancellationToken)
     {
-        await _opening.WaitAsync(cancellationToken);
+        var gate = _opening.GetOrAdd(agent, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(cancellationToken);
         try
         {
-            if (_links.TryGetValue(agent, out var open) && !open.Closed)
-                return open;
+            AgentLink? open;
+            lock (_links)
+                if (_links.TryGetValue(agent, out open) && !open.Closed)
+                    return open;
 
             if (open is not null)
             {
-                // A link is replaced only for a reason it can state: the server ended the session or the transport failed.
+                // A link is replaced only for a reason it can state: the server ended the session, the transport failed or
+                // the program exited.
                 logger.LogWarning("The connection to {Agent} had closed ({Reason}); opening another", agent, await open.ClosedBecauseAsync());
                 await open.DisposeAsync();
             }
 
-            var configured = options.Value.Agents[agent];
-            var opening = await headers.ForAgentAsync(agent, cancellationToken);
-            return _links[agent] = await AgentLink.ConnectAsync(http, configured, opening, cancellationToken);
+            var opened = await ConnectAsync(agent, await headers.ForAgentAsync(agent, cancellationToken), cancellationToken);
+            lock (_links)
+                _links[agent] = opened;
+            return opened;
         }
         finally
         {
-            _opening.Release();
+            gate.Release();
         }
     }
 
     /// <summary>A connection of its own, for reading a definition: its capabilities are those the server has now.</summary>
-    public Task<AgentLink> ConnectAsync(AgentOptions agent, IReadOnlyDictionary<string, string> agentHeaders, CancellationToken cancellationToken) =>
-        AgentLink.ConnectAsync(http, agent, agentHeaders, cancellationToken);
+    public Task<AgentLink> ConnectAsync(string agent, IReadOnlyDictionary<string, string> agentHeaders, CancellationToken cancellationToken) =>
+        AgentLink.ConnectAsync(http, agent, options.Value.Agents[agent], agentHeaders, options.Value.ConnectTimeout, logger, cancellationToken);
 
     public async ValueTask DisposeAsync()
     {
-        foreach (var link in _links.Values)
+        List<AgentLink> links;
+        lock (_links)
+        {
+            links = [.. _links.Values];
+            _links.Clear();
+        }
+        foreach (var link in links)
             await link.DisposeAsync();
-        _links.Clear();
-        _opening.Dispose();
+        foreach (var gate in _opening.Values)
+            gate.Dispose();
     }
 }
 

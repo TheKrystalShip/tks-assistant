@@ -28,9 +28,13 @@ RuntimeDirectory=tks-assistant
 RuntimeDirectoryMode=0700
 Environment=Harness__Listen=unix:/run/tks-assistant/harness.sock
 
-# The image daemon's socket: with it the assistant draws pictures. A host without the daemon sets
-# Images__Enabled=false in the env file and the tool is not offered.
+# The daemons' sockets. With the speech daemon (tks-voice) the assistant hears and speaks; with the image
+# daemon (tks-vision) it draws pictures; the card's broker (tks-gpu) says how its memory is divided. A host
+# without a daemon sets Speech__Enabled=false or Images__Enabled=false in the env file, and a broker nobody
+# answers for is a card the harness knows nothing of.
+Environment=Speech__SocketPath=/run/tks-voice/voice.sock
 Environment=Images__SocketPath=/run/tks-vision/vision.sock
+Environment=Card__SocketPath=/run/tks-gpu/gpu.sock
 
 # Conversations, memories and usage: one SQLite file in the state directory systemd creates owned by
 # the account above. 0700 because SQLite writes -wal and -shm beside its database.

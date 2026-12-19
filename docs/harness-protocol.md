@@ -45,7 +45,8 @@ No route takes a key. Where the harness listens decides who reaches it: on loopb
 a unix socket, the accounts its directory lets in, which is how a host shared with other accounts keeps them out.
 
 **No page in a browser.** A browser can reach loopback too: a page of any site may send a request there, and one whose
-name resolves to loopback may read the answer. Every request that carries an `Origin` header, or names in `Host` a host
+name resolves to loopback may read the answer. Every request that carries an `Origin` header or a `Sec-Fetch-Site`
+header (which a current browser sends on every request, a page's link or image included), or names in `Host` a host
 that is not a loopback name (`localhost`, a name under `.localhost`, a loopback address), is refused `403 not-local`
 before anything runs, on every route.
 
@@ -59,7 +60,7 @@ caller's.
 
 | Answer | When |
 |---|---|
-| `403 not-local` | the request carries an `Origin`, or names a host that is not this machine's loopback |
+| `403 not-local` | the request carries an `Origin` or a `Sec-Fetch-Site`, or names a host that is not this machine's loopback |
 | `400 agent-unknown` | the request names no agent, or one the harness does not serve |
 | `404` | a turn that does not exist, or that another person opened. The two answer alike |
 
@@ -199,15 +200,28 @@ them (§15).
 
 ## 3 · Agents and their profiles
 
-An agent is configured by id under `Assistant:Agents:<id>`: a display name, its MCP server's address (`Url`), and the
-headers its calls carry (§3.3). The agent's id is the key every conversation, memory line, approval, schedule and rule
+An agent is configured by id under `Assistant:Agents:<id>`: a display name and how its MCP server is reached, one of
+two ways.
+
+- **Over Streamable HTTP**, at its address (`Url`), each call carrying the headers the agent's configuration gives (§3.3).
+- **Over stdio**, as a program of the harness's machine (`Command`, with `Arguments`, `Environment` and a
+  `WorkingDirectory`). The harness starts it as its child when a call first needs it, and again when a call finds it has
+  exited, and ends it when the harness stops; its definition is read over the same process its calls use. What it writes
+  to standard error is logged. It inherits the harness's environment less the harness's own settings (every variable
+  whose name holds the configuration's `__` separator, and every `ASPNETCORE_` one), so no key the harness holds reaches
+  it, then takes its own `Environment`. It takes no headers and no header source: whoever runs the harness owns the
+  program, and the program answers its owner (`TheKrystalShip.Agent.Mcp.Core`'s `LocalOwner`).
+
+An agent configured with both, or with what its way does not take, stops the harness at start-up. A server that does
+not answer within `Assistant:ConnectTimeout` of being reached, or a program that does not start, fails the call that
+reached it: a tool call is an error the model reads, and a definition read records it as the agent's `problem`. The
+agent's id is the key every conversation, memory line, approval, schedule and rule
 of the agent is filed under. `GET /agents` answers `{ agents: [{ id, name, profileHash?, readAt?, problem?, memory? }] }`: `profileHash` is the agent's
 current profile, absent while no definition has been read, `readAt` when it was read, and `problem` why the last
 read failed.
 
-**The definition.** The harness reads an agent's definition from its server with the `assistant` client's own
-credentials for the product's audience, which name no person (`reference/assistant-mcp.md` is the contract of the
-server): the server's instructions, its tools with their annotations and settings, its skills, and the agent's
+**The definition.** The harness reads an agent's definition from its server with the headers of a call that acts for
+nobody (§3.3) (`reference/assistant-mcp.md` is the contract of the server): the server's instructions, its tools with their annotations and settings, its skills, and the agent's
 settings (steps, permission defaults, person fields, the mount of its files). It reads it when it starts and again
 when the server's `ttlMs` runs out, at most `Assistant:DefinitionTtlCap` later, and retries a failed read after
 `Assistant:DefinitionRetry`; a failed read leaves the profile read before in force. A tool the server marks hidden
@@ -268,7 +282,7 @@ definition's rules, without a switch's.
 Both are the operators': the front marks the caller with `X-Assistant-Operator`, and the harness refuses either without it
 (`403 forbidden`). Both are `503 agent-unavailable` before a definition is read.
 
-An agent with no `Url` has no server: an app that embeds the harness registers its profile in process
+An agent with neither a `Url` nor a `Command` has no server: an app that embeds the harness registers its profile in process
 (`profiles.register`, `docs/native-interface.md`) and runs the tools itself (§6).
 
 ### 3.1 Reply checks
@@ -1990,7 +2004,8 @@ is `404 not-found`; a command missing what it needs is `400 bad-request`.
 Speech is the harness's, like the model. The front never meets a speech engine: it asks the harness to
 read a turn aloud, to transcribe a recording, to scan a window for a trigger word or to say a line, and
 gets text or audio back. The harness is the speech daemon's one client, over the daemon's unix socket
-(`Speech:SocketPath`, `/run/tks-voice/voice.sock` by default; `Speech:Enabled`, on by default). The
+(`Speech:SocketPath`, such as `/run/tks-voice/voice.sock`; `Speech:Enabled`, on by default). With no socket named
+there is no speech. The
 daemon loads its models on demand and unloads them when idle.
 
 **Speech is an enhancement.** A host with speech turned off, no daemon socket, no model or no card

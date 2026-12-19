@@ -88,7 +88,7 @@ internal sealed class AgentDefinitions(
                     Name = configured.Name,
                     ProfileHash = before?.ProfileHash,
                     ReadAt = before?.ReadAt,
-                    Problem = ex is AgentRefusedException or InvalidOperationException or McpException or HttpRequestException or JsonException
+                    Problem = ex is AgentRefusedException or TimeoutException or IOException or InvalidOperationException or McpException or HttpRequestException or JsonException
                         ? ex.Message
                         : ex.GetType().Name,
                 };
@@ -118,7 +118,14 @@ internal sealed class AgentDefinitions(
     private async Task<(PluginProfile Profile, TimeSpan Ttl)> DefineAsync(string agent, AgentOptions configured, CancellationToken cancellationToken)
     {
         var opening = await headers.ForAgentAsync(agent, cancellationToken);
-        await using var link = await links.ConnectAsync(configured, opening, cancellationToken);
+
+        // A program's capabilities are those it started with, so its definition is read over the one connection its calls
+        // share, and reading it starts no second copy of it.
+        if (configured.IsProgram)
+            return await (await links.LinkAsync(agent, cancellationToken))
+                .RunAsync(new CallScope(opening), client => ReadAsync(client, agent, cancellationToken));
+
+        await using var link = await links.ConnectAsync(agent, opening, cancellationToken);
         return await link.RunAsync(new CallScope(opening), client => ReadAsync(client, agent, cancellationToken));
     }
 

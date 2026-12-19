@@ -183,7 +183,7 @@ internal sealed class DefinitionReader(
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
         !options.Value.Background
             ? Task.CompletedTask
-            : Task.WhenAll(options.Value.Agents.Where(a => !string.IsNullOrWhiteSpace(a.Value.Url)).Select(a => KeepAsync(a.Key, stoppingToken)));
+            : Task.WhenAll(options.Value.Agents.Where(a => a.Value.HasServer).Select(a => KeepAsync(a.Key, stoppingToken)));
 
     private async Task KeepAsync(string agent, CancellationToken cancellationToken)
     {

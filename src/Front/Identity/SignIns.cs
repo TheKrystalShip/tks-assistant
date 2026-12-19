@@ -11,7 +11,7 @@ namespace TheKrystalShip.Assistant.Front.Identity;
 
 /// <summary>
 /// The person a request is from, and the one agent it may reach. Everything here comes from a site's token and the
-/// exchange of it, never from the request's own words.
+/// exchange of it, or from the front's configuration when it signs nobody in, never from the request's own words.
 /// </summary>
 internal sealed class Caller
 {
@@ -19,26 +19,25 @@ internal sealed class Caller
 
     public required string DisplayName { get; init; }
 
-    /// <summary>The agent the site's token opens: the only agent this caller's requests reach.</summary>
+    /// <summary>The agent the request opens: the only agent this caller's requests reach.</summary>
     public required string Agent { get; init; }
 
     public required FrontAgentOptions AgentOptions { get; init; }
 
-    /// <summary>The person's <c>assistant</c> access token, handed to the harness to start their grant. Never logged.</summary>
-    public required string AssistantToken { get; init; }
+    /// <summary>
+    /// The person's <c>assistant</c> access token, which the front starts their grant with. Never logged. Null for the person
+    /// of a front that signs nobody in, who has no grant.
+    /// </summary>
+    public string? AssistantToken { get; init; }
 
-    public required IReadOnlySet<string> SiteActions { get; init; }
+    /// <summary>Whether the person may draw pictures.</summary>
+    public required bool MayDraw { get; init; }
 
-    public required IReadOnlySet<string> AssistantActions { get; init; }
+    /// <summary>Whether the person may see the models, and mark the knowledge and the tool switches as the operator.</summary>
+    public required bool MaySeeModels { get; init; }
 
-    /// <summary>Whether the <c>assistant</c> token lists the drawing action.</summary>
-    public bool MayDraw => AssistantActions.Contains(AssistantApplication.Draw);
-
-    /// <summary>Whether the <c>assistant</c> token lists the action of seeing the models.</summary>
-    public bool MaySeeModels => AssistantActions.Contains(AssistantApplication.Models);
-
-    /// <summary>Whether the site's token lists the agent's application's review action.</summary>
-    public bool MayReview => SiteActions.Contains(AgentOptions.ReviewAction);
+    /// <summary>Whether the person may read other people's conversations with the agent.</summary>
+    public required bool MayReview { get; init; }
 
     public override string ToString() => $"Caller {{ Subject = {Subject}, Agent = {Agent} }}";
 }
@@ -74,12 +73,12 @@ internal sealed class SignIns(AuthClient auth, IOptions<FrontOptions> options, T
             throw new SignInException(401, "unauthorized", "Sign in to use the assistant.");
 
         var caller = await ResolveTokenAsync(siteToken, cancellationToken);
-        if (!caller.SiteActions.Contains(caller.AgentOptions.UseAction))
+        if (!caller.MayUse)
             throw new SignInException(403, Relay.WireErrors.NotEntitled, "You may not use this assistant.");
-        return caller;
+        return caller.Caller;
     }
 
-    private async Task<Caller> ResolveTokenAsync(string siteToken, CancellationToken cancellationToken)
+    private async Task<SignedIn> ResolveTokenAsync(string siteToken, CancellationToken cancellationToken)
     {
         var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(siteToken)));
         if (Recall(key) is { } held)
@@ -107,10 +106,10 @@ internal sealed class SignIns(AuthClient auth, IOptions<FrontOptions> options, T
         }
     }
 
-    private Caller? Recall(string key) =>
+    private SignedIn? Recall(string key) =>
         _remembered.TryGetValue(key, out var held) && held.Until > clock.GetUtcNow() ? held.Caller : null;
 
-    private async Task<(Caller Caller, DateTimeOffset Until)> ExchangeAsync(string siteToken, CancellationToken cancellationToken)
+    private async Task<(SignedIn Caller, DateTimeOffset Until)> ExchangeAsync(string siteToken, CancellationToken cancellationToken)
     {
         var site = Claims(siteToken);
         Exchanged exchanged;
@@ -146,16 +145,21 @@ internal sealed class SignIns(AuthClient auth, IOptions<FrontOptions> options, T
             ? DateTimeOffset.FromUnixTimeSeconds(exp)
             : exchangeUntil;
 
-        return (new Caller
-        {
-            Subject = subject,
-            DisplayName = site.Name is { Length: > 0 } name ? name : site.PreferredUsername is { Length: > 0 } user ? user : subject,
-            Agent = agent.Key,
-            AgentOptions = agent.Value,
-            AssistantToken = exchanged.AssistantToken,
-            SiteActions = new HashSet<string>(site.Actions ?? [], StringComparer.Ordinal),
-            AssistantActions = new HashSet<string>(assistant.Actions ?? [], StringComparer.Ordinal),
-        }, until);
+        var siteActions = new HashSet<string>(site.Actions ?? [], StringComparer.Ordinal);
+        var assistantActions = new HashSet<string>(assistant.Actions ?? [], StringComparer.Ordinal);
+        return (new SignedIn(
+            new Caller
+            {
+                Subject = subject,
+                DisplayName = site.Name is { Length: > 0 } name ? name : site.PreferredUsername is { Length: > 0 } user ? user : subject,
+                Agent = agent.Key,
+                AgentOptions = agent.Value,
+                AssistantToken = exchanged.AssistantToken,
+                MayDraw = assistantActions.Contains(AssistantApplication.Draw),
+                MaySeeModels = assistantActions.Contains(AssistantApplication.Models),
+                MayReview = siteActions.Contains(agent.Value.ReviewAction),
+            },
+            siteActions.Contains(agent.Value.UseAction)), until);
     }
 
     // The claims of a compact JWT's payload; null when it is not one.
@@ -191,5 +195,8 @@ internal sealed class SignIns(AuthClient auth, IOptions<FrontOptions> options, T
             _remembered.TryRemove(oldest, out _);
     }
 
-    private sealed record Remembered(Caller Caller, DateTimeOffset Until);
+    private sealed record Remembered(SignedIn Caller, DateTimeOffset Until);
+
+    // The caller a token is, and whether its site's token opens the agent to them at all.
+    private sealed record SignedIn(Caller Caller, bool MayUse);
 }
