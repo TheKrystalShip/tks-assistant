@@ -1,4 +1,5 @@
-# Starts the assistant on this machine and keeps it running: the model server, the harness and the front, each started
+# Starts the assistant on this machine and keeps it running: the model server, the harness, the front and the speech
+# daemon (tks-voice, when it is installed in voice\), each started
 # again when it exits. Run by the scheduled task "TKS Assistant" (install.ps1) when the person signs in, so every program
 # runs in their own session: an agent the harness starts as its child, such as one that drives the desktop, runs there too.
 # Each program's output goes to logs\<name>.log beside this script, the previous run's kept as <name>.log.1.
@@ -10,15 +11,15 @@ $runLog = Join-Path $logs 'run.log'
 
 function Say([string] $line) { Add-Content -Path $runLog -Value ("{0:yyyy-MM-dd HH:mm:ss} {1}" -f (Get-Date), $line) }
 
-# settings.env: KEY=VALUE lines into this process's environment, which every program inherits. A model's path or the
-# page's directory that is not absolute is beside this script.
+# settings.env: KEY=VALUE lines into this process's environment, which every program inherits. A model's path, the
+# page's directory or the speech socket that is not absolute is beside this script.
 $settings = Join-Path $root 'settings.env'
 if (-not (Test-Path $settings)) { Say "No settings.env beside run.ps1; copy settings.env.example."; exit 1 }
 foreach ($line in Get-Content $settings) {
     if ($line -match '^\s*(#|$)') { continue }
     $name, $value = $line -split '=', 2
     $name = $name.Trim(); $value = $value.Trim()
-    if ($name -in 'LLAMA_ARG_MODEL', 'LLAMA_ARG_MMPROJ', 'LLAMA_ARG_SPEC_DRAFT_MODEL', 'Front__PageDirectory' -and -not [IO.Path]::IsPathRooted($value)) {
+    if ($name -in 'LLAMA_ARG_MODEL', 'LLAMA_ARG_MMPROJ', 'LLAMA_ARG_SPEC_DRAFT_MODEL', 'Front__PageDirectory', 'Speech__SocketPath', 'Speech__ModelPath', 'Speech__TurnModelPath', 'Speech__SpeechModelPath' -and -not [IO.Path]::IsPathRooted($value)) {
         $value = Join-Path $root $value
     }
     [Environment]::SetEnvironmentVariable($name, $value, 'Process')
@@ -31,7 +32,8 @@ $llamaFlags = '--jinja -r "</s>" -ngl 999 --cache-type-k q8_0 --cache-type-v q8_
 $programs = @(
     @{ Name = 'model-server'; File = Join-Path $root 'llama.cpp\llama-server.exe'; Arguments = $llamaFlags; Directory = Join-Path $root 'llama.cpp' },
     @{ Name = 'harness'; File = Join-Path $root 'harness\tks-assistant.exe'; Arguments = $null; Directory = Join-Path $root 'harness' },
-    @{ Name = 'front'; File = Join-Path $root 'front\tks-assistant-front.exe'; Arguments = $null; Directory = Join-Path $root 'front' }
+    @{ Name = 'front'; File = Join-Path $root 'front\tks-assistant-front.exe'; Arguments = $null; Directory = Join-Path $root 'front' },
+    @{ Name = 'voice'; File = Join-Path $root 'voice\tks-voice.exe'; Arguments = $null; Directory = Join-Path $root 'voice' }
 )
 
 function Start-Program($program) {
