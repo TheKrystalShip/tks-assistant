@@ -73,8 +73,8 @@ public sealed class AgentOptions
 
     /// <summary>
     /// Variables set in the program's environment, over the harness's own. The program inherits the harness's environment
-    /// less the harness's settings: every variable whose name holds the configuration's <c>__</c> separator, and every
-    /// <c>ASPNETCORE_</c> one, is left out, so the keys the harness holds never reach an agent.
+    /// less the harness's settings: every variable whose name holds the configuration's <c>__</c> separator after its first
+    /// character, and every <c>ASPNETCORE_</c> one, is left out, so the keys the harness holds never reach an agent.
     /// </summary>
     public Dictionary<string, string> Environment { get; set; } = new(StringComparer.Ordinal);
 

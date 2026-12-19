@@ -208,8 +208,8 @@ two ways.
   `WorkingDirectory`). The harness starts it as its child when a call first needs it, and again when a call finds it has
   exited, and ends it when the harness stops; its definition is read over the same process its calls use. What it writes
   to standard error is logged. It inherits the harness's environment less the harness's own settings (every variable
-  whose name holds the configuration's `__` separator, and every `ASPNETCORE_` one), so no key the harness holds reaches
-  it, then takes its own `Environment`. It takes no headers and no header source: whoever runs the harness owns the
+  whose name holds the configuration's `__` separator after its first character, and every `ASPNETCORE_` one), so no key
+  the harness holds reaches it, then takes its own `Environment`. It takes no headers and no header source: whoever runs the harness owns the
   program, and the program answers its owner (`TheKrystalShip.Agent.Mcp.Core`'s `LocalOwner`).
 
 An agent configured with both, or with what its way does not take, stops the harness at start-up. A server that does

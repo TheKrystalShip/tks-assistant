@@ -98,21 +98,41 @@ mkdir -p "$root/agent" && cp "$sample" "$root/agent/" && sample="$root/agent/age
 
 # The harness with nothing of a host's: its state goes to the account's profile (a home of the run's own), and the one
 # agent is the sample, started as its child.
+# Runs a program with the environment given and nothing else of this shell's: every exported variable is dropped first,
+# so a value (the model's key among them) is handed over in the environment and never on a command line.
+clean() {
+    local name
+    for name in $(compgen -e); do unset "$name" 2>/dev/null || true; done
+}
+
 start_harness() {
-    (cd "$bin/harness" && exec env -i PATH="$PATH" HOME="$home" USER="${USER:-}" \
-        Harness__Listen="$harness" \
-        Llm__Endpoint="$model" Llm__LlamaCpp__ApiKey="$(cat "$key_file")" Llm__Family="$family" Llm__Variant="$variant" \
-        Assistant__Agents__local__Name="This machine" Assistant__Agents__local__Command="$sample" \
-        ./tks-assistant >>"$root/logs/harness.log" 2>&1) &
+    (
+        cd "$bin/harness"
+        key="$(<"$key_file")"
+        path="$PATH" user="${USER:-}"
+        clean
+        export PATH="$path" HOME="$home" USER="$user"
+        export Harness__Listen="$harness"
+        export Llm__Endpoint="$model" Llm__LlamaCpp__ApiKey="$key" Llm__Family="$family" Llm__Variant="$variant"
+        export Assistant__Agents__local__Name="This machine" Assistant__Agents__local__Command="$sample"
+        exec ./tks-assistant >>"$root/logs/harness.log" 2>&1
+    ) &
     harness_pid=$!
     disown "$harness_pid" 2>/dev/null || true
     pids+=("$harness_pid")
 }
 
 start_harness
-(cd "$bin/front" && exec env -i PATH="$PATH" HOME="$home" USER="${USER:-}" \
-    Front__Listen="$front" Front__Harness__Address="$harness" Front__Agents__local__Origin="$site" \
-    ./tks-assistant-front >"$root/logs/front.log" 2>&1) &
+# The person's name is not the machine owner's, so a reply that names the owner read it from the program's tool.
+(
+    cd "$bin/front"
+    path="$PATH" user="${USER:-}"
+    clean
+    export PATH="$path" HOME="$home" USER="$user"
+    export Front__Listen="$front" Front__Harness__Address="$harness" Front__Agents__local__Origin="$site"
+    export Front__Person__DisplayName="Sam Tester"
+    exec ./tks-assistant-front >"$root/logs/front.log" 2>&1
+) &
 pids+=($!)
 (exec python3 -m http.server "$site_port" --bind 127.0.0.1 --directory "$root/site" >"$root/logs/site.log" 2>&1) &
 pids+=($!)

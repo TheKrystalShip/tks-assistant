@@ -156,13 +156,14 @@ internal sealed class AgentLink : IAsyncDisposable
     }
 
     // How the agent's program is started. Its environment is the harness's less the harness's own settings, which carry the
-    // keys of the model server and the search providers, then the agent's own variables. What it writes to standard error is
+    // keys of the model server and the search providers, then the agent's own variables. A setting is named with the
+    // configuration's "__" after its section; a name that begins with "__" is the session's (__GLX_VENDOR_LIBRARY_NAME), not one. What it writes to standard error is
     // its log, kept in the harness's.
     private static StdioClientTransportOptions ProgramOf(string id, AgentOptions agent, ILogger logger)
     {
         var environment = new Dictionary<string, string?>(StringComparer.Ordinal);
         foreach (var name in System.Environment.GetEnvironmentVariables().Keys.OfType<string>())
-            if (name.Contains("__", StringComparison.Ordinal) || name.StartsWith("ASPNETCORE_", StringComparison.OrdinalIgnoreCase))
+            if (name.IndexOf("__", 1, StringComparison.Ordinal) > 0 || name.StartsWith("ASPNETCORE_", StringComparison.OrdinalIgnoreCase))
                 environment[name] = null;
         foreach (var (name, value) in agent.Environment)
             environment[name] = value;

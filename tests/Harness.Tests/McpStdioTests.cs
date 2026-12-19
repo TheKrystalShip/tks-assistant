@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Harness.Assistant;
 using TheKrystalShip.Llm.Models;
+using TheKrystalShip.Testing;
 
 namespace TheKrystalShip.Harness.Tests;
 
@@ -123,6 +124,77 @@ public class McpStdioTests
         Programs().Should().ContainSingle().Which.Should().NotBe(first);
     }
 
+    [System.Runtime.InteropServices.DllImport("libc", SetLastError = true)]
+    private static extern int kill(int pid, int signal);
+
+    [System.Runtime.InteropServices.DllImport("libc", SetLastError = true)]
+    private static extern int ioctl(int fd, ulong request, out int count);
+
+    private const int SigStop = 19;
+    private const ulong FionRead = 0x541B;
+
+    // How many bytes wait unread in the program's standard input: the end of its pipe this process writes to.
+    private static int Unread(int pid)
+    {
+        var pipe = new FileInfo($"/proc/{pid}/fd/0").LinkTarget;
+        foreach (var fd in Directory.EnumerateFiles("/proc/self/fd"))
+            if (new FileInfo(fd).LinkTarget == pipe && int.TryParse(Path.GetFileName(fd), out var own) && ioctl(own, FionRead, out var count) == 0)
+                return count;
+        return 0;
+    }
+
+    [Fact]
+    public async Task A_program_that_dies_during_a_call_is_an_error_the_model_reads_and_the_next_call_starts_it_again()
+    {
+        await using var harness = Harness();
+        var hash = await ReadyAsync(harness);
+        var first = Programs().Single();
+
+        // Stopped, the program holds the call unanswered until it is killed under it.
+        kill(first, SigStop).Should().Be(0);
+        harness.Scheduler.Enqueue(Steps.Call(("what_time", "{}")), Steps.Say("It could not be read."));
+        await using (var stream = await harness.OpenTurnAsync(hash, "m1", "What time is it?", "c1", agent: Agent))
+        {
+            await stream.UntilAsync("tool.started");
+            await Eventually.Holds(() => Unread(first) > 0, "the call waits in the stopped program's input");
+            using (var running = Process.GetProcessById(first))
+            {
+                running.Kill();
+                await running.WaitForExitAsync();
+            }
+            await stream.ReadToEndAsync();
+        }
+        var failed = harness.Scheduler.Requests.Last().Messages.Last(m => m.Role == LlmRole.Tool).Content;
+
+        var result = await AskTheTimeAsync(harness, hash, "m2");
+
+        failed.Should().Contain("The what_time tool could not be reached").And.NotContain(Environment.UserName);
+        result.Should().Contain(Environment.UserName);
+        Programs().Should().ContainSingle().Which.Should().NotBe(first);
+    }
+
+    [Fact]
+    public async Task A_program_that_never_answers_is_the_agent_s_problem_once_the_connect_times_out_and_is_ended()
+    {
+        var marker = "agent-hang-" + Guid.NewGuid().ToString("N");
+        await using var harness = Harness(s =>
+        {
+            s["Assistant:ConnectTimeout"] = "00:00:01";
+            s[$"Assistant:Agents:{Agent}:Command"] = "/bin/sh";
+            s[$"Assistant:Agents:{Agent}:Arguments:0"] = "-c";
+            s[$"Assistant:Agents:{Agent}:Arguments:1"] = $"exec sleep 600 # {marker}";
+        });
+
+        var info = await harness.Services.GetRequiredService<AgentDefinitions>().ReadAsync(Agent, CancellationToken.None);
+
+        info.Problem.Should().Contain("did not answer within 1 seconds");
+        Directory.EnumerateDirectories("/proc")
+            .Select(d => int.TryParse(Path.GetFileName(d), out var pid) ? pid : 0)
+            .Where(pid => pid > 0 && ParentOf(pid) == Environment.ProcessId)
+            .Select(pid => (pid, Command: File.Exists($"/proc/{pid}/cmdline") ? CommandOf(pid) : ""))
+            .Should().NotContain(p => p.Command == "sleep");
+    }
+
     [Fact]
     public async Task Stopping_the_harness_ends_its_program()
     {
@@ -152,6 +224,7 @@ public class McpStdioTests
     {
         var written = Path.Combine(Path.GetTempPath(), "agent-env-" + Guid.NewGuid().ToString("N"));
         Environment.SetEnvironmentVariable("TksStdioTests__Probe", "a setting of the harness's");
+        Environment.SetEnvironmentVariable("__TKS_STDIO_TESTS_SESSION", "a variable of the session's");
         try
         {
             await using var harness = Harness(s =>
@@ -169,10 +242,12 @@ public class McpStdioTests
             environment.Should().Contain($"SAMPLE={Sample}");
             environment.Should().Contain(l => l.StartsWith("PATH=", StringComparison.Ordinal));
             environment.Should().NotContain(l => l.StartsWith("TksStdioTests__Probe=", StringComparison.Ordinal));
+            environment.Should().Contain("__TKS_STDIO_TESTS_SESSION=a variable of the session's");
         }
         finally
         {
             Environment.SetEnvironmentVariable("TksStdioTests__Probe", null);
+            Environment.SetEnvironmentVariable("__TKS_STDIO_TESTS_SESSION", null);
             File.Delete(written);
         }
     }
