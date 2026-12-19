@@ -16,7 +16,7 @@ namespace TheKrystalShip.Harness.Native.Tests;
 /// LiteRT-LM provider, with the engine scripted: a profile registered, a turn run to its tool call, the call
 /// answered, the turn's reply read.
 /// </summary>
-public sealed class NativeCallTests : IDisposable
+public sealed class NativeCallTests : IAsyncLifetime
 {
     private const string Plugin = "pocket";
 
@@ -43,11 +43,9 @@ public sealed class NativeCallTests : IDisposable
         NativeCalls.ToolSwitches = _services.GetRequiredService<Profiles.ToolSwitchBook>();
     }
 
-    public void Dispose()
-    {
-        _services.Dispose();
-        Directory.Delete(_root, recursive: true);
-    }
+    public Task InitializeAsync() => Task.CompletedTask;
+
+    public Task DisposeAsync() => NativeHarnessEnd.EndAsync(_services, _root);
 
     private static PluginProfile Profile() => new()
     {

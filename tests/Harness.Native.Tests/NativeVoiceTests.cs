@@ -15,7 +15,7 @@ namespace TheKrystalShip.Harness.Native.Tests;
 /// text, and the session's frames among <c>signals.next</c>. The app's process is the session's life, so none of it ends by
 /// the clock.
 /// </summary>
-public sealed class NativeVoiceTests : IDisposable
+public sealed class NativeVoiceTests : IAsyncLifetime
 {
     private const string Plugin = "pocket";
     private const string Subject = "owner";
@@ -43,11 +43,9 @@ public sealed class NativeVoiceTests : IDisposable
         NativeCalls.Voice.Listen();
     }
 
-    public void Dispose()
-    {
-        _services.Dispose();
-        Directory.Delete(_root, recursive: true);
-    }
+    public Task InitializeAsync() => Task.CompletedTask;
+
+    public Task DisposeAsync() => NativeHarnessEnd.EndAsync(_services, _root);
 
     private async Task<TReply> CallAsync<TCall, TReply>(string method, TCall call, JsonTypeInfo<TCall> request, JsonTypeInfo<TReply> reply) =>
         JsonSerializer.Deserialize(await NativeCalls.Dispatch(_harness, method, JsonSerializer.Serialize(call, request)), reply)!;
@@ -79,21 +77,13 @@ public sealed class NativeVoiceTests : IDisposable
         return registered.Hash!;
     }
 
-    // Runs a turn the session opened to its end in the app, and answers its reply. The turn's work goes on past its last frame
-    // (what its end records, then its memory review), so the test waits for the end's work.changed and for the review before
-    // it ends: its teardown removes the state directory that work writes in.
-    private async Task<string> RunToEndAsync(string turnId)
+    // The reply of a turn the session opened, as the app reads it in the turn's frames.
+    private async Task<string> ReplyOfAsync(string turnId)
     {
         var reader = (await CallAsync("turns.follow", new FollowCall(Plugin, turnId, 0), NativeJsonContext.Default.FollowCall, NativeJsonContext.Default.FollowReply)).Reader!.Value;
         var frames = new List<TurnFrame>();
         while (frames.All(f => f.Event != FrameTypes.TurnFinal))
             frames.AddRange((await CallAsync("turns.next", new NextCall(reader, 20000), NativeJsonContext.Default.NextCall, NativeJsonContext.Default.NextReply)).Frames!);
-
-        var signals = new List<HarnessSignal>();
-        while (!signals.Any(s => s.Type == SignalTypes.WorkChanged && s.Plugin == Plugin))
-            signals.AddRange((await CallAsync("signals.next", new SignalsCall(20000), NativeJsonContext.Default.SignalsCall, NativeJsonContext.Default.SignalsReply)).Signals!);
-        await _harness.ReviewsIdleAsync();
-
         return JsonSerializer.Deserialize(frames.Single(f => f.Event == FrameTypes.TurnFinal).Json, AgentContractsJsonContext.Default.TurnFinalFrame)!.Text;
     }
 
@@ -133,7 +123,7 @@ public sealed class NativeVoiceTests : IDisposable
         turn.Became.Should().Be(VoiceBecame.Turn);
         turn.Say.Should().BeNull();
 
-        (await RunToEndAsync(turn.TurnId!)).Should().Be("It is half past nine.");
+        (await ReplyOfAsync(turn.TurnId!)).Should().Be("It is half past nine.");
     }
 
     [Fact]
@@ -206,7 +196,7 @@ public sealed class NativeVoiceTests : IDisposable
         var settled = (await HearAsync(new VoiceUtterance { Continues = turn.UtteranceId })).Outcome!;
         (settled.Became, settled.TurnId, settled.Provisional).Should().Be((VoiceBecame.Settled, turn.TurnId, false));
 
-        (await RunToEndAsync(turn.TurnId!)).Should().Be("It is half past nine.");
+        (await ReplyOfAsync(turn.TurnId!)).Should().Be("It is half past nine.");
     }
 
     [Fact]

@@ -308,7 +308,7 @@ internal sealed class TurnManager : IDisposable
             Source = turn.Source,
         });
         Subagents?.Notify(plugin, turn.ConversationKey);
-        _ = Task.Run(() => RunAsync(turn, lane));
+        Track(Task.Run(() => RunAsync(turn, lane)));
         return new Admission(turn, true, false);
     }
 
@@ -830,6 +830,40 @@ internal sealed class TurnManager : IDisposable
     /// <summary>Completes when no memory review is running or due to start.</summary>
     public Task ReviewsIdleAsync() => _review?.IdleAsync() ?? Task.CompletedTask;
 
+    // Each admitted turn's run and each settle its end starts, until they complete.
+    private readonly Lock _runsGate = new();
+    private readonly List<Task> _runs = [];
+
+    private void Track(Task run)
+    {
+        lock (_runsGate)
+        {
+            _runs.RemoveAll(t => t.IsCompleted);
+            _runs.Add(run);
+        }
+    }
+
+    /// <summary>
+    /// Completes when no turn is running or waiting in its lane, and the work each turn's end does is over: its report to a
+    /// parent, its memory review and its settle. A turn admitted meanwhile is waited for too.
+    /// </summary>
+    public async Task TurnsIdleAsync()
+    {
+        while (true)
+        {
+            Task[] pending;
+            lock (_runsGate)
+            {
+                _runs.RemoveAll(t => t.IsCompleted);
+                pending = [.. _runs];
+            }
+
+            if (pending.Length == 0)
+                return;
+            await Task.WhenAll(pending);
+        }
+    }
+
     /// <summary>The time on the harness's clock.</summary>
     public DateTimeOffset Now => _clock.GetUtcNow();
 
@@ -944,7 +978,7 @@ internal sealed class TurnManager : IDisposable
                 await monitors.WatchOnAsync(turn.Plugin, turn.Request.Person.Subject, monitorSource.Id, CancellationToken.None);
             WorkChanged?.Invoke(turn.Plugin);
             if (turn.Attended && Settled is { } settled)
-                _ = SettleAsync(turn, reviewed, settled);
+                Track(SettleAsync(turn, reviewed, settled));
             RetainAudio(turn);
             _ = RetireAsync(turn);
         }

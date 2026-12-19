@@ -447,6 +447,12 @@ public sealed class LocalHarness
     public Task ReviewsIdleAsync() => _turns.ReviewsIdleAsync();
 
     /// <summary>
+    /// Completes when no turn is running or waiting, and the work each one's end does (its report, its memory review, its
+    /// settle) is over.
+    /// </summary>
+    public Task TurnsIdleAsync() => _turns.TurnsIdleAsync();
+
+    /// <summary>
     /// Lists a person's conversations under the plugin. A hidden conversation is left out unless
     /// <paramref name="includeHidden"/> is set, and then it is listed with <see cref="ConversationInfo.Hidden"/> set.
     /// </summary>

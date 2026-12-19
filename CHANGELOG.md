@@ -3,6 +3,14 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 17.7.0, Harness.Native 13.6.0: the turns are idle once every turn's end is over
+
+- `LocalHarness.TurnsIdleAsync` completes once no turn is running or waiting in its lane and the work each turn's end does
+  is over: what it records, its report to a parent, its memory review and its settle. A turn admitted meanwhile is waited
+  for too. The turn manager keeps each admitted turn's run and each settle until they complete.
+- The native tests end through it: a test waits for every turn it opened, its end's work included, before the harness is
+  disposed and the test's state directory deleted.
+
 ## TheKrystalShip.Assistant.Front 2.5.0, Harness 17.6.0, Harness.Native 13.5.0, Agent.Contracts 10.5.0: a site reads its own agent, and the memory switch's code is hyphenated
 
 - The front answers `GET /agent`: the harness's `AgentInfo` of the agent the caller's token reaches, and nothing of any

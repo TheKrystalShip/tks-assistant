@@ -21,7 +21,7 @@ namespace TheKrystalShip.Harness.Native.Tests;
 /// signals that say what changed, the notices a person is owed, and the work a sub-agent's turns add, over the harness core on
 /// a clock the test owns and an engine it scripts.
 /// </summary>
-public sealed class NativeClockTests : IDisposable
+public sealed class NativeClockTests : IAsyncLifetime
 {
     private const string Plugin = "pocket";
     private const string Subject = "owner";
@@ -47,11 +47,9 @@ public sealed class NativeClockTests : IDisposable
         _harness = _services.GetRequiredService<LocalHarness>();
     }
 
-    public void Dispose()
-    {
-        _services.Dispose();
-        Directory.Delete(_root, recursive: true);
-    }
+    public Task InitializeAsync() => Task.CompletedTask;
+
+    public Task DisposeAsync() => NativeHarnessEnd.EndAsync(_services, _root);
 
     private async Task<TReply> CallAsync<TCall, TReply>(string method, TCall call, JsonTypeInfo<TCall> request, JsonTypeInfo<TReply> reply) =>
         JsonSerializer.Deserialize(await NativeCalls.Dispatch(_harness, method, JsonSerializer.Serialize(call, request)), reply)!;
@@ -341,9 +339,29 @@ public sealed class NativeClockTests : IDisposable
             await RunToEndAsync(turn);
 
         _engine.MaxActive.Should().Be(1, "the phone has one engine");
-        // A report is put in the parent's inbox as its child's turn leaves the lane, just after the turn's last frame.
-        await Eventually.Holds(async () => (await InboxAsync("c1")).Count == children, "every child has reported");
-        (await InboxAsync("c1")).Should().OnlyContain(i => i.MessageId.StartsWith("report_", StringComparison.Ordinal));
+        // A report is put in the parent's inbox as its child's turn leaves the lane, just after the turn's last frame: the
+        // turns are idle once it is there.
+        await _harness.TurnsIdleAsync();
+        var reports = await InboxAsync("c1");
+        reports.Should().HaveCount(children);
+        reports.Should().OnlyContain(i => i.MessageId.StartsWith("report_", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task TheTurnsAreIdle_OnlyOnceATurnHasEnded()
+    {
+        await RegisterAsync();
+        _engine.Gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _engine.Answers.Enqueue([new(Text: "Done."), new(Done: true, PromptTokens: 90, ResponseTokens: 2)]);
+        await StartMessageAsync("c1", "m1", "hello");
+        await Eventually.Holds(() => _engine.Started == 1, "the turn has the engine");
+
+        var idle = _harness.TurnsIdleAsync();
+        idle.IsCompleted.Should().BeFalse("the turn is held at the engine's gate");
+
+        _engine.Gate.SetResult();
+        await idle;
+        (await WorkAsync()).Running.Should().BeEmpty();
     }
 
     private async Task<CheckAnswerReply> AnswerCheckAsync(string inputId, string text, bool failed = false) =>
