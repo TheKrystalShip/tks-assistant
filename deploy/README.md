@@ -109,8 +109,13 @@ One folder holds everything, the scripts of `windows/` beside it:
 | `harness\`, `front\` | `dotnet publish -r win-x64` of `src/Harness` and `src/Front` |
 | `page\` | `page/dist`, the chat page the front serves at its own address |
 | `agents\` | the programs the harness starts as agents |
+| `voice\`, `voice-models\` | `dotnet publish -r win-x64` of tks-voice's daemon, and the models its settings name |
 | `settings.env` | from `settings.env.example`: `KEY=VALUE` lines every program reads from its environment |
 | `logs\` | each program's output, and `run.log`, what `run.ps1` started and restarted |
+
+Speech runs on the processor (`Speech__UseGpu=false`, `Speech__SpeakUseGpu=false`): the card is the model's, and with
+it loaded beside a desktop's own use there is no room left for speech's models. The daemon stays loaded
+(`Speech__IdleMinutes=0`), since nothing starts it on the first request as systemd's socket does.
 
 `install.ps1` registers the scheduled task "TKS Assistant", which runs `run.ps1` with no window when the person signs
 in, in their session and never elevated; `Start-ScheduledTask "TKS Assistant"` starts it at once. `run.ps1` starts each
