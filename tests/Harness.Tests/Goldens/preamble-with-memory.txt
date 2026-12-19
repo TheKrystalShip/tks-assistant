@@ -1,0 +1,10 @@
+<memory>
+Each line below is a memory of something important about the person, saved in an earlier conversation with the 'remember' tool. The date after a line is the day it was saved: newer lines come first, and an older line may no longer hold. Use a line when it bears on the request. If a line disagrees with the <person> block below, trust <person>. If the person says a line is wrong, remove it with the 'forget' tool.
+- Lives on Carrer Nou. (saved Friday 2026-10-09)
+Each title below is something the person kept, such as a screenshot, a document or a note. Only its title is shown here. Before saying you do not know something the person may have kept, read it with the 'recall' tool.
+- The boiler's receipt
+</memory>
+<person>
+Each line below is something the person added about themselves. It is true: answer from it and never ask for what is here. If a line in <memory> disagrees, this block is right. Follow what it says about your replies (their length, the units, the clock).
+- home: Carrer Major 3, Girona
+</person>

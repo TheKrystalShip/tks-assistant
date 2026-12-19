@@ -74,8 +74,7 @@ public sealed class MemoryMatches(IMemoryStore memories, MemorySearch search, Em
             return MemoryMatchResult.None;
 
         await knowledge.FolderAsync(plugin, cancellationToken);
-        var found = await engine.SearchKnowledgeAsync(
-            new KnowledgeSearchRequest(plugin, message, limit) { Replayed = [.. above?.Keys ?? []] }, cancellationToken);
+        var found = await engine.SearchKnowledgeAsync(KnowledgeRequest(plugin, message, limit, above), cancellationToken);
         if (found.Passages.Count == 0 && found.Files.Count == 0)
             return MemoryMatchResult.None;
 
@@ -118,6 +117,14 @@ public sealed class MemoryMatches(IMemoryStore memories, MemorySearch search, Em
 
         return new MemoryMatchResult(text.ToString().TrimEnd('\n'), used);
     }
+
+    /// <summary>
+    /// The engine's search beside <paramref name="message"/> for <paramref name="plugin"/>'s knowledge: at most
+    /// <paramref name="limit"/> passages, without the sections the conversation still replays (<paramref name="above"/>).
+    /// </summary>
+    internal static KnowledgeSearchRequest KnowledgeRequest(
+        string plugin, string message, int limit, IReadOnlyDictionary<string, DateTimeOffset>? above) =>
+        new(plugin, message, limit) { Replayed = [.. above?.Keys ?? []] };
 
     /// <summary>The opening of the lines for files of the agent's knowledge.</summary>
     internal const string FilesLead = "Files of this assistant's knowledge that may bear on this message; open one with the read tool.";

@@ -1,0 +1,14 @@
+owner=kgsm
+text=Friends cannot join my Valheim server
+limit=2
+collections=[]
+fileLimit=null
+replayed=[file:3,passage:7]
+
+owner=kgsm
+text=list my servers
+limit=3
+collections=[]
+fileLimit=null
+replayed=[]
+
