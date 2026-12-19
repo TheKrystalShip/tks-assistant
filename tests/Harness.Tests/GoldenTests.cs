@@ -19,9 +19,9 @@ using TheKrystalShip.Llm.Profiles;
 namespace TheKrystalShip.Harness.Tests;
 
 /// <summary>
-/// What an agent whose definition sets none of the knowledge's or the memory's settings is given, recorded from the
-/// code before those settings existed: its profile's hash, its base prompt as composed, the blocks before its
-/// conversation, and the engine's search beside its message. Each holds unchanged for every such agent.
+/// What an agent whose definition sets none of the knowledge's or the memory's settings is given: its profile's hash, its
+/// base prompt as composed, the blocks before its conversation, and the engine's search beside its message, each held to
+/// its golden.
 /// </summary>
 public class GoldenTests
 {
