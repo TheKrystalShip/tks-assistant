@@ -50,6 +50,7 @@ internal sealed class FrontRelay(
         foreach (var route in RelayRoutes.All)
             routes.MapMethods(route.Pattern, [route.Method], Authed((http, caller) => RelayAsync(http, caller, route)));
 
+        Map(routes, "GET", "/agent", AgentAsync);
         Map(routes, "POST", "/turn", TurnAsync);
         Map(routes, "GET", "/turns/{turnId}/events", TurnEventsAsync);
         Map(routes, "DELETE", "/turns/{turnId}", CancelTurnAsync);
@@ -102,6 +103,18 @@ internal sealed class FrontRelay(
         await grants.EnsureAsync(caller, http.RequestAborted);
         watcher.Seen(caller.Agent, caller.Subject);
         return caller;
+    }
+
+    // ---- the caller's agent -------------------------------------------------------------------
+
+    // What the harness holds of the agent the caller's site reaches, and nothing of any other agent: what a site's chat reads
+    // of the assistant it talks to. Why the harness's last read of the definition failed is the operators', so it is left out.
+    private async Task AgentAsync(HttpContext http, Caller caller)
+    {
+        var list = await harness.AgentsAsync(http.RequestAborted);
+        if (list.Agents.FirstOrDefault(a => a.Id == caller.Agent) is not { } agent)
+            throw new HarnessException(StatusCodes.Status503ServiceUnavailable, HarnessErrors.AgentUnavailable, $"The harness does not serve {caller.Agent}.");
+        await WriteJsonAsync(http.Response, StatusCodes.Status200OK, agent with { Problem = null }, Contracts.AgentInfo);
     }
 
     // ---- relayed routes -----------------------------------------------------------------------

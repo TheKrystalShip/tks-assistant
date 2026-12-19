@@ -57,6 +57,42 @@ public class RelayTests
     }
 
     [Fact]
+    public async Task The_agent_route_answers_the_callers_own_agent_alone_without_the_harnesss_read_problem()
+    {
+        await using var fx = new FrontFixture();
+        fx.Harness.Answer("GET", "/agents", 200, JsonSerializer.Serialize(
+            new AgentList
+            {
+                Agents =
+                [
+                    new AgentInfo { Id = "kgsm", Name = "KGSM", Application = "kgsm", ProfileHash = "k1" },
+                    new AgentInfo { Id = "galley", Name = "Galley", Application = "galley", ProfileHash = "g1", Problem = "connection refused (127.0.0.1:5191)", Memory = false },
+                ],
+            },
+            AgentContractsJsonContext.Default.AgentList));
+
+        var galley = await fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience)).GetAsync("/agent?agent=kgsm");
+        var kgsm = await fx.Client(fx.Auth.Site("una", FrontFixture.KgsmAudience)).GetAsync("/agent");
+
+        galley.StatusCode.Should().Be(HttpStatusCode.OK);
+        var text = await galley.Content.ReadAsStringAsync();
+        text.Should().Be("""{"id":"galley","name":"Galley","application":"galley","profileHash":"g1","memory":false}""");
+        (await kgsm.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.AgentInfo))!.Should()
+            .Match<AgentInfo>(a => a.Id == "kgsm" && a.Memory == null);
+    }
+
+    [Fact]
+    public async Task The_agent_route_of_an_agent_the_harness_does_not_serve_says_the_assistant_is_unavailable()
+    {
+        await using var fx = new FrontFixture();
+        fx.Harness.Answer("GET", "/agents", 200, """{"agents":[]}""");
+
+        var response = await fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience)).GetAsync("/agent");
+
+        response.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+    }
+
+    [Fact]
     public async Task Another_products_token_reaches_that_products_agent_and_nothing_of_the_first()
     {
         await using var fx = new FrontFixture();

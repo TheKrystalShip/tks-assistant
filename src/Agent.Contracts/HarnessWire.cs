@@ -451,7 +451,7 @@ public static class HarnessErrors
     public const string VoiceClosed = "voice-closed";
 
     /// <summary>The agent's definition turns the person's memory off, so nothing new is written to it.</summary>
-    public const string MemoryOff = "memory_off";
+    public const string MemoryOff = "memory-off";
 
     /// <summary>The conversation, turn record, memory or command named in the route does not exist for this plugin and person.</summary>
     public const string NotFound = "not-found";

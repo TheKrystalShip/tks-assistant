@@ -35,6 +35,11 @@ route. A bearer token is the only credential: no cookie is read, and no credenti
 harness holds the definition of every configured agent (of one, with `?agent=<id>`), and `agents` maps each agent's id
 to the hash of the profile the harness runs it under, absent while it holds none.
 
+`GET /agent` answers `{ id, name, application, profileHash?, readAt?, memory? }`: the harness's `AgentInfo` of the agent
+the caller's token reaches, and nothing of any other, with `problem` (why the harness's last read of the definition
+failed) left out. `memory` is written only as `false`, for an agent whose definition turns the person's memory off: a
+chat offers no memory page for it. While the harness serves no such agent it answers `503`.
+
 This document covers the **turn** (`POST /turn`) with its **attachments**, **cancel** and **reattach**, the
 **conversations**, **memory**, the person's **profile**, the **commands**, what a person does when the assistant
 asks before it acts (**answering an ask**, `/turns/{turnId}/permissions/{requestId}`, and the **saved approvals**,

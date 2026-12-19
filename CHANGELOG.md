@@ -3,6 +3,15 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Assistant.Front 2.5.0, Harness 17.6.0, Harness.Native 13.5.0, Agent.Contracts 10.5.0: a site reads its own agent, and the memory switch's code is hyphenated
+
+- The front answers `GET /agent`: the harness's `AgentInfo` of the agent the caller's token reaches, and nothing of any
+  other agent, with `problem` left out; `503` while the harness serves no such agent. A site's chat reads `memory: false`
+  there and offers no memory page.
+- `HarnessErrors.MemoryOff` is `memory-off`, as every other code is written: `PUT /memories/{key}` and the native
+  `memories.write` answer it for an agent whose definition turns the memory off.
+- `docs/wire-contract.md` writes the route out.
+
 ## TheKrystalShip.Harness 17.5.0, Harness.Native 13.4.0, Llm 31.5.0, Agent.Contracts 10.4.0, Agent.Mcp 3.3.0: the knowledge cut, the memory switch, a directory's name, and grep ignoring case
 
 - **The knowledge cut.** An agent's definition (`AgentSettings.Knowledge`, `PluginProfile.Knowledge`, the type
