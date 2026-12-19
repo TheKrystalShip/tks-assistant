@@ -113,12 +113,14 @@ One folder holds everything, the scripts of `windows/` beside it:
 | `settings.env` | from `settings.env.example`: `KEY=VALUE` lines every program reads from its environment |
 | `logs\` | each program's output, and `run.log`, what `run.ps1` started and restarted |
 
-Speech runs on the processor (`Speech__UseGpu=false`, `Speech__SpeakUseGpu=false`): the card is the model's, and with
-it loaded beside a desktop's own use there is no room left for speech's models. The daemon stays loaded
-(`Speech__IdleMinutes=0`), since nothing starts it on the first request as systemd's socket does.
+The model server runs one slot: one person holds one conversation at a time. Whisper hears on the card beside it, with
+llama.cpp's cuBLAS; Kokoro speaks on the processor. The speech daemon stays loaded (`Speech__IdleMinutes=0`), since
+nothing starts it on the first request as systemd's socket does.
 
-`install.ps1` registers the scheduled task "TKS Assistant", which runs `run.ps1` with no window when the person signs
-in, in their session and never elevated; `Start-ScheduledTask "TKS Assistant"` starts it at once. `run.ps1` starts each
-program and starts it again when it exits. `stop.ps1` stops them all, and `uninstall.ps1` stops them and removes the
-task. The chat is at `http://127.0.0.1:8083`, and the harness keeps its state in `%LOCALAPPDATA%\tks-assistant`.
+`install.ps1` registers the scheduled task "TKS Assistant", which runs `run.ps1` with no window in the signed-in session,
+never elevated and only when asked, and puts the shortcut "TKS Assistant" on the desktop. The shortcut opens
+`assistant.ps1`'s menu (start, stop, open the chat, status), which also takes `start`, `stop`, `status` and `open` as a
+command. `run.ps1` starts each program and starts it again when it exits; `stop.ps1` stops them all, and `uninstall.ps1`
+stops them and removes the task and the shortcut. `check.ps1` checks a running install. The chat is at
+`http://127.0.0.1:8083`, and the harness keeps its state in `%LOCALAPPDATA%\tks-assistant`.
 

@@ -1,8 +1,8 @@
 # Starts the assistant on this machine and keeps it running: the model server, the harness, the front and the speech
-# daemon (tks-voice, when it is installed in voice\), each started
-# again when it exits. Run by the scheduled task "TKS Assistant" (install.ps1) when the person signs in, so every program
-# runs in their own session: an agent the harness starts as its child, such as one that drives the desktop, runs there too.
-# Each program's output goes to logs\<name>.log beside this script, the previous run's kept as <name>.log.1.
+# daemon (tks-voice, when it is installed in voice\), each started again when it exits. Run by the scheduled task
+# "TKS Assistant" (install.ps1) when the person starts the assistant (assistant.ps1), so every program runs in their own
+# session: an agent the harness starts as its child, such as one that drives the desktop, runs there too. Each program's
+# output goes to logs\<name>.log beside this script, the previous run's kept as <name>.log.1.
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $logs = Join-Path $root 'logs'
@@ -24,6 +24,10 @@ foreach ($line in Get-Content $settings) {
     }
     [Environment]::SetEnvironmentVariable($name, $value, 'Process')
 }
+
+# llama.cpp's CUDA runtime (cuBLAS, cudart) beside its server is the one on this computer, and whisper's CUDA build
+# in the speech daemon loads the same libraries: the folder is on every program's search path.
+[Environment]::SetEnvironmentVariable('PATH', (Join-Path $root 'llama.cpp') + ';' + $env:PATH, 'Process')
 
 # The model server's key, made once beside this script: llama-server answers any page's origin, so without a key every
 # site open in a browser on this computer could use the model. The harness presents it; nothing else is given it.
