@@ -118,6 +118,8 @@ internal sealed class AgentToolDispatcher(
 
             // The loop answers the file tools beside the turn's measuring dispatcher, so what they report is noted here.
             MeasuredValues.Note(output.Summary);
+            if (output.Images is { Count: > 0 })
+                MeasuredValues.NotePictures();
             memoryReads?.Note(call, output);
             if (call.Name.Name is FileTools.Write or FileTools.Edit)
                 MeasuredValues.NoteChange(made: !output.IsError);
@@ -412,7 +414,12 @@ internal sealed class AgentToolDispatcher(
             cancellationToken);
 
     private Task RunAsync(ToolCall pending, Func<IAgentCallSession, Task<AgentCallResult>> run, CancellationToken cancellationToken) =>
-        RunAsync(pending, async (IAgentCallSession session) => PostOf(await WithKnowledgeAsync(await run(session), cancellationToken), 0), cancellationToken);
+        RunAsync(pending, async (IAgentCallSession session) =>
+        {
+            var result = await WithKnowledgeAsync(await run(session), cancellationToken);
+            pending.Pictures = result.Images;
+            return PostOf(result, 0);
+        }, cancellationToken);
 
     // A result that names a subject of the agent's reference notes is followed by them: the agent knows which subject a
     // call is about (the game a server runs), and the harness keeps the notes.

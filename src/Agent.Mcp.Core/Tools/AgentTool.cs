@@ -191,7 +191,10 @@ public abstract class AgentTool : McpServerTool
     {
         var result = new CallToolResult
         {
-            Content = [new TextContentBlock { Text = outcome.Content }],
+            Content = [
+                new TextContentBlock { Text = outcome.Content },
+                .. outcome.Pictures.Select(picture => ImageContentBlock.FromBytes(picture.Bytes, picture.MimeType)),
+            ],
             IsError = outcome.IsError ? true : null,
         };
         if (outcome.Structured is { } structured)

@@ -36,6 +36,9 @@ public sealed record ToolOutcome
     /// <summary>The subject of the agent's reference notes the harness puts after the text.</summary>
     public KnowledgeReference? Knowledge { get; private init; }
 
+    /// <summary>The pictures the model is shown after the text, each a PNG or a JPEG.</summary>
+    public IReadOnlyList<ToolPicture> Pictures { get; private init; } = [];
+
     /// <summary>A result the model reads as text.</summary>
     public static ToolOutcome Text(string text) => new() { Content = text };
 
@@ -63,6 +66,13 @@ public sealed record ToolOutcome
         string subject, string? about = null, IReadOnlyDictionary<string, string>? replace = null, string? missing = null) =>
         this with { Knowledge = new KnowledgeReference { Subject = subject, About = about, Replace = replace, Missing = missing } };
 
+    /// <summary>
+    /// A result that shows the model a picture after its text: <paramref name="bytes"/>, a PNG or a JPEG as
+    /// <paramref name="mimeType"/> says. The harness shows it for the turn, under the limits of a picture a person attaches.
+    /// </summary>
+    public ToolOutcome WithPicture(ReadOnlyMemory<byte> bytes, string mimeType) =>
+        this with { Pictures = [.. Pictures, new ToolPicture(bytes, mimeType)] };
+
     /// <summary>A result after whose round the turn ends.</summary>
     public ToolOutcome Terminating() => this with { Terminate = true };
 
@@ -79,3 +89,6 @@ public sealed record ToolOutcome
                 Refused = Refused ? true : null,
             };
 }
+
+/// <summary>A picture a result shows the model: the encoded image and its MIME type.</summary>
+public sealed record ToolPicture(ReadOnlyMemory<byte> Bytes, string MimeType);

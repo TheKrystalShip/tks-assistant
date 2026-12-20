@@ -103,6 +103,9 @@ public sealed record AgentCallResult
     /// <summary>What the model reads.</summary>
     public string Text { get; init; } = "";
 
+    /// <summary>The pictures the model is shown after the round, for the turn; none on a result that sets <see cref="IsError"/>.</summary>
+    public IReadOnlyList<Llm.Models.LlmImage>? Images { get; init; }
+
     public bool IsError { get; init; }
 
     /// <summary>Whether the call was refused on a rule and not failed; with <see cref="IsError"/>.</summary>

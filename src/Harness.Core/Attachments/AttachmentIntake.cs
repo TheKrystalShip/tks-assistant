@@ -65,6 +65,16 @@ internal static class AttachmentIntake
         return Text(bytes, display, limits, tokens);
     }
 
+    /// <summary><paramref name="bytes"/> as a picture named <paramref name="name"/>: a PNG or a JPEG within the limits, or why it is refused.</summary>
+    public static (Taken? Value, string? Refusal) Picture(byte[] bytes, string name, AttachmentOptions limits)
+    {
+        if (bytes.AsSpan().StartsWith(PngSignature))
+            return Image(bytes, name, Png, limits);
+        if (bytes is [0xFF, 0xD8, 0xFF, ..])
+            return Image(bytes, name, Jpeg, limits);
+        return (null, $"`{name}` is not a PNG or a JPEG.");
+    }
+
     /// <summary>The refusal of a text file, or of the files of a message, that come to more than a message takes.</summary>
     public static string TooLong(string what, int tokens, int max) =>
         $"{what} {(what.StartsWith('`') ? "comes" : "come")} to about {tokens.ToString("N0", CultureInfo.InvariantCulture)} tokens, and the files of a message may come to "

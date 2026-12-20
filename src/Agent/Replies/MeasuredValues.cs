@@ -35,6 +35,8 @@ public static class MeasuredValues
 
         public bool AnyToolReported;
 
+        public bool PicturesShown;
+
         public int ChangesTried;
 
         public int ChangesMade;
@@ -124,6 +126,19 @@ public static class MeasuredValues
         ledger.AnyToolReported = true;
         if (!string.IsNullOrEmpty(toolOutput))
             ledger.AddTo(ledger.Tools, toolOutput);
+    }
+
+    /// <summary>
+    /// Whether a tool showed the model a picture this turn: what the model read there is in front of it and in no text
+    /// noted here. False outside a turn.
+    /// </summary>
+    public static bool PicturesShown => Current.Value is { } ledger && Volatile.Read(ref ledger.PicturesShown);
+
+    /// <summary>Records that a tool showed the model a picture. A no-op outside a turn.</summary>
+    public static void NotePictures()
+    {
+        if (Current.Value is { } ledger)
+            Volatile.Write(ref ledger.PicturesShown, true);
     }
 
     /// <summary>

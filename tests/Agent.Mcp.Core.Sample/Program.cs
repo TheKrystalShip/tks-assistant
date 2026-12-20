@@ -18,9 +18,12 @@ public sealed record WhatTimeArgs(string? Zone = null);
 
 public sealed record WhatTime(string Owner, string Time);
 
+public sealed record ShowPictureArgs(string Path);
+
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(WhatTimeArgs))]
 [JsonSerializable(typeof(WhatTime))]
+[JsonSerializable(typeof(ShowPictureArgs))]
 internal sealed partial class ClockJson : JsonSerializerContext;
 
 [AgentTool("what_time", ToolClass.Read)]
@@ -29,6 +32,21 @@ internal sealed partial class WhatTimeTool : AgentTool<WhatTimeArgs>
 {
     protected override ValueTask<ToolOutcome> RunAsync(WhatTimeArgs args, ToolContext context) =>
         ValueTask.FromResult(context.Ok(new WhatTime(context.Caller.Subject, context.Time.GetUtcNow().ToString("O"))));
+}
+
+[AgentTool("show_picture", ToolClass.Read)]
+[Description("Shows you the picture file at a path of this machine.")]
+internal sealed partial class ShowPictureTool : AgentTool<ShowPictureArgs>
+{
+    protected override async ValueTask<ToolOutcome> RunAsync(ShowPictureArgs args, ToolContext context)
+    {
+        if (!File.Exists(args.Path))
+            return ToolOutcome.Error($"There is no file at {args.Path}.");
+
+        var bytes = await File.ReadAllBytesAsync(args.Path, context.CancellationToken);
+        var mime = Path.GetExtension(args.Path).ToLowerInvariant() is ".jpg" or ".jpeg" ? "image/jpeg" : "image/png";
+        return ToolOutcome.Text($"The picture at {args.Path}.").WithPicture(bytes, mime);
+    }
 }
 
 // The server's services are the one host: a stdio server has nothing else to resolve.

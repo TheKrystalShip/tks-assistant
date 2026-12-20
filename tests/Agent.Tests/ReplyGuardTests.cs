@@ -1,4 +1,5 @@
 using TheKrystalShip.Agent.Replies;
+using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 
 namespace TheKrystalShip.Agent.Tests;
@@ -77,5 +78,22 @@ public sealed class ReplyGuardTests
 
         ReplyGuard.Review([ReplyChecks.FabricatedFigures()])("Minecraft defaults to 25565.")
             .Should().Be(ReplyReview.Accept);
+    }
+
+    [Fact]
+    public async Task The_figure_check_stays_quiet_on_a_turn_a_tool_showed_a_picture()
+    {
+        using var turn = MeasuredValues.BeginTurn("what port is in this screenshot?");
+        var picture = new LlmImage("image/png", [0x89, 0x50, 0x4E, 0x47]);
+        var dispatcher = new MeasuringToolDispatcher(new Answering(new ToolOutput("The picture.", Images: [picture])));
+
+        await dispatcher.ExecuteAsync(LlmToolCall.Create(new Tool("look")));
+
+        ReplyGuard.Review([ReplyChecks.FabricatedFigures()])("It is on 29718.").Should().Be(ReplyReview.Accept);
+    }
+
+    private sealed class Answering(ToolOutput output) : IToolDispatcher
+    {
+        public Task<ToolOutput> ExecuteAsync(LlmToolCall call, CancellationToken cancellationToken = default) => Task.FromResult(output);
     }
 }

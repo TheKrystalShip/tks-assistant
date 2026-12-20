@@ -10,7 +10,10 @@ using ModelContextProtocol.Protocol;
 
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Agent.Mcp;
+using TheKrystalShip.Harness.Attachments;
 using TheKrystalShip.Harness.Tools;
+using TheKrystalShip.Llm.Agent;
+using TheKrystalShip.Llm.Models;
 
 using ChangeEdit = TheKrystalShip.Agent.Contracts.ChangeEdit;
 using QuestionAnswer = TheKrystalShip.Agent.Contracts.QuestionAnswer;
@@ -37,7 +40,8 @@ namespace TheKrystalShip.Harness.Assistant;
 /// </para>
 /// </remarks>
 internal sealed class McpAgentTools(
-    IOptions<AssistantOptions> options, AgentHeaders headers, AgentLinks links, ILogger<McpAgentTools> logger) : IAgentTools
+    IOptions<AssistantOptions> options, IOptions<HarnessOptions> harness, PictureReading pictures, AgentHeaders headers, AgentLinks links,
+    ILogger<McpAgentTools> logger) : IAgentTools
 {
     private const int MaxRounds = 3;
 
@@ -107,7 +111,7 @@ internal sealed class McpAgentTools(
             try
             {
                 var result = await link.RunAsync(scope, client => client.CallToolAsync(Request(tool, arguments, meta, state), cancellationToken).AsTask());
-                return Read(result);
+                return await ReadAsync(result, agent, tool, cancellationToken);
             }
             catch (McpException) when (scope.Unsupported is { } unsupported)
             {
@@ -269,6 +273,78 @@ internal sealed class McpAgentTools(
                 Resume = JsonSerializer.SerializeToElement(resume, AssistantJsonContext.Default.QuestionResume),
             },
         };
+    }
+
+    private async Task<AgentCallResult> ReadAsync(CallToolResult result, string agent, string tool, CancellationToken cancellationToken)
+    {
+        var read = Read(result);
+        var blocks = result.Content.OfType<ImageContentBlock>().ToList();
+        if (blocks.Count == 0 || read.IsError)
+            return read;
+
+        var shown = Shown(blocks, tool, harness.Value.Attachments, await pictures.ReadsAsync(cancellationToken));
+        foreach (var refused in shown.Refused)
+            logger.LogWarning("A picture {Tool} of {Agent} returned is not shown: {Reason}", tool, agent, refused);
+        return read with
+        {
+            Text = shown.Note is { } note ? (read.Text.Length == 0 ? note : read.Text.TrimEnd('\n') + "\n\n" + note) : read.Text,
+            Images = shown.Images.Count == 0 ? null : shown.Images,
+        };
+    }
+
+    /// <summary>What a result's pictures come to: those shown, the line the model reads of those that are not, and why each was not.</summary>
+    internal sealed record ShownPictures(IReadOnlyList<LlmImage> Images, string? Note, IReadOnlyList<string> Refused);
+
+    /// <summary>
+    /// The pictures of <paramref name="tool"/>'s result the model is shown: each a PNG or a JPEG within what a picture a
+    /// person attaches may be (<paramref name="limits"/>), and as many as a message carries. A model that reads no
+    /// pictures is shown none and told it was given one it cannot see.
+    /// </summary>
+    internal static ShownPictures Shown(IReadOnlyList<ImageContentBlock> blocks, string tool, AttachmentOptions limits, bool reads)
+    {
+        if (!reads)
+        {
+            var count = blocks.Count == 1 ? "a picture" : $"{blocks.Count} pictures";
+            return new ShownPictures([], $"[{tool} returned {count}, which you cannot see: this assistant reads no pictures.]", []);
+        }
+
+        var images = new List<LlmImage>();
+        var refused = new List<string>();
+        for (var i = 0; i < blocks.Count; i++)
+        {
+            var name = blocks.Count == 1 ? $"the picture {tool} returned" : $"picture {i + 1} {tool} returned";
+            if (images.Count == limits.MaxImages)
+            {
+                refused.Add($"`{name}` is past the {limits.MaxImages} pictures a result may show.");
+                continue;
+            }
+
+            byte[] bytes;
+            try
+            {
+                bytes = blocks[i].DecodedData.ToArray();
+            }
+            catch (FormatException)
+            {
+                refused.Add($"`{name}` is not base64.");
+                continue;
+            }
+
+            var (taken, refusal) = AttachmentIntake.Picture(bytes, name, limits);
+            if (taken is null)
+            {
+                refused.Add(refusal!);
+                continue;
+            }
+
+            images.Add(new LlmImage(taken.MimeType, taken.Bytes, name)
+            {
+                HiddenAs = $"[You looked at {name} here. It is no longer shown to you; call {tool} again to see it.]",
+            });
+        }
+
+        var note = refused.Count == 0 ? null : string.Join("\n", refused.Select(r => $"[{r} It is not shown to you.]"));
+        return new ShownPictures(images, note, refused);
     }
 
     private static AgentCallResult Read(CallToolResult result)

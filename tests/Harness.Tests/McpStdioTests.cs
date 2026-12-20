@@ -252,6 +252,108 @@ public class McpStdioTests
         }
     }
 
+    // A PNG of the given size and image data length with no metadata, which the harness keeps byte for byte.
+    private static byte[] Png(int width = 2, int height = 1, int data = 3)
+    {
+        var bytes = new List<byte> { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
+        void Chunk(string type, byte[] data)
+        {
+            bytes.AddRange([(byte)(data.Length >> 24), (byte)(data.Length >> 16), (byte)(data.Length >> 8), (byte)data.Length]);
+            bytes.AddRange(System.Text.Encoding.ASCII.GetBytes(type));
+            bytes.AddRange(data);
+            bytes.AddRange([0, 0, 0, 0]);
+        }
+
+        Chunk("IHDR", [(byte)(width >> 24), (byte)(width >> 16), (byte)(width >> 8), (byte)width,
+                       (byte)(height >> 24), (byte)(height >> 16), (byte)(height >> 8), (byte)height, 8, 2, 0, 0, 0]);
+        Chunk("IDAT", new byte[data]);
+        Chunk("IEND", []);
+        return [.. bytes];
+    }
+
+    // The model's requests of a turn in which it asks the sample for the picture at path, then answers.
+    private static async Task<IReadOnlyList<LlmMessage>> ShowAsync(HarnessFixture harness, string path)
+    {
+        var hash = await ReadyAsync(harness);
+        var arguments = $"{{\"path\":\"{System.Text.Json.JsonEncodedText.Encode(path)}\"}}";
+        harness.Scheduler.Enqueue(Steps.Call(("show_picture", arguments)), Steps.Say("It shows a picture."));
+        await using var stream = await harness.OpenTurnAsync(hash, "m1", "What is in the picture?", "c1", agent: Agent);
+        await stream.ReadToEndAsync();
+        return harness.Scheduler.Requests.Last().Messages;
+    }
+
+    [Fact]
+    public async Task A_picture_a_tool_returns_is_shown_to_the_model_after_the_round()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "agent-picture-" + Guid.NewGuid().ToString("N") + ".png");
+        var png = Png();
+        File.WriteAllBytes(path, png);
+        try
+        {
+            await using var harness = Harness();
+
+            var after = await ShowAsync(harness, path);
+
+            after.Last(m => m.Role == LlmRole.Tool).Content.Should().Contain($"The picture at {path}.");
+            var shown = after.Last(m => m.Role == LlmRole.User).Images.Should().ContainSingle().Subject;
+            shown.MimeType.Should().Be("image/png");
+            shown.Bytes.Should().Equal(png);
+            shown.Name.Should().Be("the picture show_picture returned");
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task A_tool_s_picture_is_not_shown_to_a_model_that_reads_none_and_the_model_is_told_so()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "agent-picture-" + Guid.NewGuid().ToString("N") + ".png");
+        File.WriteAllBytes(path, Png());
+        try
+        {
+            await using var harness = Harness();
+            harness.Images.Input = TheKrystalShip.Llm.Interfaces.ImageInput.None;
+
+            var after = await ShowAsync(harness, path);
+
+            after.Should().NotContain(m => m.Images != null && m.Images.Count > 0);
+            after.Last(m => m.Role == LlmRole.Tool).Content.Should()
+                .Contain("[show_picture returned a picture, which you cannot see: this assistant reads no pictures.]");
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void A_picture_that_is_not_a_png_or_a_jpeg_is_not_shown_and_the_model_reads_why()
+    {
+        var blocks = new[] { ModelContextProtocol.Protocol.ImageContentBlock.FromBytes("GIF89a"u8.ToArray(), "image/gif") };
+
+        var shown = McpAgentTools.Shown(blocks, "look", new Attachments.AttachmentOptions(), reads: true);
+
+        shown.Images.Should().BeEmpty();
+        shown.Note.Should().Be("[`the picture look returned` is not a PNG or a JPEG. It is not shown to you.]");
+    }
+
+    [Fact]
+    public void A_result_shows_no_more_pictures_than_a_message_carries_and_none_past_the_size_of_one()
+    {
+        var limits = new Attachments.AttachmentOptions { MaxImages = 2, MaxImageBytes = Png(data: 100).Length - 1 };
+        var blocks = new[] { Png(), Png(data: 100), Png(3), Png(5) }
+            .Select(png => ModelContextProtocol.Protocol.ImageContentBlock.FromBytes(png, "image/png")).ToArray();
+
+        var shown = McpAgentTools.Shown(blocks, "look", limits, reads: true);
+
+        shown.Images.Select(i => i.Name).Should().Equal("picture 1 look returned", "picture 3 look returned");
+        shown.Refused.Should().HaveCount(2);
+        shown.Refused[0].Should().StartWith("`picture 2 look returned` is ");
+        shown.Refused[1].Should().Be("`picture 4 look returned` is past the 2 pictures a result may show.");
+    }
+
     [Theory]
     [InlineData("Url", "http://localhost/mcp", "names both a Url and a Command")]
     [InlineData("HeaderSource", "http://source.test/", "takes no Headers or HeaderSource")]

@@ -140,11 +140,12 @@ public static class ReplyChecks
     /// <summary>
     /// A figure no tool reported. Asked on any turn that called a tool, whether or not it also acted: a
     /// reply can carry out a real act and still misquote the figure beside it, and the misquote is what
-    /// the reader has no way to catch. Reads <see cref="MeasuredValues"/>, so the turn must be open.
+    /// the reader has no way to catch. Not asked of a turn a tool showed a picture: a figure read there is in
+    /// no text to hold it to. Reads <see cref="MeasuredValues"/>, so the turn must be open.
     /// </summary>
     public static ReplyCheck FabricatedFigures() => new(FabricatedFigureName, reply =>
     {
-        if (!MeasuredValues.AnyToolReported)
+        if (!MeasuredValues.AnyToolReported || MeasuredValues.PicturesShown)
             return null;
 
         var unbacked = FabricatedFigureClaim.UnbackedIn(reply, MeasuredValues.Given);
