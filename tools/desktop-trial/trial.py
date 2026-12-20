@@ -1,4 +1,4 @@
-"""Whether the model can drive a Windows desktop through DeskDive, measured before the desktop agent is written.
+r"""Whether the model can drive a Windows desktop through DeskDive, measured before the desktop agent is written.
 
 Runs on the Windows computer of deploy/windows, in the signed-in session (a scheduled task with no trigger runs it there),
 with the assistant's model server running and DeskDive at E:\tks-assistant\deskdive. Standard library only:
