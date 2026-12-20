@@ -36,7 +36,7 @@ if ($Tool) {
     "A turn:"
     $conversation = 'check-' + [Guid]::NewGuid().ToString('N')
     $body = Join-Path $env:TEMP "$conversation.json"
-    @{ prompt = $Ask; conversationId = $conversation; messageId = 'm1' } | ConvertTo-Json -Compress | Set-Content -Encoding ASCII $body
+    @{ prompt = $Ask; conversationId = $conversation; messageId = [Guid]::NewGuid().ToString('N') } | ConvertTo-Json -Compress | Set-Content -Encoding ASCII $body
     $turn = curl.exe -s --max-time 180 -H "Origin: $front" -H 'Content-Type: application/json' --data-binary "@$body" "$front/turn" | ConvertFrom-Json
     Remove-Item $body
     "        reply: $($turn.text)"
