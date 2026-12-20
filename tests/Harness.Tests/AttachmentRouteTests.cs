@@ -188,6 +188,59 @@ public sealed class AttachmentRouteTests
         user.Images.Should().ContainSingle().Which.Name.Should().Be("console.png");
     }
 
+    /// <summary>
+    /// Runs a turn that calls a tool, which reports "running", then says a figure no text of the turn holds, and says
+    /// <paramref name="sentBack"/> when the reply is sent back; answers what the person reads and how many times the model
+    /// was asked.
+    /// </summary>
+    private static async Task<(string? Reply, int Requests)> FigureAfterACallAsync(
+        HarnessFixture fx, string hash, string messageId, Action<TurnRequest>? shape = null, string? sentBack = null)
+    {
+        var asked = fx.Scheduler.Requests.Count;
+        fx.Scheduler.Enqueue(Steps.Call(("get_status", """{"name":"terraria-1"}""")));
+        await using var stream = await fx.OpenTurnAsync(hash, messageId: messageId, prompt: "what port is it on?", shape: shape);
+        var (called, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
+        fx.Scheduler.Enqueue(Steps.Say("It is on 29718."));
+        if (sentBack is not null)
+            fx.Scheduler.Enqueue(Steps.Say(sentBack));
+        (await fx.PostResultAsync(before.First().Str("turnId")!, called.Str("callId")!, new ToolResultPost { Text = "running" }))
+            .EnsureSuccessStatusCode();
+        var frames = await stream.ReadToEndAsync();
+        return (frames.Last().Str("text"), fx.Scheduler.Requests.Count - asked);
+    }
+
+    [Fact]
+    public async Task A_figure_read_from_a_picture_the_person_attached_stands_beside_a_tools_result()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        var picture = await UploadedAsync(fx, Png(), "console.png");
+
+        var (reply, requests) = await FigureAfterACallAsync(fx, hash, "m1", r => r.Attachments = [picture.Id]);
+
+        reply.Should().Be("It is on 29718.");
+        requests.Should().Be(2, "the reply is not sent back");
+    }
+
+    [Fact]
+    public async Task A_figure_read_from_a_picture_an_earlier_message_attached_stands_and_without_one_it_is_sent_back()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        var picture = await UploadedAsync(fx, Png(), "console.png");
+        fx.Scheduler.Enqueue(Steps.Say("That is a console."));
+        await using (var first = await fx.OpenTurnAsync(hash, prompt: "look", shape: r => r.Attachments = [picture.Id]))
+            await first.ReadToEndAsync();
+
+        var (reply, requests) = await FigureAfterACallAsync(fx, hash, "m2");
+        var (elsewhere, sentBack) = await FigureAfterACallAsync(fx, hash, "m3", r => r.ConversationId = "c2", "It is running.");
+
+        reply.Should().Be("It is on 29718.");
+        requests.Should().Be(2);
+        elsewhere.Should().Be("It is running.", "a conversation with no picture holds the figure to the tool's text");
+        sentBack.Should().Be(3);
+    }
+
     [Fact]
     public async Task A_message_may_be_its_attachments_alone()
     {

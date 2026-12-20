@@ -1340,6 +1340,12 @@ internal sealed class TurnManager : IDisposable
             '\n', replayed.SelectMany(t => new[] { t.UserPrompt, t.Reminder, t.Final })
                 .Prepend(replay.Summary).Where(s => !string.IsNullOrEmpty(s))));
 
+        // A picture the person attached, to this message or to one the conversation replays, is in front of the model as
+        // a tool's is: a figure read there is in no text to hold the reply to.
+        if (attached.Any(a => a.Attachment.Kind == TurnAttachment.Image)
+            || replayed.Any(t => t.Attachments?.Any(a => a.Kind == TurnAttachment.Image) == true))
+            MeasuredValues.NotePictures();
+
         var agentTurn = new AgentTurn
         {
             Plugin = turn.Plugin,

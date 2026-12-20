@@ -129,12 +129,12 @@ public static class MeasuredValues
     }
 
     /// <summary>
-    /// Whether a tool showed the model a picture this turn: what the model read there is in front of it and in no text
-    /// noted here. False outside a turn.
+    /// Whether the model has a picture in front of it this turn, one a tool showed or one the person attached: what the
+    /// model reads there is in no text noted here. False outside a turn.
     /// </summary>
     public static bool PicturesShown => Current.Value is { } ledger && Volatile.Read(ref ledger.PicturesShown);
 
-    /// <summary>Records that a tool showed the model a picture. A no-op outside a turn.</summary>
+    /// <summary>Records that the model has a picture in front of it. A no-op outside a turn.</summary>
     public static void NotePictures()
     {
         if (Current.Value is { } ledger)
