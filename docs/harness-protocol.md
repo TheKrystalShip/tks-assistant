@@ -1943,7 +1943,7 @@ any agent. Records are camelCase, absent fields omitted (`HarnessKnowledgeWire.c
 | `GET /knowledge/agents` | → `{ agents: [{ agent, title, sources, documents, drafts }] }`, every agent of the host |
 | `GET /knowledge` | → `{ agent, title, sources: [KnowledgeSource], drafts }`, the agent's folder first |
 | `GET /knowledge/browse?path=` | → `{ path, parent?, entries: [{ name, path, files?, added }] }`: the machine's directories under `path` (default `/`), each marked when it is a source already or inside or above one |
-| `POST /knowledge/directories` | `{ path, subject?, kind? }` → `KnowledgeSource`; `400` for a path that is not an absolute existing directory, `409` for one overlapping a source (the error names it) |
+| `POST /knowledge/directories` | `{ path, subject?, kind?, name? }` → `KnowledgeSource`; `name` is the source's id and the folder under `/knowledge` the model reads it at (1 to 48 of `a-z`, `0-9`, `.`, `-` and `_`, starting with a letter or a digit, never `folder` and never starting `dir-`), `dir-` and a hash of the path without one; `400` for a path that is not an absolute existing directory, `409` for one overlapping a source (the error names it) |
 | `DELETE /knowledge/sources/{source}` | → `204`; `400` for the agent's folder, which is never removed |
 | `POST /knowledge/sources/{source}/read` | `{ path? }` → `204`: reads the source again, or one file |
 | `GET /knowledge/sources/{source}/entries?path=&offset=&limit=` | → `{ source, path, folders: [KnowledgeFolder], documents: [KnowledgeDocumentRow], removed: [KnowledgeRemoved], more }` |

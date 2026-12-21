@@ -1142,7 +1142,7 @@ for the agent a request names, which the front sends to the harness as `/knowled
 | `GET /knowledge/agents` | `{ agents: [{ agent, title, sources, documents, drafts }] }` |
 | `GET /knowledge` | `{ agent, title, sources: [KnowledgeSource], drafts }`, the agent's folder first |
 | `GET /knowledge/browse?path=` | `{ path, parent?, entries: [{ name, path, files?, added }] }`, the machine's directories under `path` |
-| `POST /knowledge/directories` | adds a directory (`{ path, subject?, kind? }`) → `KnowledgeSource`; `409` when it overlaps a source |
+| `POST /knowledge/directories` | adds a directory (`{ path, subject?, kind?, name? }`) → `KnowledgeSource`; `409` when it overlaps a source |
 | `DELETE /knowledge/sources/{source}` | removes an added directory from the knowledge; `204` |
 | `POST /knowledge/sources/{source}/read` | reads a source, or one file (`{ path? }`), again; `204` |
 | `GET /knowledge/sources/{source}/entries?path=&offset=&limit=` | `{ source, path, folders, documents, removed, more }` |
