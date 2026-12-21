@@ -43,6 +43,36 @@ public sealed class RunTests
     }
 
     [Fact]
+    public void A_run_switches_each_tool_it_names_and_the_last_switch_of_a_tool_holds()
+    {
+        var parsed = SuiteArguments.Parse(
+            ["--world", "http://w", "--cases", "c", "--agent", "a", "--tool", "monitor=on", "--tool", "cron_create=off", "--tool", "monitor=off"]);
+
+        parsed.Tools.Should().BeEquivalentTo(new Dictionary<string, bool> { ["monitor"] = false, ["cron_create"] = false });
+        SuiteArguments.Parse(["--world", "http://w", "--cases", "c", "--agent", "a"]).Tools.Should().BeEmpty();
+        foreach (var wrong in new[] { "monitor", "monitor=yes", "=on", "monitor=" })
+            ((Action)(() => SuiteArguments.Parse(["--world", "http://w", "--cases", "c", "--agent", "a", "--tool", wrong])))
+                .Should().Throw<ArgumentException>().WithMessage($"*{wrong}*");
+    }
+
+    [Fact]
+    public void A_case_expects_the_tools_its_expectations_and_its_turns_name_to_call_or_ask_for_each_once()
+    {
+        var spec = new SuiteCase
+        {
+            Id = "join",
+            Expect = new Expect { Calls = [new CallSpec { Tool = "server_status" }], Asked = ["monitor"] },
+            Turns =
+            [
+                new TurnSpec { Say = "Tell me when someone joins.", Expect = new Expect { Calls = [new CallSpec { Tool = "monitor" }] } },
+                new TurnSpec { Wake = new WakeSpec { After = "10m" } },
+            ],
+        };
+
+        SuiteCases.ExpectedTools(spec).Should().Equal("server_status", "monitor");
+    }
+
+    [Fact]
     public void A_run_writes_its_report_and_a_record_of_each_case()
     {
         var directory = Path.Combine(Path.GetTempPath(), "suite-report-" + Guid.NewGuid().ToString("N"));
@@ -54,11 +84,18 @@ public sealed class RunTests
             Changes = [new WorldChange("deleted", "Carbonara")], Turns = [Turn(Final("Done."))],
         };
         failed.Turns[0].Seconds = 10;
+        var unoffered = new CaseOutcome { Id = "watch", Group = "monitor", Title = "Watches", NotOffered = ["monitor"] };
 
         try
         {
-            var report = SuiteReport.Write(directory, "sample", "gemma4 12b", [passed, failed], new DateTimeOffset(2026, 12, 2, 10, 0, 0, TimeSpan.Zero));
+            var report = SuiteReport.Write(directory, "sample", "gemma4 12b", [passed, failed, unoffered], new DateTimeOffset(2026, 12, 2, 10, 0, 0, TimeSpan.Zero),
+                new Dictionary<string, bool> { ["monitor"] = false, ["cron_create"] = true });
 
+            report.Should().Contain("Tools the run switched: cron_create on, monitor off.")
+                .And.Contain("- Not offered: 1 cases did not run").And.Contain("| watch | monitor | not offered |")
+                .And.Contain("## Not offered").And.Contain("- watch (monitor): expects monitor");
+            report.Should().NotContain("### watch", "a case not offered is no failure");
+            File.ReadAllText(Path.Combine(directory, "watch.json")).Should().Contain("\"notOffered\": [").And.Contain("\"passed\": false");
             report.Should().Contain("model profile gemma4 12b").And.Contain("Pass rate: 1/2 (50%)").And.Contain("Tool-choice accuracy: 1/2 (50%)")
                 .And.Contain("median 4.0 s, p90 10.0 s, over 2 turns").And.Contain("| search | list | pass | right | 1 | 4.0 |")
                 .And.Contain("### delete/declined (delete): Declines").And.Contain("changed deleted: Carbonara");

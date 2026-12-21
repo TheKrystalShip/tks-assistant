@@ -19,6 +19,9 @@ public sealed record RunSetup(
 
     /// <summary>The agent's knowledge, written into its folder as documents before the first case; null for none.</summary>
     public IReadOnlyList<KnowledgeDocumentFile>? Knowledge { get; init; }
+
+    /// <summary>The tools the run switches, by name: whether the harness offers each (<see cref="HarnessSetup.Tools"/>).</summary>
+    public IReadOnlyDictionary<string, bool> Tools { get; init; } = new Dictionary<string, bool>();
 }
 
 /// <summary>An embedding server and the model it serves, reached with the model server's key.</summary>
@@ -48,6 +51,11 @@ public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeHeaderSource
         var outcome = new CaseOutcome { Id = spec.Id, Group = spec.Group, Title = spec.Title };
         var loaded = await world.LoadCaseAsync(spec.Path, cancellationToken);
         var harness = await HarnessForAsync(loaded, cancellationToken);
+
+        // A case measures a tool only where the harness offers it: one expecting a tool that is switched off is not run.
+        outcome.NotOffered.AddRange(SuiteCases.ExpectedTools(spec).Where(tool => !harness.Offers(tool)));
+        if (outcome.NotOffered.Count > 0)
+            return outcome;
 
         using var client = harness.Client();
         var conversation = $"{ConversationPrefix}{spec.Id}-{runId}";
@@ -204,6 +212,7 @@ public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeHeaderSource
                 setup.ModelEndpoint, setup.ModelKey, setup.Family, setup.Variant, setup.WebSearchDirectory)
             {
                 Embedding = setup.Embedding,
+                Tools = setup.Tools,
             },
             cancellationToken);
         _product = (loaded.Application, loaded.Audience);

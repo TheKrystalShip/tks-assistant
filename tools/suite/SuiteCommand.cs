@@ -17,6 +17,7 @@ public sealed class SuiteArguments
     public const string Usage = """
         tks-assistant-suite --world <url> --cases <dir> --agent <id> [--filter <text>] [--family <f> --variant <v>]
                             [--out <dir>] [--timeout <seconds>] [--knowledge <file>] [--embedding <model>]
+                            [--tool <name>=on|off]...
           --world <url>        the product's world server
           --cases <dir>        the product's cases: a directory of case files, or one file
           --agent <id>         the agent's id, which its conversations are filed under
@@ -31,6 +32,9 @@ public sealed class SuiteArguments
                                TKS_SUITE_EMBEDDING_ENDPOINT names (default http://127.0.0.1:8084), with the runner's key
                                of the router's own, read from the file TKS_SUITE_EMBEDDING_KEY_FILE names (default
                                ~/.config/tks-assistant-suite/embedding-key)
+          --tool <name>=on|off whether the harness offers the tool, as the host's default of an operator's switch
+                               (Harness:Tools:Defaults); repeated for each tool, the last naming a tool holding. A case
+                               expecting a tool that is off is not run: its verdict is "not offered"
         The model server is Llm__Endpoint (default http://127.0.0.1:8081); its key is read from the file
         TKS_SUITE_MODEL_KEY_FILE names (default ~/.config/tks-assistant-suite/model-key).
         """;
@@ -57,6 +61,9 @@ public sealed class SuiteArguments
 
     public bool Help { get; private set; }
 
+    /// <summary>The tools the run switches, by name: whether each is offered.</summary>
+    public Dictionary<string, bool> Tools { get; } = new(StringComparer.Ordinal);
+
     /// <summary>The arguments of the command line.</summary>
     /// <exception cref="ArgumentException">An argument is unknown, lacks its value, or a required one is missing.</exception>
     public static SuiteArguments Parse(IReadOnlyList<string> args)
@@ -77,6 +84,10 @@ public sealed class SuiteArguments
                 case "--out": parsed.Out = Value(); break;
                 case "--knowledge": parsed.Knowledge = Value(); break;
                 case "--embedding": parsed.Embedding = Value(); break;
+                case "--tool":
+                    var (tool, on) = ToolSwitch(Value());
+                    parsed.Tools[tool] = on;
+                    break;
                 case "--timeout":
                     parsed.TimeoutSeconds = int.TryParse(Value(), NumberStyles.None, CultureInfo.InvariantCulture, out var seconds) && seconds > 0
                         ? seconds
@@ -93,6 +104,18 @@ public sealed class SuiteArguments
         if (!Uri.TryCreate(parsed.World, UriKind.Absolute, out _))
             throw new ArgumentException($"--world '{parsed.World}' is not an address");
         return parsed;
+    }
+
+    private static (string Tool, bool On) ToolSwitch(string value)
+    {
+        var equals = value.IndexOf('=', StringComparison.Ordinal);
+        var tool = equals > 0 ? value[..equals] : "";
+        return (tool, equals > 0 ? value[(equals + 1)..] : "") switch
+        {
+            ({ Length: > 0 }, "on") => (tool, true),
+            ({ Length: > 0 }, "off") => (tool, false),
+            _ => throw new ArgumentException($"--tool '{value}' is not <name>=on or <name>=off"),
+        };
     }
 }
 
@@ -219,6 +242,7 @@ public static class SuiteCommand
             Environment.GetEnvironmentVariable("Llm__Endpoint") is { Length: > 0 } endpoint ? endpoint : "http://127.0.0.1:8081",
             key, options.Family, options.Variant, Path.Combine(suiteDirectory, "web-search"), TimeSpan.FromSeconds(options.TimeoutSeconds))
         {
+            Tools = options.Tools,
             Embedding = options.Embedding is { Length: > 0 } model
                 ? new EmbeddingSetup(
                     Environment.GetEnvironmentVariable("TKS_SUITE_EMBEDDING_ENDPOINT") is { Length: > 0 } at ? at : "http://127.0.0.1:8084",
@@ -282,15 +306,17 @@ public static class SuiteCommand
                 }
 
                 outcomes.Add(outcome);
-                Console.WriteLine(outcome.Passed
-                    ? $"{spec.Id,-40} pass  {outcome.Seconds,6:0.0}s"
-                    : $"{spec.Id,-40} FAIL  {outcome.Seconds,6:0.0}s  {outcome.Failures[0]}");
+                Console.WriteLine(outcome.NotOffered.Count > 0
+                    ? $"{spec.Id,-40} not offered: {string.Join(", ", outcome.NotOffered)}"
+                    : outcome.Passed
+                        ? $"{spec.Id,-40} pass  {outcome.Seconds,6:0.0}s"
+                        : $"{spec.Id,-40} FAIL  {outcome.Seconds,6:0.0}s  {outcome.Failures[0]}");
             }
 
             profile = run.ProfileName;
         }
 
-        var report = SuiteReport.Write(output, options.Agent, profile ?? $"{options.Family} {options.Variant}", outcomes, started);
+        var report = SuiteReport.Write(output, options.Agent, profile ?? $"{options.Family} {options.Variant}", outcomes, started, options.Tools);
         Console.WriteLine();
         Console.WriteLine(string.Join('\n', report.Split('\n').TakeWhile(line => !line.StartsWith("| Case", StringComparison.Ordinal))).TrimEnd());
         Console.WriteLine($"Report: {Path.Combine(output, "report.md")}");

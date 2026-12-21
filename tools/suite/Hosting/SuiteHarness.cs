@@ -12,6 +12,7 @@ using TheKrystalShip.Harness;
 using TheKrystalShip.Harness.Callers;
 using TheKrystalShip.Harness.Knowledge;
 using TheKrystalShip.Harness.Person;
+using TheKrystalShip.Harness.Profiles;
 using ITextEmbedder = TheKrystalShip.Embedding.ITextEmbedder;
 using TheKrystalShip.Llm.Models;
 
@@ -32,6 +33,12 @@ public sealed record HarnessSetup(
 {
     /// <summary>The embedding router, its model and the runner's key of it; null finds memory by words alone.</summary>
     public EmbeddingSetup? Embedding { get; init; }
+
+    /// <summary>
+    /// The tools the run switches, by name: the host's defaults of the operators' switches (<c>Harness:Tools:Defaults</c>).
+    /// A tool not named here stands at the harness's own default, or the one the environment sets.
+    /// </summary>
+    public IReadOnlyDictionary<string, bool> Tools { get; init; } = new Dictionary<string, bool>();
 }
 
 /// <summary>
@@ -89,6 +96,8 @@ public sealed class SuiteHarness : IAsyncDisposable
             ["Speech:Enabled"] = "false",
             ["Images:Enabled"] = "false",
         };
+        foreach (var (tool, on) in setup.Tools)
+            settings[$"Harness:Tools:Defaults:{tool}"] = on ? "true" : "false";
 
         // The settings are the host's command line, read before it chooses its services: the embedding model is one
         // the host registers only when it is configured.
@@ -117,6 +126,12 @@ public sealed class SuiteHarness : IAsyncDisposable
             return $"{model.Profile.Name} (schema projection {model.Dialect.SchemaProjection}, reasoning replay {model.Dialect.ReasoningReplay})";
         }
     }
+
+    /// <summary>
+    /// Whether the agent's model is offered <paramref name="tool"/>: a tool switched off is denied over every pattern, so it
+    /// is neither listed nor reachable through <c>tool_search</c>.
+    /// </summary>
+    public bool Offers(string tool) => _app.Services.GetRequiredService<ToolSwitches>().IsOn(Setup.Agent, tool);
 
     /// <summary>A client of the harness's routes, as the front for the agent.</summary>
     public HttpClient Client()

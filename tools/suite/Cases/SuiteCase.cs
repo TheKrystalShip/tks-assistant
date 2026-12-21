@@ -132,6 +132,18 @@ public sealed class CallSpec
 public static class SuiteCases
 {
     /// <summary>
+    /// The tools <paramref name="spec"/> expects to be called or asked for, in the case's expectations and its turns', each
+    /// once, in the order they first stand.
+    /// </summary>
+    public static IReadOnlyList<string> ExpectedTools(SuiteCase spec) =>
+    [
+        .. new[] { spec.Expect }.Concat(spec.Turns.Select(t => t.Expect)).OfType<Expect>()
+            .SelectMany(e => e.Calls.Select(c => c.Tool).Concat(e.Asked))
+            .Where(tool => tool.Length > 0)
+            .Distinct(StringComparer.Ordinal),
+    ];
+
+    /// <summary>
     /// The cases in <paramref name="path"/>: a case file, or a directory whose <c>*.json</c> files, at any depth, are one
     /// case each, in the order of their paths. Those whose id or group holds <paramref name="filter"/> are kept.
     /// </summary>
