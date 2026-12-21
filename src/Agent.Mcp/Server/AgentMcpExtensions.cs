@@ -96,6 +96,9 @@ public static class AgentMcpExtensions
         services.AddOptions<McpServerOptions>().Configure<AgentMcpRuntime>((server, runtime) =>
         {
             server.ServerInstructions = options.Instructions;
+            // The definition is read with tools/list, which the SDK serves only over a collection: an agent that declares no
+            // tool answers an empty one.
+            server.ToolCollection ??= [];
             if (runtime.Events.Count > 0)
             {
                 // The events extension: the harness's client reads the types with the definition and subscribes with a person's token.

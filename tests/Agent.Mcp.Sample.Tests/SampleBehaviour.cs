@@ -306,4 +306,18 @@ public sealed class SampleBehaviour
 
         Assert.NotEmpty((await assistant.ListEventsAsync()).Events);
     }
+
+    [Fact]
+    public async Task An_agent_that_declares_no_tool_lists_none()
+    {
+        using var host = new AgentMcpHost<Program>("sample", "sample", "person-1", [], services =>
+        {
+            // The sample's own tools are registered one by one, so an agent without any is the sample without them.
+            foreach (var tool in services.Where(d => d.ServiceType == typeof(ModelContextProtocol.Server.McpServerTool)).ToList())
+                services.Remove(tool);
+        });
+        await using var assistant = await host.ConnectAssistantAsync();
+
+        Assert.Empty(await assistant.ListToolsAsync());
+    }
 }

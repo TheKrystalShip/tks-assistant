@@ -3,6 +3,11 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Agent.Mcp 3.4.1: an agent with no tool of its own is served
+
+- `tools/list` answers an empty list for an agent that declares no tool, where it answered that the method is not
+  available and the harness could not read the agent's definition.
+
 ## TheKrystalShip.Harness 18.0.0, Harness.Native 13.7.0, Assistant.Front 3.0.0, Agent.Contracts 11.0.0, Agent 11.6.0, Agent.Mcp.Core 1.2.0, Agent.Mcp 3.4.0, Agent.Mcp.Testing 1.2.0: the harness holds no identity and runs standalone; an agent's pictures reach the model
 
 - **The harness holds no identity.** It takes no key and knows no identity provider, grant or entitlement: whoever reaches
