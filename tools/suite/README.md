@@ -33,7 +33,7 @@ The runner itself:
 
 ```
 tks-assistant-suite --world <url> --cases <dir> --agent <id> [--filter <text>] [--family <f> --variant <v>]
-                    [--out <dir>] [--timeout <seconds>]
+                    [--out <dir>] [--timeout <seconds>] [--directory <name>=<path>]...
 ```
 
 | Option | Meaning |
@@ -46,6 +46,7 @@ tks-assistant-suite --world <url> --cases <dir> --agent <id> [--filter <text>] [
 | `--out <dir>` | where a run is written; `suite-results` beside the cases directory by default, which the product's `.gitignore` names |
 | `--timeout <seconds>` | the longest one turn may take before it is cancelled; 300 by default |
 | `--knowledge <file>` | the agent's knowledge, a `KnowledgeList` document, written into the harness as confirmed sections before the first case |
+| `--directory <name>=<path>` | a directory added to the agent's knowledge under that name, as an operator adds one: read where it is, at `/knowledge/<name>/`; repeated for each directory |
 | `--embedding <model>` | the embedding model the harness finds memory and knowledge by meaning with, on the router `TKS_SUITE_EMBEDDING_ENDPOINT` names (`http://127.0.0.1:8084` by default), reached with the runner's key of the router's own, read from the file `TKS_SUITE_EMBEDDING_KEY_FILE` names (`~/.config/tks-assistant-suite/embedding-key` by default, mode 0600); without it, by words alone |
 
 The model server is `Llm__Endpoint` from the environment, `http://127.0.0.1:8081` by default. Its key is read from the

@@ -17,7 +17,7 @@ public sealed class SuiteArguments
     public const string Usage = """
         tks-assistant-suite --world <url> --cases <dir> --agent <id> [--filter <text>] [--family <f> --variant <v>]
                             [--out <dir>] [--timeout <seconds>] [--knowledge <file>] [--embedding <model>]
-                            [--tool <name>=on|off]...
+                            [--directory <name>=<path>]... [--tool <name>=on|off]...
           --world <url>        the product's world server
           --cases <dir>        the product's cases: a directory of case files, or one file
           --agent <id>         the agent's id, which its conversations are filed under
@@ -28,6 +28,8 @@ public sealed class SuiteArguments
           --knowledge <path>   the agent's knowledge: a directory of Markdown documents (a folder under it names the subject
                                of the documents in it), or a KnowledgeList file ({"sections": [...]}) made into documents
                                as the move of confirmed sections makes them; written into the agent's folder before the first case
+          --directory <name>=<path>  a directory added to the agent's knowledge under that name, as an operator adds one:
+                               read where it is, at /knowledge/<name>/; repeated for each directory
           --embedding <model>  the embedding model the harness finds memory and knowledge by meaning with, on the router
                                TKS_SUITE_EMBEDDING_ENDPOINT names (default http://127.0.0.1:8084), with the runner's key
                                of the router's own, read from the file TKS_SUITE_EMBEDDING_KEY_FILE names (default
@@ -59,6 +61,9 @@ public sealed class SuiteArguments
 
     public string? Embedding { get; private set; }
 
+    /// <summary>The directories added to the agent's knowledge, by the name each is added under.</summary>
+    public Dictionary<string, string> Directories { get; } = new(StringComparer.Ordinal);
+
     public bool Help { get; private set; }
 
     /// <summary>The tools the run switches, by name: whether each is offered.</summary>
@@ -84,6 +89,10 @@ public sealed class SuiteArguments
                 case "--out": parsed.Out = Value(); break;
                 case "--knowledge": parsed.Knowledge = Value(); break;
                 case "--embedding": parsed.Embedding = Value(); break;
+                case "--directory":
+                    var (name, path) = NamedPath(Value());
+                    parsed.Directories[name] = path;
+                    break;
                 case "--tool":
                     var (tool, on) = ToolSwitch(Value());
                     parsed.Tools[tool] = on;
@@ -104,6 +113,14 @@ public sealed class SuiteArguments
         if (!Uri.TryCreate(parsed.World, UriKind.Absolute, out _))
             throw new ArgumentException($"--world '{parsed.World}' is not an address");
         return parsed;
+    }
+
+    private static (string Name, string Path) NamedPath(string value)
+    {
+        var equals = value.IndexOf('=', StringComparison.Ordinal);
+        return equals > 0 && equals < value.Length - 1
+            ? (value[..equals], Path.GetFullPath(value[(equals + 1)..]))
+            : throw new ArgumentException($"--directory '{value}' is not <name>=<path>");
     }
 
     private static (string Tool, bool On) ToolSwitch(string value)
@@ -243,6 +260,7 @@ public static class SuiteCommand
             key, options.Family, options.Variant, Path.Combine(suiteDirectory, "web-search"), TimeSpan.FromSeconds(options.TimeoutSeconds))
         {
             Tools = options.Tools,
+            Directories = options.Directories,
             Embedding = options.Embedding is { Length: > 0 } model
                 ? new EmbeddingSetup(
                     Environment.GetEnvironmentVariable("TKS_SUITE_EMBEDDING_ENDPOINT") is { Length: > 0 } at ? at : "http://127.0.0.1:8084",

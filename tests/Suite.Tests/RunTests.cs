@@ -37,6 +37,10 @@ public sealed class RunTests
         SuiteArguments.Parse(["--world", "http://w", "--cases", "c", "--agent", "a", "--knowledge", "k", "--embedding", "embeddinggemma-2-q8_0"])
             .Should().BeEquivalentTo(new { Knowledge = "k", Embedding = "embeddinggemma-2-q8_0" });
         SuiteArguments.Parse(["--world", "http://w", "--cases", "c", "--agent", "a"]).Should().BeEquivalentTo(new { Knowledge = (string?)null, Embedding = (string?)null });
+        SuiteArguments.Parse(["--world", "http://w", "--cases", "c", "--agent", "a", "--directory", "rules=/srv/rules", "--directory", "notes=/srv/a=b"])
+            .Directories.Should().Equal(new Dictionary<string, string> { ["rules"] = "/srv/rules", ["notes"] = "/srv/a=b" });
+        foreach (var wrong in new[] { "rules", "=/srv", "rules=" })
+            ((Action)(() => SuiteArguments.Parse(["--world", "http://w", "--cases", "c", "--agent", "a", "--directory", wrong]))).Should().Throw<ArgumentException>();
 
         foreach (var wrong in new[] { new[] { "--world", "http://w", "--cases", "c" }, ["--world", "w", "--cases", "c", "--agent", "a"], ["--agent"], ["--bogus"], ["--world", "http://w", "--cases", "c", "--agent", "a", "--timeout", "0"] })
             ((Action)(() => SuiteArguments.Parse(wrong))).Should().Throw<ArgumentException>();

@@ -182,11 +182,13 @@ public sealed class SuiteHarness : IAsyncDisposable
     }
 
     /// <summary>
-    /// Writes <paramref name="knowledge"/> as documents of the agent's folder, labels and credit with them, and runs the
+    /// Writes <paramref name="knowledge"/> as documents of the agent's folder, labels and credit with them, adds each of
+    /// <paramref name="directories"/> under its name as an operator adds one, and runs the
     /// runner's pass over the agent, which reads the folder and, when the harness has an embedding model, embeds the
     /// passages, so the first case finds them by meaning as a host's would.
     /// </summary>
-    public async Task SeedKnowledgeAsync(IReadOnlyList<KnowledgeDocumentFile> knowledge, CancellationToken cancellationToken)
+    public async Task SeedKnowledgeAsync(
+        IReadOnlyList<KnowledgeDocumentFile> knowledge, IReadOnlyDictionary<string, string> directories, CancellationToken cancellationToken)
     {
         var folder = _app.Services.GetRequiredService<AgentKnowledge>();
         foreach (var document in knowledge)
@@ -194,6 +196,13 @@ public sealed class SuiteHarness : IAsyncDisposable
             var written = await folder.PutDocumentAsync(Setup.Agent, document, createFolder: true, cancellationToken);
             if (written.Refusal is { } refusal)
                 throw new InvalidOperationException($"The knowledge document {document.Name} was refused: {refusal.Message}");
+        }
+
+        foreach (var (name, path) in directories)
+        {
+            var added = await folder.AddDirectoryAsync(Setup.Agent, "suite", new KnowledgeDirectoryAdd { Path = path, Name = name }, cancellationToken);
+            if (added.Refusal is { } refusal)
+                throw new InvalidOperationException($"The directory {path} was refused as {name}: {refusal.Message}");
         }
 
         if (Setup.Embedding is null)

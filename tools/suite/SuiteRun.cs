@@ -20,6 +20,9 @@ public sealed record RunSetup(
     /// <summary>The agent's knowledge, written into its folder as documents before the first case; null for none.</summary>
     public IReadOnlyList<KnowledgeDocumentFile>? Knowledge { get; init; }
 
+    /// <summary>The directories added to the agent's knowledge before the first case, by the name each is added under.</summary>
+    public IReadOnlyDictionary<string, string> Directories { get; init; } = new Dictionary<string, string>();
+
     /// <summary>The tools the run switches, by name: whether the harness offers each (<see cref="HarnessSetup.Tools"/>).</summary>
     public IReadOnlyDictionary<string, bool> Tools { get; init; } = new Dictionary<string, bool>();
 }
@@ -218,8 +221,8 @@ public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeHeaderSource
         _product = (loaded.Application, loaded.Audience);
         if (await _harness.DefinitionReadAsync(TimeSpan.FromSeconds(60), cancellationToken) is { } problem)
             throw new InvalidOperationException($"The harness could not read the agent's definition from the world server: {problem}");
-        if (setup.Knowledge is { Count: > 0 } knowledge)
-            await _harness.SeedKnowledgeAsync(knowledge, cancellationToken);
+        if (setup.Knowledge is { Count: > 0 } || setup.Directories.Count > 0)
+            await _harness.SeedKnowledgeAsync(setup.Knowledge ?? [], setup.Directories, cancellationToken);
         return _harness;
     }
 
