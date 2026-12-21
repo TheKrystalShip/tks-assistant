@@ -12,6 +12,8 @@ This repo's own docs: `README.md`, `docs/harness-protocol.md`, `docs/wire-contra
 Read `../kgsm-docs/systems/assistant/working-with-the-model.md` first. Every change to the base prompt, the tools, a
 tool's result, the skills, the reply checks or the loop's mechanisms follows it:
 
+- The model's publisher is the authority on how it is run: for Gemma, load the skill `gemma-dev` (`gemma-trainer` for
+  fine-tuning) and read `https://gemma.ai/get-started/best-practices.md` before changing sampling, prompts or pictures.
 - Judge the outcome, not the route: suite cases assert what the person gets, never which tools or skills led there.
 - Guards stay; a guide that steers the route is kept only while outcomes are measurably worse without it.
 - Facts go in the tool results and descriptions the model reads at the step that needs them.
