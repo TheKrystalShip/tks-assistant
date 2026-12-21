@@ -3,6 +3,41 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 18.0.0, Harness.Native 13.7.0, Assistant.Front 3.0.0, Agent.Contracts 11.0.0, Agent 11.6.0, Agent.Mcp.Core 1.2.0, Agent.Mcp 3.4.0, Agent.Mcp.Testing 1.2.0: the harness holds no identity and runs standalone; an agent's pictures reach the model
+
+- **The harness holds no identity.** It takes no key and knows no identity provider, grant or entitlement: whoever reaches
+  it is admitted, and the person is whoever the caller names. `Assistant:Auth`, the front's keys file
+  (`Harness:FrontKeysPath`), the `/grants` routes and each agent's `Audience` and `Application` are gone. On a TCP
+  listener the harness refuses every request carrying an `Origin`, a `Sec-Fetch-Site` or a `Host` that is not a loopback
+  name; it listens on a unix socket as well (`Harness:Listen` = `unix:<path>`), and the units give it one.
+- **An agent is configured with how it is called:** by `Url` with no headers, fixed headers
+  (`Assistant:Agents:<id>:Headers:<Name>`) or a header source (`HeaderSource`), an HTTP endpoint asked for each call's
+  headers, which answers them with their lifetime or a refusal (`{ text, notice, lasting }`) the harness passes through
+  unread; or by `Command`, `Arguments`, `Environment` and `WorkingDirectory`, as a program over stdio, started on the first
+  call that needs it and again when a call finds it exited, with the harness's own settings kept out of its environment.
+  `POST /people/{subject}/resume` resumes a person's suspended work. Access in the core is active, held or unknown.
+- **The front holds identity** for the organization's deployment: the grants (`Front:GrantsPath`, in its data
+  directory), the exchange of a grant for a product's token, the `assistant` client's secret, and the header source the
+  harness asks, on a socket of its own (`Front:HeaderSource:Listen`). It reaches the harness at `Front:Harness:Address`,
+  a unix socket under the units, and takes no key.
+- **The front's local mode:** with no `Front:Auth:Address` it signs nobody in, serves `Front:Person`, opens the agent by
+  the request's `Origin` (or its own page's, `Front:PageDirectory`, for a same-origin read), answers loopback alone and
+  refuses another site's page with `403 not-local`; `400 agent-unknown` names no agent at a front serving several. A
+  local front given any identity setting, and a hosted one without its secret, do not start.
+- **No host paths.** The database defaults to `assistant.db` in the account's state directory; the speech and card
+  sockets default to none, and the units name them.
+- **Windows.** The harness, the front and a stdio agent build Native AOT and run on Windows (`deploy/windows`), on
+  TheKrystalShip.Embedding 0.2.1, which carries sqlite-vec for win-x64.
+- **An agent's pictures reach the model.** An `ImageContentBlock` in an MCP result is shown to the model after the round,
+  under the limits of a picture a person attaches; a refused one is a line the model reads, and a model that reads no
+  pictures is told it was given one. `ToolOutcome.WithPicture` returns one from a tool on `Agent.Mcp.Core`.
+- **The figures check stands down** on a turn with a picture in front of the model, a tool's or one the person attached,
+  to this message or to one the conversation replays.
+- **Contracts:** `Agent.Contracts` drops `GrantStart`, `GrantState`, `AgentInfo.Application` and the `unauthorized`,
+  `not-entitled`, `grant-ended` and `identity-unavailable` codes, and gains `AgentHeadersRequest`, `AgentHeadersAnswer`,
+  `AgentRefusal`, `HarnessRoutes.Resume` and `not-local`. The front keeps `not-entitled` and `grant-ended` as its own.
+- The suite runner answers the world servers' tokens through a fake header source.
+
 ## TheKrystalShip.Harness 17.7.0, Harness.Native 13.6.0: the turns are idle once every turn's end is over
 
 - `LocalHarness.TurnsIdleAsync` completes once no turn is running or waiting in its lane and the work each turn's end does
