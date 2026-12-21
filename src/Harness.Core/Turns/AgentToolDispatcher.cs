@@ -158,6 +158,7 @@ internal sealed class AgentToolDispatcher(
                     CallId = pending.Id,
                     Attended = turn.Attended,
                     TimeZone = timeZone,
+                    TurnStartedAt = turn.BeganAt,
                 }, new CallSession(turn, pending, turns));
                 mounts.Add(agentMount);
             }
@@ -352,6 +353,7 @@ internal sealed class AgentToolDispatcher(
                         CallId = $"{parent.Id}-look-{Interlocked.Increment(ref _looks)}",
                         Attended = false,
                         TimeZone = timeZone,
+                        TurnStartedAt = turn.BeganAt,
                     },
                     new RefusingSession(),
                     limit.Token);
@@ -407,6 +409,7 @@ internal sealed class AgentToolDispatcher(
                     CallId = pending.Id,
                     Attended = turn.Attended,
                     TimeZone = timeZone,
+                    TurnStartedAt = turn.BeganAt,
                     Resume = delivers is null ? null : new AgentResume(delivers.Payload, delivers.Answers),
                 },
                 session,

@@ -108,6 +108,7 @@ internal sealed class WorkDriver(
                         CallId = "check_" + Guid.NewGuid().ToString("N"),
                         Attended = false,
                         TimeZone = "UTC",
+                        TurnStartedAt = DateTimeOffset.UtcNow,
                     },
                     new NoSession(),
                     cancellationToken);

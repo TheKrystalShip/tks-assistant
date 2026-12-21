@@ -57,6 +57,9 @@ public sealed record AgentCall
     /// <summary>The person's IANA time zone for the turn.</summary>
     public required string TimeZone { get; init; }
 
+    /// <summary>When the turn began (<see cref="Turns.HarnessTurn.BeganAt"/>).</summary>
+    public required DateTimeOffset TurnStartedAt { get; init; }
+
     /// <summary>
     /// What a question the tool put on an earlier turn left to resume it with, and the person's answers to it; null for
     /// a call that is not the answer to one.

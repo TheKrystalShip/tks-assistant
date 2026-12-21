@@ -126,6 +126,7 @@ public sealed class MonitorDriver : BackgroundService
                 CallId = "monitor_" + Guid.NewGuid().ToString("N"),
                 Attended = false,
                 TimeZone = poll.Zone,
+                TurnStartedAt = DateTimeOffset.UtcNow,
             },
             new NoSession(),
             cancellationToken);

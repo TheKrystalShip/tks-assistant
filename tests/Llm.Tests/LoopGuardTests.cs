@@ -462,4 +462,21 @@ public class LoopGuardTests
         events[^1].ErrorMessage.Should().Be("Response still truncated after 2 output token limit continuations");
         _store.Turns.Single().Outcome.Should().Be(TurnOutcome.Error);
     }
+
+    [Fact]
+    public async Task TheSameWordsOverAnotherPicture_AreAnotherResult_AndOverTheSamePictureARepeat()
+    {
+        byte shade = 0;
+        ToolOutput Look(bool moves) => new("The screen.", Images: [new LlmImage("image/png", [moves ? ++shade : (byte)0])]);
+        _tools.ExecuteAsync(Arg.Is<LlmToolCall>(c => c.Name.Name == "lookup"), Arg.Any<CancellationToken>()).Returns(_ => Look(moves: true));
+        _tools.ExecuteAsync(Arg.Is<LlmToolCall>(c => c.Name.Name == "change"), Arg.Any<CancellationToken>()).Returns(_ => Look(moves: false));
+        var moving = new Script(Call("lookup", "a"), Call("lookup", "a"), Call("lookup", "a"), Text("Done."));
+        var still = new Script(Call("change", "a"), Call("change", "a"), Call("change", "a"), Text("Done."));
+
+        await DrainAsync(Agent(moving).RunStreamAsync(Turn()));
+        await DrainAsync(Agent(still).RunStreamAsync(Turn()));
+
+        moving.Results.Should().AllSatisfy(r => r.Should().NotContain("[note:"));
+        still.Results[^1].Should().Contain("consecutive identical call to change");
+    }
 }

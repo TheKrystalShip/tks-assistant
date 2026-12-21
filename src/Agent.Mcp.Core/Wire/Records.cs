@@ -69,6 +69,12 @@ public sealed record CallMeta
 
     /// <summary>The person's IANA time zone for the turn.</summary>
     public string TimeZone { get; init; } = "";
+
+    /// <summary>
+    /// When the turn began: when its message was taken, and for a turn picked up after a restart, when it first began.
+    /// Null from a client that does not say.
+    /// </summary>
+    public DateTimeOffset? TurnStartedAt { get; init; }
 }
 
 /// <summary>What only the person's surface reads of a result, in <c>com.thekrystalship/result</c>.</summary>

@@ -3,6 +3,16 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 18.1.0, Harness.Native 13.8.0, Llm 31.6.0, Agent.Contracts 11.1.0, Agent.Mcp.Core 1.3.0: an agent is halted, and a long turn of pictures fits
+
+- **`POST /halt`** (`HarnessRoutes.Halt`) stops everything the request's agent does, for whomever: what its conversations'
+  inboxes hold is dropped and its running and waiting turns are cancelled. Its schedules and monitors stand.
+- **A call says when its turn began:** `turnStartedAt` in `com.thekrystalship/call` (`CallMeta.TurnStartedAt`), kept
+  through a restart, so an agent can refuse what was asked before a moment of its own.
+- **A turn that shows more pictures than fit** keeps the newest a tool showed and what the person attached, and the rest
+  stand as the line that names each, where the request went past the window.
+- **The loop guard compares a result's pictures** with its text: the same words over another picture are progress.
+
 ## TheKrystalShip.Agent.Mcp 3.4.1: an agent with no tool of its own is served
 
 - `tools/list` answers an empty list for an agent that declares no tool, where it answered that the method is not

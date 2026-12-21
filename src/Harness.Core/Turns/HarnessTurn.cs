@@ -209,6 +209,7 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
     {
         Id = id;
         StartedAt = clock.GetUtcNow();
+        BeganAt = StartedAt;
         Plugin = plugin;
         Request = request;
         Profile = profile;
@@ -222,6 +223,9 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
 
     /// <summary>When the turn was opened.</summary>
     public DateTimeOffset StartedAt { get; }
+
+    /// <summary>When the turn first began: <see cref="StartedAt"/>, or, for one picked up after a restart, when its first run did.</summary>
+    public DateTimeOffset BeganAt { get; set; }
 
     /// <summary>The turn directly ahead of this one in its conversation when it was opened; null if none was.</summary>
     public string? QueuedBehind { get; set; }

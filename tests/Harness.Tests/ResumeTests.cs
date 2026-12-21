@@ -251,4 +251,24 @@ public class ResumeTests
 
         (await WorkAsync(fx)).Unfinished.Should().BeEmpty();
     }
+
+    [Fact]
+    public async Task A_resumed_turn_began_when_its_first_run_did()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        await CutAtTheCallAsync(fx, hash);
+        var turns = fx.Services.GetRequiredService<Turns.TurnManager>();
+        var first = turns.LatestOn("kgsm", Una, "c1")!;
+        fx.Clock.Advance(TimeSpan.FromMinutes(5));
+        fx.Scheduler.Enqueue(Steps.Say("Done."));
+
+        await using (var stream = await fx.OpenTurnAsync(hash, messageId: "m2", prompt: "", shape: r => r.Resume = true))
+            await stream.ReadToEndAsync();
+
+        var second = turns.LatestOn("kgsm", Una, "c1")!;
+        second.Id.Should().NotBe(first.Id);
+        second.BeganAt.Should().BeCloseTo(first.StartedAt, TimeSpan.FromMilliseconds(1));
+        second.BeganAt.Should().BeBefore(second.StartedAt);
+    }
 }

@@ -429,6 +429,19 @@
         }
       }
     },
+    "/halt": {
+      "post": {
+        "tags": [
+          "turns"
+        ],
+        "operationId": "halt",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/turns/{turnId}": {
       "delete": {
         "tags": [

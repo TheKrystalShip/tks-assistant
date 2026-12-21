@@ -733,6 +733,24 @@ internal sealed class TurnManager : IDisposable
         return true;
     }
 
+    /// <summary>
+    /// Stops everything the agent is doing: its inputs that wait are dropped first, so that nothing starts as the turns
+    /// that run and wait are cancelled. Its schedules and monitors stand. Answers how many turns were asked to stop.
+    /// </summary>
+    public int Halt(string plugin)
+    {
+        foreach (var held in _inbox.All(plugin).GroupBy(r => (r.Subject, r.ConversationId)).Select(g => g.Key).ToList())
+            ClearInbox(plugin, held.Subject, held.ConversationId);
+
+        // The turns that wait go first, so none of them starts as the one ahead of it ends.
+        var open = _byId.Values
+            .Where(t => !t.Finished && string.Equals(t.Plugin, plugin, StringComparison.Ordinal))
+            .OrderByDescending(t => t.StartedAt).ToList();
+        foreach (var turn in open)
+            Cancel(plugin, turn.Id);
+        return open.Count;
+    }
+
     private static string MessageKey(string plugin, string subject, string messageId) => $"{plugin}\n{subject}\n{messageId}";
 
     // ---- asks ---------------------------------------------------------------------------------
@@ -1138,6 +1156,8 @@ internal sealed class TurnManager : IDisposable
             // A turn nobody started stays unattended when it picks up again.
             if (resumed.Entry.Turn?.Unattended == true)
                 turn.Attended = false;
+            if (resumed.Entry.Turn is { } first)
+                turn.BeganAt = first.StartedAt;
         }
         else if (request.Continue)
         {

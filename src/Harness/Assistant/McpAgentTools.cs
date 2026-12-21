@@ -58,6 +58,7 @@ internal sealed class McpAgentTools(
             CallId = call.CallId,
             Attended = call.Attended,
             TimeZone = call.TimeZone,
+            TurnStartedAt = call.TurnStartedAt,
         };
         return await RunAsync(call.Agent, call.Subject, call.Tool, call.Arguments, meta, session, call.Resume, cancellationToken);
     }

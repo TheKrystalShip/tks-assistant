@@ -373,4 +373,43 @@ public sealed class ContextFitterTests
 
         await _compactor.DidNotReceiveWithAnyArgs().PrepareAsync(default!, default!, default!, default, default);
     }
+
+    // A turn that looks at the screen at every step: a person's picture with the message, then one a tool showed each round.
+    private static List<LlmMessage> Looks(int steps)
+    {
+        var messages = new List<LlmMessage>
+        {
+            LlmMessage.System("system"), LlmMessage.User("do the thing", [new LlmImage("image/png", [1], "mine.png")]),
+        };
+        for (var i = 0; i < steps; i++)
+        {
+            messages.AddRange(TestTurns.Round("look", "Looked.", $"call_{i}"));
+            messages.Add(LlmMessage.User("shown", [new LlmImage("image/jpeg", [2], "the picture look returned") { HiddenAs = "[seen]" }]));
+        }
+        return messages;
+    }
+
+    [Fact]
+    public async Task ATurnWhoseOwnPicturesNoLongerFit_KeepsTheNewestAndThePersons_AndHidesTheRestAtOnce()
+    {
+        var messages = Looks(12);
+
+        var fit = await Create(16_384).FitAsync(Request(messages));
+
+        fit.Fits.Should().BeTrue();
+        messages.Count(m => m.Images is { Count: > 0 }).Should().Be(2);
+        messages[1].Images.Should().ContainSingle("what the person attached stays");
+        messages[^1].Images.Should().ContainSingle("the newest is what the model acts on");
+        messages.Count(m => m.Content.StartsWith("[seen]", StringComparison.Ordinal)).Should().Be(11);
+    }
+
+    [Fact]
+    public async Task ATurnWhoseOwnPicturesFit_KeepsEveryOne()
+    {
+        var messages = Looks(3);
+
+        await Create(16_384).FitAsync(Request(messages));
+
+        messages.Count(m => m.Images is { Count: > 0 }).Should().Be(4);
+    }
 }

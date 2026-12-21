@@ -266,4 +266,26 @@ public class InboxTests
 
         stream.Status.Should().Be(HttpStatusCode.BadRequest);
     }
+
+    [Fact]
+    public async Task A_halt_stops_the_agent_s_turns_and_starts_nothing_that_waited_behind_them()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        var (running, _, _) = await WaitingOnACallAsync(fx, hash);
+        await using var _stream = running;
+        (await SendAsync(fx, hash, "m2", "then factorio")).Str("delivery").Should().Be(InputDeliveries.Queue);
+
+        using var client = fx.Client();
+        (await client.PostAsync(HarnessRoutes.Halt, null)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        (await running.ReadToEndAsync()).Last().Str("code").Should().Be("cancelled");
+        (await InboxAsync(fx)).Inputs.Should().BeEmpty();
+        (await WorkAsync(fx)).Queued.Should().BeEmpty();
+
+        // The agent is not shut: the next thing it is told runs.
+        fx.Scheduler.Enqueue(Steps.Say("Here."));
+        await using var next = await fx.OpenTurnAsync(hash, messageId: "m3", prompt: "are you there");
+        (await next.ReadToEndAsync()).Last().Str("text").Should().Be("Here.");
+    }
 }

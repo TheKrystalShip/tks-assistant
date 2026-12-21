@@ -58,6 +58,10 @@ internal static class HarnessEndpoints
             .Produces<HarnessError>(StatusCodes.Status403Forbidden)
             .Produces<HarnessError>(StatusCodes.Status404NotFound);
 
+        routes.MapPost(HarnessRoutes.Halt, Halt)
+            .WithName("halt").WithTags("turns")
+            .Produces(StatusCodes.Status204NoContent);
+
         routes.MapDelete("/turns/{turnId}", DeleteTurnAsync)
             .WithName("cancelTurn").WithTags("turns")
             .Produces(StatusCodes.Status204NoContent)
@@ -132,6 +136,14 @@ internal static class HarnessEndpoints
 
         await TurnStream.WriteAsync(http, turn, after, options.Value.Heartbeat);
         return Results.Empty;
+    }
+
+    // An emergency stop for everything an agent does, whoever it does it for: a program of the machine that acts on it
+    // calls this when its person pulls the plug.
+    private static IResult Halt(HttpContext http, [FromServices] TurnManager turns)
+    {
+        turns.Halt(AgentScope.AgentOf(http));
+        return Results.NoContent();
     }
 
     private static async Task<IResult> DeleteTurnAsync(string turnId, HttpContext http, [FromServices] LocalHarness harness)

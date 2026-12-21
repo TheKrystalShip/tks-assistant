@@ -249,6 +249,8 @@ public sealed class ContextFitter
             var tokens = size.Counted ? Proportion(size.Text, chars) : Calibrated(request.Family);
             var clearedNow = ClearOutputs(messages, tokens, ref chars, target, Images(messages, perImage));
             var hiddenNow = HideImages(messages, request.TurnStart, tokens, perImage, target, ref chars);
+            if (tokens(chars) + Images(messages, perImage) > target)
+                hiddenNow += HideShownThisTurn(messages, request.TurnStart, ref chars);
             cleared += clearedNow;
             hidden += hiddenNow;
             size = await MeasureAsync(request, messages, chars, perImage, cancellationToken);
@@ -495,6 +497,20 @@ public sealed class ContextFitter
             hidden += Hide(messages, i, ref chars);
         }
 
+        return hidden;
+    }
+
+    /// <summary>
+    /// Replaces the images tools showed during the running turn, all but the newest message of them, with the line that
+    /// names each. They go together: hiding one a step would change what the model already read at every step, where
+    /// hiding them all leaves room for as many again. What the person attached to the turn's message stays.
+    /// </summary>
+    private static int HideShownThisTurn(List<LlmMessage> messages, int turnStart, ref int chars)
+    {
+        var newest = messages.FindLastIndex(m => m.Images is { Count: > 0 });
+        var hidden = 0;
+        for (var i = turnStart + 1; i < newest; i++)
+            hidden += Hide(messages, i, ref chars);
         return hidden;
     }
 

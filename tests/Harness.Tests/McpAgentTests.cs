@@ -116,6 +116,8 @@ public class McpAgentTests
         (meta.GetProperty("conversationId").GetString(), meta.GetProperty("attended").GetBoolean()).Should().Be(("c1", true));
         meta.GetProperty("turnId").GetString().Should().Be(frames.First().Str("turnId"));
         meta.GetProperty("callId").GetString().Should().NotBeNullOrEmpty();
+        var turn = world.Harness.Services.GetRequiredService<Turns.TurnManager>().LatestOn("sample", McpWorld.Subject, "c1")!;
+        meta.GetProperty("turnStartedAt").GetDateTimeOffset().Should().Be(turn.StartedAt);
     }
 
     [Fact]

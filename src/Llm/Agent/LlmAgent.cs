@@ -420,8 +420,9 @@ public class LlmAgent : ILlmAgent
                         if ((prepared[i].Refusal is null || invalid[i]) && outputs[i].Permission?.Reply != ToolPermission.Rejected && !outputs[i].Closes
                             && !outputs[i].Refused)
                         {
-                            var decision = guard.AfterCall(calls[i], output, failed);
-                            var observed = guard.ObserveCall(calls[i], output, failed);
+                            var compared = ToolLoopGuard.Compared(output, outputs[i].Images);
+                            var decision = guard.AfterCall(calls[i], compared, failed);
+                            var observed = guard.ObserveCall(calls[i], compared, failed);
                             // One note at most: the streak's or the cycle's notice, which names the repeat, or else the
                             // decision's guidance.
                             read = (observed.Stub ?? read)

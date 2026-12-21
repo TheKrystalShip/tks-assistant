@@ -16,6 +16,12 @@ public static class HarnessRoutes
     /// <summary><c>POST</c>: opens a turn and answers with its event stream.</summary>
     public const string Turns = "/turns";
 
+    /// <summary>
+    /// <c>POST</c>: stops everything the agent does, for whomever: its running and waiting turns are cancelled and what its
+    /// conversations' inboxes hold is dropped.
+    /// </summary>
+    public const string Halt = "/halt";
+
     /// <summary><c>POST</c>: a completion with no tools.</summary>
     public const string Complete = "/complete";
 

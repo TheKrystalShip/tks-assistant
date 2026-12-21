@@ -376,6 +376,15 @@ internal sealed class ToolLoopGuard
 
     private static string Signature(LlmToolCall call) => $"{call.Name.Name}\n{Canonical(call.Arguments)}";
 
+    /// <summary>
+    /// What the guard compares of a result: its text and, when it shows pictures, what they are, so the same words over
+    /// another picture (a screen that moved on) are another result.
+    /// </summary>
+    public static string Compared(string output, IReadOnlyList<LlmImage>? images) =>
+        images is not { Count: > 0 }
+            ? output
+            : output + string.Concat(images.Select(i => "\n" + Convert.ToHexString(TheKrystalShip.Hashing.Sha256.HashData(i.Bytes))));
+
     private static string Hash(string result) => Convert.ToHexString(TheKrystalShip.Hashing.Sha256.HashData(Encoding.UTF8.GetBytes(result)));
 
     private static string Ordinal(int count) =>
