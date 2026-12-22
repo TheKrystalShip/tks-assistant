@@ -42,7 +42,7 @@ if (-not (Test-Path $keyFile)) {
 
 # The model server's flags that are not settings: hotrod's (deploy/model-server/tks-model-server.service).
 $llamaFlags = '--jinja -r "</s>" -ngl 999 --cache-type-k q8_0 --cache-type-v q8_0 --flash-attn on -b 2048 -ub 1280 ' +
-    '--spec-draft-n-ubatch 512 --cache-ram 0 --ctx-checkpoints 4 --context-shift --keep 4 --no-ui'
+    '--spec-draft-n-ubatch 512 --cache-ram 0 --ctx-checkpoints 0 --context-shift --keep 4 --no-ui'
 
 $programs = @(
     @{ Name = 'model-server'; File = Join-Path $root 'llama.cpp\llama-server.exe'; Arguments = $llamaFlags; Directory = Join-Path $root 'llama.cpp' },

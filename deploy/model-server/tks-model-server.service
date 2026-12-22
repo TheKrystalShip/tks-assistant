@@ -28,8 +28,9 @@ EnvironmentFile=/etc/tks-model-server/tks-model-server.env
 #   catches what the removed stop token would have.
 # --cache-ram 0: no prompt cache in host RAM. The RAM and CPU of the host this runs on belong to other
 #   work, and with one slot per prompt family a slot's own KV cache is what keeps a prefix warm.
-# --ctx-checkpoints 4 bounds the per-slot checkpoints the sliding-window layers need for a prefix to be
-#   reused at all.
+# --ctx-checkpoints 0: a prompt that goes back past the sliding window is read again whole. llama.cpp
+#   restores a checkpoint there, and the request that then goes on from the restored state gets another
+#   answer than the same prompt read cold (README.md).
 # There is deliberately NO --n-predict cap. A tool argument can carry a whole file — a 3.5 KB config is
 #   about 2,870 tokens — and a cap sized to catch a hang truncates it mid-argument. A client timeout
 #   fails safe; a truncated write does not.
@@ -46,7 +47,7 @@ ExecStart=/usr/bin/llama-server \
     --cache-type-k q8_0 --cache-type-v q8_0 \
     --flash-attn on \
     -b 2048 -ub 1280 --spec-draft-n-ubatch 512 \
-    --cache-ram 0 --ctx-checkpoints 4 \
+    --cache-ram 0 --ctx-checkpoints 0 \
     --context-shift --keep 4 \
     --no-ui
 

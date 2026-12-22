@@ -3,6 +3,13 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## tks-model-server 1.6.0: no context checkpoints
+
+- **`--ctx-checkpoints 0`.** After llama.cpp restores a checkpoint, the next request that goes on from the restored state answers
+  another thing than the same prompt read cold: the chance that the first token of a reply was a tool call went from 0.99 to
+  0.32, and the model said a thing was done with nothing called. A prompt that goes back past the sliding window is read again
+  instead. KGSM's suite passes 77 of 85 either way, reads 335,000 prompt tokens for 171,000 and takes 596 s for 525 s.
+
 ## TheKrystalShip.Harness 19.1.0, Harness.Native 14.1.0, Agent 12.1.0: a change claimed with nothing called is asked for
 
 - **"I've added it" in a conversation that holds no change is sent back to be done**, then corrected

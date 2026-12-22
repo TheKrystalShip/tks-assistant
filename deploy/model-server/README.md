@@ -66,6 +66,15 @@ configuration.
 There is no prompt cache in host RAM (`--cache-ram 0`). The host's RAM and CPU belong to other work,
 and with one slot per family a slot's own cache is what keeps a prefix warm.
 
+There are no context checkpoints (`--ctx-checkpoints 0`). Gemma 4's sliding-window layers keep only the latest tokens, so a
+prompt that goes back further than that cannot go on from the slot's cache: with checkpoints llama.cpp restores a saved
+window, and without them it reads the prompt again. The restored state is not safe to go on from. The first request after a
+restore answers as a cold one does, and the next one that reuses it does not: over a 9,300-token prefix the chance of the first
+token being a tool call went from 0.99 to 0.32, and the model told the person a thing was done with nothing called. Closer
+checkpoints (`--checkpoint-min-step 0`), an unquantized cache, no draft head, one slot and llama.cpp 1.2.0-dev (63cce87) all show
+it. Without checkpoints the same sequence matches its cold reads. What it costs is the whole prompt read again after such a step back,
+about 7 s for that prefix on an RTX 3060; a conversation that only goes on is not read again.
+
 ## Tool calls need `--jinja`
 
 Without it `llama-server` accepts the `tools` array and never emits a tool call: an assistant answers
