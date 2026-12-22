@@ -398,8 +398,8 @@ internal sealed class AgentToolDispatcher(
     // What the agent itself answers to the first call of a deferred tool before it would ask the person: that they may not
     // do it, or that the call cannot be, which no skill's steps change. Only a tool the agent's rules ask about is tried, and
     // the ask is refused: a call runs again from its start with the person's answer, so what precedes its ask changes nothing.
-    // Null when the call got as far as asking, and the skill is named. A tool that answered with an error is not brought in:
-    // the next call of it is again the first.
+    // Null when the call got as far as asking for a permission or putting a question, and the skill is named. A tool that
+    // answered with an error is not brought in: the next call of it is again the first.
     private async Task<ToolOutput?> AnswerBeforeAskAsync(LlmToolCall call, CancellationToken cancellationToken)
     {
         if (agents is null || !agents.Serves(turn.Plugin) || !AsksFirst(call.Name.Name))
@@ -434,7 +434,7 @@ internal sealed class AgentToolDispatcher(
             return null;
         }
 
-        if (session.Asked)
+        if (session.Asked || result.Question is not null)
             return null;
         if (result.IsError)
             baseTools.Withhold(call.Name);

@@ -87,6 +87,28 @@ public class McpAgentTests
     }
 
     [Fact]
+    public async Task The_first_call_of_a_skills_tool_that_would_put_a_question_names_the_skill_and_asks_nothing()
+    {
+        await using var world = new McpWorld();
+        await world.ReadyAsync();
+        var registry = world.Harness.Services.GetRequiredService<ProfileRegistry>();
+        var profile = registry.Current("sample")!.Profile;
+        var hash = registry.Register("sample", profile with
+        {
+            Tools = [.. profile.Tools.Select(t => t.Name == "pick_cuisine" ? t with { Deferred = true } : t)],
+            Skills = [new ProfileSkill { Name = "weeknight", Description = "A weeknight dinner.", Body = "b", AllowedTools = ["pick_cuisine"] }],
+            Permissions = [new PermissionRule { Permission = "pick_cuisine", Action = PermissionActions.Ask }],
+        }).Profile!.Hash;
+        world.Harness.Scheduler.Enqueue(Steps.Call(("pick_cuisine", "{}")), Steps.Say("Later."));
+
+        await using var stream = await world.OpenTurnAsync(hash);
+        var frames = await stream.ReadToEndAsync();
+
+        frames.Single(f => f.Type == FrameTypes.ToolFailed).Str("text").Should().Contain("pick_cuisine is part of a skill's steps");
+        frames.Should().NotContain(f => f.Type == FrameTypes.PermissionAsked);
+    }
+
+    [Fact]
     public async Task A_definition_read_again_unchanged_keeps_its_prompt_family_and_a_changed_one_is_a_new_family()
     {
         await using var world = new McpWorld();
