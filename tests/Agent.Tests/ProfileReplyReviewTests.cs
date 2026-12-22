@@ -163,9 +163,11 @@ public sealed class ProfileReplyReviewTests
         UnmadeChangeClaim.In(reply).Should().Be(claim);
 
     [Fact]
-    public void ATurnWithNoChangeCall_IsHeldOnlyToAClaimOfAChangeMadeNow()
+    public void ATurnWithNoChangeCall_IsHeldOnlyToAClaimOfAChangeMadeNow_AfterAnEarlierChange()
     {
         using var turn = MeasuredValues.BeginTurn("make a draft");
+        MeasuredValues.NoteEarlierChange();
+        ReplyGuard.Review([ReplyChecks.UnmadeChange()])("I've added the guide to your notes.").Should().Be(ReplyReview.Accept);
         var review = ReplyGuard.Review([ReplyChecks.UnmadeChange()]);
 
         var first = review("I have now created a valid draft.");
@@ -182,6 +184,35 @@ public sealed class ProfileReplyReviewTests
     public void ATurnWithNoChangeCall_MayDescribeAChangeAnEarlierTurnMade(string reply)
     {
         using var turn = MeasuredValues.BeginTurn("what happened to my draft?");
+
+        ReplyGuard.Review([ReplyChecks.UnmadeChange()])(reply).Should().Be(ReplyReview.Accept);
+    }
+
+    [Theory]
+    [InlineData("I've added the guide to the knowledge base.", "I've added")]
+    [InlineData("I have added the guide to my notes.\n\nAnything else?", "I have added")]
+    [InlineData("I’ve set up a monitor to let you know as soon as it is ready.", "I’ve set up")]
+    [InlineData("I've stopped watching it.", "I've stopped")]
+    public void AChangeClaimed_WhereTheConversationHoldsNone_IsAskedFor_ThenCorrected(string reply, string claim)
+    {
+        using var turn = MeasuredValues.BeginTurn("add this");
+        var review = ReplyGuard.Review([ReplyChecks.UnmadeChange()]);
+
+        review(reply).Nudge.Should().Contain(claim.Replace('’', '\'')).And.Contain("Do it now");
+        review(reply).Amendment.Should().Be(UnmadeChangeClaim.Correction);
+    }
+
+    [Theory]
+    [InlineData("I've updated the list:\n- milk\n- eggs")]
+    [InlineData("I've added milk.\n\n- milk\n- eggs")]
+    [InlineData("I've made it shorter: the server is up.")]
+    [InlineData("Once I've added it, a restart applies it.")]
+    [InlineData("I've already saved that.")]
+    [InlineData("I set reminders and answer questions.")]
+    [InlineData("The server has been stopped since noon.")]
+    public void AReplyThatCarriesItsWork_OrClaimsNoneOfItsOwn_Stands(string reply)
+    {
+        using var turn = MeasuredValues.BeginTurn("shorten it");
 
         ReplyGuard.Review([ReplyChecks.UnmadeChange()])(reply).Should().Be(ReplyReview.Accept);
     }

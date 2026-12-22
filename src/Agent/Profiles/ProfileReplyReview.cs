@@ -11,7 +11,7 @@ namespace TheKrystalShip.Agent.Profiles;
 /// <remarks>
 /// <para>
 /// The checks, in the order they are asked, are the unmade-change check (a reply that says a change was made in a turn
-/// whose every change failed or was refused, asked when the profile has a tool that makes changes), the unread-results check (a reply that gives up while the
+/// whose every change failed or was refused, or in a conversation that holds none, asked when the profile has a tool that makes changes), the unread-results check (a reply that gives up while the
 /// latest search pointed at a page it did not read), the unbacked follow-up check (a reply that promises to come back later
 /// while no monitor stands, asked when the harness offers monitors), the deferred-look check (a reply that stops on a promise
 /// or an offer to look something up, asked when the profile has tools and the host keeps the check on) and the figures check (a number of four

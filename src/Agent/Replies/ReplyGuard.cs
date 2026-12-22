@@ -92,13 +92,18 @@ public static class ReplyChecks
 
     /// <summary>
     /// A reply that says a change was made in a turn whose every change failed or was refused, or that says one was made
-    /// just now in a turn that called no tool that makes changes (<see cref="UnmadeChangeClaim"/>). Sent back once, then corrected: the person must not leave believing it was
+    /// just now in a turn that called no tool that makes changes, or that the assistant made one in a conversation that holds
+    /// none (<see cref="UnmadeChangeClaim"/>). Sent back once, then corrected: the person must not leave believing it was
     /// done. Reads <see cref="MeasuredValues"/>, so the turn must be open and its dispatcher told which tools make changes.
     /// </summary>
     public static ReplyCheck UnmadeChange() => new(UnmadeChangeName, reply =>
     {
         if (MeasuredValues.NoChangeMade && UnmadeChangeClaim.In(reply) is { } claim)
             return new ReplyFault(MeasuredValues.OnlyTurnedAway ? UnmadeChangeClaim.NudgeForTurnedAway(claim) : UnmadeChangeClaim.NudgeFor(claim), UnmadeChangeClaim.RetryNotice, UnmadeChangeClaim.Correction, claim);
+
+        // With no change in the conversation, there is none the reply could be describing.
+        if (MeasuredValues.NoChangeToName && UnmadeChangeClaim.OwnIn(reply) is { } own)
+            return new ReplyFault(UnmadeChangeClaim.NudgeForUncalled(own), UnmadeChangeClaim.RetryNotice, UnmadeChangeClaim.Correction, own);
 
         // A turn that called no change tool may describe a change an earlier turn made; only a change claimed as done now is false.
         return MeasuredValues.NoChangeTried && UnmadeChangeClaim.NowIn(reply) is { } now

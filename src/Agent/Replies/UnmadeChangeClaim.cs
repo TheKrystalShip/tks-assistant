@@ -13,9 +13,10 @@ namespace TheKrystalShip.Agent.Replies;
 /// that is not so, and nothing in the reply lets them catch it.
 /// </para>
 /// <para>
-/// <b>Only a claim in a turn that made no change is caught.</b> A turn that made one change may describe it, and a turn
-/// that tried no change may describe one an earlier turn made, so it is caught only on a claim of a change made just now;
-/// <see cref="MeasuredValues"/> counts both. The claim is a first-person
+/// <b>Only a claim in a turn that made no change is caught.</b> A turn that made one change may describe it. A turn that
+/// tried none may describe one an earlier turn made, so it is caught on a claim of a change made just now, and on any
+/// first-person claim (<see cref="OwnIn"/>) while the conversation holds no change it could mean;
+/// <see cref="MeasuredValues"/> counts them. The claim is a first-person
 /// account of a finished change ("I've saved", "I set", "I have added") or a passive one ("has been updated", "is now
 /// set"); a statement of what was not done ("I haven't changed it") is no claim.
 /// </para>
@@ -63,6 +64,31 @@ public static partial class UnmadeChangeClaim
         return match.Success ? match.Value : null;
     }
 
+    /// <summary>
+    /// The words of the first claim in <paramref name="reply"/> that the assistant itself made a change ("I've added", "I have
+    /// set up"), or null. Left out are a change it places in the past ("I've already saved it"), one it only supposes ("once
+    /// I've added it"), and one the reply itself carries, as a text it reworked and shows ("I've updated the list:").
+    /// </summary>
+    public static string? OwnIn(string reply)
+    {
+        var prose = CodeSpan().Replace(reply.Replace('’', '\''), "");
+        foreach (Match match in Own().Matches(prose))
+        {
+            if (!Carried().IsMatch(prose[(match.Index + match.Length)..]))
+                return match.Value;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// What the model is told when its reply claimed <paramref name="claim"/> and no tool that makes changes was called in the
+    /// conversation: the person asked for it and nothing stands in its way, so it is asked to do it.
+    /// </summary>
+    public static string NudgeForUncalled(string claim) =>
+        $"Your previous reply says it is done (\"{claim}\"), but nothing was done: you called no tool that makes changes. "
+        + "Do it now: call the tool that does what the person asked. If none does, say that it was not done.";
+
     /// <summary>What the model is told when its reply claimed <paramref name="claim"/> in a turn that called no tool that makes changes.</summary>
     public static string NudgeForUntried(string claim) =>
         $"Your previous reply says a change was made just now (\"{claim}\"), but you called no tool that makes changes in "
@@ -86,6 +112,17 @@ public static partial class UnmadeChangeClaim
         + @"|(?:has|have)\s+(?:just\s+|now\s+)been\s+(?:successfully\s+)?(?:" + Done + @"))\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Now();
+
+    // The perfect tense alone: "I set" and "I made" also say what the assistant does.
+    [GeneratedRegex(@"(?<!\b(?:once|when|after|until|if|unless|before|whether|what|that)\s+)\b(?:I'?ve|I have)\s+"
+        + @"(?:just\s+|now\s+|also\s+|successfully\s+)?(?:" + Done + @")\b"
+        + @"(?![^.!?\n]*\b(?:already|earlier|before|previously|yesterday|ago)\b)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Own();
+
+    // What follows a claim when the reply holds the work itself: a colon and its text, a list, a table, a quote or a code block.
+    [GeneratedRegex(@"^[^.!?\n]*:(?:\s|$)|^\s*(?:[-*|>]|\d+[.)]\s|```)", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
+    private static partial Regex Carried();
 
     [GeneratedRegex("`[^`]*`")]
     private static partial Regex CodeSpan();

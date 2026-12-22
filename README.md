@@ -381,7 +381,8 @@ A model narrates its own turn, and the narration can be wrong in ways nothing do
   the request, the instructions and the context, and note every tool's answer into it from the
   dispatcher.
 - **`UnmadeChangeClaim`**: a reply that says a change was made in a turn whose every change failed or was refused, or
-  that says one was made just now in a turn that tried none. Sent back once, then corrected. When every change was
+  that says one was made just now in a turn that tried none, or that the assistant made one in a conversation that holds
+  none. Sent back once, then corrected. When every change was
   turned away before it ran (`ToolOutput.TurnedAway`), nothing failed and nobody said no, so the model is told to do it now.
 - **`UnreadResults`** — a reply that says the answer was not found while the turn's latest web search
   pointed at a page of results it did not read. Sent back once with the call that reads it; never corrected.

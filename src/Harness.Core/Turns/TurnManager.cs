@@ -1252,6 +1252,13 @@ internal sealed class TurnManager : IDisposable
                 MeasuredValues.NoteChange(made: !done.IsError);
         }
 
+        // A change the reply may be describing though this turn made none: one an earlier turn made, one a summary may tell
+        // of, one of the conversation this was branched from, or what the work that started the turn did.
+        if (turn.Source is not null || cuts.Count > 0 || !string.IsNullOrEmpty(replay.Summary)
+            || replayed.SelectMany(t => t.Tools).Any(c =>
+                !c.IsError && (counted.Contains(c.Name.Name) || c.Kind is ToolClasses.Write or ToolClasses.Reversible)))
+            MeasuredValues.NoteEarlierChange();
+
         // What backs a claim beside the tools' results: the live context, and what the conversation said
         // before (the model reads it as its history, and each reply in it passed the same review). An earlier
         // message's reminder is replayed with it, and a note that stands there is not written out again.

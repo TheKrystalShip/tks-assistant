@@ -43,6 +43,8 @@ public static class MeasuredValues
         public int ChangesMade;
         public int ChangesTurnedAway;
 
+        public bool EarlierChange;
+
         public void Add(string text)
         {
             lock (_text)
@@ -152,6 +154,22 @@ public static class MeasuredValues
 
     /// <summary>Whether the turn is open and has called no tool that makes changes. False outside a turn.</summary>
     public static bool NoChangeTried => Current.Value is { } ledger && Volatile.Read(ref ledger.ChangesTried) == 0;
+
+    /// <summary>
+    /// Whether nothing the turn or its conversation did can be the change a reply names: the turn called no tool that makes
+    /// changes, and no earlier change was noted (<see cref="NoteEarlierChange"/>). False outside a turn.
+    /// </summary>
+    public static bool NoChangeToName => NoChangeTried && Current.Value is { } ledger && !Volatile.Read(ref ledger.EarlierChange);
+
+    /// <summary>
+    /// Records that a change made before this turn may stand behind what the reply says: one an earlier turn made, or one
+    /// the host cannot rule out. A no-op outside a turn.
+    /// </summary>
+    public static void NoteEarlierChange()
+    {
+        if (Current.Value is { } ledger)
+            Volatile.Write(ref ledger.EarlierChange, true);
+    }
 
     /// <summary>
     /// Whether every change the turn tried was turned away before it ran (<see cref="ToolOutput.TurnedAway"/>), so nothing

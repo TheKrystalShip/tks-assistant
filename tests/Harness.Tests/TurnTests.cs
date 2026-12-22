@@ -216,6 +216,43 @@ public class TurnTests
     }
 
     [Fact]
+    public async Task A_change_claimed_with_nothing_called_is_asked_for_and_then_made()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profiles.Kgsm(Profiles.Tool("stop_server", ToolClasses.Write)));
+        fx.Scheduler.Enqueue(
+            Steps.Say("I've saved that."),
+            Steps.Call(("remember", """{"text":"Their server is terraria."}""")),
+            Steps.Say("I've saved that."));
+
+        await using var stream = await fx.OpenTurnAsync(hash);
+        var frames = await stream.ReadToEndAsync();
+
+        frames.Single(f => f.Type == "tool.success").Str("tool").Should().Be("remember");
+        frames.Last().Str("text").Should().Be("I've saved that.");
+        fx.Scheduler.Requests.ElementAt(1).Messages[^1].Content.Should().Contain("Do it now");
+    }
+
+    [Fact]
+    public async Task A_change_an_earlier_turn_made_may_be_described_with_nothing_called()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profiles.Kgsm(Profiles.Tool("stop_server", ToolClasses.Write)));
+        fx.Scheduler.Enqueue(
+            Steps.Call(("remember", """{"text":"Their server is terraria."}""")),
+            Steps.Say("Saved."),
+            Steps.Say("Yes, I've saved that."));
+
+        await using (var first = await fx.OpenTurnAsync(hash, messageId: "m1"))
+            await first.ReadToEndAsync();
+        await using var second = await fx.OpenTurnAsync(hash, messageId: "m2", prompt: "did you save it?");
+        var frames = await second.ReadToEndAsync();
+
+        frames.Last().Str("text").Should().Be("Yes, I've saved that.");
+        fx.Scheduler.Requests.Count.Should().Be(3);
+    }
+
+    [Fact]
     public async Task A_model_failure_is_a_turn_error()
     {
         await using var fx = new HarnessFixture();
