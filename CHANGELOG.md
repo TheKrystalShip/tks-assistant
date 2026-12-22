@@ -14,8 +14,8 @@ a heading names the package it belongs to.
 
 - **"I've added it" in a conversation that holds no change is sent back to be done**, then corrected
   (`UnmadeChangeClaim.OwnIn`, `MeasuredValues.NoteEarlierChange`). A turn that called no tool that makes changes was held only
-  to a claim worded as made just now. In 4,645 recorded turns of the behaviour suites, a first-person claim with no change called
-  stood in 23, each in a case that failed. A conversation with an earlier change, a summary, a branch or a wake is held as before,
+  to a claim worded as made just now. Over 4,645 recorded turns of the behaviour suites it sends back 23, each in a case that
+  failed. A conversation with an earlier change, a summary, a branch or a wake is held as before,
   and so is a reply that carries the text it reworked.
 
 ## TheKrystalShip.Harness 19.0.0, Harness.Native 14.0.0, Llm 32.0.0, Agent 12.0.0, Agent.Contracts 12.0.0, Front 4.0.0: one tool for later, and a skill loads itself

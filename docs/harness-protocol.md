@@ -290,7 +290,8 @@ its step cap still hold.
 
 - **A change not made** (`unmade-change`), for an agent with a tool of class `write` or `reversible` or a writable
   mount: a reply that says a change was made on a turn whose every call of a tool that makes changes failed or was
-  refused, or that says one was made just now on a turn that called none. The harness's own tools that make changes
+  refused, or that says one was made just now on a turn that called none,
+  or that the assistant made one in a conversation that holds none. The harness's own tools that make changes
   (`remember`, `monitor`, `write_knowledge` and the rest of class `write`) count with the agent's. The reply is sent back
   once with a note quoting the claim: when every change the turn tried was turned away before it ran (a skill's tool
   held back, §4), the note says that nothing was done and to do it now; otherwise it says to write what was not done and why, or that no
