@@ -168,7 +168,7 @@ public class McpStdioTests
 
         var result = await AskTheTimeAsync(harness, hash, "m2");
 
-        failed.Should().Contain("The what_time tool could not be reached").And.NotContain(Environment.UserName);
+        failed.Should().Contain("The what_time tool gave no answer").And.NotContain(Environment.UserName);
         result.Should().Contain(Environment.UserName);
         Programs().Should().ContainSingle().Which.Should().NotBe(first);
     }
