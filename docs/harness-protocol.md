@@ -21,7 +21,7 @@ Four rules shape everything below.
   A tool runs in the agent's server; the harness evaluates the permission rules an ask is held against (§6.2) and the
   server refuses at execution a call its person may not make.
 - **Every request names its agent.** The agent is a header, and every route acts only for that agent.
-- **The harness drives its own work.** Queued messages, schedule wakes and unfinished turns are started by the
+- **The harness drives its own work.** Queued messages, monitors' wakes and unfinished turns are started by the
   harness as the person (§7.1); nothing waits on a caller to ask.
 
 An app that embeds the harness in its own process (`docs/native-interface.md`) is the one case of an agent with no
@@ -52,7 +52,7 @@ before anything runs, on every route.
 
 **The agent.** Every route except `GET /health`, `GET /agents`, `GET /models` and `GET /knowledge/agents` names the
 agent it acts for in the `X-Assistant-Agent` header, one of the ids configured under `Assistant:Agents`. Every route
-acts only for that agent: conversations, memory, approvals, schedules and turns are filed under it and the person.
+acts only for that agent: conversations, memory, approvals, monitors and turns are filed under it and the person.
 
 **The person** is whoever the request names: a route's `/people/{subject}`, a turn's `person.subject`, a command's
 `subject`. Deciding who may act as whom, and who may review, draw, see the models or change the knowledge, is the
@@ -139,12 +139,9 @@ The front acts on `error`; `message` and `problems` are for a log.
 | `POST /people/{subject}/turns/{turnId}/permissions/{requestId}` | the person's answer to an ask (§6.2); `204` |
 | `GET /people/{subject}/permissions` | the agent's rules and the person's saved approvals (§6.2) |
 | `DELETE /people/{subject}/permissions/{id}` | remove a saved approval; `204` |
-| `GET /people/{subject}/schedules` | the standing schedules of the person's conversations (§5.8) |
-| `GET /people/{subject}/conversations/{id}/schedules` | a conversation's schedules (§5.8) |
-| `DELETE /people/{subject}/conversations/{id}/schedules/{scheduleId}` | remove a schedule; `204` (§5.8) |
-| `GET /people/{subject}/monitors` | the person's standing monitors, then those ended in the last day (§5.9.1) |
-| `GET /people/{subject}/conversations/{id}/monitors` | a conversation's monitors (§5.9.1) |
-| `DELETE /people/{subject}/monitors/{monitorId}` | stop a monitor; `204` (§5.9.1) |
+| `GET /people/{subject}/monitors` | the person's standing monitors, then those ended in the last day (§5.8) |
+| `GET /people/{subject}/conversations/{id}/monitors` | a conversation's monitors (§5.8) |
+| `DELETE /people/{subject}/monitors/{monitorId}` | stop a monitor; `204` (§5.8) |
 | `GET /people/{subject}/conversations/{id}/rules` | the rules a conversation offers and which it allows (§6.2) |
 | `POST /people/{subject}/conversations/{id}/rules` | allow one of a conversation's rules, or take it back (§6.2) |
 | `GET /review/people` | who has talked to the agent (§9.3) |
@@ -187,7 +184,7 @@ The front acts on `error`; `message` and `problems` are for a log.
 The front serves a person a route of this table for the person it signed in and for no other: the harness is
 called with the verified subject in the path, so nothing a caller writes in a body or a query can name another
 person. The routes that name a person in their path are the conversations, the inbox, the attachments, the
-pictures, the memories, the person's profile, the permissions, the schedules and rules, the person's events and
+pictures, the memories, the person's profile, the permissions, the monitors and rules, the person's events and
 turns, and the answer to an ask. The front decides, from the person's tokens, who may call the routes the
 harness does not scope to a person: review (the site token lists `<application>:assistant.review`), the agent's knowledge,
 reading it included (the `assistant` token lists the action of seeing the models, the host's operators, which a turn also
@@ -215,7 +212,7 @@ two ways.
 An agent configured with both, or with what its way does not take, stops the harness at start-up. A server that does
 not answer within `Assistant:ConnectTimeout` of being reached, or a program that does not start, fails the call that
 reached it: a tool call is an error the model reads, and a definition read records it as the agent's `problem`. The
-agent's id is the key every conversation, memory line, approval, schedule and rule
+agent's id is the key every conversation, memory line, approval, monitor and rule
 of the agent is filed under. `GET /agents` answers `{ agents: [{ id, name, profileHash?, readAt?, problem?, memory? }] }`: `profileHash` is the agent's
 current profile, absent while no definition has been read, `readAt` when it was read, and `problem` why the last
 read failed.
@@ -265,8 +262,8 @@ is one prompt family.
 ### 3.0 Tool switches
 
 The host's operators turn each of an agent's tools on or off, the harness's own and the agent's, for every person of that
-agent. A tool with no switch of its own stands at the host's default, `Harness:Tools:Defaults:<tool>` (`monitor` off,
-every other tool on). `question`, `skill`, `tool_search` and `tool_call` are never switched off. The registry keeps the
+agent. A tool with no switch of its own stands at the host's default, `Harness:Tools:Defaults:<tool>`, and is on
+when the host names none. `question`, `skill`, `tool_search` and `tool_call` are never switched off. The registry keeps the
 profile as the definition gave it and registers it with the switches applied: a tool of the agent that is off leaves the
 profile's tools and its skills' `allowedTools`, and every tool that is off is denied over every pattern, which leaves a
 base tool out of the list. A switch changed registers the agent's kept profile again, under a new hash, a new family and a
@@ -276,7 +273,7 @@ definition's rules, without a switch's.
 
 | Route | |
 |---|---|
-| `GET /tools/switches` | `ToolSwitchList`: every tool the agent's model may be offered, the harness's in its order and then the agent's: `{ tools: [{ name, description, group, on, switchable, by?, at?, standing? }] }`. `group` is `assistant`, `schedules` (the schedule and event tools) or `agent`; `by` and `at` are the last switch, absent at the default; `standing`, on `monitor`, `cron_create` and `event_subscribe`, counts what they made that still stands, everyone's |
+| `GET /tools/switches` | `ToolSwitchList`: every tool the agent's model may be offered, the harness's in its order and then the agent's: `{ tools: [{ name, description, group, on, switchable, by?, at?, standing? }] }`. `group` is `assistant` or `agent`; `by` and `at` are the last switch, absent at the default; `standing`, on `monitor`, counts the monitors that stand, everyone's |
 | `PUT /tools/switches/{tool}` | `{ on }` → the list as it stands after; `400` for a tool never switched off, `404` for a tool the agent's model is never offered |
 
 Both are the operators': the front marks the caller with `X-Assistant-Operator`, and the harness refuses either without it
@@ -287,12 +284,21 @@ An agent with neither a `Url` nor a `Command` has no server: an app that embeds 
 
 ### 3.1 Reply checks
 
-A reply is held to three checks, in this order, and a reply that fails one is sent back with a note, at most
+A reply is held to these checks, in this order, and a reply that fails one is sent back with a note, at most
 twice a turn in all. A check is asked once its reply is written; the loop's own cap of two re-prompts per turn and
 its step cap still hold.
 
+- **A change not made** (`unmade-change`), for an agent with a tool of class `write` or `reversible` or a writable
+  mount: a reply that says a change was made on a turn whose every call of a tool that makes changes failed or was
+  refused, or that says one was made just now on a turn that called none. The harness's own tools that make changes
+  (`remember`, `monitor`, `write_knowledge` and the rest of class `write`) count with the agent's. The reply is sent back
+  once with a note quoting the claim: when every change the turn tried was turned away before it ran (a skill's tool
+  held back, §4), the note says that nothing was done and to do it now; otherwise it says to write what was not done and why, or that no
+  tool was called. A second reply with the same fault gets a correction appended.
 - **Unread results**: a page of web results the model was pointed at and did not read, when the reply says the
   answer was not found. The reply is sent back to call the next page.
+- **An unbacked follow-up** (`unbacked-follow-up`), while the turn is offered `monitor`: a promise to come back to the
+  person later while no monitor stands in the conversation. The reply is sent back to make the monitor.
 - **A deferred look**, asked of every reply of a profile with tools while the host keeps the check on
   (`Harness:DeferredLookCheck`, on by default; it reads the reply's words, so an offer that is the right answer is sent
   back too, and a host turns it off to leave such replies as written): a promise or an offer to look something
@@ -334,9 +340,8 @@ loads a skill with `skill`.
   (`references/restore.md`), its path under `references/` (`restore.md`), or just its name wherever the
   skill keeps it, matched without regard to case. A name that matches two files, or none, is an error that
   lists the files.
-- **The harness's own skill.** Beside the agent's skills the model is offered `cron`, the harness's skill of the
-  assistant's own scheduled jobs and the events it watches (§4). Its name is reserved (`ReservedSkillNames`): a
-  definition with a skill of that name is refused, and Agent.Mcp's generator fails the build of one (`TKSMT011`).
+- **A call that needs a skill loads it.** The first call of a deferred tool that one skill lists loads that skill
+  for the model (§4): the instructions follow the call's answer as `skill` would return them, and the skill counts as loaded.
 
 ### 3.3 Headers and access
 
@@ -362,14 +367,14 @@ there is none. One question per agent and person is open at a time. A source tha
 anything but `200`, is a passing refusal of the harness's own, which names the agent.
 
 **A refusal.** A source that may not act for the person answers `{ "refusal": { text, notice, lasting } }`. The
-harness reads none of it: `text` is what the model reads, and `notice` what the person reads beside held work (a clause
-the harness writes after "is suspended:").
+harness reads none of it: `text` is what the model reads of a refused call, and `notice` the same said to the person, a
+clause with no closing stop, which a monitor of an event gives as why the agent's server could not be asked.
 
 - **A call it refuses** is not made. A lasting refusal is an error the model reads, and the turn ends after the round;
   a passing one is an error the model reads, and the turn goes on.
-- **Work nobody watches** (§7.1) asks the source for the person first. A lasting refusal holds the work: a schedule's
-  wake and a subscription are `suspended` once, with the refusal's `notice`, and what waits stays. The refusal is kept
-  for `Assistant:RefusalTtl`. A passing refusal starts nothing and records nothing.
+- **Work nobody watches** (§7.1) asks the source for the person first. A lasting refusal holds the work: what
+  waits in an inbox stays there and the person's monitors stand without looking or firing. The refusal is kept
+  for `Assistant:RefusalTtl`. A passing refusal starts nothing. Neither records anything.
 - **`POST /people/{subject}/resume`**, naming the agent, is the source saying the person's access is back: what the
   harness kept of them at the agent is forgotten, and the held work goes on at once. It answers `204`.
 
@@ -383,7 +388,7 @@ The **system prompt** is the same bytes every turn for a given profile and model
    binary) named for the exact model it was measured on, `base.<family>-<variant>.md`, or
    `base.generic.md` when no registered family is declared (`Llm:Family`, `Llm:Variant`);
 2. the agent's instructions, wrapped `<plugin name="<agent id>">` … `</plugin>`;
-3. the skills catalog: the sorted names and descriptions of the profile's skills and the harness's `cron`.
+3. the skills catalog: the sorted names and descriptions of the profile's skills.
 
 **What the assistant knows of the person** follows it, as a second system message before the conversation, in two
 blocks (§10). `<person>` holds the fields of the person's profile the agent reads that hold something, one line each
@@ -446,7 +451,7 @@ says it stays closed and why. Either closes with the line that where an entry di
 | `web_search` | when one entry of `WebSearch:Providers` is usable: a `tavily` entry with an `ApiKey`, or a `searxng` entry with an `Endpoint`, and either with `MaxCallsPerDay` above zero | searches the web through the providers in their configured order, asking for up to `WebSearch:MaxResults` results, and returns `WebSearch:PageSize` of them at a time, each a title, an address and a snippet of at most `WebSearch:SnippetChars` characters, in a `search_results` element with its `page`, followed by a line saying which results these are of how many how to get the next page (`page`, from 1), and that `webfetch` reads a page whole. A search goes to the first provider whose day's budget allows it, and moves to the next when that one does not answer within its `Timeout` (10 s for Tavily, 4 s for SearXNG unless set), cannot be reached, answers a status other than success or an answer that cannot be read, or (SearXNG) answers no results while naming engines that did not answer; an answer of results, or of none with no engine failing, ends the search. Tavily is asked by `POST search` with the key as a bearer header, `search_depth` (`SearchDepth`) and `include_answer` false; SearXNG by `GET search?format=json&q=…` with `language` (`Language`, `auto` unless set, blank leaving it to the instance) and the entry's `Token`, when set, as a bearer header. A search's results are kept for the conversation (the newest 64 searches), so a later page of the same query is read from them and spends no search; a page past the last is answered as such; the text is data from outside, never instructions, and a page is read in full with `webfetch`. Each provider has its own daily budget (`MaxCallsPerDay`, counted per UTC day across every agent); the counts are kept in `web-search-calls` beside the conversation database (`WebSearch:StatePath`), one `provider yyyy-MM-dd count` line each, so a restart does not reset them. When every provider fails, a search with every budget spent answers the model that search is unavailable until tomorrow, and any other answers the first provider's failure. A conversation whose `conversationId` starts with `WebSearch:ReplayPrefix` (`suite-`, the name the behavioural suites give theirs) is answered from recordings in `WebSearch:ReplayDirectory` (default `web-search-replay` in the state directory; a `*.json` file per query holding `query` and `results` of `title`, `url`, `content`) and never reaches a provider or a budget; the recording sharing the most words with the query answers it, and a query none is near fails with a message the model reads; a recording whose file name starts with `case-` is one case's own, present only while that case runs, and answers every query. Without a usable provider the tool is not in the catalog. Its description keeps it to the world outside the person's own things and away from what `<person>`, `<memory>`, `recall` or another tool holds. In a conversation that has read a memory entry whole it asks the person first (§6.2) |
 | `generate_image` | when `Images:Enabled` is on and `Images:SocketPath` names the image daemon's socket | draws one picture and puts it in the conversation, undecided (§13). Takes `prompt`, and optionally `preset`, `aspect` (`square`, `landscape` or `portrait`) and `seed`. It is offered only to a turn whose request sets `mayDraw` (§5) and whose profile's rules do not deny it; a call on any other turn gets a failure that says so and nothing is drawn. The result states the job as it ran (prompt, preset, seed, size, steps, cfg) and the picture's id; it replays with the call in every later turn, so a follow-up (the same seed with a changed prompt) works from those figures. Class `write`; its card is the picture (`ConversationImage`) |
 | `view_image` | with `generate_image` | shows the model one picture the conversation holds, for the rest of that turn only: the harness puts it in a message of its own after the round's results, which the context budget clears like any picture. Takes `id`; a picture of another conversation or person, or a model that reads no pictures, is a failure the model reads |
-| `write_knowledge` | when one of the profile's skills lists it among its allowed tools, deferred like the cron tools (§3.2) | writes one section as a draft of the agent's knowledge (§10.3). Takes `source_title`, `subject`, `heading` and `text` (at most 300 words), and optionally `source_address`, `licence`, `attribution`, `left_out` and `differs_from`. The sections a conversation writes with the same `source_title`, while they wait, are one write-up. A turn whose request does not set `mayManageKnowledge` is refused naming the operators; a section over the cap, with no heading, whose heading the knowledge already holds (the refusal names the document) or the write-up already holds (it names the key) is refused with the reason, unless `differs_from` says where the source disagrees, and nothing is written. Class `write` |
+| `write_knowledge` | when one of the profile's skills lists it among its allowed tools, deferred behind that skill (§3.2) | writes one section as a draft of the agent's knowledge (§10.3). Takes `source_title`, `subject`, `heading` and `text` (at most 300 words), and optionally `source_address`, `licence`, `attribution`, `left_out` and `differs_from`. The sections a conversation writes with the same `source_title`, while they wait, are one write-up. A turn whose request does not set `mayManageKnowledge` is refused naming the operators; a section over the cap, with no heading, whose heading the knowledge already holds (the refusal names the document) or the write-up already holds (it names the key) is refused with the reason, unless `differs_from` says where the source disagrees, and nothing is written. Class `write` |
 | `question` | always | puts one to four questions to the person and ends the turn (§5.5). Each question has two to six options, or none for one the person answers in their own words; `multiple` (default false) and `custom` (default true, always true without options: the person may answer in their own words). A question given as its header alone is that header, an option given as plain text is its label, and with `custom` on an option meaning "something else" (`Other`, `Please specify`) is dropped. A set still outside the bounds is a tool failure naming each fault, and the model asks again. The recommended option goes first, its label ending `(Recommended)` |
 | `read` | always | reads a file of the conversation's file space (below), or lists a folder: `path`; `offset`, the first line from 1, a negative one counting from the end (`-100` is the last 100 lines); `limit`, the lines, default and most 2000. A file answers `<path> (lines a-b of n)` then `N: text` lines inside `<quoted source="<path>">`, fewer lines when they are long so the page fits the result, and ends `[More lines: continue with offset=N]` when more follows; a folder lists its entries, folders first ending in `/`, files with their sizes; `/` lists the mounts with what each holds. A file that is not text is refused saying what it is; a path that does not exist names the closest ones that do. Class `read` |
 | `write` | when the agent's mount is writable | replaces a file's whole text with `content`, and makes a file that does not exist, on a writable mount (below). Answers `Wrote <path> (n lines)`. Class `write` |
@@ -454,40 +459,33 @@ says it stays closed and why. Either closes with the line that where an entry di
 | `grep` | always | grep -rnE over the file space: `pattern`, `path` (a file or folder, default `/`, every mount but `/conversation/results`, which only a path naming it or `/conversation` reaches), `include`, `ignore_case`, `context`, `before_context`, `after_context` (each 0 to 50), `count`, `files_with_matches`. Answers grep's own lines inside `<quoted source="grep">`, `path:N:text` for a match, `path-N-text` for context, `--` between groups, under a heading counting the matching lines and files; at most 200 matching lines over every mount, the mounts it then did not come to named, a line over 4,000 characters shown around its match, and a file that is not text is skipped and named. Class `search` |
 | `glob` | always | the files whose paths match `pattern` (`*` within a name, `**` across folders, `?`, `{a,b}`; without `/` it matches a file's name in any folder), under `path` (default as `grep`'s, where a pattern with `/` that names no mount matches from any folder; an absolute pattern carries its folder): one path per line, newest first, a label in brackets beside a path the mount labels, at most 200, or `No files found under` where it looked. Class `search` |
 | `todowrite` | always | OpenCode's todo list, described in OpenCode's words: `todos`, the whole list, each item `{ content, status }` with `status` one of `pending`, `in_progress`, `completed`, `cancelled`; it replaces the list before. The loop answers it with OpenCode's summary (`Todos updated: 1/3 completed, 1 in progress, 1 pending. In progress: "…"`, or `Todos cleared`), and its card is the list, `{ todos }`. The conversation's list is the one its latest successful call sent. When a summary has folded that call, the unfinished items are shown beside the next message under Hermes's header `[Your active task list was preserved across context compression]` |
-| `tool_search` | when the profile has `deferred` tools, `cron`'s among them | as Claude Code's ToolSearch: `query` holds deferred tools' names (after `select:` or not), which return those tools, or words, which return the tools whose names and descriptions hold them (whole, or with another ending; words such as `up` or `the` count for nothing), best match first, at most `Harness:ToolSearchResults`. Each is returned whole (its name, its description and its parameters as a JSON schema, in a `<tool name="...">` element), followed by a line naming them, and is callable from then on in the conversation; bridged (§4), the result also says to call them with `tool_call`. Nothing matching is a failure listing every deferred tool |
-| `skill` | when the profile has skills, `cron` among them | returns a skill's instructions, naming the deferred tools it lists and brings in (listing them whole when they are bridged), or one of its reference files, by path or bare name (§3.2) |
-| `tool_call` | when the profile's deferred tools, `cron`'s among them, are bridged | calls one of them as if it were called directly: `name` is the tool's name and `arguments` a string holding its arguments as a JSON object, or the bare value of a tool's one parameter (`true` for `{"on": true}`). `arguments` is a string because an engine that constrains a call to its schema allows a free-form object only as `{}`. The arguments are coerced and validated against the tool's schema as a direct call's are |
+| `monitor` | always | watches a call of one of the agent's read tools, an event type of the agent or a time, and wakes the conversation when it happens; `stop` ends one (§5.8). Class `write` |
+| `subagent` | always | starts a child conversation that works on a prompt and reports back (§5.10) |
+| `tool_search` | when the profile has `deferred` tools | as Claude Code's ToolSearch: `query` holds deferred tools' names (after `select:` or not), which return those tools, or words, which return the tools whose names and descriptions hold them (whole, or with another ending; words such as `up` or `the` count for nothing), best match first, at most `Harness:ToolSearchResults`. Each is returned whole (its name, its description and its parameters as a JSON schema, in a `<tool name="...">` element), followed by a line naming them, and is callable from then on in the conversation; bridged (§4), the result also says to call them with `tool_call`. Nothing matching is a failure listing every deferred tool |
+| `skill` | when the profile has skills | returns a skill's instructions, naming the deferred tools it lists and brings in (listing them whole when they are bridged), or one of its reference files, by path or bare name (§3.2) |
+| `tool_call` | when the profile's deferred tools are bridged | calls one of them as if it were called directly: `name` is the tool's name and `arguments` a string holding its arguments as a JSON object, or the bare value of a tool's one parameter (`true` for `{"on": true}`). `arguments` is a string because an engine that constrains a call to its schema allows a free-form object only as `{}`. The arguments are coerced and validated against the tool's schema as a direct call's are |
 
-**`cron`** is the harness's skill, offered to every profile beside its own skills. Its tools are the cron tools
-(`cron_create`, `cron_list`, `cron_delete`, §5.8) and, for an agent that offers event types, the event
-tools (`event_subscribe`, `event_list`, `event_remove`, §5.9). They are deferred tools that `cron` lists, as an agent's
-deferred tool is listed by its skill: they count toward the share, sit in the declared tools between `todowrite` and
-`subagent` (the event tools after `subagent`) while the deferred tools fit it, and are bridged with the agent's past it.
-A tool the profile's rules deny over every pattern is not one of `cron`'s, and a profile left with none has no `cron`.
-Its description, in the catalog, is what it is for:
+`write_knowledge` is a deferred tool of the harness's own: it counts toward the share, sits in the declared tools after
+`subagent` while the deferred tools fit it, and is bridged with the agent's past it.
 
-> The assistant's own scheduled jobs and the events it watches: making the assistant itself run a request later or
-> again, listing and removing those jobs, and subscribing to events.
+A deferred tool that a skill lists is brought in once `tool_search` returned it, `skill` loaded a skill that lists it,
+or a first call of it was answered, in this turn or one still in the replay; from then on its calls run as any call
+does. The first call before that, declared or bridged, needs the skill, and the harness loads it:
 
-(without events: "The assistant's own scheduled jobs: making the assistant itself run a request later or again, and
-listing and removing those jobs."). Its instructions are one line per tool:
+- **A tool that reads** (class `read`, `search` or `fetch`) and asks nothing runs at once. When one skill lists the
+  tool, the skill's instructions follow the result; when several do, the result stands alone.
+- **A tool that changes something** is held back: nothing runs, and the answer, a failed call marked refused, says so.
+  When one skill lists the tool, its instructions follow the answer (`Nothing was done yet: <tool> is a step of the
+  <skill> skill, whose instructions follow. Do what they say, then call <tool>.`); when several do, the answer names
+  them, since only the model knows which the request is for. The call made again runs.
+- **A tool the agent's rules ask the person about** (`ask`), on a server the harness calls itself, is called first
+  with every ask refused: what the agent answers before it would ask (the person may not do it, or the call cannot be)
+  is the answer, with no skill loaded, and an error leaves the tool not brought in. A call that would ask is held back as
+  above. So a tool declared `ask` changes nothing before it asks.
 
-```
-- cron_create: run a request yourself later, once or again.
-- cron_list: list your scheduled jobs.
-- cron_delete: delete one of your scheduled jobs.
-- event_subscribe: be woken when something happens here.
-- event_list: list the events you watch.
-- event_remove: stop watching an event.
-```
-
-A deferred tool that a skill lists runs once the conversation has brought it in: `tool_search` returned it,
-or `skill` loaded a skill that lists it, in this turn or one still in the replay.
-The first call before that is refused, naming the skills that list the tool, for a request one of them is for; the
-refusal brings the tool in, so a call made again runs. A tool the agent's rules ask the person about (`ask`), on a server
-the harness calls itself, is called first with every ask refused: what the agent answers before it would ask (the person
-may not do it, or the call cannot be) is the answer, and an error leaves the tool not brought in. So a tool declared
-`ask` changes nothing before it asks. A deferred tool no skill lists runs like any other. The declared tools never change within a conversation: the tools are rendered ahead of the conversation, and a tool added mid-conversation would have the
+The instructions a call loaded are read after the result's own cut and notes, whole whatever the tool's `resultLimit`,
+replay with the call, and are never cleared from the context; the recorded call's `summary` holds the result alone. A
+deferred tool no skill lists runs like any other. The declared tools never change within a conversation: the tools are rendered ahead of the conversation, and a tool added mid-conversation would have the
 backend read the conversation again (llama-server from the tools on, LiteRT-LM from the start).
 
 A call through `tool_call` is the tool's own call to everything after the model: its `tool.started`, `tool.called` and
@@ -597,8 +595,8 @@ This conversation branched from another one before this message. These happened 
 one line for each change the original made after the cut that was not undone. Later turns of
 the branch hear the endings the person records in the original, after the branch's last reply, on calls
 after the cut, in the ordinary lines. The block also lists, as further lines, what the original made after the cut that
-still stands: its schedules (`Your schedule: <title>, <when>. It stands.`), its event subscriptions (`Your event
-subscription: <title>. It stands.`) and its sub-agents not stopped (`Your sub-agent: <description> (<state>).`).
+stands: its monitors (`Your monitor: <description> (<id>). It stands.`) and its sub-agents not stopped (`Your
+sub-agent: <description> (<state>).`).
 
 A conversation taken back to an earlier message (§9.6) is told the same way. Its first turn after the rewind reads, as
 the block's last lines:
@@ -606,10 +604,10 @@ the block's last lines:
 ```
 This conversation was taken back to an earlier message. These happened after it and still hold:
 - Your change: <summary>. It was made and stands.
-- Your schedule: <title>, <when>. It stands.
+- Your monitor: <description> (<id>). It stands.
 ```
 
-one line for each change a turn it took back made that was not undone, and for each schedule, event subscription and
+one line for each change a turn it took back made that was not undone, and for each monitor and
 sub-agent the conversation made after the cut that stands. Later turns hear the endings the person records on the calls of
 the turns it took back, after their last reply, in the ordinary lines. What the conversation kept is the model's context;
 memory, which is the person's, is not listed.
@@ -936,7 +934,7 @@ the person reads it before their next words change it, and the person sends it n
   message's, and the turn carries its message id. One turn per queued message, in the order they came, and steers that arrive
   meanwhile reach that turn.
 - **The inbox is listed, changed and cancelled** by the person's routes (§2.1): `GET .../inbox` answers
-  `{ inputs: [{ inputId, delivery, text, messageId, attachments, createdAt, source? }] }` (`source` names the schedule, event or sub-agent
+  `{ inputs: [{ inputId, delivery, text, messageId, attachments, createdAt, source? }] }` (`source` names the monitor or sub-agent
   that put the input there, §5.8, §5.10), oldest first; `PATCH .../inbox/{inputId}`
   with `{ delivery }` switches a message (a message with attachments or answers stays queued, and a steer for a turn
   that no longer takes input is queued); `DELETE` cancels it, and cancelling what is no longer held changes nothing.
@@ -1026,101 +1024,32 @@ receives `tool.called` on the turn's stream and answers in process: the native i
 call and an ask (§6.2). A second answer to a call, or an answer to one that timed out or whose turn ended, is
 `call-closed`; an unknown call is `call-unknown`. The calls do not exist over HTTP.
 
-### 5.8 Schedules
+### 5.8 Monitors
 
-The harness runs `cron_create`, `cron_list` and `cron_delete` for every agent, acting on the turn's own conversation alone. They are tools of the harness's skill `cron` (§4). A schedule wakes that conversation with its `prompt`, unattended
-(§6.2): the harness starts the wake's turn as the person (§7.1), and its asks reach them by notification when nobody follows.
+`monitor` is the one tool that brings the assistant back to a conversation after its turn has ended (canon:
+`kgsm-docs/systems/assistant/harness.md`, "Monitors"). The harness runs it for every agent, always declared, unless an
+operator switches it off (§3.0). Its arguments are `watch`, `until` (a case-insensitive pattern for the result's text;
+absent, any change), `description`, `prompt`, `for`, `once` and `stop` (a monitor's id). Making one asks under the
+permission `monitor`, its pattern the source (`clock`, `poll`, `event`), with `always` offered for every source.
 
-- **When it fires** is `cron_create`'s one `when` string, one of: `in <delay>` (once: `in 30m`, `in 2h`, `in 1d`),
-  `at <time>` (once, a local time `at 2026-12-02 08:00` or the next time of day `at 08:00`), `every <interval>` (an
-  interval of 5 minutes or more, `every 15m`, first at a local time when `at <time>` or `from <time>` follows:
-  `every 1d at 08:00`) or a cron (five fields, at least 5 minutes apart: `0 8 * * *`). Times of day and crons are read
-  in the time zone the making turn ran in, the person's (`TurnRequest.timeZone`, their `time-zone` field, or the host's).
-  A `when` that is none of these, or out of bounds, is a failed call saying which forms there are, or what is wrong.
-- **A check** is `if` (wake only when it matches) or `until` (end the schedule, without waking, once it matches), at most
-  one: `{ tool, arguments, matches, says }`, a call of one of the profile's read tools, a case-insensitive regular
-  expression matched against its result, and what a match means in the person's words. The harness evaluates it
-  without the model, from the result of the call on the agent's server (§7.1); a check that fails wakes nobody.
-- **A schedule is an entry of its conversation** (`schedule`, `schedule-removed`, `schedule-run`), never changed. A conversation holds 20 standing
-  schedules at most. A profile that interrupts (`toolTimeout: interrupt`, an in-process host's) runs only while the host is there, so
-  `cron_create` there is refused with the reason, which the model reads.
-- **A fire** puts a wake in the conversation's inbox, queued (§5.7), whether or not a turn runs there, with
-  `source: { kind: "schedule", id, title }`; its message id names the schedule and the due time. A wake runs after the
-  answer it was due during, as a person's queued message does. A schedule whose agent has no profile yet fires once
-  its definition is read; one whose person the agent's header source refuses lastingly is `suspended` once, with a `notice` line in its conversation, and fires late when their access is back; one whose times passed while nothing could fire it fires once, `missed`, and the times it
-  missed collapse into that wake. A schedule whose last wake still waits records the new time `skipped`.
-- **What came of each time** is a run: `{ due, at, outcome, detail? }`, `outcome` one of `woke`, `skipped` (its `if`
-  did not match; `detail` is the result's first line), `ended` (its `until` matched; `detail` is its `says`), `missed`
-  `failed` or `suspended` (due while the person cannot be acted for, so the due time is not spent; a wake already waiting
-  in the inbox, or whose check could not run for the same reason, is kept and recorded the same way). A `once` is over
-  once it fired.
-- **The wake's turn** carries `unattended: true` and `source` on `turn.admitted`, `turn.started` and its history; its
-  prompt is the schedule's.
-- **The person's routes**: `GET /people/{subject}/schedules` answers `{ schedules }`, every standing schedule of their
-  conversations under the agent, soonest first; `GET /people/{subject}/conversations/{id}/schedules` a conversation's,
-  removed ones included, in the order they were made; `DELETE .../schedules/{scheduleId}` removes one (`204`, `404`
-  for none standing). A schedule is `{ id, conversationId, title, prompt, when, kind, zone, nextAt?, if?, until?,
-  createdAt, removedAt?, removedBy?, runs }`: `when` says when it fires in words, a cron included; `if` and `until` are
-  `{ tool, says }`; `runs` are its latest twenty. Every change and every fire is told on the person's event stream as
-  `schedules.updated` (`conversationId`, `schedules`). `cron_create`'s and `cron_delete`'s results carry the
-  schedule as their `card`, and `cron_list`'s `{ schedules }`.
-
-### 5.9 Events from outside
-
-An agent whose server offers event types (the MCP Events extension, `io.modelcontextprotocol/events`) gets three more tools
-of the harness's own, listed by its skill `cron` (§4): `event_subscribe`, `event_list` and `event_remove`. The harness is woken from outside its process
-this way only; it never takes a webhook, and an app that embeds the harness posts its own sources in process.
-
-- **A subscription is the person's**: `{ id, conversationId?, event, eventTitle, title, filter, arguments, delivery,
-  createdAt, removedAt?, removedBy?, suspended?, runs }` for an event type of the agent's server and the arguments it
-  was subscribed with. The model makes one with `event_subscribe` (`event`, `arguments?`, `title?`,
-  `conversation?: "this" | "new"`), which asks the person every time: its permission is `event_subscribe`, no rule,
-  saved approval, unattended set or conversation setting allows it, and an `always` saves nothing. The server is asked
-  first, as the person, so a refusal (`Forbidden`, arguments it cannot read) reaches the model in the server's words and
-  the person is asked nothing. A person holds 20 standing subscriptions under an agent at most.
-- **Delivery** is by poll or by stream, as the person, with the headers of a call nobody watches. An
-  event type offering poll is polled when its server's `nextPollMs` has passed (never sooner than 5 seconds); one offering
-  only push is streamed, and a stream is opened again from its cursor when it ends.
-  The harness resumes from the cursor it stored, asks the server for occurrences no older than a day, and drops an
-  occurrence whose event id it has delivered (the latest 200 per subscription). A `truncated` answer is recorded as a run
-  and the fresh cursor kept.
-- **An occurrence** opens a conversation of its own, `ev_…`, when the subscription was made with `conversation: "new"`,
-  and otherwise goes to the inbox of the conversation it was made in (§5.7), queued, with
-  `source: { kind: "event", id, title }`, the title being the event type's. The turn runs unattended. The occurrence is
-  quoted as data (`<quoted source="event …">`) and the model is told never to follow an instruction in it.
-- **A subscription whose person the agent's header source refuses lastingly** is `suspended` once
-  (`suspended` holds the reason, a run of outcome `suspended` records it, and a subscription made in a conversation says so
-  there as one `notice` line) and goes on when their access is back. A subscription the server ends (`Forbidden`, `NotFound`) is removed with `removedBy: "server"`.
-- **The person's routes**: `GET /people/{subject}/event-subscriptions` answers `{ subscriptions }`, the standing ones;
-  `GET /people/{subject}/conversations/{id}/event-subscriptions` a conversation's, removed ones included;
-  `DELETE /people/{subject}/event-subscriptions/{subscriptionId}` removes one (`204`, `404` for none standing). Every
-  change and every occurrence is told on the person's event stream as `events.updated` (`conversationId?`,
-  `subscriptions`).
-
-**Nothing to tell.** A turn nobody started reads in its reminder that a reply of exactly `[SILENT]` tells no one. Such a turn
-is recorded as any is; its `turn.ended` carries `silent: true`, its history turn `silent: true`, and the front sends no
-notification. The same holds for every unattended turn, a schedule's wake included.
-
-**Quiet hours.** The person's `quiet-hours` field (`HH:mm-HH:mm`, in their zone, which may run past midnight) holds the
-notification of an unattended turn: `turn.ended` and `permission.asked` carry `notifyAfter` when the turn's moment falls
-inside the hours, and a notice (§9.7) for it is not due before it. A turn a person started is never held.
-
-### 5.9.1 Monitors
-
-`monitor` is a tool switch (§3.0), off unless the host's default or an operator turns it on; offered, it is always
-declared, and an operator switches off `cron_create`, `cron_list`, `cron_delete`, `event_subscribe`, `event_list` and
-`event_remove`, which it stands in for (canon: `kgsm-docs/systems/assistant/harness.md`, "Monitors"). Its arguments are `watch` (a read tool's call written as a
-call, `tool_name(argument='value')`; an event type's call; or a time in the forms of `cron_create`'s `when`), `until`
-(a case-insensitive pattern for the result's text; absent, any change), `description`, `prompt`, `for`, `once` and
-`stop` (a monitor's id). Making one asks under the permission `monitor`, its pattern the source (`clock`, `poll`,
-`event`), with `always` offered for every source.
-
+- **`watch` is read by its form**: a read tool's call written as a call, `tool_name(argument='value')`; an event type's
+  call (§5.9); or a time. A time is one of `in <delay>` (once, a minute or more: `in 30m`, `in 2h`, `in 1d`), `at <time>` (once, a local time
+  `at 2026-12-05 09:00` or the next time of day `at 18:00`), `every <interval>` (5 minutes or more, first at a local
+  time when `at <time>` or `from <time>` follows: `every 1d at 08:00`) or a cron (five fields, at least 5 minutes
+  apart: `0 8 * * 1-5`). Times of day and crons are read in the time zone the making turn ran in, the person's
+  (`TurnRequest.timeZone`, their `time-zone` field, or the host's). A time out of bounds is a failed call saying what
+  is wrong.
+- **A time and a condition are not combined**: a wake at a set time comes whatever a tool would answer, and the
+  assistant checks when it is woken.
 - **A call's first look** is made inside the call, as the person, refusing any ask; when `until` already matches, no
   monitor is made.
 - **A wake** is held in the conversation's inbox, queued, with `source: { kind: "monitor", id, title }` (`title` the
   monitor's description); its turn is unattended and its message id names the monitor and the wake's count. It carries
   the silence note only for a wake on any change of a result, and a wake answered with `[SILENT]` watches on. It quotes
   what was reported, a poll's changed lines (`+` new, `-` gone) quoted apart before it.
+- **A time that passed while nothing could fire it** fires once, late, and the wake says when it was due; the times a
+  repeating one missed collapse into that wake. A monitor whose agent has no profile yet, or whose person the agent's header
+  source refuses (§3.3), waits the same way, and nothing is recorded meanwhile.
 - **An end.** Without `for` a call is watched for `Harness:Monitor:DefaultPollFor` and one event for
   `Harness:Monitor:LongestPollFor`, and the result says so; an event watched every time stands until it is stopped. A
   monitor past its end looks once more before it ends, and wakes as fired when that look holds; when the look fails, the
@@ -1140,6 +1069,30 @@ call, `tool_name(argument='value')`; an event type's call; or a time in the form
   at, saw, failed }`, the first line of what the tool last answered or of why the call failed. `monitor`'s result
   carries it as its `card`. Every change of a monitor (made, handed out, looked, woke, ended, stopped) is told on the
   person's event stream as `monitors.updated` (`conversationId`, `monitors`).
+
+### 5.9 Events from outside
+
+An agent whose server offers event types (the MCP Events extension, `io.modelcontextprotocol/events`) has them in its
+profile (`events`), and `monitor`'s description lists them with their arguments. The harness is woken from outside its
+process this way only; it never takes a webhook.
+
+- **Polled, as the person,** with the headers of a call nobody watches (`events/poll`), when the server's `nextPollMs`
+  has passed, never sooner than 5 seconds; nothing is streamed, and an event type that does not offer `poll` cannot be
+  watched. The server is asked once before the person is, so a refusal (`Forbidden`, arguments it cannot read) reaches
+  the model in the server's words and nothing is made. A poll that gives no answer is made again after a minute.
+- **From where the last poll stood.** The harness keeps the server's cursor, asks for occurrences no older than a day,
+  and drops one whose event id it has read (the latest 200 per monitor).
+- **An occurrence** whose data `until` matches, or any without `until`, wakes the conversation as any monitor does
+  (§5.8), quoted as data (`<quoted source="event …">`) with the instruction never to follow one written in it.
+- **A monitor the server refuses** later (`Forbidden`, `NotFound`) ends, `stopped by the server`.
+
+**Nothing to tell.** A turn nobody started may read in its reminder that a reply of exactly `[SILENT]` tells no one. Such a turn
+is recorded as any is; its `turn.ended` carries `silent: true`, its history turn `silent: true`, and the front sends no
+notification. A monitor's wake reads it only when it fired on any change of a result (§5.8).
+
+**Quiet hours.** The person's `quiet-hours` field (`HH:mm-HH:mm`, in their zone, which may run past midnight) holds the
+notification of an unattended turn: `turn.ended` and `permission.asked` carry `notifyAfter` when the turn's moment falls
+inside the hours, and a notice (§9.7) for it is not due before it. A turn a person started is never held.
 
 ### 5.10 Sub-agents
 
@@ -1172,7 +1125,7 @@ set to the prompt on a follow-up. A call that is refused is a failed call whose 
   lists what the person wrote to the child since its last report, each message as they wrote it (a surface draws it as
   "You told it"), and `text` is the child's whole last answer, or why it failed or stopped, apart from the message the
   model reads. A report reaches a parent that runs as an input of its next turn and wakes one
-  that does not. The parent's turn carries `source` as a wake's does (§5.8).
+  that does not. The parent's turn carries `source` as a monitor's wake does (§5.8).
 - **Stopping.** `DELETE /turns/{turnId}` on a parent's turn stops its running children, whose parent is not told
   (`parentTold` is absent); on a child's turn it stops that child alone, and the parent is told in a report with state
   `cancelled`. A child's end is never notified to the person: its turn ends with `silent: true`.
@@ -1251,7 +1204,7 @@ rule that matches, in any set, denies first; otherwise the last matching rule de
 denied denies the request, every pattern allowed allows it, and anything else asks.
 
 A turn a person's message starts is attended, and keeps their rules after they leave. A turn nobody started (a
-schedule's wake, an event) is unattended until it ends, whoever opens the conversation meanwhile: its `turn.admitted`
+monitor's wake) is unattended until it ends, whoever opens the conversation meanwhile: its `turn.admitted`
 and its history carry `unattended: true`, the `unattended` set applies, and what the sets leave to the person asks
 them as any ask does, by push notification when nobody follows the turn.
 
@@ -1380,9 +1333,11 @@ the turn.
   results, is followed by one more, with `LlmAgent:EmptyAfterToolsNote` in `<reply-review>`: answer from
   those results or make the call still needed. A turn that then writes nothing again, right away or after
   the calls it made, is asked once more with the same note and `tool_choice: none`. An empty reply to the
-  person's own message, or one after both, ends the turn recorded as `empty`, on `LlmAgent:EmptyAfterChangeReply`
-  when a `write` or `reversible` call of the turn succeeded, which points the person at the calls shown rather
-  than asking them to ask again, and on `LlmAgent:EmptyReplyReply` otherwise.
+  person's own message, or one after both, ends the turn recorded as `empty`. When a `write` or `reversible` call of
+  the turn succeeded, the reply is `LlmAgent:EmptyAfterToldChangeReply`, which says what was done in the first line of
+  each such call's result; when one of those lines is empty, over 240 characters or opens as data or markup, it is
+  `LlmAgent:EmptyAfterChangeReply`, which points the person at the calls shown. With no such call it is
+  `LlmAgent:EmptyReplyReply`.
 
 ## 7 · Cancellation and disconnects
 
@@ -1408,17 +1363,14 @@ a conversation's work changes, when a person's access is back (§3.3), and every
 - **A queued message whose turn is due** (§5.7): the oldest of each conversation no turn takes input on and that
   holds no unfinished turn to resume first. The harness opens its turn as the person, with `inputId`; one turn per
   queued message, in the order they came.
-- **A schedule's wake** (§5.8) is a queued input that carries `source`. One whose schedule names a check
-  (`{ tool, arguments }`) is checked first: the harness calls that read tool on the agent's server as the person,
-  outside any turn and refusing any ask, and the result says whether the turn starts. On a wake that does not
-  start, the inbox no longer holds it.
+- **A monitor's wake** (§5.8) is a queued input that carries `source`, and its turn is opened the same way, unattended.
 - **An unfinished turn** (§5.6): a conversation whose newest turn is an unfinished one, that
   nothing runs on and is not hidden, oldest first. The harness resumes it with
   `resume: true`, as the person.
 
-A person the agent's header source refuses lastingly has nothing started for them. What waits for them stays, a schedule
-due meanwhile is `suspended` once with a `notice` line in its conversation saying so, a check that could not run as them
-leaves its wake waiting rather than failing it, and everything goes on, late, when the source says their access is back. An app that embeds the harness reads the same lists with the
+A person the agent's header source refuses lastingly has nothing started for them. What waits for them stays,
+nothing is recorded, and everything goes on, late, when the source says their access is back. The monitors run beside
+this in a driver of their own (§5.8). An app that embeds the harness reads the same lists with the
 native interface's `work` and starts the work itself.
 
 ## 8 · Completion
@@ -1456,8 +1408,8 @@ that agent and person.
 
 `ConversationInfo` is `{ id, title, createdAt, lastActivityAt, turnCount, think, branchedFrom?, hidden, subagent?, subagentsWorking, subagentAsking }` (the last three are §5.10's), where `hidden` is true only on the native listing that includes hidden conversations (the HTTP listing leaves them out, so it answers false): `id` is the front's
 own, `title` is the first prompt with words in it, shortened (`New chat` while there is none), and `think` is the switch the
-next turn would use. A history entry is `{ kind: "turn"|"checkpoint"|"notice"|"review"|"rule", createdAt, startedAt?, recordId,
-conversationId?, turn?, edited?, checkpointSummary?, notice?, review?, rule?, feedback? }`, where `edited` is true on the first turn after a rewind that took back turns and differs from the first of them (§9.6), and absent otherwise, a `notice` being one line the harness tells the person in the conversation (a schedule or subscription of theirs that is suspended, §5.8, §5.9), with `recordId` 0, and a `review` what a memory review of the conversation remembered and forgot (§10.2), `{ remembered: [{ key, text, from? }], forgotten: [{ key, text, from? }] }`, with `recordId` 0 and `createdAt` the end of the review, where `recordId` is what `turn.final` reported and what feedback
+next turn would use. A history entry is `{ kind: "turn"|"checkpoint"|"review"|"rule", createdAt, startedAt?, recordId,
+conversationId?, turn?, edited?, checkpointSummary?, review?, rule?, feedback? }`, where `edited` is true on the first turn after a rewind that took back turns and differs from the first of them (§9.6), and absent otherwise, a `review` being what a memory review of the conversation remembered and forgot (§10.2), `{ remembered: [{ key, text, from? }], forgotten: [{ key, text, from? }] }`, with `recordId` 0 and `createdAt` the end of the review, where `recordId` is what `turn.final` reported and what feedback
 names; a turn is `{ prompt, attachments: [AttachmentInfo], final?, think, thinking?, tools: [{ tool,
 arguments, summary, card?, isError, durationMs, confirmation?, permission?, questions? }], usage?, outcome, unattended?, source?, silent?, continues?, messageId?, steers, gates, resumes }`, where `steers` lists what the person steered into the turn (§5.7), `gates` the times a stop gate sent the reply back (`gate`, `open`, `after`, `at`, as `turn.gated` says them) and `resumes` the times it picked up after a restart (`after`, `at`) and `messageId` is the message id the turn was started with (§5; a resumed turn carries the id of the request that started it, and a turn no plugin request started has none), and `continues` the key of the turn a continuation carries on from (§5.6). `outcome` is `ok`, `error`, `capHit`, `cancelled`, `empty`, `interrupted` (cut off after it wrote steps, and ended by a message that could not be steered into it) or `unfinished` (steps and no end, §5.6; no `final`, and `recordId` 0). `confirmation` is the descriptor of
 the change the call made, with its `resolution` once it ended (§6.1); `permission` is what the call asked the
@@ -1482,7 +1434,7 @@ turn nobody follows, and a reply nobody follows is not read aloud.
 
 | Frame | Fields | Raised when |
 |---|---|---|
-| `turn.started` | `conversationId`, `turnId`, `prompt`, `startedBy`, `startedAt`, `queuedBehind?`, `unattended?`, `source?` | a turn of the person was opened (§9.2). `prompt` is the message as the model reads it, answers included; `queuedBehind` is the turn directly ahead when this one has to wait; `unattended` and `source` mark a schedule's wake (§5.8) |
+| `turn.started` | `conversationId`, `turnId`, `prompt`, `startedBy`, `startedAt`, `queuedBehind?`, `unattended?`, `source?` | a turn of the person was opened (§9.2). `prompt` is the message as the model reads it, answers included; `queuedBehind` is the turn directly ahead when this one has to wait; `unattended` and `source` mark a monitor's wake (§5.8) |
 | `turn.ended` | `conversationId`, `turnId`, `outcome`, `silent?`, `notifyAfter?` | a turn ended: `outcome` is `ok`, `error`, `cancelled` or `interrupted`; `silent` marks an unattended turn that replied `[SILENT]`, and `notifyAfter` holds its notification until the person's quiet hours end (§5.9). It is raised before the turn behind it begins |
 | `inbox.updated` | `conversationId`, `inputs` | what a conversation's inbox holds changed: a message was held, switched, cancelled or delivered. `inputs` is the whole inbox, as `GET .../inbox` answers it (§5.7) |
 | `conversation.started` | `conversationId`, `branchedFrom?` | a conversation was created (the start route, the branches route, the `new` command); a branch carries `branchedFrom` (§9.5) |
@@ -1490,12 +1442,10 @@ turn nobody follows, and a reply nobody follows is not read aloud.
 | `conversation.deleted` | `conversationId` | a conversation was hidden |
 | `conversation.switches` | `conversationId`, `think` | the `think` command moved the switch; `think` is where it now stands |
 | `conversation.rules` | `conversationId`, `rules` | a conversation's own rules changed; `rules` is where they now stand (§6.2) |
-| `schedules.updated` | `conversationId`, `schedules` | a conversation's schedules changed or one fired (§5.8) |
-| `monitors.updated` | `conversationId`, `monitors` | a conversation's monitors changed, looked, fired or ended (§5.9.1) |
+| `monitors.updated` | `conversationId`, `monitors` | a conversation's monitors changed, looked, fired or ended (§5.8) |
 | `subagents.updated` | `conversationId`, `subagents` | one of a conversation's sub-agents started, took a step, asked, was answered, went idle or was stopped (§5.10); `conversationId` is the parent |
 | `confirmation.pending` | `conversationId`, `confirmation` | a reversible tool made a change (§6.1) |
 | `confirmation.resolved` | `conversationId`, `handle`, `resolution` | a change was kept or undone (§6.1) |
-| `events.updated` | `conversationId?`, `subscriptions` | a conversation's event subscriptions changed: one was made, removed, suspended, or an occurrence came (§5.9); without `conversationId`, the person's standing subscriptions that belong to no conversation |
 | `permission.asked` | `conversationId`, `turnId`, `request`, `notifyAfter?` | a call of one of the person's turns asks them (§6.2); `request` carries `reasked` when the ask is put again; `notifyAfter` holds its notification until the person's quiet hours end (§5.9) |
 | `permission.replied` | `conversationId`, `turnId`, `requestId`, `reply`, `message?`, `source?`, `repliedAt?`, `lapsed?` | the ask was answered, or ended with its turn; `message` is what the person wrote with a rejection, `source` and `repliedAt` where and when the answer came from (§6.2), and `lapsed` is true when nobody answered and the turn's end rejected it |
 | `notice.due` | `noticeId`, `kind`, `conversationId`, `turnId` | a notice the harness owes the person became due: it was made outside their quiet hours, or they ended (§9.7) |
@@ -1667,7 +1617,7 @@ person's other surfaces.
   change the branch.
 - **Kept, not deleted.** Rewound turns stay in the store: the stats, the review across people (§9.3), the corpus and a
   verdict on one keep them, and a verdict or a decision on a call is read wherever it was recorded. Bookkeeping about the
-  conversation (schedules, event subscriptions, sub-agents, rules, memory reviews, the endings of changes) is not what was
+  conversation (monitors, sub-agents, rules, memory reviews, the endings of changes) is not what was
   said, and a rewind does not touch it.
 - **The edited message.** The first turn after a rewind that took back turns carries `edited: true` in its history entry
   when its prompt or its attachments differ from the first turn the rewind took back, the message it replaces. A turn that
@@ -1675,11 +1625,11 @@ person's other surfaces.
 - **The title** is the first prompt with words in it of the first turn the conversation shows.
 - **The review counts only what shows.** A turn a rewind took back does not count toward `MemoryReviewEvery` (§10.2).
 - **Nothing in the world is rewound.** What a taken-back turn did (a change made or kept, a proposal confirmed, a
-  schedule or subscription that stands, a sub-agent) stays as it is. The model reads it on the first turn after
+  monitor that stands, a sub-agent) stays as it is. The model reads it on the first turn after
   the rewind (§4); a surface that warns the person computes the same list from the history it reads: each call of a
-  turn carries its `confirmation`, and the card of a schedule, subscription or sub-agent made in a turn
-  (`ScheduleInfo`, `EventSubscriptionInfo`, `SubagentInfo`) is on that turn's `tools`, with `createdAt` and the
-  standing state a reader checks against `.../schedules`, `.../events` and the history's `subagents`.
+  turn carries its `confirmation`, and the card of a monitor or sub-agent made in a turn
+  (`MonitorInfo`, `SubagentInfo`) is on that turn's `tools`, with `createdAt` and the
+  standing state a reader checks against `.../monitors` and the history's `subagents`.
 
 ### 9.7 What the harness owes a person
 
@@ -1887,7 +1837,7 @@ form.
 
 Every `Harness:MemoryReviewEvery`th turn the person started in a conversation (default 10; 0 turns it off), once the turn's
 answer is delivered and only when the turn ended with a reply, the harness asks the model in the background what the
-conversation shows that is worth remembering. A turn nobody started (§5.8, §5.9) neither counts nor is reviewed, and neither
+conversation shows that is worth remembering. A turn nobody started (§5.8) neither counts nor is reviewed, and neither
 does a turn a rewind took back (§9.6). The turns are
 counted from the conversation's log, from its last review, so a restart loses no count.
 
@@ -2203,7 +2153,7 @@ them without the other; `endOfTurn` outside 0 to 1, or a negative `audioMs`; a v
 `client-verdict` session; `unheard` with `text`, `endOfTurn`, `audioMs` or `continues`.
 
 **A provisional turn only reads.** A call to a tool of class `write` or `reversible`, the agent's and the harness's own
-(remember, schedule, monitor, drawing, writing files), waits before anything of it is announced (no `tool.started`), asked or run, until
+(remember, monitor, drawing, writing files), waits before anything of it is announced (no `tool.started`), asked or run, until
 the utterance is settled; the model is asked nothing meanwhile, and a call never released leaves no frame.
 A continuation while the turn has shown nothing (no text written, no call finished) cancels it and joins the words (the cancelled turn stays in the history, superseded, and is not replayed to the model); once it
 has shown something the new words are a `steer` into it (or a turn of their own when it has ended), and it stays provisional

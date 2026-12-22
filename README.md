@@ -272,7 +272,7 @@ each request whether the request fits and, when it does not, what to drop.
   result; read it again with read, path "/conversation/results/tc_3")`, until the request fits; `read` of that path
   reads the recorded result from the store. Then the replayed history's images give
   way, oldest first, each standing as a line that names it. The running turn's images stay, and a
-  skill's body, a question and the account of a picture are never cleared. A model that reads no
+  skill's body, a result a skill was loaded with, a question and the account of a picture are never cleared. A model that reads no
   images is sent none.
 - **Stage 2, a checkpoint.** If clearing is not enough, the replayed history is folded into a
   summary by a request of its own: a short system prompt that forbids continuing the conversation, no
@@ -380,6 +380,9 @@ A model narrates its own turn, and the narration can be wrong in ways nothing do
   what the turn was given. `MeasuredValues` is that record: open it when the turn starts, seeded with
   the request, the instructions and the context, and note every tool's answer into it from the
   dispatcher.
+- **`UnmadeChangeClaim`**: a reply that says a change was made in a turn whose every change failed or was refused, or
+  that says one was made just now in a turn that tried none. Sent back once, then corrected. When every change was
+  turned away before it ran (`ToolOutput.TurnedAway`), nothing failed and nobody said no, so the model is told to do it now.
 - **`UnreadResults`** — a reply that says the answer was not found while the turn's latest web search
   pointed at a page of results it did not read. Sent back once with the call that reads it; never corrected.
   The search's page opening and its pointer to the next page are worded there, beside the check.
@@ -479,14 +482,15 @@ in process, and maps each refusal's code to its status. The harness holds:
   source says their access is back (`POST /people/{subject}/resume`). The products' front is their source.
 - **The prompt.** The model profile's base prompt from the prompts directory beside the binary (one
   file per exact model, `base.<family>-<variant>.md`, and `base.generic.md`), the agent's appendix and
-  the skills catalog with the harness's own skill `cron` beside the agent's, the same bytes every turn.
+  the agent's skills catalog, the same bytes every turn.
 - **The turns.** One at a time per conversation, each with a numbered, bounded log that the front
   reattaches to and replays. A tool call is an MCP call that carries the conversation and whether anyone is
   watching; a permission ask is an elicitation the permission engine answers.
-- **Its own work.** Queued input, schedule wakes and unfinished turns are started by the harness as the person, and a
-  schedule's check runs as the person.
-- **The reply guards.** The fabricated-figures check and the deferred-look check, for every agent; a host turns
-  the deferred-look check off with `Harness:DeferredLookCheck`.
+- **Its own work.** Queued input, monitors' wakes and unfinished turns are started by the harness as the person, and a
+  monitor's polls run as the person, with no model (`docs/harness-protocol.md` §5.8).
+- **The reply guards.** The unmade-change check, the unbacked follow-up while `monitor` is offered, the deferred look and the
+  fabricated figures (`docs/harness-protocol.md` §3.1); a host turns the deferred-look check off with
+  `Harness:DeferredLookCheck`.
 - **Permission, after OpenCode** (kgsm-docs decisions 0110 and 0114). Rules of a permission, a pattern and
   an action, from the profile, the person's saved approvals and, for a turn nobody is attached to, the unattended
   set: deny first, then the last match, and no match asks. An ask the rules leave to the person is sent as
@@ -528,9 +532,9 @@ in process, and maps each refusal's code to its status. The harness holds:
   `generate_image` and `view_image` (offered with `Images:SocketPath`, and `generate_image` only on a turn whose
   `mayDraw` the front set), `tool_search`, which returns the full definitions of a profile's deferred tools (declared
   from the first request while they fit `Llm:Tools:DeclareDeferredShare` of the window; the first call of one a skill
-  lists is refused once, naming the skill), `skill`, and `tool_call`, which calls the deferred tools past that share,
-  where the requests leave them out. The cron tools, and the event tools of an agent that offers event types, are
-  deferred tools of the harness's skill `cron`, reached through it as an agent's deferred tools are through its skills.
+  lists loads that skill, a reading running at once and a change held back until it is called again), `skill`,
+  and `tool_call`, which calls the deferred tools past that share, where the requests leave them out, and `monitor`, the one tool that brings the assistant back later: it watches a call
+  of a read tool, an event type of the agent or a time.
 - **The base commands** (`help`, `new`, `compact`, `memory`, `think`) the front relays.
 - **Speech**, as the speech daemon's one client over its unix socket (`Speech:SocketPath`,
   `Speech:Enabled`). A turn with `speak` is read aloud sentence by sentence as `audio.delta` frames, the

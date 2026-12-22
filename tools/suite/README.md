@@ -75,7 +75,8 @@ harness's own driver has started it.
 
 The tools a run offers are the harness's, under the host's defaults of the operators' switches: `--tool <name>=on|off`
 sets one (`Harness:Tools:Defaults:<name>`), and a product's `suite.sh` passes the switches its agent has live, so a run
-measures what people are offered. `monitor` is off unless switched on. A case expecting a tool the harness does not offer,
+measures what people are offered. A tool the run does not name is on, unless the environment
+sets its default. A case expecting a tool the harness does not offer,
 to call or to ask for, is not run: its verdict is "not offered", which the report lists apart and counts in no figure.
 
 Because every conversation id starts with `suite-`, the harness answers `web_search` from the recordings in the

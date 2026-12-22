@@ -446,12 +446,11 @@ conversation that holds no turn yet is called **`New chat`**. Naming is the assi
 because a null is a word each surface has to invent and they invent different ones. A client renders
 `title` as given and shortens nothing.
 
-A history entry is `{ kind, createdAt, startedAt?, recordId, conversationId?, turn?, edited?, checkpointSummary?, notice?, review?, rule?, feedback? }`:
+A history entry is `{ kind, createdAt, startedAt?, recordId, conversationId?, turn?, edited?, checkpointSummary?, review?, rule?, feedback? }`:
 
-- `kind` is `turn`, `checkpoint` (a compaction wrote it), `notice` (one line the assistant tells the person in the
-  conversation: a schedule or subscription of theirs that is suspended, as `notice`) or `review` (what a memory review of the
+- `kind` is `turn`, `checkpoint` (a compaction wrote it), `review` (what a memory review of the
   conversation remembered and forgot, §5) or `rule` (a change of the conversation's own rules, §7.1). `recordId` is the id a `turn.final`
-  frame reports as its `turnId`, and what the feedback route names; it is `0` on a checkpoint, a notice, a review and a rule.
+  frame reports as its `turnId`, and what the feedback route names; it is `0` on a checkpoint, a review and a rule.
 - A `rule` entry carries `rule: { permission, title, allowed }`: the permission the conversation allowed here (`allowed` true) or took
   back, `title` as it was offered (empty with `permission` `*`, every ask). `createdAt` is when it changed. A surface draws one
   among the turns as an event line ("Allowed here: restarts · 8:20 PM", "No longer allowed here: restarts · 8:21 PM"). Every change is
@@ -516,11 +515,11 @@ rewind as the new turn begins, and the turn is the first after it.
 - The turn after a rewind that took turns back is `edited: true` in the history when it differs from the message it
   replaces, and unmarked when it sends that message again. The conversation's title is the first
   prompt of the first turn it shows.
-- The world is not rewound: a change a taken-back turn made or kept, a proposal it confirmed, and the schedules, event
-  subscriptions and sub-agents it made keep standing, each with its own Remove or Stop. The assistant is told on the first
+- The world is not rewound: a change a taken-back turn made or kept, a proposal it confirmed, and the monitors
+  and sub-agents it made keep standing, each with its own Stop. The assistant is told on the first
   turn after the rewind, and a branch that was taken back is told both what holds from its original and what holds from the
   rewind, each under its own lead line. A surface that warns before it sends computes the list from the history it holds: a call's
-  `confirmation`, and the card of a call that made a schedule, a subscription or a sub-agent, on the `tools` of the turns
+  `confirmation`, and the card of a call that made a monitor or a sub-agent, on the `tools` of the turns
   after the cut.
 - `conversation.updated` with `change: "rewound"` tells the person's other surfaces to read the conversation again.
 
@@ -768,37 +767,19 @@ the conversation, with an empty title. `POST` the same route with `{ permission,
 of that conversation alone, or takes it back, and answers the list; another permission is `400`. An ask a rule now
 allows goes on. A recorded call the conversation's rules allowed carries `permission.reply` `here`.
 
-`GET /event-subscriptions` answers `{ subscriptions }`, every subscription of the person's that stands;
-`GET /conversations/{id}/event-subscriptions` a conversation's, removed ones included; `DELETE /event-subscriptions/{subscriptionId}`
-removes one (`204`; `404` for none standing). A subscription is `{ id, conversationId?, event, eventTitle, title, filter,
-arguments, delivery, createdAt, removedAt?, removedBy?, suspended?, runs }`: `delivery` is `poll` or `push`, `removedBy` is
-`person`, `assistant` or `server`, `suspended` says why nothing is delivered (the person's grant has ended, or they no longer
-hold the product; the subscription goes on when they are back, and says so in the conversation's history as one `notice`),
-and each of `runs` is `{ at, eventId?, outcome, detail? }`, `outcome` one of `woke`, `opened`, `truncated`, `failed` and
-`suspended`. An occurrence wakes the conversation the subscription was made in as a turn nobody started, with
-`source: { kind: "event", id, title }`, or opens a conversation of its own.
-
 `GET /monitors` answers `{ monitors }`, every standing monitor of the person's, soonest first, then those that ended in
 the last day; `GET /conversations/{id}/monitors` a conversation's, ended ones included; `DELETE /monitors/{monitorId}`
 stops one (`204`; `404` for none standing). A monitor is `{ id, conversationId, description, prompt, source, watches,
 target?, arguments?, until?, on?, when?, once, endsAt?, nextAt?, createdAt, endedAt?, endedBecause?, checks,
-lastCheck?, runs }` (`harness-protocol.md` §5.9.1): `source` is `clock`, `poll` or `event`; `target` the read tool or
+lastCheck?, runs }` (`harness-protocol.md` §5.8): `source` is `clock`, `poll` or `event`; `target` the read tool or
 event type and `arguments` its argument values as text; `until` the text it waits for, absent when any change wakes it;
 `when` a time's words; `endedBecause` is `woke`, `expired` or `stopped by the person`, `the assistant` or `the server`;
 `lastCheck` `{ at, saw, failed }`. Each change arrives as `monitors.updated`.
 
-`GET /schedules` answers `{ schedules }`, every standing schedule of the person's conversations, soonest first;
-`GET /conversations/{id}/schedules` a conversation's, removed ones included; `DELETE /conversations/{id}/schedules/{scheduleId}`
-removes one (`204`; `404` for none standing). A schedule is `{ id, conversationId, title, prompt, when, kind, zone,
-nextAt?, if?, until?, createdAt, removedAt?, removedBy?, runs }`: `when` is when it fires, in words; `if` and `until`
-are `{ tool, says }`; each of `runs` is `{ due, at, outcome, detail? }`, `outcome` one of `woke`, `skipped`, `ended`,
-`missed`, `failed` and `suspended` (it is due and the person's grant has ended or they no longer hold the product, so
-nothing runs as them; the due time is not spent, and the schedule fires, late, once they are back, and the
-conversation's history says so in one `notice`). A schedule's wake is a turn nobody started: its `turn.admitted`, `turn.started` and history turn
-carry `unattended: true` and `source: { kind: "schedule", id, title }`, and an inbox row it waits as carries the same
-`source`. The assistant's `cron_create` and `cron_delete` results carry the schedule as their `card`. A monitor's wake carries
-`source: { kind: "monitor", id, title }` the same way, `title` being the monitor's description; `monitor`'s result
-carries the monitor as its `card`, a monitor as `GET /monitors` lists it.
+A monitor's wake is a turn nobody started: its `turn.admitted`, `turn.started` and history turn carry `unattended: true`
+and `source: { kind: "monitor", id, title }`, `title` being the monitor's description, and an inbox row it waits as carries
+the same `source`. `monitor`'s result carries the monitor as its `card`, a monitor as `GET /monitors` lists it. A stored
+turn may carry a `source` of a kind this contract does not name, which a surface draws by its `kind` and `title`.
 
 ### 7.2 A change: `POST /confirm`
 
@@ -983,10 +964,8 @@ treats the stream as an optimisation: a surface with none is correct, only slowe
 | `conversation.deleted` | `{ conversationId }` | it was hidden and leaves the list |
 | `conversation.switches` | `{ conversationId, think }` | where the switches now stand, resolved as the list resolves them |
 | `conversation.rules` | `{ conversationId, rules }` | a conversation's own rules as they now stand |
-| `schedules.updated` | `{ conversationId, schedules }` | a conversation's schedules as they now stand, after a change or a fire |
 | `monitors.updated` | `{ conversationId, monitors }` | a conversation's monitors as they now stand, after a change, a look, a wake or an end |
 | `subagents.updated` | `{ conversationId, subagents }` | a conversation's sub-agents as they now stand, after one started, took a step, asked, was answered, went idle or was stopped; `conversationId` is the parent (§4.2) |
-| `events.updated` | `{ conversationId?, subscriptions }` | a conversation's event subscriptions as they now stand, after one was made, removed, suspended, or an occurrence came; without `conversationId`, the person's standing subscriptions that belong to no conversation |
 | `permission.asked` | `{ request, conversationId, turnId, notifyAfter? }` | a call of one of the person's turns asks them (§7.1); `request` is the ask as on a turn's stream, `reasked` included. A surface not on the turn answers it by `turnId` and `request.requestId`; `notifyAfter` is when a notification of the ask may be sent, the end of the person's quiet hours, for an ask of a turn nobody started that came inside them |
 | `permission.replied` | `{ requestId, callId, reply, message?, source?, repliedAt?, lapsed?, conversationId, turnId }` | the ask was answered `once`, `always` or `reject`, or ended with its turn; `message` is what the person wrote with a rejection |
 | `confirmation.pending` | `{ conversationId, confirmation }` | a change was made (§7.2); `confirmation` is the change as on a turn's `tool.confirmation`, without its payload |

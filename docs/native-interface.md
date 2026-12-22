@@ -41,7 +41,7 @@ as the app measured it when it opened the harness; `models.list` reports those i
 function is then asked for (below, The embedder); `models.list` reports it as the embedding job's `pictures`.
 The model provider is LiteRT-LM (`Llm:Provider`), on the host's engine. `Harness:FixedTime`, an ISO-8601 instant
 with its offset (`2026-11-20T16:05:00+01:00`), is what every clock of the harness reads as now: the time a turn is told,
-the times it records, and the time the schedules and notices are fired as of. It stands still, so a behaviour suite's
+the times it records, and the time the monitors and notices are fired as of. It stands still, so a behaviour suite's
 turns read the same time on every run; waits and timers still run on the system's time.
 
 ## Calls
@@ -103,15 +103,14 @@ request could not be read.
 | `person.read` | `{ plugin, subject }` | `{ person: PersonProfile }` | `GET /people/{subject}/profile` |
 | `person.write` | `{ plugin, subject, key, write: PersonFactWrite }` | `{ fact: PersonFact }` | `PUT /people/{subject}/profile/{key}` |
 | `person.clear` | `{ plugin, subject, key }` | `{}` | `DELETE /people/{subject}/profile/{key}` |
-| `work` | `{ plugin }` | `{ work: PluginWork, polls: [MonitorPoll] }` | what the agent's conversations hold for the host to start: running turns, unfinished conversations and due queued messages with their schedule wakes' checks (`docs/harness-protocol.md` §7.1), and the monitors' polls now due, each `{ plugin, monitorId, subject, conversationId, tool, arguments }`, which the app calls as the person and answers with `monitors.answer`; the harness over HTTP starts this work itself |
-| `checks.answer` | `{ plugin, inputId, result: WorkCheckPost }` | `{ answer: { wake } }` | what the app's call of a queued wake's check returned (below): `result` is `{ text, isError }`; an `input-unknown` refusal when the inbox no longer holds the wake |
+| `work` | `{ plugin }` | `{ work: PluginWork, polls: [MonitorPoll] }` | what the agent's conversations hold for the host to start: running turns, unfinished conversations and due queued messages, a monitor's wake among them (`docs/harness-protocol.md` §7.1), and the monitors' polls now due, each `{ plugin, monitorId, subject, conversationId, tool, arguments, zone }`, which the app calls as the person and answers with `monitors.answer`; the harness over HTTP starts this work itself |
 | `monitors.answer` | `{ plugin, monitorId, result: WorkCheckPost, at? }` | `{}` | what the app's call of a monitor's poll returned: the harness wakes the conversation when it meets the monitor's condition, and sets the next poll; `at` is the time it answers as, the harness's now when absent |
 | `monitors.round` | `{ plugin, at }` | `{ polls: [MonitorPoll], nextAt? }` | one round of the monitors as of `at`, for a behaviour suite whose clock stands still: clocks and ends due by then fire, and the polls due are handed out |
 | `monitors.list` | `{ plugin, subject, conversationId? }` | `{ monitors: MonitorList }` | `GET /people/{subject}/monitors`, or `GET /people/{subject}/conversations/{id}/monitors` when it names a conversation; a monitor's change is heard as `clock.changed` |
 | `monitors.stop` | `{ plugin, subject, monitorId }` | `{}` | `DELETE /people/{subject}/monitors/{monitorId}`; a monitor the person holds no standing one of is `not-found` |
 | `tools.switches` | `{ plugin }` | `{ switches: ToolSwitchList }` | `GET /tools/switches`: on a phone the person is the operator; an agent with no profile registered is `not-found` |
 | `tools.switch` | `{ plugin, subject, tool, on }` | `{ switches: ToolSwitchList }` | `PUT /tools/switches/{tool}`, switched by `subject`; the profile is registered again and the next turn of each conversation takes it; a tool the model is never offered is `not-found`, a fixed one `bad-request` |
-| `clock.tick` | `{}` | `{ nextAt? }` | one round of the hosted harness's schedule, monitor and notice clocks as of now: fires every due schedule as a queued wake (one that fell due while nothing ran fires once, late), fires the monitors' clocks and ends that are due and holds their due polls for `work`, says each due notice is due, and answers when the next schedule, monitor poll or notice falls due; absent when none does |
+| `clock.tick` | `{}` | `{ nextAt? }` | one round of the hosted harness's monitor and notice clocks as of now: fires the monitors' times and ends that are due as queued wakes (a time that passed while nothing ran fires once, late) and holds their due polls for `work`, says each due notice is due, and answers when the next monitor or notice falls due; absent when none does |
 | `signals.next` | `{ waitMs }` | `{ signals: [{ type, plugin?, subject?, noticeId?, kind?, conversationId?, turnId? }] }` | what changed since the last call (below); waits up to `waitMs` when nothing has |
 | `notices.list` | `{ plugin, subject }` | `{ notices: NoticeList }` | `GET /people/{subject}/notices`: what the harness owes the person that is due now (decision 0148) |
 | `notices.told` | `{ plugin, subject, noticeId }` | `{}` | `PUT /people/{subject}/notices/{id}/told`; a notice the person does not have is `not-found` |
@@ -168,11 +167,11 @@ with a key of the device's that the harness never holds, and opens them when `re
 
 ## Clocks, signals and notices
 
-The harness on a host runs three background services: a clock that fires due schedules, a clock that says when a notice
-falls due, and a driver that starts queued work. The harness in an app runs none of them: the process is frozen or ended
+The harness on a host runs three background services for this: a driver that runs the monitors, a clock that says when a
+notice falls due, and a driver that starts queued work. The harness in an app runs none of them: the process is frozen or ended
 between uses, so a timer in it would be the wrong shape. The app drives the same work itself.
 
-- **Opening and ringing.** After `profiles.register` (a schedule whose agent has no profile waits for it), the app calls
+- **Opening and ringing.** After `profiles.register` (a monitor whose agent has no profile waits for it), the app calls
   `clock.tick` when it opens and whenever its alarm rings, then `work` to start what is queued. `nextAt` is when to arm one
   exact alarm; absent, there is nothing to arm. A harness that was not running fires what fell due meanwhile once.
 - **`signals.next`** is the one way the harness pushes: the app keeps a call open on a thread of its own, as it keeps a
@@ -181,7 +180,7 @@ between uses, so a timer in it would be the wrong shape. The app drives the same
   | `type` | When | The app |
   |---|---|---|
   | `work.changed` (`plugin`) | a turn ended, or a wake was held in an inbox | reads `work` and starts what is queued |
-  | `clock.changed` | a schedule was made or removed, or a notice with a time ahead was made | calls `clock.tick` and arms the alarm for `nextAt` |
+  | `clock.changed` | a monitor was made, looked, woke or ended, or a notice with a time ahead was made | calls `clock.tick` and arms the alarm for `nextAt` |
   | `notice.due` (`plugin`, `subject`, `noticeId`, `kind`, `conversationId`, `turnId`) | a notice became due | calls `notices.list`, tells what is due, then `notices.told` |
   | `voice.opened` (`plugin`, `subject`, `conversationId`, `sessionId`, `session`) | the person's voice session opened | shows the voice overlay |
   | `voice.closed` (`plugin`, `subject`, `conversationId`, `sessionId`, `reason`) | it ended: `button`, `spoken` or `moved` | closes the overlay |
@@ -196,16 +195,14 @@ between uses, so a timer in it would be the wrong shape. The app drives the same
   records it told. A notice settles when its ask is answered or lapses, when the person opens its conversation
   (`conversations.read`, or a turn they start in it), or, for a reminder, when its entry is forgotten. A reminder is made
   with its time ahead, so `clock.changed` follows it and `nextAt` holds it until it falls due: the app's alarm rings for it
-  as for a schedule.
-- **A wake's check** is decided as on a host (`docs/harness-protocol.md` §7.1), with one step the app supplies. A schedule with
-  an `if` or an `until` puts its wake in the inbox, and `work` lists that wake in `queued` with `check: { tool, arguments }`
-  and does not start it. The app runs the named tool of its own, outside any turn and with nobody to ask: a tool that would
-  ask the person first is not run and answers as an error. It then calls `checks.answer` with the input's id and the
-  tool's result text (`isError` true when it failed or was refused). The harness matches the pattern and records the outcome
-  (`woke`, `skipped`, `ended` or `failed`) in the schedule's runs, one code for both transports. An `if` that matched, or an
-  `until` that did not, leaves the wake queued without its `check` for the app to start with `turns.start` and `inputId`;
-  otherwise the wake leaves the inbox, and `wake` is false. A check that failed wakes nobody. A wake whose check was not
-  answered stays queued with its `check`.
+  as for a monitor.
+- **A monitor's poll** is decided as on a host (`docs/harness-protocol.md` §5.8), with one step the app supplies. `work` hands
+  out each poll that is due once, in `polls`. The app runs the named tool of its own, outside any turn and with nobody to ask: a
+  tool that would ask the person first is not run and answers as an error. It then calls `monitors.answer` with the
+  monitor's id and the tool's result text (`isError` true when it failed or was refused). The harness holds a wake in the
+  conversation's inbox when the result meets the monitor's condition, for the app to start with `turns.start` and
+  `inputId`; a failed call wakes nobody and the monitor watches on. A poll that is not answered is handed out again after
+  `Harness:Monitor:PollTimeout`.
 - **Sub-agents** run through the same calls. The `subagent` tool puts each child's task in its own conversation's inbox,
   which `work` lists as queued input; the app starts its turn with `turns.start` and `inputId`. A child's end puts a report
   in its parent's inbox, which wakes the parent through `work` when no turn of it runs. The app has one model engine: turns
