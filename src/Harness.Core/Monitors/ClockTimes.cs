@@ -2,52 +2,29 @@ using System.Globalization;
 
 using TheKrystalShip.Llm.Models;
 
-namespace TheKrystalShip.Harness.Schedules;
+namespace TheKrystalShip.Harness.Monitors;
 
-/// <summary>When a schedule is due, and how a person reads when it fires.</summary>
-public static class ScheduleTimes
+/// <summary>The time a monitor waits for: its kind, one of <see cref="ClockKinds"/>, and what that kind reads.</summary>
+internal sealed record ClockSpec(string Kind, DateTimeOffset At, int? EverySeconds, string? Cron, string Zone, DateTimeOffset CreatedAt);
+
+/// <summary>When a monitor's time is due, and how a person reads it.</summary>
+internal static class ClockTimes
 {
-    /// <summary>How late a due time may be handled and still count as on time; later it is <c>missed</c>.</summary>
+    /// <summary>How late a due time may be handled and still count as on time.</summary>
     public static readonly TimeSpan Grace = TimeSpan.FromMinutes(2);
 
     /// <summary>
-    /// The time a schedule is next due, or null when it is over: removed, a once that fired, an <c>until</c> that
-    /// matched, or a cron that names no time ahead.
-    /// </summary>
-    public static DateTimeOffset? NextDue(ScheduleState state)
-    {
-        if (state.RemovedAt is not null || state.Runs.Any(r => r.Outcome == ScheduleOutcomes.Ended))
-            return null;
-
-        var spec = state.Spec;
-        // A suspended run spent nothing: the time it stood for is still due.
-        var spent = state.Runs.Where(r => r.Outcome != ScheduleOutcomes.Suspended).ToList();
-        var last = spent.Count > 0 ? spent.Max(r => r.Due) : (DateTimeOffset?)null;
-        switch (spec.Kind)
-        {
-            case ScheduleKinds.Once:
-                return last is null ? spec.At : null;
-            case ScheduleKinds.Every when spec.EverySeconds is > 0 and var seconds:
-                return last is { } previous ? previous.AddSeconds(seconds) : spec.At;
-            case ScheduleKinds.Cron when CronExpression.Parse(spec.Cron) is { } cron:
-                return cron.Next(last ?? spec.CreatedAt, ZoneOf(spec));
-            default:
-                return null;
-        }
-    }
-
-    /// <summary>
-    /// The due time a late fire stands for: the latest of the schedule's times at or before <paramref name="now"/>, so
+    /// The due time a late fire stands for: the latest of its times at or before <paramref name="now"/>, so
     /// times missed while nothing could fire it collapse into one wake.
     /// </summary>
-    public static DateTimeOffset Latest(ScheduleSpec spec, DateTimeOffset due, DateTimeOffset now)
+    public static DateTimeOffset Latest(ClockSpec spec, DateTimeOffset due, DateTimeOffset now)
     {
         switch (spec.Kind)
         {
-            case ScheduleKinds.Every when spec.EverySeconds is > 0 and var seconds:
+            case ClockKinds.Every when spec.EverySeconds is > 0 and var seconds:
                 var steps = Math.Max(0, (long)Math.Floor((now - due).TotalSeconds / seconds));
                 return due.AddSeconds(steps * seconds);
-            case ScheduleKinds.Cron when CronExpression.Parse(spec.Cron) is { } cron:
+            case ClockKinds.Cron when CronExpression.Parse(spec.Cron) is { } cron:
                 var latest = due;
                 for (var i = 0; i < 100_000 && cron.Next(latest, ZoneOf(spec)) is { } next && next <= now; i++)
                     latest = next;
@@ -57,22 +34,22 @@ public static class ScheduleTimes
         }
     }
 
-    /// <summary>The zone a schedule's times of day are read in; the host's when its own is unknown here.</summary>
-    public static TimeZoneInfo ZoneOf(ScheduleSpec spec) =>
+    /// <summary>The zone a clock's times of day are read in; the host's when its own is unknown here.</summary>
+    public static TimeZoneInfo ZoneOf(ClockSpec spec) =>
         TimeZoneInfo.TryFindSystemTimeZoneById(spec.Zone, out var zone) ? zone : TimeZoneInfo.Local;
 
-    /// <summary>When a schedule fires, as a person reads it, in its zone: a cron is said in words, never shown as one.</summary>
-    public static string Words(ScheduleSpec spec)
+    /// <summary>When a clock comes, as a person reads it, in its zone: a cron is said in words, never shown as one.</summary>
+    public static string Words(ClockSpec spec)
     {
         var zone = ZoneOf(spec);
         switch (spec.Kind)
         {
-            case ScheduleKinds.Once:
+            case ClockKinds.Once:
                 return "Once, " + Moment(TimeZoneInfo.ConvertTime(spec.At, zone));
-            case ScheduleKinds.Every when spec.EverySeconds is { } seconds:
+            case ClockKinds.Every when spec.EverySeconds is { } seconds:
                 return "Every " + Span(TimeSpan.FromSeconds(seconds))
                     + (spec.At > spec.CreatedAt.AddMinutes(1) ? ", from " + Moment(TimeZoneInfo.ConvertTime(spec.At, zone)) : "");
-            case ScheduleKinds.Cron:
+            case ClockKinds.Cron:
                 return CronWords(spec.Cron ?? "");
             default:
                 return "";

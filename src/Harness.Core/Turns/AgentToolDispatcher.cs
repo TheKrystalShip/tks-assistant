@@ -44,7 +44,7 @@ namespace TheKrystalShip.Harness.Turns;
 /// </remarks>
 internal sealed class AgentToolDispatcher(
     HarnessTurn turn, BaseToolHost baseTools, TimeSpan defaultTimeout, TurnManager turns, IAgentTools? agents,
-    string timeZone, ToolResume? resume = null, EventBook? events = null, EventScope? eventScope = null, FileSpace? files = null,
+    string timeZone, ToolResume? resume = null, FileSpace? files = null,
     MemoryReads? memoryReads = null, MonitorBook? monitors = null, MonitorScope? monitorScope = null)
     : IToolDispatcher, IFileToolHost
 {
@@ -77,7 +77,7 @@ internal sealed class AgentToolDispatcher(
     // Whether a call of the tool only reads, and asks the person nothing: the agent's own, or one of the harness's.
     private bool OnlyReads(string tool) =>
         !AsksFirst(tool)
-        && (Reads(tool) || HarnessSkills.DeferredBaseTools(turn.Profile.Profile).Any(t => t.Name == tool && t.Kind == ToolClasses.Read));
+        && (Reads(tool) || DeferredBaseTools.For(turn.Profile.Profile).Any(t => t.Name == tool && t.Kind == ToolClasses.Read));
 
     private async Task<ToolOutput> RunCallAsync(LlmToolCall call, CancellationToken cancellationToken)
     {
@@ -94,10 +94,6 @@ internal sealed class AgentToolDispatcher(
             memoryReads?.Note(call, output);
             return output;
         }
-        if (EventTools.Handles(call.Name))
-            return events is null || eventScope is null
-                ? ToolOutput.Failure("This assistant follows no events.")
-                : await RunEventToolAsync(call, events, eventScope, cancellationToken);
         if (MonitorTool.Handles(call.Name))
             return monitors is null || monitorScope is null
                 ? ToolOutput.Failure("This assistant keeps no monitors.")
@@ -278,7 +274,7 @@ internal sealed class AgentToolDispatcher(
         }
     }
 
-    // A base tool run as a call of the turn once its ask is allowed, the way an event tool's subscription asks first.
+    // A base tool run as a call of the turn once its ask is allowed.
     private async Task<ToolOutput> RunAskingFirstAsync(LlmToolCall call, PermissionAskPost ask, CancellationToken cancellationToken)
     {
         var callId = call.Id ?? Guid.NewGuid().ToString("N");
@@ -306,28 +302,6 @@ internal sealed class AgentToolDispatcher(
         }
     }
 
-    // An event tool is run by the harness itself, as a call of the turn: it asks the person through the permission engine.
-    private async Task<ToolOutput> RunEventToolAsync(LlmToolCall call, EventBook events, EventScope scope, CancellationToken cancellationToken)
-    {
-        var callId = call.Id ?? Guid.NewGuid().ToString("N");
-        var pending = turn.OpenCall(callId, call.Name.Name, call.Arguments, defaultTimeout, null, announce: false);
-        using var running = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        try
-        {
-            _ = RunAsync(pending, session => events.RunAsync(call, scope, session, running.Token), running.Token);
-            return await WaitAsync(pending, cancellationToken, interrupts: false);
-        }
-        catch
-        {
-            turn.Abandon(pending);
-            throw;
-        }
-        finally
-        {
-            await running.CancelAsync();
-        }
-    }
-
     // monitor is run by the harness itself, as a call of the turn: its first look at a tool is a call of that tool as the
     // person, which asks nobody anything, and making the monitor asks the person through the permission engine.
     private async Task<ToolOutput> RunMonitorAsync(LlmToolCall call, MonitorBook monitors, MonitorScope scope, CancellationToken cancellationToken)
@@ -339,8 +313,6 @@ internal sealed class AgentToolDispatcher(
         {
             _ = RunAsync(pending, session => monitors.RunAsync(call, scope, session, (tool, arguments, ct) => LookAsync(pending, tool, arguments, ct), running.Token), running.Token);
             var output = await WaitAsync(pending, cancellationToken, interrupts: false);
-            // Making or stopping a monitor is a change of the turn's: a reply that claims one after it failed is caught.
-            MeasuredValues.NoteChange(made: !output.IsError);
             return output;
         }
         catch

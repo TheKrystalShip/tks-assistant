@@ -75,9 +75,6 @@ public sealed class ToolGenerator : IIncrementalGenerator
             foreach (var problem in problems[tool])
                 output.ReportDiagnostic(problem);
 
-        foreach (var skill in skills.Where(s => TheKrystalShip.Agent.Contracts.ReservedSkillNames.Contains(s.Name)))
-            output.ReportDiagnostic(Diagnostic.Create(Descriptors.ReservedSkillName, skill.Location, skill.Name));
-
         var declared = new HashSet<string>(tools.Select(t => t.Name), StringComparer.Ordinal);
         if (declared.Count > 0)
         {

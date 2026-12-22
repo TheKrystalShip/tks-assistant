@@ -52,11 +52,6 @@ internal static class Descriptors
         "The tool {0} is named '{1}', which the harness reserves",
         Category, DiagnosticSeverity.Error, true);
 
-    public static readonly DiagnosticDescriptor ReservedSkillName = new DiagnosticDescriptor(
-        "TKSMT011", "A skill takes a name the harness keeps for its own",
-        "The skill '{0}' takes a name the harness reserves for its own skill",
-        Category, DiagnosticSeverity.Error, true);
-
     public static readonly DiagnosticDescriptor UnreadableArguments = new DiagnosticDescriptor(
         "TKSMT010", "A tool's arguments are not a record the generator can read",
         "The arguments of the tool {0} ({1}) need a constructor or settable properties to read the names the model writes",

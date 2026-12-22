@@ -16,7 +16,6 @@ using TheKrystalShip.Harness.Knowledge;
 using TheKrystalShip.Harness.Notices;
 using TheKrystalShip.Harness.Permissions;
 using TheKrystalShip.Harness.Events;
-using TheKrystalShip.Harness.Schedules;
 using TheKrystalShip.Harness.Subagents;
 using TheKrystalShip.Harness.Person;
 using TheKrystalShip.Harness.Profiles;
@@ -363,91 +362,6 @@ internal sealed class TurnManager : IDisposable
     }
 
     /// <summary>
-    /// Puts a schedule's wake in its conversation's inbox, queued, whether or not a turn runs there: the plugin starts its
-    /// turn, which runs unattended, once nothing on the conversation takes input. Its message id names the schedule and
-    /// the due time it stands for, so a due time is held once.
-    /// </summary>
-    public void HoldWake(string plugin, string profileHash, string conversationId, ScheduleSpec schedule, DateTimeOffset due)
-    {
-        var key = ConversationKeys.Of(schedule.Subject, conversationId);
-        var request = new TurnRequest
-        {
-            MessageId = $"wake_{schedule.Id}_{due.ToUnixTimeSeconds()}",
-            ProfileHash = profileHash,
-            ConversationId = conversationId,
-            Person = new TurnPerson { Subject = schedule.Subject, DisplayName = schedule.DisplayName },
-            Prompt = schedule.Prompt,
-            TimeZone = schedule.Zone,
-        };
-        lock (_admit)
-        {
-            var (_, added) = _inbox.Add(new InboxRow
-            {
-                Id = "in_" + Guid.NewGuid().ToString("N"),
-                Plugin = plugin,
-                Subject = schedule.Subject,
-                ConversationKey = key,
-                ConversationId = conversationId,
-                MessageId = request.MessageId,
-                Delivery = InputDeliveries.Queue,
-                Text = schedule.Prompt,
-                DisplayName = schedule.DisplayName,
-                ProfileHash = profileHash,
-                Attachments = 0,
-                Request = JsonSerializer.Serialize(request, AgentContractsJsonContext.Default.TurnRequest),
-                CreatedAt = _clock.GetUtcNow(),
-                Source = new InputSource { Kind = InputSources.Schedule, Id = schedule.Id, Title = schedule.Title },
-            });
-            if (added)
-                InboxChanged(plugin, schedule.Subject, conversationId, key);
-        }
-
-        WorkChanged?.Invoke(plugin);
-    }
-
-    /// <summary>
-    /// Puts an occurrence of an event subscription in a conversation's inbox, queued, whether or not a turn runs there: the
-    /// agent's turn runs unattended on it. <paramref name="text"/> is what the model reads, with the occurrence quoted as
-    /// data. The message id names the occurrence, so one is held once.
-    /// </summary>
-    internal void HoldEvent(
-        string plugin, string profileHash, string conversationId, EventSubscriptionRecord subscription, string messageId, string text)
-    {
-        var key = ConversationKeys.Of(subscription.Subject, conversationId);
-        var request = new TurnRequest
-        {
-            MessageId = messageId,
-            ProfileHash = profileHash,
-            ConversationId = conversationId,
-            Person = new TurnPerson { Subject = subscription.Subject, DisplayName = subscription.DisplayName },
-            Prompt = text,
-            TimeZone = subscription.Zone,
-        };
-        lock (_admit)
-        {
-            var (_, added) = _inbox.Add(new InboxRow
-            {
-                Id = "in_" + Guid.NewGuid().ToString("N"),
-                Plugin = plugin,
-                Subject = subscription.Subject,
-                ConversationKey = key,
-                ConversationId = conversationId,
-                MessageId = messageId,
-                Delivery = InputDeliveries.Queue,
-                Text = text,
-                DisplayName = subscription.DisplayName,
-                ProfileHash = profileHash,
-                Attachments = 0,
-                Request = JsonSerializer.Serialize(request, AgentContractsJsonContext.Default.TurnRequest),
-                CreatedAt = _clock.GetUtcNow(),
-                Source = new InputSource { Kind = InputSources.Event, Id = subscription.Id, Title = subscription.EventTitle },
-            });
-            if (added)
-                InboxChanged(plugin, subscription.Subject, conversationId, key);
-        }
-    }
-
-    /// <summary>
     /// Puts a monitor's wake in its conversation's inbox, queued, whether or not a turn runs there: the agent's turn runs
     /// unattended on it. <paramref name="text"/> is what the model reads, with what the monitor read quoted as data. The
     /// message id names the wake, so one is held once.
@@ -552,10 +466,6 @@ internal sealed class TurnManager : IDisposable
     /// <summary>Whether a turn of the conversation runs or waits, or its inbox holds an input.</summary>
     internal bool Occupied(string plugin, string conversationKey) =>
         Busy(plugin, conversationKey) || _inbox.Of(plugin, conversationKey).Count > 0;
-
-    /// <summary>Whether a wake of the schedule still waits in its conversation's inbox.</summary>
-    public bool WakeWaiting(string plugin, string conversationKey, string scheduleId) =>
-        _inbox.Of(plugin, conversationKey).Any(r => r.Source is { Kind: InputSources.Schedule } s && s.Id == scheduleId);
 
     /// <summary>The inbox of a person's conversation, oldest first.</summary>
     public IReadOnlyList<PendingInput> InboxOf(string plugin, string subject, string conversationId) =>
@@ -735,7 +645,7 @@ internal sealed class TurnManager : IDisposable
 
     /// <summary>
     /// Stops everything the agent is doing: its inputs that wait are dropped first, so that nothing starts as the turns
-    /// that run and wait are cancelled. Its schedules and monitors stand. Answers how many turns were asked to stop.
+    /// that run and wait are cancelled. Its monitors stand. Answers how many turns were asked to stop.
     /// </summary>
     public int Halt(string plugin)
     {
@@ -795,7 +705,7 @@ internal sealed class TurnManager : IDisposable
         if (turn.WaitingAsks().FirstOrDefault(a => a.RequestId == requestId) is not { } waiting)
             return turn.HasAsk(requestId) ? ReplyOutcome.Replied : ReplyOutcome.Unknown;
 
-        if (post.Reply == PermissionReplies.Always && !EventTools.AlwaysAsks(waiting.Permission))
+        if (post.Reply == PermissionReplies.Always)
             foreach (var pattern in waiting.Always)
                 await _approvals.SaveAsync(plugin, subject, waiting.Permission, pattern, waiting.Title, _clock.GetUtcNow(), cancellationToken);
 
@@ -833,12 +743,6 @@ internal sealed class TurnManager : IDisposable
 
         settled(turn.Plugin, turn.Request.Person.Subject, turn.Request.ConversationId);
     }
-
-    /// <summary>The conversations' schedules, which a turn's schedule tools act on; set by the book itself.</summary>
-    internal ScheduleBook? Schedules { get; set; }
-
-    /// <summary>The people's event subscriptions, which a turn's event tools act on; set by the book itself.</summary>
-    internal EventBook? Events { get; set; }
 
     internal Monitors.MonitorBook? Monitors { get; set; }
 
@@ -1003,20 +907,17 @@ internal sealed class TurnManager : IDisposable
     }
 
     // What the conversation (<paramref name="key"/>, its store key) made after <paramref name="since"/> that still stands in the
-    // world and that taking the conversation back does not undo: its schedules and event subscriptions that stand, and the
+    // world and that taking the conversation back does not undo: its monitors that stand, and the
     // sub-agents it started that have not been stopped. Every one when <paramref name="since"/> is null.
     private async Task<IReadOnlyList<string>> StandingSinceAsync(
         string plugin, string subject, string key, DateTimeOffset? since, CancellationToken token)
     {
         var lines = new List<string>();
-        foreach (var schedule in await _store.ListSchedulesAsync(plugin, key, token))
-            if ((since is null || schedule.Spec.CreatedAt > since) && ScheduleTimes.NextDue(schedule) is not null)
-                lines.Add($"Your schedule: {schedule.Spec.Title}, {ScheduleTimes.Words(schedule.Spec)}. It stands.");
 
-        if (Events is { } events)
-            foreach (var subscription in await events.OfAsync(plugin, subject, ConversationKeys.IdOf(subject, key), token))
-                if ((since is null || subscription.CreatedAt > since) && subscription.RemovedAt is null)
-                    lines.Add($"Your event subscription: {subscription.Title}. It stands.");
+        if (Monitors is { } monitors)
+            foreach (var monitor in await monitors.OfAsync(plugin, subject, ConversationKeys.IdOf(subject, key), token))
+                if ((since is null || monitor.CreatedAt > since) && monitor.EndedAt is null)
+                    lines.Add($"Your monitor: {monitor.Description} ({monitor.Id}). It stands.");
 
         if (Subagents is { } subagents)
             foreach (var child in await subagents.InfosAsync(plugin, key, token))
@@ -1251,7 +1152,7 @@ internal sealed class TurnManager : IDisposable
         // A skill brings in the deferred tools it names: callable from then on, named in its result. Loaded again, it
         // names its tools and how to call them, which a model that loads it again is looking for.
         var skills = new SkillTools(
-            HarnessSkills.SkillsOf(registered.Profile), SkillTools.LoadedIn(replayed),
+            registered.Profile.Skills, SkillTools.LoadedIn(replayed),
             skill => skill.AllowedTools is { Count: > 0 } allowed ? deferred.OfferForSkill(allowed) : null,
             skill => skill.AllowedTools is { Count: > 0 } allowed ? deferred.ForSkillAgain(allowed) : null);
         var baseTools = new BaseToolHost(
@@ -1262,8 +1163,6 @@ internal sealed class TurnManager : IDisposable
             request.MayDraw
                 && PermissionRules.Evaluate(PermissionRules.GenerateImage, [], registered.Profile.Permissions).Effect != PermissionActions.Deny,
             turn.Publish,
-            Schedules,
-            new ScheduleScope(turn.Plugin, request.Person.Subject, request.Person.DisplayName, request.ConversationId, registered.Profile, zone),
             Subagents,
             new SubagentScope(
                 turn.Plugin, request.Person.Subject, request.Person.DisplayName, request.ConversationId, registered.Hash, zone.Id,
@@ -1303,7 +1202,6 @@ internal sealed class TurnManager : IDisposable
             holds.Add(tool.Name);
         var plugin = new AgentToolDispatcher(
             turn, baseTools, _options.DefaultToolTimeout, this, _agents, zone.Id, resume,
-            Events, new EventScope(turn.Plugin, request.Person.Subject, request.Person.DisplayName, request.ConversationId, registered.Profile, zone),
             new FileSpace(registered.Profile, turn.Plugin, conversation, attached, _store, _attachments, new KnowledgeMount(_person.Engine, _person.Knowledge, turn.Plugin)),
             new MemoryReads(
                 async cancellation => (await _store.GetHistoryAsync(turn.Plugin, conversation, cancellation))
@@ -1313,7 +1211,7 @@ internal sealed class TurnManager : IDisposable
             new Monitors.MonitorScope(turn.Plugin, request.Person.Subject, request.Person.DisplayName, request.ConversationId, registered.Profile, zone));
         // What a reply's claim of a change is held against: the agent's tools and the harness's own, declared or bridged.
         var counted = new HashSet<string>(holds, StringComparer.Ordinal);
-        foreach (var tool in HarnessSkills.CronTools(registered.Profile).Where(t => t.Kind is ToolClasses.Write or ToolClasses.Reversible))
+        foreach (var tool in DeferredBaseTools.For(registered.Profile).Where(t => t.Kind is ToolClasses.Write or ToolClasses.Reversible))
             counted.Add(tool.Name);
         var dispatcher = new MeasuringToolDispatcher(plugin, counted.Contains);
         // A bridge call refused before it ran tried the change its tool, or a skill named as its tool, makes: a reply that

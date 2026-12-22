@@ -50,9 +50,9 @@ public sealed class RunTests
     public void A_run_switches_each_tool_it_names_and_the_last_switch_of_a_tool_holds()
     {
         var parsed = SuiteArguments.Parse(
-            ["--world", "http://w", "--cases", "c", "--agent", "a", "--tool", "monitor=on", "--tool", "cron_create=off", "--tool", "monitor=off"]);
+            ["--world", "http://w", "--cases", "c", "--agent", "a", "--tool", "monitor=on", "--tool", "subagent=off", "--tool", "monitor=off"]);
 
-        parsed.Tools.Should().BeEquivalentTo(new Dictionary<string, bool> { ["monitor"] = false, ["cron_create"] = false });
+        parsed.Tools.Should().BeEquivalentTo(new Dictionary<string, bool> { ["monitor"] = false, ["subagent"] = false });
         SuiteArguments.Parse(["--world", "http://w", "--cases", "c", "--agent", "a"]).Tools.Should().BeEmpty();
         foreach (var wrong in new[] { "monitor", "monitor=yes", "=on", "monitor=" })
             ((Action)(() => SuiteArguments.Parse(["--world", "http://w", "--cases", "c", "--agent", "a", "--tool", wrong])))
@@ -93,9 +93,9 @@ public sealed class RunTests
         try
         {
             var report = SuiteReport.Write(directory, "sample", "gemma4 12b", [passed, failed, unoffered], new DateTimeOffset(2026, 12, 2, 10, 0, 0, TimeSpan.Zero),
-                new Dictionary<string, bool> { ["monitor"] = false, ["cron_create"] = true });
+                new Dictionary<string, bool> { ["monitor"] = false, ["subagent"] = true });
 
-            report.Should().Contain("Tools the run switched: cron_create on, monitor off.")
+            report.Should().Contain("Tools the run switched: monitor off, subagent on.")
                 .And.Contain("- Not offered: 1 cases did not run").And.Contain("| watch | monitor | not offered |")
                 .And.Contain("## Not offered").And.Contain("- watch (monitor): expects monitor");
             report.Should().NotContain("### watch", "a case not offered is no failure");

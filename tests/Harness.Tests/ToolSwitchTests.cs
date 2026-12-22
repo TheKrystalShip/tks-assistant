@@ -37,7 +37,7 @@ public sealed class ToolSwitchTests
     private static RegisteredProfile Current(HarnessFixture fx) => fx.Services.GetRequiredService<ProfileRegistry>().Current("kgsm")!;
 
     [Fact]
-    public async Task The_list_names_every_tool_the_model_may_be_offered_in_its_group_with_the_monitor_off_by_default()
+    public async Task The_list_names_every_tool_the_model_may_be_offered_in_its_group_with_everything_on_by_default()
     {
         await using var fx = new HarnessFixture();
         await fx.RegisterAsync(Agent());
@@ -45,12 +45,11 @@ public sealed class ToolSwitchTests
 
         var list = (await ListAsync(operators)).Tools;
 
-        list.Single(t => t.Name == "monitor").Should().Match<ToolSwitchInfo>(t => !t.On && t.Switchable && t.Group == ToolGroups.Assistant && t.Standing == 0);
-        list.Single(t => t.Name == "cron_create").Should().Match<ToolSwitchInfo>(t => t.On && t.Group == ToolGroups.Schedules && t.Standing == 0);
+        list.Single(t => t.Name == "monitor").Should().Match<ToolSwitchInfo>(t => t.On && t.Switchable && t.Group == ToolGroups.Assistant && t.Standing == 0);
         list.Single(t => t.Name == "question").Switchable.Should().BeFalse("the loop stands on it");
         list.Where(t => t.Group == ToolGroups.Agent).Select(t => t.Name).Should().Equal("get_status", "restart_server");
         list.Should().OnlyContain(t => t.By == null && t.At == null, "nothing has been switched");
-        Current(fx).Prompt.Tools.Should().NotContain(t => t.Name == "monitor");
+        Current(fx).Prompt.Tools.Should().Contain(t => t.Name == "monitor");
     }
 
     [Fact]
@@ -60,17 +59,17 @@ public sealed class ToolSwitchTests
         var first = await fx.RegisterAsync(Agent());
         using var operators = fx.OperatorClient(subject: "rae");
 
-        var answer = await SwitchAsync(operators, "monitor", on: true);
+        var answer = await SwitchAsync(operators, "monitor", on: false);
 
         answer.StatusCode.Should().Be(HttpStatusCode.OK);
         (await answer.Content.ReadFromJsonAsync(Json.ToolSwitchList))!.Tools.Single(t => t.Name == "monitor")
-            .Should().Match<ToolSwitchInfo>(t => t.On && t.By == "rae" && t.At == fx.Clock.GetUtcNow());
+            .Should().Match<ToolSwitchInfo>(t => !t.On && t.By == "rae" && t.At == fx.Clock.GetUtcNow());
         Current(fx).Hash.Should().NotBe(first, "the profile the model is offered changed");
 
         await using (var turn = await fx.OpenTurnAsync(hash: ""))
             await turn.ReadToEndAsync();
 
-        fx.Scheduler.Requests.Last().Tools!.Select(t => t.Name).Should().Contain("monitor", "a turn naming no profile runs under the current one");
+        fx.Scheduler.Requests.Last().Tools!.Select(t => t.Name).Should().NotContain("monitor", "a turn naming no profile runs under the current one");
     }
 
     [Fact]
@@ -99,13 +98,13 @@ public sealed class ToolSwitchTests
         await using var fx = new HarnessFixture();
         await fx.RegisterAsync(Agent());
         using var operators = fx.OperatorClient();
-        await SwitchAsync(operators, "cron_create", on: false);
+        await SwitchAsync(operators, "subagent", on: false);
 
         await fx.RegisterAsync(Agent() with { PromptAppendix = "You manage game servers, carefully." });
 
-        Current(fx).Prompt.Tools.Should().NotContain(t => t.Name == "cron_create");
+        Current(fx).Prompt.Tools.Should().NotContain(t => t.Name == "subagent");
         new SqliteToolSwitchStore(Options.Create(new ConversationOptions { DatabasePath = Path.Combine(fx.Root, "state.db") }))
-            .All().Should().ContainSingle(s => s.Plugin == "kgsm" && s.Tool == "cron_create" && !s.On && s.By == "operator-1");
+            .All().Should().ContainSingle(s => s.Plugin == "kgsm" && s.Tool == "subagent" && !s.On && s.By == "operator-1");
     }
 
     [Fact]

@@ -35,7 +35,7 @@ public sealed class AssistantOptions
     /// <summary>The longest a definition is trusted without being read again, whatever its server's <c>ttlMs</c> says.</summary>
     public TimeSpan DefinitionTtlCap { get; set; } = TimeSpan.FromMinutes(5);
 
-    /// <summary>How often the harness looks for work it is to start itself: queued input, schedule wakes and unfinished turns.</summary>
+    /// <summary>How often the harness looks for work it is to start itself: queued input and unfinished turns.</summary>
     public TimeSpan WorkInterval { get; set; } = TimeSpan.FromSeconds(30);
 }
 

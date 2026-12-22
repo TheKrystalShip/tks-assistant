@@ -6,7 +6,7 @@ namespace TheKrystalShip.Agent.Contracts;
 /// <summary>An agent the harness serves: one product's assistant, read from that product's MCP server.</summary>
 public sealed record AgentInfo
 {
-    /// <summary>The agent's id, which every conversation, memory line, approval and schedule is filed under.</summary>
+    /// <summary>The agent's id, which every conversation, memory line, approval and monitor is filed under.</summary>
     public string Id { get; set; } = "";
 
     /// <summary>What a person is shown.</summary>
@@ -49,7 +49,7 @@ public sealed record AgentHeadersRequest
     /// <summary>The person the call acts for; absent when the harness reads the agent's definition, which acts for nobody.</summary>
     public string? Subject { get; set; }
 
-    /// <summary>Whether the person is present: false for work nobody watches (schedules, monitors, events, queued input).</summary>
+    /// <summary>Whether the person is present: false for work nobody watches (monitors, queued input).</summary>
     public bool Attended { get; set; }
 }
 
@@ -120,9 +120,6 @@ public static class ToolGroups
     /// <summary>The harness's own tools.</summary>
     public const string Assistant = "assistant";
 
-    /// <summary>The harness's schedule and event tools, which the monitor stands in for.</summary>
-    public const string Schedules = "schedules";
-
     /// <summary>The tools of the agent's own server.</summary>
     public const string Agent = "agent";
 }
@@ -152,7 +149,7 @@ public sealed record ToolSwitchInfo
     public DateTimeOffset? At { get; set; }
 
     /// <summary>
-    /// For a tool that makes work which stands after the turn (monitors, schedules, event subscriptions), how much of it stands
+    /// For a tool that makes work which stands after the turn (monitors), how much of it stands
     /// for the agent now, everyone's; absent for any other tool.
     /// </summary>
     public int? Standing { get; set; }

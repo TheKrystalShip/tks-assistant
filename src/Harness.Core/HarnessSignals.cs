@@ -1,6 +1,5 @@
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Notices;
-using TheKrystalShip.Harness.Schedules;
 using TheKrystalShip.Harness.Turns;
 
 namespace TheKrystalShip.Harness;
@@ -12,7 +11,7 @@ public static class SignalTypes
     public const string WorkChanged = "work.changed";
 
     /// <summary>
-    /// A schedule or a monitor was made, removed or ran, or a notice with a time ahead was made: the next due time may have
+    /// A monitor was made, removed or ran, or a notice with a time ahead was made: the next due time may have
     /// moved.
     /// </summary>
     public const string ClockChanged = "clock.changed";
@@ -51,7 +50,7 @@ public sealed record HarnessSignal(
     VoiceSession? Session = null, VoiceOutcome? Outcome = null);
 
 /// <summary>
-/// The changes of the harness's work, schedules and notices, held until the app reads them. One signal of a kind stands for
+/// The changes of the harness's work, monitors and notices, held until the app reads them. One signal of a kind stands for
 /// all that came before it unread: <c>work.changed</c> once per agent, <c>clock.changed</c> once, <c>notice.due</c> once per
 /// notice. Past <see cref="MaxNotices"/> unread notices the oldest are left out; the person's notices list holds them all.
 /// </summary>
@@ -67,10 +66,9 @@ internal sealed class HarnessSignals
     private readonly List<HarnessSignal> _pending = [];
     private TaskCompletionSource _arrived = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    public HarnessSignals(TurnManager turns, ScheduleBook schedules, NoticeBook notices)
+    public HarnessSignals(TurnManager turns, NoticeBook notices)
     {
         turns.WorkChanged += plugin => Add(new HarnessSignal(SignalTypes.WorkChanged, plugin));
-        schedules.Changed += () => Add(new HarnessSignal(SignalTypes.ClockChanged));
         notices.Changed += () => Add(new HarnessSignal(SignalTypes.ClockChanged));
         notices.Announced += (plugin, subject, due) => Add(new HarnessSignal(
             SignalTypes.NoticeDue, plugin, subject, due.NoticeId, due.Kind, due.ConversationId, due.TurnId));

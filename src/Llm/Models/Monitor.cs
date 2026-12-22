@@ -87,16 +87,16 @@ public sealed record MonitorRecord
     /// <summary>One of <see cref="MonitorSources"/>.</summary>
     public required string Source { get; init; }
 
-    /// <summary>A clock's kind, one of <see cref="ScheduleKinds"/>.</summary>
+    /// <summary>A clock's kind, one of <see cref="ClockKinds"/>.</summary>
     public string? ClockKind { get; init; }
 
     /// <summary>A clock's first time.</summary>
     public DateTimeOffset? ClockAt { get; init; }
 
-    /// <summary>The interval of a clock of kind <see cref="ScheduleKinds.Every"/>.</summary>
+    /// <summary>The interval of a clock of kind <see cref="ClockKinds.Every"/>.</summary>
     public int? EverySeconds { get; init; }
 
-    /// <summary>The five-field cron of a clock of kind <see cref="ScheduleKinds.Cron"/>.</summary>
+    /// <summary>The five-field cron of a clock of kind <see cref="ClockKinds.Cron"/>.</summary>
     public string? Cron { get; init; }
 
     /// <summary>The read tool a poll calls, or the event type an event monitor follows.</summary>
@@ -154,4 +154,17 @@ public sealed record MonitorRecord
 
     /// <summary>The most characters of a result a monitor keeps, which the next look is compared with.</summary>
     public const int KeptChars = 32_000;
+}
+
+/// <summary>What a monitor's time is, as <see cref="MonitorRecord.ClockKind"/> names it.</summary>
+public static class ClockKinds
+{
+    /// <summary>Once, at <see cref="MonitorRecord.ClockAt"/>.</summary>
+    public const string Once = "once";
+
+    /// <summary>Every <see cref="MonitorRecord.EverySeconds"/>, from <see cref="MonitorRecord.ClockAt"/>.</summary>
+    public const string Every = "every";
+
+    /// <summary>On <see cref="MonitorRecord.Cron"/>, read in the monitor's zone.</summary>
+    public const string Cron = "cron";
 }

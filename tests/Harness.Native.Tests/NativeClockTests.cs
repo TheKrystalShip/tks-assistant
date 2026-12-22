@@ -17,7 +17,7 @@ using TheKrystalShip.Testing;
 namespace TheKrystalShip.Harness.Native.Tests;
 
 /// <summary>
-/// What an app that runs no background service drives itself: one round of the schedule and notice clocks as of now, the
+/// What an app that runs no background service drives itself: one round of the monitor and notice clocks as of now, the
 /// signals that say what changed, the notices a person is owed, and the work a sub-agent's turns add, over the harness core on
 /// a clock the test owns and an engine it scripts.
 /// </summary>
@@ -45,6 +45,7 @@ public sealed class NativeClockTests : IAsyncLifetime
             new NativeOpen { StateDirectory = Path.Combine(_root, "state"), PromptsDirectory = prompts, ContextWindow = 8192 },
             _engine, _clock);
         _harness = _services.GetRequiredService<LocalHarness>();
+        NativeMonitors.Open(_services.GetRequiredService<TheKrystalShip.Harness.Monitors.MonitorBook>(), _harness);
     }
 
     public Task InitializeAsync() => Task.CompletedTask;
@@ -65,6 +66,7 @@ public sealed class NativeClockTests : IAsyncLifetime
                 Id = Plugin,
                 Version = "1.0.0",
                 PromptAppendix = "You run on the person's phone.",
+                Permissions = [new PermissionRule { Permission = "monitor", Pattern = "*", Action = PermissionActions.Allow }],
                 Tools =
                 [
                     new ProfileTool
@@ -158,40 +160,39 @@ public sealed class NativeClockTests : IAsyncLifetime
         return seen;
     }
 
-    // A turn whose model makes a schedule with these arguments, run to its end.
-    private async Task MakeScheduleAsync(string arguments, string conversation = "c1", string messageId = "m1")
+    // A turn whose model makes a monitor of a time with these arguments; the profile allows it, run to its end.
+    private async Task RemindAsync(string arguments, string conversation = "c1", string messageId = "m1")
     {
-        _engine.Answers.Enqueue([new(ToolCalls: [new LiteRtLmToolCall("skill", """{"name":"cron"}""")]), new(Done: true, PromptTokens: 90, ResponseTokens: 5)]);
-        _engine.Answers.Enqueue([new(ToolCalls: [new LiteRtLmToolCall("cron_create", arguments)]), new(Done: true, PromptTokens: 100, ResponseTokens: 5)]);
-        _engine.Answers.Enqueue([new(Text: "Scheduled."), new(Done: true, PromptTokens: 110, ResponseTokens: 3)]);
-        await RunToEndAsync(await StartMessageAsync(conversation, messageId, "schedule it"));
+        _engine.Answers.Enqueue([new(ToolCalls: [new LiteRtLmToolCall("monitor", arguments)]), new(Done: true, PromptTokens: 100, ResponseTokens: 5)]);
+        _engine.Answers.Enqueue([new(Text: "I will."), new(Done: true, PromptTokens: 110, ResponseTokens: 3)]);
+        await RunToEndAsync(await StartMessageAsync(conversation, messageId, "remind me"));
     }
 
     [Fact]
     public async Task ATick_FiresWhatIsDue_AndSaysWhenTheNextOneFallsDue()
     {
         await RegisterAsync();
-        await MakeScheduleAsync("""{"title":"Stretch","prompt":"Remind me to stretch","when":"in 30m"}""");
+        await RemindAsync("""{"description":"Stretch","watch":"in 30m","prompt":"Remind me to stretch"}""");
 
-        // Nothing is due yet: the tick holds the wake back and says when the schedule falls due.
+        // Nothing is due yet: the tick holds the wake back and says when the reminder falls due.
         (await TickAsync()).Should().Be(Start.AddMinutes(30));
         (await WorkAsync()).Queued.Should().BeEmpty();
 
         _clock.Advance(TimeSpan.FromMinutes(31));
-        // A one-time schedule has no next time once it has fired.
+        // A one-time reminder has no next time once it has fired.
         (await TickAsync()).Should().BeNull();
 
         var wake = (await WorkAsync()).Queued.Should().ContainSingle().Subject;
-        wake.Source!.Kind.Should().Be(InputSources.Schedule);
+        wake.Source!.Kind.Should().Be(InputSources.Monitor);
         wake.Source.Title.Should().Be("Stretch");
         wake.ConversationId.Should().Be("c1");
     }
 
     [Fact]
-    public async Task ARecurringScheduleThatFellDueManyTimesWhileNothingRan_FiresOnce_AndTheNextTimeIsAhead()
+    public async Task ARecurringReminderThatFellDueManyTimesWhileNothingRan_FiresOnce_AndTheNextTimeIsAhead()
     {
         await RegisterAsync();
-        await MakeScheduleAsync("""{"title":"Water","prompt":"Remind me to drink","when":"every 10m"}""");
+        await RemindAsync("""{"description":"Water","watch":"every 10m","prompt":"Remind me to drink"}""");
 
         _clock.Advance(TimeSpan.FromHours(1));
         var next = await TickAsync();
@@ -203,7 +204,7 @@ public sealed class NativeClockTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task WhenNothingIsScheduled_ATickSaysNothingIsDue()
+    public async Task WhenNothingIsWatched_ATickSaysNothingIsDue()
     {
         await RegisterAsync();
 
@@ -211,12 +212,12 @@ public sealed class NativeClockTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task TheSignals_SayThatAScheduleWasMade_AndThatTheWakeIsWork()
+    public async Task TheSignals_SayThatAMonitorWasMade_AndThatTheWakeIsWork()
     {
         await RegisterAsync();
-        await MakeScheduleAsync("""{"title":"Stretch","prompt":"Remind me to stretch","when":"in 30m"}""");
+        await RemindAsync("""{"description":"Stretch","watch":"in 30m","prompt":"Remind me to stretch"}""");
 
-        // The turn that made it ended: its work, its notice and the schedule are all said by now.
+        // The turn that made it ended: its work, its notice and the monitor are all said by now.
         var made = await SignalsUntilAsync(s =>
             new[] { SignalTypes.ClockChanged, SignalTypes.WorkChanged, SignalTypes.NoticeDue }.All(t => s.Any(x => x.Type == t)));
         made.Where(s => s.Type == SignalTypes.ClockChanged).Should().ContainSingle("signals of a kind coalesce");
@@ -362,87 +363,6 @@ public sealed class NativeClockTests : IAsyncLifetime
         _engine.Gate.SetResult();
         await idle;
         (await WorkAsync()).Running.Should().BeEmpty();
-    }
-
-    private async Task<CheckAnswerReply> AnswerCheckAsync(string inputId, string text, bool failed = false) =>
-        await CallAsync(
-            "checks.answer", new CheckAnswerCall(Plugin, inputId, new WorkCheckPost { Text = text, IsError = failed }),
-            NativeJsonContext.Default.CheckAnswerCall, NativeJsonContext.Default.CheckAnswerReply);
-
-    private async Task<QueuedWork> CheckedWakeAsync(string kind, string pattern)
-    {
-        await RegisterAsync();
-        await MakeScheduleAsync(
-            $$$"""{"title":"Watch","prompt":"Say how it is","when":"in 30m","{{{kind}}}":{"tool":"get_status","arguments":{"name":"sf"},"matches":"{{{pattern}}}","says":"it is empty"}}""");
-        _clock.Advance(TimeSpan.FromMinutes(31));
-        await TickAsync();
-        return (await WorkAsync()).Queued.Should().ContainSingle().Subject;
-    }
-
-    private async Task<ScheduleRunInfo> LastRunAsync() =>
-        (await _harness.ConversationSchedulesAsync(Plugin, Subject, "c1", CancellationToken.None)).Schedules.Single().Runs[^1];
-
-    [Fact]
-    public async Task AWakeWithACheck_IsListedWithTheCall_AndAMatchingAnswerMakesItOrdinaryWork()
-    {
-        var wake = await CheckedWakeAsync("if", "0 players");
-
-        wake.Check.Should().NotBeNull();
-        wake.Check!.Tool.Should().Be("get_status");
-        wake.Check.Arguments.GetProperty("name").GetString().Should().Be("sf");
-
-        var answered = await AnswerCheckAsync(wake.InputId, "sf: 0 players");
-
-        answered.Error.Should().BeNull();
-        answered.Answer!.Wake.Should().BeTrue();
-        var again = (await WorkAsync()).Queued.Should().ContainSingle().Subject;
-        again.InputId.Should().Be(wake.InputId);
-        again.Check.Should().BeNull("a wake that was checked is started, not checked again");
-        (await LastRunAsync()).Outcome.Should().Be(ScheduleOutcomes.Woke);
-    }
-
-    [Fact]
-    public async Task AnIfThatDoesNotMatch_LeavesTheInbox_AndTheScheduleRecordsItSkipped()
-    {
-        var wake = await CheckedWakeAsync("if", "0 players");
-
-        (await AnswerCheckAsync(wake.InputId, "sf: 4 players")).Answer!.Wake.Should().BeFalse();
-
-        (await WorkAsync()).Queued.Should().BeEmpty();
-        (await InboxAsync("c1")).Should().BeEmpty();
-        (await LastRunAsync()).Outcome.Should().Be(ScheduleOutcomes.Skipped);
-    }
-
-    [Fact]
-    public async Task AnUntilThatMatches_EndsTheScheduleWithoutWaking()
-    {
-        var wake = await CheckedWakeAsync("until", "0 players");
-
-        (await AnswerCheckAsync(wake.InputId, "sf: 0 players")).Answer!.Wake.Should().BeFalse();
-
-        (await InboxAsync("c1")).Should().BeEmpty();
-        (await LastRunAsync()).Outcome.Should().Be(ScheduleOutcomes.Ended);
-    }
-
-    [Fact]
-    public async Task ACheckTheAppCouldNotRun_WakesNobody_AndTheScheduleRecordsItFailed()
-    {
-        var wake = await CheckedWakeAsync("if", "0 players");
-
-        (await AnswerCheckAsync(wake.InputId, "get_status asks first, so it is not run unattended", failed: true)).Answer!.Wake.Should().BeFalse();
-
-        (await InboxAsync("c1")).Should().BeEmpty();
-        var run = await LastRunAsync();
-        run.Outcome.Should().Be(ScheduleOutcomes.Failed);
-        run.Detail.Should().Contain("asks first");
-    }
-
-    [Fact]
-    public async Task AnAnswerForAnInputTheInboxDoesNotHold_IsRefused()
-    {
-        await RegisterAsync();
-
-        (await AnswerCheckAsync("input_nothing", "0 players")).Error!.Error.Should().Be(HarnessErrors.InputUnknown);
     }
 
     /// <summary>An engine that answers from a script, can hold every send at a gate, and counts the sends in flight.</summary>

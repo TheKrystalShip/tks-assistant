@@ -1,5 +1,4 @@
 using TheKrystalShip.Harness.Events;
-using TheKrystalShip.Harness.Schedules;
 using TheKrystalShip.Harness.Subagents;
 using Microsoft.Extensions.Options;
 
@@ -63,17 +62,11 @@ public static class BaseTools
 /// does, then one fact to a line. Why a call failed is in its result, and a limit is stated only where it changes what
 /// the model writes. The tools are offered in a fixed order: the memory tools (<c>remember</c>, <c>forget</c>),
 /// <c>webfetch</c>, <c>web_search</c> when the harness has a usable search provider, <c>question</c>, the file tools (<c>read</c>,
-/// <c>write</c> and <c>edit</c> when the agent's files are writable, <c>grep</c>, <c>glob</c>), <c>todowrite</c>, the
-/// cron tools, <c>subagent</c>, the event tools when the agent offers event types, <c>write_knowledge</c> when a skill of
-/// the agent lists it, <c>generate_image</c> and
+/// <c>write</c> and <c>edit</c> when the agent's files are writable, <c>grep</c>, <c>glob</c>), <c>todowrite</c>,
+/// <c>monitor</c>, <c>subagent</c>, <c>write_knowledge</c> when a skill of the agent lists it, <c>generate_image</c> and
 /// <c>view_image</c> when the harness draws pictures, then <c>tool_search</c> when the profile has deferred tools, then
 /// <c>skill</c> when it has skills, then <c>tool_call</c> when the profile's deferred tools are left out of the request
 /// (<see cref="ToolBridge"/>).
-/// </para>
-/// <para>
-/// The cron and event tools are the tools of the harness's skill <c>cron</c> (<see cref="HarnessSkills"/>) and are
-/// deferred like a profile's: they count among the profile's deferred tools and its skills, and are left out of the
-/// request with the others when those are bridged.
 /// </para>
 /// <para>
 /// A base tool the profile's own rules deny over every pattern is not offered, as OpenCode leaves out a tool
@@ -197,7 +190,7 @@ public sealed class BaseToolCatalog
     /// <summary>The base tools offered to a plugin whose profile is <paramref name="profile"/>, in a fixed order.</summary>
     /// <param name="profile">The profile the tools are offered to.</param>
     /// <param name="bridged">
-    /// Whether the profile's deferred tools, the <c>cron</c> skill's among them, are left out of the request and reached
+    /// Whether the profile's deferred tools are left out of the request and reached
     /// through <c>tool_call</c>.
     /// </param>
     public IReadOnlyList<LlmToolDefinition> For(PluginProfile profile, bool bridged = false)
@@ -214,15 +207,10 @@ public sealed class BaseToolCatalog
         tools.Add(_question);
         tools.AddRange(FileTools.Definitions(FileSpace.PathsOf(profile), FileSpace.WritablePathsOf(profile)));
         tools.Add(TodoWriteTool.Definition);
-        // The tools of the harness's cron skill are deferred: declared here while the deferred tools fit the window's
-        // share, and reached through tool_call past it.
-        IReadOnlyList<LlmToolDefinition> cron = bridged ? [] : HarnessSkills.CronTools(profile);
-        tools.AddRange(cron.Where(t => ScheduleTools.Handles(t.Tool)));
         tools.Add(Monitors.MonitorTool.For(profile.Events));
         tools.Add(SubagentTools.Definition);
-        tools.AddRange(cron.Where(t => EventTools.Handles(t.Tool)));
         if (!bridged)
-            tools.AddRange(HarnessSkills.KnowledgeTools(profile));
+            tools.AddRange(DeferredBaseTools.For(profile));
 
         if (_generateImage is not null && _viewImage is not null)
         {
@@ -230,10 +218,10 @@ public sealed class BaseToolCatalog
             tools.Add(_viewImage);
         }
 
-        if (HarnessSkills.DeferredOf(profile).Count > 0)
+        if (DeferredBaseTools.DeferredOf(profile).Count > 0)
             tools.Add(_toolSearch);
 
-        if (HarnessSkills.SkillsOf(profile) is { Count: > 0 } skills)
+        if (profile.Skills is { Count: > 0 } skills)
             tools.Add(SkillTools.DefinitionFor(skills));
 
         if (bridged)

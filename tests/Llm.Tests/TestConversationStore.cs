@@ -331,48 +331,6 @@ internal sealed class TestConversationStore : IConversationStore
         return Task.FromResult(turns.Count());
     }
 
-    private readonly List<(string Plugin, string Key, string Kind, object Payload, DateTimeOffset At)> _schedules = [];
-
-    public Task AddScheduleAsync(string plugin, string conversationId, ScheduleSpec schedule, CancellationToken cancellationToken = default)
-    {
-        lock (_schedules) _schedules.Add((plugin, conversationId, "schedule", schedule, schedule.CreatedAt));
-        return Task.CompletedTask;
-    }
-
-    public Task RemoveScheduleAsync(
-        string plugin, string conversationId, string scheduleId, string by, DateTimeOffset at, CancellationToken cancellationToken = default)
-    {
-        lock (_schedules) _schedules.Add((plugin, conversationId, "removed", (scheduleId, by), at));
-        return Task.CompletedTask;
-    }
-
-    public Task RecordScheduleRunAsync(string plugin, string conversationId, ScheduleRun run, CancellationToken cancellationToken = default)
-    {
-        lock (_schedules) _schedules.Add((plugin, conversationId, "run", run, run.At));
-        return Task.CompletedTask;
-    }
-
-    public Task<IReadOnlyList<ScheduleState>> ListSchedulesAsync(
-        string? plugin, string? conversationId, CancellationToken cancellationToken = default)
-    {
-        lock (_schedules)
-        {
-            var mine = _schedules.Where(e => (plugin is null || e.Plugin == plugin) && (conversationId is null || e.Key == conversationId)).ToList();
-            return Task.FromResult<IReadOnlyList<ScheduleState>>(
-            [
-                .. mine.Where(e => e.Kind == "schedule").Select(e =>
-                {
-                    var spec = (ScheduleSpec)e.Payload;
-                    var gone = mine.FirstOrDefault(r => r.Kind == "removed" && r.Key == e.Key && (((string, string))r.Payload).Item1 == spec.Id);
-                    return new ScheduleState(
-                        e.Plugin, e.Key, spec,
-                        gone.Kind is null ? null : gone.At, gone.Kind is null ? null : (((string, string))gone.Payload).Item2,
-                        [.. mine.Where(r => r.Kind == "run" && r.Key == e.Key && ((ScheduleRun)r.Payload).ScheduleId == spec.Id).Select(r => (ScheduleRun)r.Payload)]);
-                }),
-            ]);
-        }
-    }
-
     private readonly List<(string Plugin, string ParentKey, SubagentSpec Spec)> _subagents = [];
     private readonly List<(string Plugin, string ChildKey, SubagentReport Report)> _subagentReports = [];
 

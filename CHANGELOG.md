@@ -3,6 +3,24 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 19.0.0, Harness.Native 14.0.0, Llm 32.0.0, Agent 12.0.0, Agent.Contracts 12.0.0, Front 4.0.0: one tool for later, and a skill loads itself
+
+- **`monitor` is the one tool that brings the assistant back**, offered by default. `cron_create`, `cron_list`, `cron_delete`,
+  `event_subscribe`, `event_list` and `event_remove` are removed, with the harness's skill `cron`, their routes, their frames
+  (`schedules.updated`, `events.updated`), a history's `notice` entries, an app's `checks.answer` and `QueuedWork.Check`.
+  An agent that is to go without it has `monitor` switched off by its operators. Pocket's 262 cases pass 179 with `monitor`
+  alone and 182 with the schedule tools beside it switched on and it off.
+- **A skill is loaded for the call that needs it.** The first call of a skill's tool that reads runs at once and its skill's
+  instructions follow the result; one that changes something is held back with the instructions beside the answer, and runs
+  when it is made again (`LoadedSkill`, `ToolOutput.Skill`). It was refused with the skill's name, and a small model then
+  told the person it was done: 33 of 43 such calls on a phone were followed by nothing. A tool several skills list still
+  names them.
+- **A change claimed after a call that was turned away is asked for again**, not only told as not done, and the harness's own
+  tools count among those a reply's claim is held against.
+- **A turn that changed something and wrote nothing says what was done**, from its results' own first lines.
+- A conversation taken back to an earlier message names its standing monitors.
+- No skill name is reserved: `ReservedSkillNames` and the generator's `TKSMT011` are removed.
+
 ## TheKrystalShip.Harness 18.7.0, Harness.Native 13.14.0, Llm 31.10.0: the opening new conversations share is kept read
 
 - **A LiteRT-LM engine's host is asked to keep an opening read** (`LiteRtLmConversation.Keep`): the first one, and another in its

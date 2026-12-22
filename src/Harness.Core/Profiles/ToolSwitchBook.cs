@@ -1,6 +1,5 @@
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Monitors;
-using TheKrystalShip.Harness.Schedules;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 
@@ -29,7 +28,7 @@ public enum ToolSwitchOutcome
 /// </summary>
 public sealed class ToolSwitchBook(
     ProfileRegistry registry, ToolSwitches switches, BaseToolCatalog baseTools, LocalHarness harness,
-    IConversationStore conversations, IMonitorStore monitors, IEventStore events, TimeProvider clock)
+    IMonitorStore monitors, TimeProvider clock)
 {
     /// <summary>Every tool <paramref name="plugin"/>'s model may be offered, with its switch; null when it has registered no profile.</summary>
     public async Task<ToolSwitchList?> ListAsync(string plugin, CancellationToken cancellationToken)
@@ -39,9 +38,7 @@ public sealed class ToolSwitchBook(
 
         var tools = new List<ToolSwitchInfo>();
         foreach (var tool in baseTools.For(given))
-            tools.Add(await InfoOfAsync(
-                plugin, tool.Name, tool.Description,
-                MonitorTool.Replaces.Contains(tool.Name) ? ToolGroups.Schedules : ToolGroups.Assistant, cancellationToken));
+            tools.Add(await InfoOfAsync(plugin, tool.Name, tool.Description, ToolGroups.Assistant, cancellationToken));
         foreach (var tool in given.Tools)
             tools.Add(await InfoOfAsync(plugin, tool.Name, tool.Description, ToolGroups.Agent, cancellationToken));
         return new ToolSwitchList { Tools = tools };
@@ -81,13 +78,10 @@ public sealed class ToolSwitchBook(
         };
     }
 
-    // How much of what the tool makes stands for the agent now, everyone's: the monitors still watching, the schedules still
-    // due, the subscriptions not removed.
+    // How much of what the tool makes stands for the agent now, everyone's: the monitors still watching.
     private async Task<int?> StandingAsync(string plugin, string tool, CancellationToken cancellationToken) => tool switch
     {
         MonitorTool.Name => (await monitors.ListAsync(plugin, null, cancellationToken)).Count(m => m.EndedAt is null),
-        ScheduleTools.Create => (await conversations.ListSchedulesAsync(plugin, null, cancellationToken)).Count(s => ScheduleTimes.NextDue(s) is not null),
-        Events.EventTools.Subscribe => (await events.ListAsync(plugin, null, cancellationToken)).Count(s => s.RemovedAt is null),
         _ => null,
     };
 }

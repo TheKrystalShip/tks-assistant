@@ -44,7 +44,7 @@ internal static class DecisionsSince
     /// The block for the conversation <paramref name="conversation"/> whose replayed turns are
     /// <paramref name="turns"/>; null when nothing was decided since the last one ended. On the first turn after each of
     /// <paramref name="cuts"/> the calls among its turns that still hold are listed under its lead line with its standing
-    /// lines (a schedule, a subscription, a sub-agent), each cut under its own lead and none replacing another; on later
+    /// lines (a monitor, a sub-agent), each cut under its own lead and none replacing another; on later
     /// turns the decisions taken on them since the conversation's last reply.
     /// </summary>
     public static string? Block(IReadOnlyList<ConversationTurnRecord> turns, string conversation, IReadOnlyList<Cut> cuts)

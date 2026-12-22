@@ -207,9 +207,9 @@ public sealed record ConversationTurnRecord
 }
 
 /// <summary>What started a turn that no person's message started.</summary>
-/// <param name="Kind"><c>schedule</c>.</param>
-/// <param name="Id">The schedule's id in the conversation.</param>
-/// <param name="Title">The schedule's title.</param>
+/// <param name="Kind">What kind of thing it was: <c>monitor</c>, <c>subagent</c>, <c>subagent-report</c>.</param>
+/// <param name="Id">Its id in the conversation: the monitor's.</param>
+/// <param name="Title">Its name as a person reads it: the monitor's description.</param>
 /// <param name="Told">On a sub-agent's report: what the person wrote to the sub-agent since its last report.</param>
 /// <param name="Text">On a sub-agent's task, its prompt; on its report, its whole last answer, or why it failed or stopped.</param>
 public sealed record TurnSource(string Kind, string Id, string Title, IReadOnlyList<string>? Told = null, string? Text = null);

@@ -254,21 +254,4 @@ public class GeneratorTests
 
         Assert.Equal("TKSMT009", Assert.Single(outcome.Generator).Id);
     }
-
-    [Fact]
-    public void A_skill_named_as_the_harnesss_own_fails_the_build()
-    {
-        const string skill = """
-            ---
-            name: cron
-            ---
-            Body.
-            """;
-
-        var outcome = Run(Good, new Skill("/skills/cron/SKILL.md", skill));
-
-        var error = Assert.Single(outcome.Generator);
-        Assert.Equal("TKSMT011", error.Id);
-        Assert.Contains("'cron'", error.GetMessage());
-    }
 }

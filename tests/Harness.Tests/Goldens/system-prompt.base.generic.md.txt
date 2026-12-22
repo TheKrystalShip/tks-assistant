@@ -39,5 +39,4 @@ You manage game servers.
 Use the skill tool to load a skill when a task matches its description.
 <available_skills>
 <skill><name>crash</name><description>When a server crashed.</description></skill>
-<skill><name>cron</name><description>The assistant's own scheduled jobs and the events it watches: making the assistant itself run a request later or again, listing and removing those jobs, and subscribing to events.</description></skill>
 </available_skills>

@@ -9,13 +9,12 @@ namespace TheKrystalShip.Harness.Assistant;
 
 /// <summary>
 /// Starts the work an agent's conversations hold, itself, as the person: a queued message whose turn is due, a
-/// schedule's wake (after running its <c>if</c> or <c>until</c> check, which calls the agent's read tool as the person
-/// and no model), and a turn the harness left unfinished. It looks when asked to, and every
+/// monitor's wake, and a turn the harness left unfinished. It looks when asked to, and every
 /// <see cref="AssistantOptions.WorkInterval"/>.
 /// </summary>
 /// <remarks>
 /// A person the agent's header source refuses with a lasting refusal has nothing started for them: what waits for them
-/// stays, a schedule's wake is recorded as suspended, and it all goes on once the source says their access is back, which
+/// stays, and it all goes on once the source says their access is back, which
 /// asks the driver to look.
 /// </remarks>
 internal sealed class WorkDriver(
@@ -85,48 +84,9 @@ internal sealed class WorkDriver(
         var work = await harness.WorkAsync(agent, cancellationToken);
         foreach (var queued in work.Queued)
         {
-            var access = await headers.AccessAsync(agent, queued.Subject, cancellationToken);
-            if (access.State != AgentAccessState.Active)
-            {
-                if (access.State == AgentAccessState.Held)
-                    await harness.SuspendWorkAsync(agent, queued.InputId, access, cancellationToken);
+            // A person who cannot be acted for now: what waits for them stays in the inbox until they are back.
+            if ((await headers.AccessAsync(agent, queued.Subject, cancellationToken)).State != AgentAccessState.Active)
                 continue;
-            }
-
-            // A wake's check runs before its turn, as the person; one that says no leaves the wake to the harness.
-            if (queued.Check is { } check)
-            {
-                var result = await tools.CallAsync(
-                    new AgentCall
-                    {
-                        Agent = agent,
-                        Subject = queued.Subject,
-                        Tool = check.Tool,
-                        Arguments = check.Arguments,
-                        ConversationId = queued.ConversationId,
-                        TurnId = "check_" + queued.InputId,
-                        CallId = "check_" + Guid.NewGuid().ToString("N"),
-                        Attended = false,
-                        TimeZone = "UTC",
-                        TurnStartedAt = DateTimeOffset.UtcNow,
-                    },
-                    new NoSession(),
-                    cancellationToken);
-
-                // A check that could not run as the person leaves the wake waiting; it is not a check that failed.
-                if (result.Suspended)
-                {
-                    await harness.SuspendWorkAsync(agent, queued.InputId, AgentAccess.Of(result.Refusal!), cancellationToken);
-                    continue;
-                }
-
-                var answer = await harness.CheckWorkAsync(
-                    agent, queued.InputId,
-                    new WorkCheckPost { Text = result.Text, IsError = result.IsError },
-                    cancellationToken);
-                if (answer.Value?.Wake != true)
-                    continue;
-            }
 
             var started = await harness.StartTurnAsync(
                 agent,

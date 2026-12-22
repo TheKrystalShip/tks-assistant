@@ -32,7 +32,7 @@ internal sealed record InboxRow
     public required string Request { get; init; }
     public required DateTimeOffset CreatedAt { get; init; }
 
-    /// <summary>What put the row in the inbox when the person did not: a schedule's wake, whose turn runs unattended.</summary>
+    /// <summary>What put the row in the inbox when the person did not: a monitor's wake, whose turn runs unattended.</summary>
     public Agent.Contracts.InputSource? Source { get; init; }
 }
 

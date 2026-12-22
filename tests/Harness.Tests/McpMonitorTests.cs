@@ -26,7 +26,7 @@ public class McpMonitorTests
 {
     private const string Una = McpWorld.Subject;
 
-    private static McpWorld World() => new(settings: new Dictionary<string, string?> { ["Harness:Tools:Defaults:monitor"] = "true" });
+    private static McpWorld World() => new();
 
     private static IMonitorStore Store(McpWorld world) => world.Harness.Services.GetRequiredService<IMonitorStore>();
 
@@ -344,7 +344,7 @@ public class McpMonitorTests
         await MonitorAsync(world, hash, """{"watch":"","description":"Check the oven","for":"2h","prompt":"Remind me about the oven."}""");
 
         var made = await TheMonitorAsync(world);
-        (made.Source, made.ClockKind, made.NextAt).Should().Be((MonitorSources.Clock, ScheduleKinds.Once, made.CreatedAt.AddHours(2)));
+        (made.Source, made.ClockKind, made.NextAt).Should().Be((MonitorSources.Clock, ClockKinds.Once, made.CreatedAt.AddHours(2)));
     }
 
     [Fact]
@@ -357,7 +357,7 @@ public class McpMonitorTests
         await MonitorAsync(world, hash, """{"description":"Look at the backups","for":"2m","once":true,"prompt":"Look at the backups.","watch":"time()"}""");
 
         var made = await TheMonitorAsync(world);
-        (made.Source, made.ClockKind, made.NextAt).Should().Be((MonitorSources.Clock, ScheduleKinds.Once, made.CreatedAt.AddMinutes(2)));
+        (made.Source, made.ClockKind, made.NextAt).Should().Be((MonitorSources.Clock, ClockKinds.Once, made.CreatedAt.AddMinutes(2)));
         LastToolResult(world).Should().Contain("Set aside: watch (time()), which names no time");
     }
 
@@ -410,22 +410,5 @@ public class McpMonitorTests
         world.Harness.Clock.Advance(MonitorBook.EndedListedFor + TimeSpan.FromMinutes(1));
         (await client.GetFromJsonAsync($"/people/{Una}/monitors", AgentContractsJsonContext.Default.MonitorList))!.Monitors
             .Should().BeEmpty("an ended monitor is listed for a day");
-    }
-
-    [Fact]
-    public async Task Switched_on_the_monitor_is_offered_and_the_tools_it_stands_in_for_switched_off_are_not()
-    {
-        var settings = new Dictionary<string, string?> { ["Harness:Tools:Defaults:monitor"] = "true" };
-        foreach (var replaced in MonitorTool.Replaces)
-            settings[$"Harness:Tools:Defaults:{replaced}"] = "false";
-        await using var world = new McpWorld(settings: settings);
-        var hash = await world.ReadyAsync();
-        world.Harness.Scheduler.Enqueue(Steps.Say("Hello."));
-        await using (var stream = await world.Harness.OpenTurnAsync(hash, "m1", "hi", "c1", agent: "sample"))
-            await stream.ReadToEndAsync();
-
-        var offered = world.Harness.Scheduler.Requests.Last().Tools!.Select(t => t.Name).ToList();
-        offered.Should().Contain(MonitorTool.Name);
-        offered.Should().NotContain(MonitorTool.Replaces);
     }
 }

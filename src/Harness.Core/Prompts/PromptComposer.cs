@@ -23,7 +23,7 @@ namespace TheKrystalShip.Harness.Prompts;
 /// <param name="Parts">How many characters of <paramref name="SystemPrompt"/> each of its parts takes.</param>
 /// <param name="BaseToolCount">How many of <paramref name="Tools"/> come first as the harness's own.</param>
 /// <param name="Bridged">
-/// The deferred tools when <paramref name="Tools"/> leaves them out, the harness's <c>cron</c> skill's and then the
+/// The deferred tools when <paramref name="Tools"/> leaves them out, the harness's own and then the
 /// profile's, reached through <c>tool_call</c> (<see cref="ToolBridge"/>); empty when they are declared.
 /// </param>
 public sealed record ComposedPrompt(
@@ -53,7 +53,7 @@ public sealed record PromptParts(int Base, int Product, int Skills);
 /// </para>
 /// <para>
 /// The tools are the base tools and then the profile's tools in the order the profile lists them. The deferred ones,
-/// the profile's and the tools of the harness's <c>cron</c> skill (<see cref="HarnessSkills"/>), are among them while
+/// the profile's and the harness's own a skill lists (<see cref="DeferredBaseTools"/>), are among them while
 /// their declarations fit <see cref="ToolOptions.DeclareDeferredShare"/> of the model's window;
 /// past it they are left out, the base tools carry <c>tool_call</c>, and the deferred tools are reached through it
 /// (<see cref="ComposedPrompt.Bridged"/>). Which of the two a profile gets is decided from its declarations and the
@@ -110,9 +110,9 @@ public sealed class PromptComposer
     public int DeferredTokens(PluginProfile profile) =>
         (int)Math.Ceiling(DeferredDefinitions(profile).Sum(TokenCalibration.Characters) / _charsPerToken);
 
-    // The declarations of every deferred tool: the harness's cron skill's, then the profile's own.
+    // The declarations of every deferred tool: the harness's, then the profile's own.
     private static IEnumerable<LlmToolDefinition> DeferredDefinitions(PluginProfile profile) =>
-        HarnessSkills.DeferredBaseTools(profile).Concat(profile.Tools.Where(t => t.Deferred).Select(DefinitionOf));
+        DeferredBaseTools.For(profile).Concat(profile.Tools.Where(t => t.Deferred).Select(DefinitionOf));
 
     /// <summary>Whether deferred tools taking <paramref name="tokens"/> are declared on a window of <paramref name="window"/>.</summary>
     public bool DeclaresDeferred(int tokens, int window) => tokens <= _share * window;
@@ -139,7 +139,7 @@ public sealed class PromptComposer
             prompt.Append("\n\n<plugin name=\"").Append(profile.Id).Append("\">\n").Append(appendix).Append("\n</plugin>");
 
         var productLength = prompt.Length - baseLength;
-        var skills = SkillCatalog.Render(HarnessSkills.SkillsOf(profile));
+        var skills = SkillCatalog.Render(profile.Skills);
         if (skills.Length > 0)
             prompt.Append("\n\n").Append(skills);
 
@@ -147,7 +147,7 @@ public sealed class PromptComposer
         var bridges = !declareDeferred && DeferredDefinitions(profile).Any();
         var tools = new List<LlmToolDefinition>(_baseTools.For(profile, bridges));
         var baseToolCount = tools.Count;
-        var bridged = new List<LlmToolDefinition>(bridges ? HarnessSkills.DeferredBaseTools(profile) : []);
+        var bridged = new List<LlmToolDefinition>(bridges ? DeferredBaseTools.For(profile) : []);
         foreach (var tool in profile.Tools)
             (bridges && tool.Deferred ? bridged : tools).Add(DefinitionOf(tool));
 

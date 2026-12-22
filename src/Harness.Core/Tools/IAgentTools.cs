@@ -177,7 +177,7 @@ public sealed record AgentAccess(AgentAccessState State, AgentRefusal? Refusal =
     public static AgentAccess Of(AgentRefusal refusal) =>
         refusal.Lasting ? new AgentAccess(AgentAccessState.Held, refusal) : Unknown;
 
-    /// <summary>What a held schedule or subscription says to the person; null when nothing is held.</summary>
+    /// <summary>What work held for the person says to them; null when nothing is held.</summary>
     public string? HeldBecause => State == AgentAccessState.Held ? Refusal?.Notice : null;
 }
 

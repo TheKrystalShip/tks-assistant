@@ -52,14 +52,9 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
     // A change to one of the conversation's own rules: a permission its turns may run without asking, allowed or
     // taken back, resolved latest-wins per permission. Bookkeeping about the conversation, as a preference is.
     private const string KindRule = "rule";
-    // A schedule of the conversation, made, removed, and what came of each of its due times: entries that never change,
-    // so a schedule travels with its conversation. Bookkeeping about the conversation, as a rule is.
-    private const string KindSchedule = "schedule";
-    private const string KindScheduleRemoved = "schedule-removed";
-    private const string KindScheduleRun = "schedule-run";
     // A sub-agent of the conversation, made and each time it went idle or was stopped: the first is an entry of the
     // parent that names the child, the second an entry of the child. Entries that never change; bookkeeping about the
-    // conversation, as a schedule is.
+    // conversation, as a rule is.
     private const string KindSubagent = "subagent";
     private const string KindSubagentReport = "subagent-report";
     // What one memory review of the conversation did, written whether it wrote anything or not: the count of turns
@@ -159,9 +154,6 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
             CREATE INDEX IF NOT EXISTS ix_conversation_turn_key
                 ON conversation_entries (plugin, conversation_id, json_extract(payload, '$.turnKey'))
                 WHERE kind IN ('started', 'step', 'result', 'turn');
-            -- The schedule entries, found across every conversation by the scheduler.
-            CREATE INDEX IF NOT EXISTS ix_conversation_schedules
-                ON conversation_entries (kind, id) WHERE kind IN ('schedule', 'schedule-removed', 'schedule-run');
             CREATE TABLE IF NOT EXISTS attachments (
                 plugin          TEXT    NOT NULL,
                 id              TEXT    NOT NULL,
@@ -410,6 +402,7 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
     // activity IN it, so every aggregate that treats an entry as the conversation happening has to skip
     // them: rating an old chat — or flipping its thinking switch, or undoing a change — must not bump
     // it to the top of its owner's list, and none of them must out-id a tombstone and resurrect a hidden chat.
+    // The three schedule kinds are entries a stored conversation may hold that nothing reads.
     private const string NotBookkeepingSql = "kind NOT IN ($feedback, $preference, 'confirmation', 'branched', 'rewound', 'moved', 'rule', 'schedule', 'schedule-removed', 'schedule-run', 'subagent', 'subagent-report', 'review', 'superseded')";
 
     // Whether an id holds anything but bookkeeping. Flipping a switch on a chat that was never started
@@ -1787,7 +1780,7 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
                     settled[resolved.Handle] = new ConfirmationResolution(resolved.Status, resolved.Result, createdAt);
                 continue;
             }
-            if (kind is KindPreference or KindCreated or KindRule or KindSchedule or KindScheduleRemoved or KindScheduleRun
+            if (kind is KindPreference or KindCreated or KindRule or "schedule" or "schedule-removed" or "schedule-run"
                 or KindSubagent or KindSubagentReport or KindReview)
             {
                 // Neither is a thing that was said. They carry their own payload shapes, so they must

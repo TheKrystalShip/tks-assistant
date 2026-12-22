@@ -11,7 +11,7 @@ using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Assistant;
 using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Harness.Profiles;
-using TheKrystalShip.Harness.Schedules;
+using TheKrystalShip.Harness.Monitors;
 using TheKrystalShip.Harness.Tools;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
@@ -20,38 +20,29 @@ namespace TheKrystalShip.Harness.Tests;
 
 /// <summary>
 /// The headers each call to an agent carries, and what the agent's header source refusing a person does: the person's calls
-/// are told so in words and do nothing, and the work nobody watches is held as suspended, says so once in its conversation,
+/// are told so in words and do nothing, and the work nobody watches waits,
 /// and goes on when the source says the person's access is back.
 /// </summary>
 public class McpAccessTests
 {
     private const string Una = McpWorld.Subject;
 
-    private static async Task<ScheduleSpec> ScheduleAsync(McpWorld world, ScheduleCheck? check = null)
+    // A reminder of the conversation, due in ten minutes.
+    private static Task RemindAsync(McpWorld world)
     {
-        var due = world.Harness.Clock.GetUtcNow().AddMinutes(10);
-        var spec = new ScheduleSpec(
-            "s_test", "Check the book", "Tell me what is in the book.", ScheduleKinds.Once, due, null, null, "UTC",
-            check, null, Una, "Una", world.Harness.Clock.GetUtcNow());
-        await world.Harness.Services.GetRequiredService<IConversationStore>().AddScheduleAsync(
-            "sample", ConversationKeys.Of(Una, "c1"), spec);
-        return spec;
+        var now = world.Harness.Clock.GetUtcNow();
+        return world.Harness.Services.GetRequiredService<IMonitorStore>().SaveAsync(new MonitorRecord
+        {
+            Id = "m_test", Plugin = "sample", Subject = Una, DisplayName = "Una", ConversationId = "c1", Zone = "UTC",
+            Description = "Check the book", Prompt = "Tell me what is in the book.", Source = MonitorSources.Clock,
+            ClockKind = ClockKinds.Once, ClockAt = now.AddMinutes(10), NextAt = now.AddMinutes(10), Once = true, Arguments = JsonSerializer.SerializeToElement(new Dictionary<string, string>()), CreatedAt = now,
+        });
     }
 
-    private static ScheduleCheck PancakeCheck() => new(
-        "list_recipes", JsonSerializer.SerializeToElement(new Dictionary<string, string> { ["query"] = "pan" }), "pancakes", "There are pancakes.");
-
     private static Task FireAsync(McpWorld world) =>
-        world.Harness.Services.GetRequiredService<ScheduleBook>().FireDueAsync(world.Harness.Clock.GetUtcNow(), CancellationToken.None);
+        world.Harness.Services.GetRequiredService<MonitorDriver>().PassAsync(world.Harness.Clock.GetUtcNow(), CancellationToken.None);
 
     private static Task PassAsync(McpWorld world) => world.Harness.Services.GetRequiredService<WorkDriver>().PassAsync(CancellationToken.None);
-
-    private static async Task<IReadOnlyList<ScheduleRunInfo>> RunsAsync(McpWorld world) =>
-        (await world.Harness.Services.GetRequiredService<ScheduleBook>().OfAsync("sample", Una, "c1", CancellationToken.None)).Single().Runs;
-
-    private static async Task<ConversationHistory> HistoryAsync(McpWorld world) =>
-        (await world.Harness.Services.GetRequiredService<LocalHarness>()
-            .ReadConversationAsync("sample", Una, "c1", world.Harness.Clock.GetUtcNow(), CancellationToken.None)).Value!;
 
     private static async Task<int> QueuedAsync(McpWorld world) =>
         (await world.Harness.Services.GetRequiredService<LocalHarness>().WorkAsync("sample")).Queued.Count;
@@ -189,33 +180,6 @@ public class McpAccessTests
     // ---- work nobody watches ------------------------------------------------------------------
 
     [Fact]
-    public async Task A_schedule_due_while_the_person_is_refused_is_suspended_once_says_why_and_fires_late_when_their_access_is_back()
-    {
-        await using var world = new McpWorld();
-        await world.ReadyAsync();
-        await ScheduleAsync(world);
-        world.Source.Refused[Una] = FakeHeaderSource.Ended;
-        world.Harness.Clock.Advance(TimeSpan.FromHours(3));
-
-        await FireAsync(world);
-        await FireAsync(world);
-
-        var suspended = (await RunsAsync(world)).Should().ContainSingle().Subject;
-        suspended.Outcome.Should().Be(ScheduleOutcomes.Suspended);
-        suspended.Detail.Should().Be(FakeHeaderSource.Ended.Notice);
-        var notice = (await HistoryAsync(world)).Entries.Should().ContainSingle(e => e.Kind == HistoryEntryKinds.Notice).Subject;
-        notice.Notice.Should().Be($"The schedule Check the book is suspended: {FakeHeaderSource.Ended.Notice}.");
-        (await QueuedAsync(world)).Should().Be(0);
-
-        world.Source.Refused.Remove(Una);
-        await world.ResumeAsync();
-        await FireAsync(world);
-
-        (await RunsAsync(world)).Select(r => r.Outcome).Should().Equal(ScheduleOutcomes.Suspended, ScheduleOutcomes.Missed);
-        (await QueuedAsync(world)).Should().Be(1);
-    }
-
-    [Fact]
     public async Task A_refusal_is_kept_for_a_while_so_a_held_person_does_not_ask_the_source_on_every_look()
     {
         await using var world = new McpWorld();
@@ -231,11 +195,11 @@ public class McpAccessTests
     }
 
     [Fact]
-    public async Task A_wake_held_for_a_refused_person_is_not_started_says_so_once_and_runs_once_their_access_is_back()
+    public async Task A_wake_held_for_a_refused_person_waits_and_runs_once_their_access_is_back()
     {
         await using var world = new McpWorld();
         await world.ReadyAsync();
-        await ScheduleAsync(world);
+        await RemindAsync(world);
         world.Harness.Clock.Advance(TimeSpan.FromMinutes(11));
         await FireAsync(world);
         world.Source.Refused[Una] = FakeHeaderSource.Ended;
@@ -245,7 +209,6 @@ public class McpAccessTests
 
         world.Harness.Scheduler.Requests.Should().BeEmpty("the model was never asked");
         (await QueuedAsync(world)).Should().Be(1, "the wake waits");
-        (await RunsAsync(world)).Count(r => r.Outcome == ScheduleOutcomes.Suspended).Should().Be(1);
 
         world.Source.Refused.Remove(Una);
         await world.ResumeAsync();
@@ -256,107 +219,4 @@ public class McpAccessTests
 
         world.Harness.Scheduler.Requests.Should().ContainSingle();
     }
-
-    [Fact]
-    public async Task A_check_that_meets_a_refusal_suspends_the_wake_and_keeps_it_for_when_the_persons_access_is_back()
-    {
-        await using var world = new McpWorld();
-        await world.ReadyAsync();
-        await ScheduleAsync(world, PancakeCheck());
-        world.Harness.Clock.Advance(TimeSpan.FromMinutes(11));
-        await FireAsync(world);
-
-        // The pass found the person standing; the source refuses the check's own call, which is the first to find out.
-        var looked = 0;
-        world.Source.Gate = asked =>
-        {
-            if (asked.Subject == Una && ++looked == 2)
-                world.Source.Refused[Una] = FakeHeaderSource.Ended;
-            return Task.CompletedTask;
-        };
-        await PassAsync(world);
-
-        var runs = await RunsAsync(world);
-        runs.Select(r => r.Outcome).Should().NotContain(ScheduleOutcomes.Failed);
-        runs.Last().Outcome.Should().Be(ScheduleOutcomes.Suspended);
-        world.Harness.Scheduler.Requests.Should().BeEmpty();
-        (await QueuedAsync(world)).Should().Be(1, "the input is kept");
-
-        world.Source.Gate = null;
-        world.Source.Refused.Remove(Una);
-        await world.ResumeAsync();
-        world.Harness.Scheduler.Enqueue(Steps.Say("There are pancakes in the book."));
-        await using var follower = await SseStream.OpenAsync(world.Client(), new HttpRequestMessage(HttpMethod.Get, HarnessRoutes.PersonEvents(Una)));
-        await PassAsync(world);
-        await follower.UntilAsync(FrameTypes.TurnEnded);
-
-        world.Harness.Scheduler.Requests.Should().ContainSingle("the wake that waited has now run");
-        (await RunsAsync(world)).Select(r => r.Outcome).Should().NotContain(ScheduleOutcomes.Failed);
-    }
-
-    [Fact]
-    public async Task A_wake_whose_check_matches_is_started_by_the_harness_as_the_person_on_a_turn_nobody_started()
-    {
-        await using var world = new McpWorld();
-        await world.ReadyAsync();
-        await ScheduleAsync(world, PancakeCheck());
-        world.Harness.Clock.Advance(TimeSpan.FromMinutes(11));
-        await FireAsync(world);
-        world.Harness.Scheduler.Enqueue(Steps.Say("There are pancakes in the book."));
-        await using var follower = await SseStream.OpenAsync(
-            world.Client(), new HttpRequestMessage(HttpMethod.Get, HarnessRoutes.PersonEvents(Una)));
-
-        await PassAsync(world);
-        await follower.UntilAsync(FrameTypes.TurnEnded);
-
-        world.Source.Asked.Where(a => a.Subject == Una).Should().OnlyContain(a => !a.Attended, "nobody started the turn the check stands for");
-        var request = world.Harness.Scheduler.Requests.Last();
-        request.Messages.Should().Contain(m => m.Role == LlmRole.User && m.Content.Contains("Tell me what is in the book."));
-        (await RunsAsync(world)).Select(r => r.Outcome).Should().Contain(ScheduleOutcomes.Woke);
-    }
-
-    [Fact]
-    public async Task A_wake_whose_check_does_not_match_starts_nothing_and_the_schedule_says_why()
-    {
-        await using var world = new McpWorld();
-        await world.ReadyAsync();
-        await ScheduleAsync(world, new ScheduleCheck(
-            "list_recipes", JsonSerializer.SerializeToElement(new Dictionary<string, string> { ["query"] = "sushi" }), "pancakes", "There are pancakes."));
-        world.Harness.Clock.Advance(TimeSpan.FromMinutes(11));
-        await FireAsync(world);
-
-        await PassAsync(world);
-
-        world.Harness.Scheduler.Requests.Should().BeEmpty("the model was never asked");
-        (await RunsAsync(world)).Last().Outcome.Should().Be(ScheduleOutcomes.Skipped);
-        (await QueuedAsync(world)).Should().Be(0);
-    }
-
-    [Fact]
-    public async Task A_subscription_of_a_refused_person_is_suspended_and_says_so_in_its_conversation()
-    {
-        await using var world = new McpWorld();
-        var hash = await world.ReadyAsync();
-        world.Harness.Scheduler.Enqueue(Steps.LoadSkill(HarnessSkills.Cron), Steps.Call((EventsSubscribe, """{"event":"recipe.added","arguments":{"cuisine":"french"},"title":"French recipes"}""")), Steps.Say("Done."));
-        await using (var stream = await world.Harness.OpenTurnAsync(hash, "m1", "follow it", "c1", agent: "sample"))
-        {
-            var (asked, before) = await stream.UntilAsync(FrameTypes.PermissionAsked);
-            using var client = world.Client();
-            await client.PostAsync(
-                HarnessRoutes.PermissionReply(Una, before.First().Str("turnId")!, asked.Data.GetProperty("request").GetProperty("requestId").GetString()!),
-                JsonContent.Create(new PermissionReplyPost { Reply = PermissionReplies.Once }, AgentContractsJsonContext.Default.PermissionReplyPost));
-            await stream.ReadToEndAsync();
-        }
-
-        world.Source.Refused[Una] = FakeHeaderSource.Ended;
-        await world.Harness.Services.GetRequiredService<TheKrystalShip.Harness.Events.EventBook>()
-            .PollDueAsync(world.Harness.Clock.GetUtcNow(), CancellationToken.None);
-
-        (await world.Harness.Services.GetRequiredService<IEventStore>().ListAsync("sample", Una)).Single().Suspended
-            .Should().Be(FakeHeaderSource.Ended.Notice);
-        (await HistoryAsync(world)).Entries.Single(e => e.Kind == HistoryEntryKinds.Notice).Notice
-            .Should().Be($"The subscription French recipes is suspended: {FakeHeaderSource.Ended.Notice}.");
-    }
-
-    private const string EventsSubscribe = TheKrystalShip.Harness.Events.EventTools.Subscribe;
 }

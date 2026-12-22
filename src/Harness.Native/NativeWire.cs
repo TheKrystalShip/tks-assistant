@@ -235,10 +235,10 @@ public sealed record ApprovalsReply(PermissionList? Permissions, HarnessError? E
 
 public sealed record WorkCall(string Plugin);
 
-/// <summary><c>clock.tick</c>: one round of the schedule and notice clocks; takes nothing.</summary>
+/// <summary><c>clock.tick</c>: one round of the monitor and notice clocks; takes nothing.</summary>
 public sealed record TickCall;
 
-/// <summary>When the next schedule or notice falls due, as of the tick; absent when none does.</summary>
+/// <summary>When the next monitor or notice falls due, as of the tick; absent when none does.</summary>
 public sealed record TickReply(DateTimeOffset? NextAt, HarnessError? Error);
 
 /// <summary><c>signals.next</c>: what changed since the last call, waiting up to <paramref name="WaitMs"/> when nothing has.</summary>
@@ -273,12 +273,6 @@ public sealed record MonitorRoundCall(string Plugin, DateTimeOffset At);
 
 /// <summary>The polls a round handed out, and when the next thing falls due.</summary>
 public sealed record MonitorRoundReply(IReadOnlyList<TheKrystalShip.Harness.Monitors.MonitorPoll> Polls, DateTimeOffset? NextAt, HarnessError? Error);
-
-/// <summary><c>checks.answer</c>: what the app's call of a wake's check tool returned, for the queued input that carries the check.</summary>
-public sealed record CheckAnswerCall(string Plugin, string InputId, WorkCheckPost Result);
-
-/// <summary>Whether the checked wake's turn starts; when it does not, the inbox no longer holds the wake.</summary>
-public sealed record CheckAnswerReply(WorkCheckAnswer? Answer, HarnessError? Error);
 
 public sealed record RemoveApprovalCall(string Plugin, string Subject, string Id);
 
@@ -367,11 +361,9 @@ public sealed record DoneReply(HarnessError? Error);
 [JsonSerializable(typeof(InboxCall))]
 [JsonSerializable(typeof(InboxReply))]
 [JsonSerializable(typeof(WorkReply))]
-[JsonSerializable(typeof(CheckAnswerCall))]
 [JsonSerializable(typeof(MonitorAnswerCall))]
 [JsonSerializable(typeof(MonitorRoundCall))]
 [JsonSerializable(typeof(MonitorRoundReply))]
-[JsonSerializable(typeof(CheckAnswerReply))]
 [JsonSerializable(typeof(FollowReply))]
 [JsonSerializable(typeof(NextCall))]
 [JsonSerializable(typeof(NextReply))]

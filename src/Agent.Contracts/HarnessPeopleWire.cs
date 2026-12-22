@@ -142,9 +142,6 @@ public static class HistoryEntryKinds
 
     public const string Checkpoint = "checkpoint";
 
-    /// <summary>One line the harness tells the person in the conversation, such as a schedule that is suspended.</summary>
-    public const string Notice = "notice";
-
     /// <summary>What a memory review of the conversation remembered or forgot; one that wrote nothing leaves no entry.</summary>
     public const string Review = "review";
 
@@ -186,9 +183,6 @@ public sealed record HistoryEntry
 
     /// <summary>The compaction summary, on a checkpoint.</summary>
     public string? CheckpointSummary { get; set; }
-
-    /// <summary>The line the harness tells the person, on a notice.</summary>
-    public string? Notice { get; set; }
 
     /// <summary>What the review remembered and forgot, on a review.</summary>
     public HistoryReview? Review { get; set; }
@@ -275,7 +269,7 @@ public sealed record HistoryTurn
     /// <summary>True on a turn nobody started, which ran unattended; absent on a turn a person started.</summary>
     public bool? Unattended { get; set; }
 
-    /// <summary>What started the turn when it was not the person: a schedule's wake; its prompt is the schedule's.</summary>
+    /// <summary>What started the turn when it was not the person: a monitor's wake.</summary>
     public InputSource? Source { get; set; }
 
     /// <summary>True on an unattended turn whose whole reply was <c>[SILENT]</c>, which a surface folds into one quiet line.</summary>

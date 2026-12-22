@@ -11,7 +11,6 @@ using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Harness.Events;
 using TheKrystalShip.Harness.Profiles;
-using TheKrystalShip.Harness.Schedules;
 using TheKrystalShip.Harness.Tools;
 using TheKrystalShip.Harness.Turns;
 using TheKrystalShip.Llm.Interfaces;
@@ -52,6 +51,15 @@ public sealed record MonitorRound(IReadOnlyList<MonitorPoll> Polls, DateTimeOffs
 /// </summary>
 public sealed class MonitorBook
 {
+    /// <summary>The oldest occurrence of an event a poll after a long silence replays.</summary>
+    private static readonly TimeSpan MaxReplayAge = TimeSpan.FromDays(1);
+
+    /// <summary>The shortest wait between two polls of an event, whatever the server advises.</summary>
+    private static readonly TimeSpan LeastEventPoll = TimeSpan.FromSeconds(5);
+
+    /// <summary>How long after a poll of an event that gave no answer the next one is.</summary>
+    private static readonly TimeSpan EventRetry = TimeSpan.FromMinutes(1);
+
     private readonly IMonitorStore _store;
     private readonly TurnManager _turns;
     private readonly ProfileRegistry _registry;
@@ -215,7 +223,7 @@ public sealed class MonitorBook
             at = "in " + args.For!.Trim();
             args = args with { For = null };
             ignored.Add($"for ({at[3..]}), read as the time to wake, since nothing else was given to watch");
-            if (ScheduleBook.SpanOf(at[3..]) is null)
+            if (MonitorForms.SpanOf(at[3..]) is null)
                 at = null;
         }
 
@@ -256,12 +264,12 @@ public sealed class MonitorBook
         string stillToCome;
         if (at is not null)
         {
-            if (ScheduleBook.When(at, scope.Zone, now) is not { } when)
+            if (MonitorForms.When(at, scope.Zone, now) is not { } when)
                 return AgentCallResult.Failure("A time in watch is one of: 'in 30m', 'at 18:00', 'at 2026-12-05 09:00' (once), 'every 2h', "
                     + "'every 1d at 08:00' (again, 5 minutes or more apart), or a five-field cron, '0 8 * * 1-5'.");
             if (when.Error is { } error)
                 return AgentCallResult.Failure(error);
-            var once = when.Kind == ScheduleKinds.Once || onceGiven == true;
+            var once = when.Kind == ClockKinds.Once || onceGiven == true;
             record = record with
             {
                 ClockKind = when.Kind,
@@ -296,11 +304,11 @@ public sealed class MonitorBook
             var matches = string.IsNullOrWhiteSpace(args.Matches) ? null : args.Matches;
             if (on != MonitorConditions.Change && matches is null)
                 return AgentCallResult.Failure("until is a regular expression for the result text; leave it out to be woken when the result changes.");
-            if (matches is not null && !ScheduleBook.ValidPattern(matches))
+            if (matches is not null && !MonitorForms.ValidPattern(matches))
                 return AgentCallResult.Failure("until is not a valid regular expression.");
             var watchFor = forSpan ?? _options.DefaultPollFor;
             if (watchFor > _options.LongestPollFor)
-                return AgentCallResult.Failure($"for is at most {ScheduleTimes.Span(_options.LongestPollFor)} for a tool.");
+                return AgentCallResult.Failure($"for is at most {ClockTimes.Span(_options.LongestPollFor)} for a tool.");
 
             var arguments = Declared(found.Parameters, ObjectOf(args.Arguments) ?? Empty, out var strays);
             if (strays.Count > 0)
@@ -350,7 +358,7 @@ public sealed class MonitorBook
             if (!type.Delivery.Contains(EventProtocolNames.Poll) || _events is null || !_events.Serves(scope.Plugin))
                 return AgentCallResult.Failure($"The event type {eventName} cannot be watched here; watch a call of one of your read tools instead.");
             var matches = string.IsNullOrWhiteSpace(args.Matches) ? null : args.Matches;
-            if (matches is not null && !ScheduleBook.ValidPattern(matches))
+            if (matches is not null && !MonitorForms.ValidPattern(matches))
                 return AgentCallResult.Failure("until is not a valid regular expression.");
 
             var arguments = Declared(type.InputSchema, ObjectOf(args.Arguments) ?? Empty, out var strays);
@@ -372,7 +380,7 @@ public sealed class MonitorBook
                 Once = onceGiven ?? true,
                 EndsAt = forSpan is { } f ? now + f : onceGiven == false ? null : now + _options.LongestPollFor,
                 Cursor = opening.Cursor,
-                NextAt = now + (opening.Next is { } wait && wait > EventBook.LeastPoll ? wait : EventBook.LeastPoll),
+                NextAt = now + (opening.Next is { } wait && wait > LeastEventPoll ? wait : LeastEventPoll),
             };
             stillToCome = "";
         }
@@ -410,7 +418,7 @@ public sealed class MonitorBook
                 + (record.EndsAt is { } end ? $"; until {Local(end, scope.Zone)}" : "")
                 + ". You are woken in this conversation when it fires." + stillToCome
                 + (forSpan is null && record.EndsAt is { } unasked && record.Source != MonitorSources.Clock
-                    ? $" No for was given, so it watches for {ScheduleTimes.Length(unasked - now)} and then ends: tell the person until when."
+                    ? $" No for was given, so it watches for {ClockTimes.Length(unasked - now)} and then ends: tell the person until when."
                     : "")
                 + (ignored.Count > 0 ? "\nSet aside: " + string.Join("; ", ignored) + "." : ""),
             Card = JsonSerializer.SerializeToElement(info, AgentContractsJsonContext.Default.MonitorInfo),
@@ -706,7 +714,7 @@ public sealed class MonitorBook
             Arguments = ArgumentValues(m.Arguments),
             Until = m.Source == MonitorSources.Clock ? null : m.Matches,
             On = m.Source == MonitorSources.Poll ? m.On : null,
-            When = m.Source == MonitorSources.Clock ? ScheduleTimes.Words(ClockSpec(m)) : null,
+            When = m.Source == MonitorSources.Clock ? ClockTimes.Words(ClockOf(m)) : null,
             Once = m.Once,
             EndsAt = m.EndsAt,
             NextAt = m.NextAt,
@@ -723,9 +731,8 @@ public sealed class MonitorBook
         };
     }
 
-    private static ScheduleSpec ClockSpec(MonitorRecord m) =>
-        new(m.Id, m.Description, m.Prompt, m.ClockKind ?? ScheduleKinds.Once, m.ClockAt ?? m.CreatedAt,
-            m.EverySeconds, m.Cron, m.Zone, null, null, m.Subject, m.DisplayName, m.CreatedAt);
+    private static ClockSpec ClockOf(MonitorRecord m) =>
+        new(m.ClockKind ?? ClockKinds.Once, m.ClockAt ?? m.CreatedAt, m.EverySeconds, m.Cron, m.Zone, m.CreatedAt);
 
     // The arguments a poll calls its tool with or an event is narrowed by, each value as text; null when there are none.
     private static Dictionary<string, string>? ArgumentValues(JsonElement arguments)
@@ -745,7 +752,7 @@ public sealed class MonitorBook
         switch (m.Source)
         {
             case MonitorSources.Clock:
-                return "the time: " + ScheduleTimes.Words(ClockSpec(m));
+                return "the time: " + ClockTimes.Words(ClockOf(m));
             case MonitorSources.Poll:
                 var condition = m.On switch
                 {
@@ -1012,7 +1019,7 @@ public sealed class MonitorBook
 
     private async Task<MonitorRecord> FireClockAsync(MonitorRecord m, DateTimeOffset due, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var late = now - due > ScheduleTimes.Grace;
+        var late = now - due > ClockTimes.Grace;
         var updated = await WakeAsync(m, late ? $"its time, {Local(due, ZoneOf(m))}, came while nothing could run it; it is now {Local(now, ZoneOf(m))}" : "its time came", null, now, cancellationToken);
         var next = m.Once ? null : ClockNext(m, LatestDue(m, due, now));
         updated = next is null
@@ -1033,7 +1040,7 @@ public sealed class MonitorBook
             new AgentEventAsk
             {
                 Agent = m.Plugin, Subject = m.Subject, Event = m.Target!, Arguments = m.Arguments, Cursor = m.Cursor,
-                MaxEvents = 50, MaxAge = EventBook.MaxReplayAge,
+                MaxEvents = 50, MaxAge = MaxReplayAge,
             },
             cancellationToken);
         if (poll.Failure is AgentEventFailure.Forbidden or AgentEventFailure.Gone)
@@ -1050,7 +1057,7 @@ public sealed class MonitorBook
 
         if (poll.Failure != AgentEventFailure.None)
         {
-            var retry = m with { NextAt = now + EventBook.RetryAfter };
+            var retry = m with { NextAt = now + EventRetry };
             await SaveAsync(retry, cancellationToken);
             return (retry, poll.Reason is { Length: > 0 } reason ? reason : "the server gave no answer");
         }
@@ -1073,7 +1080,7 @@ public sealed class MonitorBook
             }
         }
 
-        var wait = poll.Next is { } w && w > EventBook.LeastPoll ? w : EventBook.LeastPoll;
+        var wait = poll.Next is { } w && w > LeastEventPoll ? w : LeastEventPoll;
         updated = updated with
         {
             Seen = [.. seen.TakeLast(200)],
@@ -1092,7 +1099,7 @@ public sealed class MonitorBook
         var updated = m;
         if (m.Once && !woke)
         {
-            var length = ScheduleTimes.Length((m.EndsAt ?? now) - m.CreatedAt);
+            var length = ClockTimes.Length((m.EndsAt ?? now) - m.CreatedAt);
             var watched = m.Source == MonitorSources.Poll ? $"it watched {m.Target} for {length}" : $"it watched for {length}";
             var why = unread is not null
                 ? $"{watched}, and its last look failed ({unread}), so whether it happened is not known"
@@ -1190,11 +1197,11 @@ public sealed class MonitorBook
     {
         switch (m.ClockKind)
         {
-            case ScheduleKinds.Once:
+            case ClockKinds.Once:
                 return last is null ? m.ClockAt : null;
-            case ScheduleKinds.Every when m.EverySeconds is > 0 and var seconds:
+            case ClockKinds.Every when m.EverySeconds is > 0 and var seconds:
                 return last is { } previous ? previous.AddSeconds(seconds) : m.ClockAt;
-            case ScheduleKinds.Cron when CronExpression.Parse(m.Cron) is { } cron:
+            case ClockKinds.Cron when CronExpression.Parse(m.Cron) is { } cron:
                 return cron.Next(last ?? m.CreatedAt, ZoneOf(m));
             default:
                 return null;
@@ -1202,12 +1209,8 @@ public sealed class MonitorBook
     }
 
     // The latest of the clock's times at or before now: times missed while nothing could fire collapse into one wake.
-    private static DateTimeOffset LatestDue(MonitorRecord m, DateTimeOffset due, DateTimeOffset now)
-    {
-        var spec = new ScheduleSpec(m.Id, m.Description, m.Prompt, m.ClockKind ?? ScheduleKinds.Once, m.ClockAt ?? m.CreatedAt,
-            m.EverySeconds, m.Cron, m.Zone, null, null, m.Subject, m.DisplayName, m.CreatedAt);
-        return ScheduleTimes.Latest(spec, due, now);
-    }
+    private static DateTimeOffset LatestDue(MonitorRecord m, DateTimeOffset due, DateTimeOffset now) =>
+        ClockTimes.Latest(ClockOf(m), due, now);
 
     // ---- small things -------------------------------------------------------------------------
 
@@ -1229,7 +1232,7 @@ public sealed class MonitorBook
             return null;
         if (SpanWords.TryGetValue(text.Trim().TrimEnd('.'), out var written))
             text = written;
-        return ScheduleBook.SpanOf(text) is { } span && span >= TimeSpan.FromMinutes(1)
+        return MonitorForms.SpanOf(text) is { } span && span >= TimeSpan.FromMinutes(1)
             ? new ParsedSpan(span, null)
             : new ParsedSpan(null, $"{name} is a length of time of a minute or more: '15m', '2h', '3d'.");
     }

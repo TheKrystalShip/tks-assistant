@@ -1,5 +1,4 @@
 using TheKrystalShip.Llm.Agent;
-using TheKrystalShip.Harness.Schedules;
 using TheKrystalShip.Harness.Subagents;
 using Microsoft.Extensions.Options;
 
@@ -47,8 +46,6 @@ internal sealed class BaseToolHost : IToolDispatcher
     private readonly WriteKnowledgeTool _writeKnowledge;
     private readonly bool _mayManageKnowledge;
     private readonly KnowledgeReader _knowledge;
-    private readonly ScheduleBook? _schedules;
-    private readonly ScheduleScope? _scheduleScope;
     private readonly SubagentBook? _subagents;
     private readonly SubagentScope? _subagentScope;
 
@@ -83,8 +80,6 @@ internal sealed class BaseToolHost : IToolDispatcher
         ImageContext imageContext,
         bool mayDraw,
         Func<HarnessFrame, long> publish,
-        ScheduleBook? schedules = null,
-        ScheduleScope? scheduleScope = null,
         SubagentBook? subagents = null,
         SubagentScope? subagentScope = null,
         MemorySource? memorySource = null,
@@ -100,8 +95,6 @@ internal sealed class BaseToolHost : IToolDispatcher
         _knowledge = new KnowledgeReader(person.Engine, person.Knowledge, plugin);
         _subagents = subagents;
         _subagentScope = subagentScope;
-        _schedules = schedules;
-        _scheduleScope = scheduleScope;
         _images = images;
         _imageStore = imageStore;
         _imageInput = imageInput;
@@ -133,7 +126,6 @@ internal sealed class BaseToolHost : IToolDispatcher
         tool.Name is BaseTools.Remember or BaseTools.Forget or BaseTools.Recall or BaseTools.WebFetch
             or BaseTools.WebSearch or BaseTools.Question or BaseTools.ToolSearch
             or BaseTools.GenerateImage or BaseTools.ViewImage or WriteKnowledgeTool.Name
-        || ScheduleTools.Handles(tool)
         || SubagentTools.Handles(tool)
         || tool == SkillTools.Tool;
 
@@ -203,11 +195,6 @@ internal sealed class BaseToolHost : IToolDispatcher
 
             case BaseTools.ToolSearch:
                 return _deferred.Search(call.GetString("query"), _options.ToolSearchResults);
-
-            case ScheduleTools.Create or ScheduleTools.List or ScheduleTools.Delete:
-                return _schedules is null || _scheduleScope is null
-                    ? ToolOutput.Failure("This assistant keeps no schedules.")
-                    : await _schedules.RunAsync(call, _scheduleScope, cancellationToken);
 
             case SubagentTools.Name:
                 return _subagents is null || _subagentScope is null

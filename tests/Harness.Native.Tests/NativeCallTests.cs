@@ -433,13 +433,13 @@ public sealed class NativeCallTests : IAsyncLifetime
         await CallAsync("profiles.register", new RegisterProfileCall(Plugin, Profile()), NativeJsonContext.Default.RegisterProfileCall);
 
         var listed = Read(await CallAsync("tools.switches", new ToolSwitchesCall(Plugin), NativeJsonContext.Default.ToolSwitchesCall), NativeJsonContext.Default.ToolSwitchesReply);
-        listed.Switches!.Tools.Single(t => t.Name == "monitor").Should().Match<ToolSwitchInfo>(t => !t.On && t.Group == ToolGroups.Assistant && t.Standing == 0);
+        listed.Switches!.Tools.Single(t => t.Name == "monitor").Should().Match<ToolSwitchInfo>(t => t.On && t.Group == ToolGroups.Assistant && t.Standing == 0);
         listed.Switches.Tools.Single(t => t.Name == "current_time").Should().Match<ToolSwitchInfo>(t => t.On && t.Group == ToolGroups.Agent);
 
         var switched = Read(
-            await CallAsync("tools.switch", new SwitchToolCall(Plugin, "owner", "monitor", true), NativeJsonContext.Default.SwitchToolCall),
+            await CallAsync("tools.switch", new SwitchToolCall(Plugin, "owner", "monitor", false), NativeJsonContext.Default.SwitchToolCall),
             NativeJsonContext.Default.ToolSwitchesReply);
-        switched.Switches!.Tools.Single(t => t.Name == "monitor").Should().Match<ToolSwitchInfo>(t => t.On && t.By == "owner");
+        switched.Switches!.Tools.Single(t => t.Name == "monitor").Should().Match<ToolSwitchInfo>(t => !t.On && t.By == "owner");
 
         Read(await CallAsync("tools.switch", new SwitchToolCall(Plugin, "owner", "question", false), NativeJsonContext.Default.SwitchToolCall), NativeJsonContext.Default.ToolSwitchesReply)
             .Error!.Error.Should().Be(HarnessErrors.BadRequest);

@@ -125,8 +125,6 @@ public static class ServiceCollectionExtensions
         // The person's profile and situations: keyed to the person as memory is, in the same file.
         services.AddSingleton<IPersonStore, SqlitePersonStore>();
         services.AddSingleton<IApprovalStore, SqliteApprovalStore>();
-        // The person's event subscriptions to the agents' servers, in the same file.
-        services.AddSingleton<IEventStore, SqliteEventStore>();
         // The conversations' monitors, in the same file.
         services.AddSingleton<IMonitorStore, SqliteMonitorStore>();
         // The operators' switches of each agent's tools, in the same file.

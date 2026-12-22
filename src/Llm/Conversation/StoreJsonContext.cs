@@ -34,12 +34,8 @@ internal sealed class CamelCaseEnumConverter<TEnum>() : JsonStringEnumConverter<
 [JsonSerializable(typeof(ConfirmationPayload))]
 [JsonSerializable(typeof(PreferencePayload))]
 [JsonSerializable(typeof(RulePayload))]
-[JsonSerializable(typeof(ScheduleSpec))]
-[JsonSerializable(typeof(ScheduleRun))]
-[JsonSerializable(typeof(ScheduleRemovedPayload))]
 [JsonSerializable(typeof(SubagentSpec))]
 [JsonSerializable(typeof(SubagentReport))]
-[JsonSerializable(typeof(EventSubscriptionRecord))]
 [JsonSerializable(typeof(MonitorRecord))]
 [JsonSerializable(typeof(MemoryPayload))]
 [JsonSerializable(typeof(MemoryReviewPayload))]
@@ -76,9 +72,6 @@ internal sealed record PreferencePayload(bool? Think);
 /// title it was offered under. Resolution takes the newest entry per permission.
 /// </summary>
 internal sealed record RulePayload(string Permission, string Title, bool Allowed);
-
-/// <summary>The stored shape of a schedule's removal: which schedule, and who removed it (<c>person</c> or <c>assistant</c>).</summary>
-internal sealed record ScheduleRemovedPayload(string ScheduleId, string By);
 
 /// <summary>The stored shape of a memory write. A tombstone carries an empty payload — its kind and
 /// position are all that matter.</summary>

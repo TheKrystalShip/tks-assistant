@@ -76,7 +76,7 @@ public sealed record SubagentInfo
     /// <summary>Whether the parent was told of the stop: true when the person stopped the sub-agent alone, absent when it was stopped with its parent's turn.</summary>
     public bool? ParentTold { get; set; }
 
-    /// <summary>True when the run that started it was nobody's: a schedule's wake or an event.</summary>
+    /// <summary>True when the run that started it was nobody's: a monitor's wake.</summary>
     public bool? Unattended { get; set; }
 
     /// <summary>On the card of a follow-up call: what the model asked it again. Absent elsewhere.</summary>

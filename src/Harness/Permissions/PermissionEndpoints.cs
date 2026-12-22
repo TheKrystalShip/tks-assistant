@@ -42,19 +42,6 @@ internal static class PermissionEndpoints
             .Produces<ConversationRuleList>()
             .Produces<HarnessError>(StatusCodes.Status400BadRequest);
 
-        routes.MapGet("/people/{subject}/schedules", SchedulesAsync)
-            .WithName("schedules").WithTags("schedules")
-            .Produces<ScheduleList>();
-
-        routes.MapGet("/people/{subject}/conversations/{conversationId}/schedules", ConversationSchedulesAsync)
-            .WithName("conversationSchedules").WithTags("schedules")
-            .Produces<ScheduleList>();
-
-        routes.MapDelete("/people/{subject}/conversations/{conversationId}/schedules/{scheduleId}", RemoveScheduleAsync)
-            .WithName("removeSchedule").WithTags("schedules")
-            .Produces(StatusCodes.Status204NoContent)
-            .Produces<HarnessError>(StatusCodes.Status404NotFound);
-
         routes.MapGet("/people/{subject}/monitors", MonitorsAsync)
             .WithName("monitors").WithTags("monitors")
             .Produces<MonitorList>();
@@ -65,19 +52,6 @@ internal static class PermissionEndpoints
 
         routes.MapDelete("/people/{subject}/monitors/{monitorId}", StopMonitorAsync)
             .WithName("stopMonitor").WithTags("monitors")
-            .Produces(StatusCodes.Status204NoContent)
-            .Produces<HarnessError>(StatusCodes.Status404NotFound);
-
-        routes.MapGet("/people/{subject}/event-subscriptions", EventsAsync)
-            .WithName("eventSubscriptions").WithTags("events")
-            .Produces<EventSubscriptionList>();
-
-        routes.MapGet("/people/{subject}/conversations/{conversationId}/event-subscriptions", ConversationEventsAsync)
-            .WithName("conversationEventSubscriptions").WithTags("events")
-            .Produces<EventSubscriptionList>();
-
-        routes.MapDelete("/people/{subject}/event-subscriptions/{subscriptionId}", RemoveEventAsync)
-            .WithName("removeEventSubscription").WithTags("events")
             .Produces(StatusCodes.Status204NoContent)
             .Produces<HarnessError>(StatusCodes.Status404NotFound);
 
@@ -124,22 +98,6 @@ internal static class PermissionEndpoints
             : Results.Json(set.Value!, AgentContractsJsonContext.Default.ConversationRuleList);
     }
 
-    private static async Task<IResult> SchedulesAsync(string subject, HttpContext http, [FromServices] LocalHarness harness) =>
-        Results.Json(
-            await harness.SchedulesAsync(AgentScope.AgentOf(http), subject, http.RequestAborted),
-            AgentContractsJsonContext.Default.ScheduleList);
-
-    private static async Task<IResult> ConversationSchedulesAsync(
-        string subject, string conversationId, HttpContext http, [FromServices] LocalHarness harness) =>
-        Results.Json(
-            await harness.ConversationSchedulesAsync(AgentScope.AgentOf(http), subject, conversationId, http.RequestAborted),
-            AgentContractsJsonContext.Default.ScheduleList);
-
-    private static async Task<IResult> RemoveScheduleAsync(
-        string subject, string conversationId, string scheduleId, HttpContext http, [FromServices] LocalHarness harness) =>
-        HarnessEndpoints.NoContentOr(await harness.RemoveScheduleAsync(
-            AgentScope.AgentOf(http), subject, conversationId, scheduleId, http.RequestAborted));
-
     private static async Task<IResult> MonitorsAsync(string subject, HttpContext http, [FromServices] LocalHarness harness) =>
         Results.Json(
             await harness.MonitorsAsync(AgentScope.AgentOf(http), subject, http.RequestAborted),
@@ -154,22 +112,6 @@ internal static class PermissionEndpoints
     private static async Task<IResult> StopMonitorAsync(
         string subject, string monitorId, HttpContext http, [FromServices] LocalHarness harness) =>
         HarnessEndpoints.NoContentOr(await harness.StopMonitorAsync(AgentScope.AgentOf(http), subject, monitorId, http.RequestAborted));
-
-    private static async Task<IResult> EventsAsync(string subject, HttpContext http, [FromServices] LocalHarness harness) =>
-        Results.Json(
-            await harness.EventsAsync(AgentScope.AgentOf(http), subject, http.RequestAborted),
-            AgentContractsJsonContext.Default.EventSubscriptionList);
-
-    private static async Task<IResult> ConversationEventsAsync(
-        string subject, string conversationId, HttpContext http, [FromServices] LocalHarness harness) =>
-        Results.Json(
-            await harness.ConversationEventsAsync(AgentScope.AgentOf(http), subject, conversationId, http.RequestAborted),
-            AgentContractsJsonContext.Default.EventSubscriptionList);
-
-    private static async Task<IResult> RemoveEventAsync(
-        string subject, string subscriptionId, HttpContext http, [FromServices] LocalHarness harness) =>
-        HarnessEndpoints.NoContentOr(await harness.RemoveEventAsync(
-            AgentScope.AgentOf(http), subject, subscriptionId, http.RequestAborted));
 
     private static async Task<IResult> RemoveAsync(string subject, string id, HttpContext http, [FromServices] LocalHarness harness) =>
         HarnessEndpoints.NoContentOr(await harness.RemoveApprovalAsync(AgentScope.AgentOf(http), subject, id, http.RequestAborted));

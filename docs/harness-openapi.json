@@ -78,9 +78,6 @@
                       "$ref": "#/components/schemas/ConversationUpdatedEvent"
                     },
                     {
-                      "$ref": "#/components/schemas/EventsUpdatedEvent"
-                    },
-                    {
                       "$ref": "#/components/schemas/HeartbeatFrame"
                     },
                     {
@@ -133,9 +130,6 @@
                     },
                     {
                       "$ref": "#/components/schemas/QuestionFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/SchedulesUpdatedEvent"
                     },
                     {
                       "$ref": "#/components/schemas/StepEndedFrame"
@@ -279,9 +273,6 @@
                       "$ref": "#/components/schemas/ConversationUpdatedEvent"
                     },
                     {
-                      "$ref": "#/components/schemas/EventsUpdatedEvent"
-                    },
-                    {
                       "$ref": "#/components/schemas/HeartbeatFrame"
                     },
                     {
@@ -334,9 +325,6 @@
                     },
                     {
                       "$ref": "#/components/schemas/QuestionFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/SchedulesUpdatedEvent"
                     },
                     {
                       "$ref": "#/components/schemas/StepEndedFrame"
@@ -1172,9 +1160,6 @@
                       "$ref": "#/components/schemas/ConversationUpdatedEvent"
                     },
                     {
-                      "$ref": "#/components/schemas/EventsUpdatedEvent"
-                    },
-                    {
                       "$ref": "#/components/schemas/HeartbeatFrame"
                     },
                     {
@@ -1227,9 +1212,6 @@
                     },
                     {
                       "$ref": "#/components/schemas/QuestionFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/SchedulesUpdatedEvent"
                     },
                     {
                       "$ref": "#/components/schemas/StepEndedFrame"
@@ -1489,9 +1471,6 @@
                       "$ref": "#/components/schemas/ConversationUpdatedEvent"
                     },
                     {
-                      "$ref": "#/components/schemas/EventsUpdatedEvent"
-                    },
-                    {
                       "$ref": "#/components/schemas/HeartbeatFrame"
                     },
                     {
@@ -1544,9 +1523,6 @@
                     },
                     {
                       "$ref": "#/components/schemas/QuestionFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/SchedulesUpdatedEvent"
                     },
                     {
                       "$ref": "#/components/schemas/StepEndedFrame"
@@ -3832,123 +3808,6 @@
         }
       }
     },
-    "/people/{subject}/schedules": {
-      "get": {
-        "tags": [
-          "schedules"
-        ],
-        "operationId": "schedules",
-        "parameters": [
-          {
-            "name": "subject",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ScheduleList"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/people/{subject}/conversations/{conversationId}/schedules": {
-      "get": {
-        "tags": [
-          "schedules"
-        ],
-        "operationId": "conversationSchedules",
-        "parameters": [
-          {
-            "name": "subject",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "conversationId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ScheduleList"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/people/{subject}/conversations/{conversationId}/schedules/{scheduleId}": {
-      "delete": {
-        "tags": [
-          "schedules"
-        ],
-        "operationId": "removeSchedule",
-        "parameters": [
-          {
-            "name": "subject",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "conversationId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "scheduleId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/people/{subject}/monitors": {
       "get": {
         "tags": [
@@ -4034,115 +3893,6 @@
           },
           {
             "name": "monitorId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/people/{subject}/event-subscriptions": {
-      "get": {
-        "tags": [
-          "events"
-        ],
-        "operationId": "eventSubscriptions",
-        "parameters": [
-          {
-            "name": "subject",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/EventSubscriptionList"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/people/{subject}/conversations/{conversationId}/event-subscriptions": {
-      "get": {
-        "tags": [
-          "events"
-        ],
-        "operationId": "conversationEventSubscriptions",
-        "parameters": [
-          {
-            "name": "subject",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "conversationId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/EventSubscriptionList"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/people/{subject}/event-subscriptions/{subscriptionId}": {
-      "delete": {
-        "tags": [
-          "events"
-        ],
-        "operationId": "removeEventSubscription",
-        "parameters": [
-          {
-            "name": "subject",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "subscriptionId",
             "in": "path",
             "required": true,
             "schema": {
@@ -5324,7 +5074,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "description": "The agent\u0027s id, which every conversation, memory line, approval and schedule is filed under."
+            "description": "The agent\u0027s id, which every conversation, memory line, approval and monitor is filed under."
           },
           "name": {
             "type": "string",
@@ -6517,215 +6267,6 @@
         },
         "description": "The answer of \u0060POST /people/{subject}/conversations/{id}/warm\u0060 and of \u0060conversations.warm\u0060: whether the harness started reading the conversation\u0027s next request ahead of the person\u0027s message. False when warming is off, or a turn is running in the conversation."
       },
-      "EventRunInfo": {
-        "type": "object",
-        "properties": {
-          "at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "eventId": {
-            "type": "string",
-            "description": "The occurrence\u0027s id at the server; absent on a gap.",
-            "nullable": true
-          },
-          "outcome": {
-            "type": "string",
-            "description": "\u0060woke\u0060 (its conversation\u0027s inbox took it), \u0060opened\u0060 (a conversation of its own was opened for it), \u0060truncated\u0060 (the server skipped events before it started delivering again), or \u0060failed\u0060."
-          },
-          "detail": {
-            "type": "string",
-            "description": "What a person reads of it.",
-            "nullable": true
-          }
-        },
-        "description": "What came of one occurrence, or of a gap in what the server held."
-      },
-      "EventSubscriptionInfo": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "conversationId": {
-            "type": "string",
-            "description": "The conversation an occurrence wakes; absent when each occurrence opens a conversation of its own.",
-            "nullable": true
-          },
-          "event": {
-            "type": "string",
-            "description": "The event type\u0027s name at the agent\u0027s server: \u0060instance.stopped\u0060."
-          },
-          "eventTitle": {
-            "type": "string",
-            "description": "The event type\u0027s title, which an occurrence\u0027s wake is shown under: \u0060Instance stopped\u0060."
-          },
-          "title": {
-            "type": "string",
-            "description": "A short name the person reads: \u0060Terraria stops\u0060."
-          },
-          "filter": {
-            "type": "string",
-            "description": "What the person asked to hear about, in words: the subscription\u0027s arguments."
-          },
-          "arguments": {
-            "$ref": "#/components/schemas/JsonElement"
-          },
-          "delivery": {
-            "type": "string",
-            "description": "\u0060poll\u0060 or \u0060push\u0060."
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "removedAt": {
-            "type": "string",
-            "description": "When it was removed; absent while it stands.",
-            "format": "date-time",
-            "nullable": true
-          },
-          "removedBy": {
-            "type": "string",
-            "description": "\u0060person\u0060, \u0060assistant\u0060 or \u0060server\u0060 (the agent\u0027s server ended it); absent while it stands.",
-            "nullable": true
-          },
-          "suspended": {
-            "type": "string",
-            "description": "Why nothing is delivered now: the person\u0027s grant has ended and the subscription goes on when they sign in again. Absent while it delivers.",
-            "nullable": true
-          },
-          "runs": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/EventRunInfo"
-            },
-            "description": "What came of the latest occurrences, oldest first; at most twenty."
-          }
-        },
-        "description": "A subscription to an agent\u0027s event type, as a surface shows it."
-      },
-      "EventSubscriptionList": {
-        "type": "object",
-        "properties": {
-          "subscriptions": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/EventSubscriptionInfo"
-            }
-          }
-        },
-        "description": "The answer of \u0060GET /people/{subject}/event-subscriptions\u0060 and \u0060GET /people/{subject}/conversations/{id}/event-subscriptions\u0060."
-      },
-      "EventsUpdatedEvent": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "enum": [
-              "events.updated"
-            ],
-            "type": "string"
-          },
-          "conversationId": {
-            "type": "string",
-            "description": "The conversation the subscription belongs to; absent for one with no conversation of its own.",
-            "nullable": true
-          },
-          "subscriptions": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "id": {
-                  "type": "string"
-                },
-                "conversationId": {
-                  "type": "string",
-                  "description": "The conversation an occurrence wakes; absent when each occurrence opens a conversation of its own.",
-                  "nullable": true
-                },
-                "event": {
-                  "type": "string",
-                  "description": "The event type\u0027s name at the agent\u0027s server: \u0060instance.stopped\u0060."
-                },
-                "eventTitle": {
-                  "type": "string",
-                  "description": "The event type\u0027s title, which an occurrence\u0027s wake is shown under: \u0060Instance stopped\u0060."
-                },
-                "title": {
-                  "type": "string",
-                  "description": "A short name the person reads: \u0060Terraria stops\u0060."
-                },
-                "filter": {
-                  "type": "string",
-                  "description": "What the person asked to hear about, in words: the subscription\u0027s arguments."
-                },
-                "arguments": {},
-                "delivery": {
-                  "type": "string",
-                  "description": "\u0060poll\u0060 or \u0060push\u0060."
-                },
-                "createdAt": {
-                  "type": "string",
-                  "format": "date-time"
-                },
-                "removedAt": {
-                  "type": "string",
-                  "description": "When it was removed; absent while it stands.",
-                  "format": "date-time",
-                  "nullable": true
-                },
-                "removedBy": {
-                  "type": "string",
-                  "description": "\u0060person\u0060, \u0060assistant\u0060 or \u0060server\u0060 (the agent\u0027s server ended it); absent while it stands.",
-                  "nullable": true
-                },
-                "suspended": {
-                  "type": "string",
-                  "description": "Why nothing is delivered now: the person\u0027s grant has ended and the subscription goes on when they sign in again. Absent while it delivers.",
-                  "nullable": true
-                },
-                "runs": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "at": {
-                        "type": "string",
-                        "format": "date-time"
-                      },
-                      "eventId": {
-                        "type": "string",
-                        "description": "The occurrence\u0027s id at the server; absent on a gap.",
-                        "nullable": true
-                      },
-                      "outcome": {
-                        "type": "string",
-                        "description": "\u0060woke\u0060 (its conversation\u0027s inbox took it), \u0060opened\u0060 (a conversation of its own was opened for it), \u0060truncated\u0060 (the server skipped events before it started delivering again), or \u0060failed\u0060."
-                      },
-                      "detail": {
-                        "type": "string",
-                        "description": "What a person reads of it.",
-                        "nullable": true
-                      }
-                    },
-                    "description": "What came of one occurrence, or of a gap in what the server held."
-                  },
-                  "description": "What came of the latest occurrences, oldest first; at most twenty."
-                }
-              },
-              "description": "A subscription to an agent\u0027s event type, as a surface shows it."
-            },
-            "description": "The subscriptions of that conversation as they now stand, removed ones included; for one with no conversation, the person\u0027s standing subscriptions of that kind."
-          },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
-          }
-        },
-        "description": "\u0060events.updated\u0060 \u2014 on a person\u0027s event stream: a subscription was made, removed, suspended, or an occurrence came."
-      },
       "FeedbackRequest": {
         "type": "object",
         "properties": {
@@ -6883,11 +6424,6 @@
           "checkpointSummary": {
             "type": "string",
             "description": "The compaction summary, on a checkpoint.",
-            "nullable": true
-          },
-          "notice": {
-            "type": "string",
-            "description": "The line the harness tells the person, on a notice.",
             "nullable": true
           },
           "review": {
@@ -7746,11 +7282,11 @@
                     },
                     "id": {
                       "type": "string",
-                      "description": "The id of what sent it in its conversation: the schedule\u0027s."
+                      "description": "The id of what sent it in its conversation: the monitor\u0027s."
                     },
                     "title": {
                       "type": "string",
-                      "description": "Its name as a person reads it: the schedule\u0027s title."
+                      "description": "Its name as a person reads it: the monitor\u0027s description."
                     },
                     "attended": {
                       "type": "boolean",
@@ -7855,11 +7391,11 @@
           },
           "id": {
             "type": "string",
-            "description": "The id of what sent it in its conversation: the schedule\u0027s."
+            "description": "The id of what sent it in its conversation: the monitor\u0027s."
           },
           "title": {
             "type": "string",
-            "description": "Its name as a person reads it: the schedule\u0027s title."
+            "description": "Its name as a person reads it: the monitor\u0027s description."
           },
           "attended": {
             "type": "boolean",
@@ -10735,264 +10271,6 @@
         },
         "description": "An allow rule an \u0060always\u0060 saved for a person, under the plugin it was given in."
       },
-      "ScheduleCheckInfo": {
-        "type": "object",
-        "properties": {
-          "tool": {
-            "type": "string"
-          },
-          "says": {
-            "type": "string",
-            "description": "How a person reads the check: \u0060Sunday Factory has no players\u0060."
-          }
-        },
-        "description": "A schedule\u0027s check: the read tool it calls and what it waits for, in words."
-      },
-      "ScheduleInfo": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "conversationId": {
-            "type": "string",
-            "description": "The plugin\u0027s id for the conversation it wakes."
-          },
-          "title": {
-            "type": "string",
-            "description": "A short name a person reads: \u0060Morning check\u0060."
-          },
-          "prompt": {
-            "type": "string",
-            "description": "What a wake says to the assistant."
-          },
-          "when": {
-            "type": "string",
-            "description": "When it fires, in words, in its time zone: \u0060Every day at 8:00 AM\u0060. A cron is never shown as one."
-          },
-          "kind": {
-            "type": "string",
-            "description": "\u0060once\u0060, \u0060every\u0060 or \u0060cron\u0060."
-          },
-          "zone": {
-            "type": "string",
-            "description": "The IANA time zone its times are read in."
-          },
-          "nextAt": {
-            "type": "string",
-            "description": "When it next fires; absent once it is over or removed.",
-            "format": "date-time",
-            "nullable": true
-          },
-          "if": {
-            "type": "object",
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/ScheduleCheckInfo"
-              }
-            ],
-            "nullable": true
-          },
-          "until": {
-            "type": "object",
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/ScheduleCheckInfo"
-              }
-            ],
-            "nullable": true
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "removedAt": {
-            "type": "string",
-            "description": "When it was removed; absent while it stands.",
-            "format": "date-time",
-            "nullable": true
-          },
-          "removedBy": {
-            "type": "string",
-            "description": "\u0060person\u0060 or \u0060assistant\u0060; absent while it stands.",
-            "nullable": true
-          },
-          "runs": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ScheduleRunInfo"
-            },
-            "description": "What came of its latest due times, oldest first; at most twenty."
-          }
-        },
-        "description": "A schedule of a conversation, as a surface shows it."
-      },
-      "ScheduleList": {
-        "type": "object",
-        "properties": {
-          "schedules": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ScheduleInfo"
-            }
-          }
-        },
-        "description": "The answer of \u0060GET /people/{subject}/schedules\u0060 and \u0060GET /people/{subject}/conversations/{id}/schedules\u0060."
-      },
-      "ScheduleRunInfo": {
-        "type": "object",
-        "properties": {
-          "due": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "outcome": {
-            "type": "string",
-            "description": "\u0060woke\u0060, \u0060skipped\u0060 (its \u0060if\u0060 did not match), \u0060ended\u0060 (its \u0060until\u0060 matched), \u0060missed\u0060 (it fired late, when the harness could) or \u0060failed\u0060."
-          },
-          "detail": {
-            "type": "string",
-            "description": "What a person reads of it: the check\u0027s result, why it failed, when it ran.",
-            "nullable": true
-          }
-        },
-        "description": "What came of one due time of a schedule."
-      },
-      "SchedulesUpdatedEvent": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "enum": [
-              "schedules.updated"
-            ],
-            "type": "string"
-          },
-          "conversationId": {
-            "type": "string"
-          },
-          "schedules": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "id": {
-                  "type": "string"
-                },
-                "conversationId": {
-                  "type": "string",
-                  "description": "The plugin\u0027s id for the conversation it wakes."
-                },
-                "title": {
-                  "type": "string",
-                  "description": "A short name a person reads: \u0060Morning check\u0060."
-                },
-                "prompt": {
-                  "type": "string",
-                  "description": "What a wake says to the assistant."
-                },
-                "when": {
-                  "type": "string",
-                  "description": "When it fires, in words, in its time zone: \u0060Every day at 8:00 AM\u0060. A cron is never shown as one."
-                },
-                "kind": {
-                  "type": "string",
-                  "description": "\u0060once\u0060, \u0060every\u0060 or \u0060cron\u0060."
-                },
-                "zone": {
-                  "type": "string",
-                  "description": "The IANA time zone its times are read in."
-                },
-                "nextAt": {
-                  "type": "string",
-                  "description": "When it next fires; absent once it is over or removed.",
-                  "format": "date-time",
-                  "nullable": true
-                },
-                "if": {
-                  "type": "object",
-                  "properties": {
-                    "tool": {
-                      "type": "string"
-                    },
-                    "says": {
-                      "type": "string",
-                      "description": "How a person reads the check: \u0060Sunday Factory has no players\u0060."
-                    }
-                  },
-                  "description": "A schedule\u0027s check: the read tool it calls and what it waits for, in words."
-                },
-                "until": {
-                  "type": "object",
-                  "properties": {
-                    "tool": {
-                      "type": "string"
-                    },
-                    "says": {
-                      "type": "string",
-                      "description": "How a person reads the check: \u0060Sunday Factory has no players\u0060."
-                    }
-                  },
-                  "description": "A schedule\u0027s check: the read tool it calls and what it waits for, in words."
-                },
-                "createdAt": {
-                  "type": "string",
-                  "format": "date-time"
-                },
-                "removedAt": {
-                  "type": "string",
-                  "description": "When it was removed; absent while it stands.",
-                  "format": "date-time",
-                  "nullable": true
-                },
-                "removedBy": {
-                  "type": "string",
-                  "description": "\u0060person\u0060 or \u0060assistant\u0060; absent while it stands.",
-                  "nullable": true
-                },
-                "runs": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "due": {
-                        "type": "string",
-                        "format": "date-time"
-                      },
-                      "at": {
-                        "type": "string",
-                        "format": "date-time"
-                      },
-                      "outcome": {
-                        "type": "string",
-                        "description": "\u0060woke\u0060, \u0060skipped\u0060 (its \u0060if\u0060 did not match), \u0060ended\u0060 (its \u0060until\u0060 matched), \u0060missed\u0060 (it fired late, when the harness could) or \u0060failed\u0060."
-                      },
-                      "detail": {
-                        "type": "string",
-                        "description": "What a person reads of it: the check\u0027s result, why it failed, when it ran.",
-                        "nullable": true
-                      }
-                    },
-                    "description": "What came of one due time of a schedule."
-                  },
-                  "description": "What came of its latest due times, oldest first; at most twenty."
-                }
-              },
-              "description": "A schedule of a conversation, as a surface shows it."
-            },
-            "description": "The conversation\u0027s schedules as they now stand, removed ones included."
-          },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
-          }
-        },
-        "description": "\u0060schedules.updated\u0060 \u2014 on a person\u0027s event stream: a conversation\u0027s schedules changed or one fired."
-      },
       "SkillInfo": {
         "type": "object",
         "properties": {
@@ -11543,7 +10821,7 @@
           },
           "unattended": {
             "type": "boolean",
-            "description": "True when the run that started it was nobody\u0027s: a schedule\u0027s wake or an event.",
+            "description": "True when the run that started it was nobody\u0027s: a monitor\u0027s wake.",
             "nullable": true
           },
           "asked": {
@@ -11723,7 +11001,7 @@
                 },
                 "unattended": {
                   "type": "boolean",
-                  "description": "True when the run that started it was nobody\u0027s: a schedule\u0027s wake or an event.",
+                  "description": "True when the run that started it was nobody\u0027s: a monitor\u0027s wake.",
                   "nullable": true
                 },
                 "asked": {
@@ -12180,7 +11458,7 @@
           },
           "standing": {
             "type": "integer",
-            "description": "For a tool that makes work which stands after the turn (monitors, schedules, event subscriptions), how much of it stands for the agent now, everyone\u0027s; absent for any other tool.",
+            "description": "For a tool that makes work which stands after the turn (monitors), how much of it stands for the agent now, everyone\u0027s; absent for any other tool.",
             "format": "int32",
             "nullable": true
           }
@@ -12238,7 +11516,7 @@
           },
           "unattended": {
             "type": "boolean",
-            "description": "True on a turn nobody started (a schedule\u0027s wake, an event), which runs unattended until it ends: its asks are evaluated against the profile\u0027s unattended set too. Absent on a turn a person started.",
+            "description": "True on a turn nobody started (a monitor\u0027s wake), which runs unattended until it ends: its asks are evaluated against the profile\u0027s unattended set too. Absent on a turn a person started.",
             "nullable": true
           },
           "source": {
@@ -12250,11 +11528,11 @@
               },
               "id": {
                 "type": "string",
-                "description": "The id of what sent it in its conversation: the schedule\u0027s."
+                "description": "The id of what sent it in its conversation: the monitor\u0027s."
               },
               "title": {
                 "type": "string",
-                "description": "Its name as a person reads it: the schedule\u0027s title."
+                "description": "Its name as a person reads it: the monitor\u0027s description."
               },
               "attended": {
                 "type": "boolean",
@@ -12612,11 +11890,11 @@
               },
               "id": {
                 "type": "string",
-                "description": "The id of what sent it in its conversation: the schedule\u0027s."
+                "description": "The id of what sent it in its conversation: the monitor\u0027s."
               },
               "title": {
                 "type": "string",
-                "description": "Its name as a person reads it: the schedule\u0027s title."
+                "description": "Its name as a person reads it: the monitor\u0027s description."
               },
               "attended": {
                 "type": "boolean",
@@ -13164,9 +12442,6 @@
     },
     {
       "name": "permissions"
-    },
-    {
-      "name": "schedules"
     },
     {
       "name": "monitors"

@@ -18,10 +18,6 @@ public static class MonitorTool
     /// <summary>The permission a monitor is made under; its pattern is the source, one of <see cref="MonitorSources"/>.</summary>
     public const string Permission = Name;
 
-    /// <summary>The tools <c>monitor</c> stands in for, denied in every profile while it is offered.</summary>
-    public static IReadOnlyList<string> Replaces { get; } =
-        ["cron_create", "cron_list", "cron_delete", "event_subscribe", "event_list", "event_remove"];
-
     /// <summary>Whether the harness runs <paramref name="tool"/> as <c>monitor</c>.</summary>
     public static bool Handles(Tool tool) => tool.Name == Name;
 

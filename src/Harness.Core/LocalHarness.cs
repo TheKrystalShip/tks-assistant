@@ -2,7 +2,6 @@ using System.Globalization;
 using TheKrystalShip.Llm.Agent;
 using TheKrystalShip.Harness.Notices;
 using TheKrystalShip.Harness.Events;
-using TheKrystalShip.Harness.Schedules;
 using TheKrystalShip.Harness.Subagents;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -51,8 +50,6 @@ public sealed class LocalHarness
     private readonly MemoryProposals _proposals;
     private readonly ProfileWarmer _warmer;
     private readonly TurnManager _turns;
-    private readonly ScheduleBook _schedules;
-    private readonly EventBook _eventBook;
     private readonly SubagentBook _subagents;
     private readonly NoticeBook _notices;
     private readonly IAttachmentStore _attachments;
@@ -81,7 +78,7 @@ public sealed class LocalHarness
         IAttachmentStore attachments, IConversationStore conversations, PictureReading images, TokenCalibration calibration,
         IConversationCompactor compactor, PersonEvents events, IMemoryStore memories, IOptions<MemoryOptions> memoryLimits,
         IApprovalStore approvals, IPersonStore personStore, PersonKnowledge person, IOptions<PersonOptions> personLimits,
-        IOptions<HarnessOptions> options, IOptions<LlmBackendOptions> backend, ScheduleBook schedules, EventBook eventBook, SubagentBook subagents, NoticeBook notices, ILogger<LocalHarness> logger,
+        IOptions<HarnessOptions> options, IOptions<LlmBackendOptions> backend, SubagentBook subagents, NoticeBook notices, ILogger<LocalHarness> logger,
         ContextBreakdowns breakdowns, ConversationWarmer conversationWarmer, MemoryReading reading, MemoryProposals proposals,
         Models.ModelJobCatalog models, Knowledge.KnowledgeRunner knowledgeRunner, IAgentTools? agents = null)
     {
@@ -95,8 +92,6 @@ public sealed class LocalHarness
         turns.Settled += (plugin, subject, conversationId) =>
             _ = conversationWarmer.WarmAsync(plugin, subject, conversationId, CancellationToken.None);
         _agents = agents;
-        _schedules = schedules;
-        _eventBook = eventBook;
         _subagents = subagents;
         _notices = notices;
         _personStore = personStore;
@@ -118,7 +113,7 @@ public sealed class LocalHarness
         _options = options.Value;
         _thinkDefault = backend.Value.Think;
         _logger = logger;
-        _signals = new HarnessSignals(turns, schedules, notices);
+        _signals = new HarnessSignals(turns, notices);
     }
 
     private readonly HarnessSignals _signals;
@@ -305,7 +300,7 @@ public sealed class LocalHarness
 
     /// <summary>
     /// Gives an embedding app the monitors to drive: their changes reach it as <c>clock.changed</c>. The app runs their
-    /// rounds and answers their polls itself (<see cref="MonitorBook"/>), as it runs the schedules' clock.
+    /// rounds and answers their polls itself (<see cref="MonitorBook"/>).
     /// </summary>
     public void Drive(Monitors.MonitorBook monitors) => _signals.Watch(monitors);
 
@@ -350,7 +345,6 @@ public sealed class LocalHarness
                 MessageId = r.MessageId,
                 ProfileHash = r.ProfileHash,
                 Source = r.Source,
-                Check = await _schedules.CheckOfAsync(plugin, r, cancellationToken),
             });
 
         return new PluginWork
@@ -502,8 +496,6 @@ public sealed class LocalHarness
         var origin = await _conversations.GetBranchSourceAsync(plugin, key, cancellationToken);
         var branches = await _conversations.ListBranchesAsync(plugin, key, cancellationToken);
 
-        var notices = (await _schedules.NoticesAsync(plugin, subject, id, cancellationToken))
-            .Concat(await _eventBook.NoticesAsync(plugin, subject, id, cancellationToken));
         // A review that wrote nothing is recorded for its count and told to nobody.
         var reviews = (await _conversations.ListMemoryReviewsAsync(plugin, key, cancellationToken))
             .Where(r => r.Remembered.Count + r.Forgotten.Count > 0);
@@ -517,7 +509,6 @@ public sealed class LocalHarness
                 CreatedAt = r.At,
                 Rule = new HistoryRule { Permission = r.Permission, Title = r.Title, Allowed = r.Allowed },
             }))
-            .Concat(notices.Select(n => new HistoryEntry { Kind = HistoryEntryKinds.Notice, CreatedAt = n.At, Notice = n.Text }))
             .Concat(reviews.Select(r => new HistoryEntry
             {
                 Kind = HistoryEntryKinds.Review,
@@ -752,7 +743,7 @@ public sealed class LocalHarness
         public async Task<string> AskAsync(PermissionAskPost ask, CancellationToken cancellationToken)
         {
             var permission = string.IsNullOrWhiteSpace(ask.Permission) ? "" : ask.Permission.Trim();
-            if (permission.Length == 0 || EventTools.AlwaysAsks(permission))
+            if (permission.Length == 0)
                 return PermissionReplies.Reject;
 
             var approvals = await harness._turns.ApprovalsAsync(plugin, subject, cancellationToken);
@@ -1417,24 +1408,6 @@ public sealed class LocalHarness
     public async Task<HarnessError?> RemoveApprovalAsync(string plugin, string subject, string id, CancellationToken cancellationToken) =>
         await _approvals.RemoveAsync(plugin, subject, id, cancellationToken) ? null : Error(HarnessErrors.NotFound);
 
-    // ---- schedules ----------------------------------------------------------------------------
-
-    /// <summary>A person's conversation's schedules, removed ones included, in the order they were made.</summary>
-    public async Task<ScheduleList> ConversationSchedulesAsync(
-        string plugin, string subject, string conversationId, CancellationToken cancellationToken) =>
-        new() { Schedules = await _schedules.OfAsync(plugin, subject, conversationId, cancellationToken) };
-
-    /// <summary>Every schedule of the person's conversations under the plugin that still stands, soonest first.</summary>
-    public async Task<ScheduleList> SchedulesAsync(string plugin, string subject, CancellationToken cancellationToken) =>
-        new() { Schedules = await _schedules.StandingAsync(plugin, subject, cancellationToken) };
-
-    /// <summary>The person removes one of a conversation's schedules; <c>404</c> when it holds no standing one of that id.</summary>
-    public async Task<HarnessError?> RemoveScheduleAsync(
-        string plugin, string subject, string conversationId, string scheduleId, CancellationToken cancellationToken) =>
-        await _schedules.RemoveAsync(plugin, subject, conversationId, scheduleId, "person", cancellationToken) is null
-            ? Error(HarnessErrors.NotFound)
-            : null;
-
     // ---- monitors -----------------------------------------------------------------------------
 
     /// <summary>A person's conversation's monitors, ended ones included, oldest first.</summary>
@@ -1453,53 +1426,17 @@ public sealed class LocalHarness
             ? null
             : Error(HarnessErrors.NotFound);
 
-    // ---- event subscriptions ------------------------------------------------------------------
-
-    /// <summary>A person's conversation's event subscriptions, removed ones included, in the order they were made.</summary>
-    public async Task<EventSubscriptionList> ConversationEventsAsync(
-        string plugin, string subject, string conversationId, CancellationToken cancellationToken) =>
-        new() { Subscriptions = await _eventBook.OfAsync(plugin, subject, conversationId, cancellationToken) };
-
-    /// <summary>Every event subscription of the person under the plugin that still stands, in the order they were made.</summary>
-    public async Task<EventSubscriptionList> EventsAsync(string plugin, string subject, CancellationToken cancellationToken) =>
-        new() { Subscriptions = await _eventBook.StandingAsync(plugin, subject, cancellationToken) };
-
-    /// <summary>The person removes one of their event subscriptions; <c>404</c> when they hold no standing one of that id.</summary>
-    public async Task<HarnessError?> RemoveEventAsync(string plugin, string subject, string subscriptionId, CancellationToken cancellationToken) =>
-        await _eventBook.RemoveAsync(plugin, subject, subscriptionId, "person", cancellationToken) is null
-            ? Error(HarnessErrors.NotFound)
-            : null;
-
-    /// <summary>
-    /// Holds the work of a person who cannot be acted for: a schedule's wake that waits in the inbox is recorded as
-    /// <c>suspended</c> on its schedule, once, and stays in the inbox until the person is back.
-    /// </summary>
-    internal Task SuspendWorkAsync(string plugin, string inputId, AgentAccess access, CancellationToken cancellationToken) =>
-        _schedules.SuspendWakeAsync(plugin, inputId, access, cancellationToken);
-
-    /// <summary>
-    /// Takes what a wake's check answered and says whether the plugin starts its turn; <c>409 input-unknown</c> when the
-    /// inbox no longer holds the wake.
-    /// </summary>
-    public async Task<Answer<WorkCheckAnswer>> CheckWorkAsync(string plugin, string inputId, WorkCheckPost post, CancellationToken cancellationToken) =>
-        await _schedules.CheckedAsync(plugin, inputId, post, cancellationToken) is { } answer
-            ? Answer<WorkCheckAnswer>.Of(answer)
-            : Answer<WorkCheckAnswer>.Refused(HarnessErrors.InputUnknown);
-
     // ---- the clocks and the signals -----------------------------------------------------------
 
     /// <summary>
-    /// One round of what the hosted harness's clocks do on a timer: fires every schedule that is due as of the harness's clock
-    /// (a wake put in its conversation's inbox, one that fell due while nothing ran fired once, late) and says on the person's
-    /// stream that each notice that is due is. Answers when the next schedule or notice falls due, or null when none does. An
-    /// embedding app that runs no clock of its own calls it when it opens and at the time it answered.
+    /// One round of what the hosted harness's notice clock does on a timer: says on the person's stream that each notice that is
+    /// due is. Answers when the next notice falls due, or null when none does. An embedding app that runs no clock of its own
+    /// calls it when it opens and at the time it answered.
     /// </summary>
-    public async Task<DateTimeOffset?> TickClocksAsync(CancellationToken cancellationToken = default)
+    public Task<DateTimeOffset?> TickClocksAsync(CancellationToken cancellationToken = default)
     {
         var now = _turns.Now;
-        var schedule = await _schedules.FireDueAsync(now, cancellationToken);
-        var notice = _notices.PublishDue(now);
-        return schedule is { } s && notice is { } n ? (s < n ? s : n) : schedule ?? notice;
+        return Task.FromResult(_notices.PublishDue(now));
     }
 
     /// <summary>

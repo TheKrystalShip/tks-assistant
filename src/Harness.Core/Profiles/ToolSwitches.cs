@@ -11,9 +11,9 @@ public sealed class ToolSwitchOptions
 {
     /// <summary>
     /// Whether a tool is offered when no operator has switched it for an agent, by the tool's name; a tool not named here is
-    /// on. <c>monitor</c> is off unless the host or an operator turns it on.
+    /// on.
     /// </summary>
-    public Dictionary<string, bool> Defaults { get; set; } = new(StringComparer.Ordinal) { [Monitors.MonitorTool.Name] = false };
+    public Dictionary<string, bool> Defaults { get; set; } = new(StringComparer.Ordinal);
 }
 
 /// <summary>

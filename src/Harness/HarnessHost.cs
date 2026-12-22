@@ -147,7 +147,6 @@ public static class HarnessHost
         services.AddHostedService<ImageSweep>();
         services.AddHostedService<Voice.VoiceSweep>();
         services.AddHostedService<BackendWatchWorker>();
-        services.AddHostedService<Harness.Schedules.ScheduleClock>();
         services.AddHostedService<Harness.Notices.NoticeClock>();
 
         configure?.Invoke(builder);
@@ -179,8 +178,6 @@ internal static class AssistantServices
         services.AddSingleton<IAgentTools>(provider => provider.GetRequiredService<McpAgentTools>());
         services.AddSingleton<McpAgentEvents>();
         services.AddSingleton<Events.IAgentEvents>(provider => provider.GetRequiredService<McpAgentEvents>());
-        services.AddSingleton<EventDriver>();
-        services.AddHostedService(provider => provider.GetRequiredService<EventDriver>());
         services.AddSingleton(provider => new MonitorDriver(
             provider.GetRequiredService<Monitors.MonitorBook>(),
             provider.GetRequiredService<IAgentTools>(),

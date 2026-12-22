@@ -57,7 +57,7 @@ public sealed record PluginProfile
     public IReadOnlyList<PersonField>? PersonFields { get; set; }
 
     /// <summary>
-    /// The event types the agent offers, which the model subscribes to with <c>event_subscribe</c>; null offers none, and a
+    /// The event types the agent offers, which the model watches with <c>monitor</c>; null offers none, and a
     /// profile without it hashes as before.
     /// </summary>
     public IReadOnlyList<ProfileEvent>? Events { get; set; }

@@ -150,42 +150,45 @@ public static unsafe class NativeApi
 /// The monitors the app drives: a round fires the clocks and ends that are due, and the polls it hands out wait here until
 /// the app reads them with <c>work</c>, calls each read tool and answers with <c>monitors.answer</c>.
 /// </summary>
-internal static class NativeMonitors
+internal sealed class NativeMonitors
 {
-    private static readonly List<TheKrystalShip.Harness.Monitors.MonitorPoll> Due = [];
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<LocalHarness, NativeMonitors> Opened = [];
 
-    public static TheKrystalShip.Harness.Monitors.MonitorBook? Book { get; private set; }
+    private readonly List<TheKrystalShip.Harness.Monitors.MonitorPoll> _due = [];
+
+    private NativeMonitors(TheKrystalShip.Harness.Monitors.MonitorBook book) => Book = book;
+
+    public TheKrystalShip.Harness.Monitors.MonitorBook Book { get; }
+
+    /// <summary>The monitors of <paramref name="harness"/>; null while the app drives none.</summary>
+    public static NativeMonitors? Of(LocalHarness harness) => Opened.TryGetValue(harness, out var monitors) ? monitors : null;
 
     public static void Open(TheKrystalShip.Harness.Monitors.MonitorBook book, LocalHarness harness)
     {
-        Book = book;
-        lock (Due)
-            Due.Clear();
+        Opened.AddOrUpdate(harness, new NativeMonitors(book));
         harness.Drive(book);
     }
 
     /// <summary>One round as of <paramref name="now"/>; answers when the next thing falls due, or now while polls wait.</summary>
-    public static async Task<DateTimeOffset?> RunAsync(DateTimeOffset now, CancellationToken cancellationToken)
+    public async Task<DateTimeOffset?> RunAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
-        if (Book is null)
-            return null;
         var round = await Book.RoundAsync(now, cancellationToken);
-        lock (Due)
+        lock (_due)
         {
-            Due.AddRange(round.Polls);
-            return Due.Count > 0 ? now : round.NextAt;
+            _due.AddRange(round.Polls);
+            return _due.Count > 0 ? now : round.NextAt;
         }
     }
 
     /// <summary>A round, then every poll waiting for <paramref name="plugin"/>, taken.</summary>
-    public static async Task<IReadOnlyList<TheKrystalShip.Harness.Monitors.MonitorPoll>> TakeAsync(
+    public async Task<IReadOnlyList<TheKrystalShip.Harness.Monitors.MonitorPoll>> TakeAsync(
         string plugin, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await RunAsync(now, cancellationToken);
-        lock (Due)
+        lock (_due)
         {
-            List<TheKrystalShip.Harness.Monitors.MonitorPoll> taken = [.. Due.Where(p => p.Plugin == plugin)];
-            Due.RemoveAll(p => p.Plugin == plugin);
+            List<TheKrystalShip.Harness.Monitors.MonitorPoll> taken = [.. _due.Where(p => p.Plugin == plugin)];
+            _due.RemoveAll(p => p.Plugin == plugin);
             return taken;
         }
     }
@@ -598,20 +601,21 @@ internal static class NativeCalls
             case "work":
             {
                 var call = Read(json, NativeJsonContext.Default.WorkCall);
-                var polls = await NativeMonitors.TakeAsync(call.Plugin, harness.Now, none);
+                var polls = NativeMonitors.Of(harness) is { } driven ? await driven.TakeAsync(call.Plugin, harness.Now, none) : [];
                 return Reply(new WorkReply(await harness.WorkAsync(call.Plugin, none), null) { Polls = polls }, NativeJsonContext.Default.WorkReply);
             }
             case "monitors.round":
             {
                 var call = Read(json, NativeJsonContext.Default.MonitorRoundCall);
-                var next = await NativeMonitors.RunAsync(call.At, none);
-                var polls = await NativeMonitors.TakeAsync(call.Plugin, call.At, none);
+                var driven = NativeMonitors.Of(harness)!;
+                var next = await driven.RunAsync(call.At, none);
+                var polls = await driven.TakeAsync(call.Plugin, call.At, none);
                 return Reply(new MonitorRoundReply(polls, next, null), NativeJsonContext.Default.MonitorRoundReply);
             }
             case "monitors.answer":
             {
                 var call = Read(json, NativeJsonContext.Default.MonitorAnswerCall);
-                await NativeMonitors.Book!.AnswerAsync(
+                await NativeMonitors.Of(harness)!.Book.AnswerAsync(
                     call.Plugin, call.MonitorId, new TheKrystalShip.Harness.Monitors.MonitorRead(call.Result.Text, call.Result.IsError), call.At ?? harness.Now, none);
                 return Reply(new DoneReply(null), NativeJsonContext.Default.DoneReply);
             }
@@ -675,16 +679,10 @@ internal static class NativeCalls
                 return Reply(refusal is null ? SwitchesOf(await ToolSwitches.ListAsync(call.Plugin, none)) : new ToolSwitchesReply(null, refusal),
                     NativeJsonContext.Default.ToolSwitchesReply);
             }
-            case "checks.answer":
-            {
-                var call = Read(json, NativeJsonContext.Default.CheckAnswerCall);
-                var answer = await harness.CheckWorkAsync(call.Plugin, call.InputId, call.Result, none);
-                return Reply(new CheckAnswerReply(answer.Value, answer.Refusal), NativeJsonContext.Default.CheckAnswerReply);
-            }
             case "clock.tick":
             {
                 var next = await harness.TickClocksAsync(none);
-                var monitorsNext = await NativeMonitors.RunAsync(harness.Now, none);
+                var monitorsNext = NativeMonitors.Of(harness) is { } driven ? await driven.RunAsync(harness.Now, none) : null;
                 if (monitorsNext is { } m && (next is null || m < next))
                     next = m;
                 return Reply(new TickReply(next, null), NativeJsonContext.Default.TickReply);

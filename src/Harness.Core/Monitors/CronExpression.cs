@@ -1,7 +1,7 @@
-namespace TheKrystalShip.Harness.Schedules;
+namespace TheKrystalShip.Harness.Monitors;
 
 /// <summary>
-/// A five-field cron (minute, hour, day of month, month, day of week), as OpenCode's schedules and every cron read it:
+/// A five-field cron (minute, hour, day of month, month, day of week), as every cron reads it:
 /// each field is <c>*</c>, a number, a range <c>a-b</c>, a step <c>*/n</c> or <c>a-b/n</c>, or a list of those; day
 /// of week 0 and 7 are Sunday. When both day fields are restricted, a day matching either is due.
 /// </summary>

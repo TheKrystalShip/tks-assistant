@@ -6,7 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Harness.Profiles;
-using TheKrystalShip.Harness.Schedules;
+using TheKrystalShip.Harness.Monitors;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 
@@ -255,16 +255,20 @@ public class RewindTests
         var cut = await RecordOfAsync(fx, "hello");
         fx.Clock.Advance(TimeSpan.FromMinutes(1));
 
-        fx.Scheduler.Enqueue(Steps.LoadSkill(HarnessSkills.Cron), Steps.Call((ScheduleTools.Create, """{"title":"Morning check","prompt":"Check every server","when":"0 8 * * *"}""")), Steps.Say("Scheduled."));
-        await using (var made = await fx.OpenTurnAsync(hash, messageId: "made", prompt: "schedule it"))
-            await made.ReadToEndAsync();
+        var monitor = new MonitorRecord
+        {
+            Id = "m_test", Plugin = "kgsm", Subject = Una, DisplayName = "Una", ConversationId = "c1", Zone = "UTC",
+            Description = "Morning check", Prompt = "Check every server", Source = MonitorSources.Clock, ClockKind = ClockKinds.Cron, Cron = "0 8 * * *",
+            Arguments = System.Text.Json.JsonSerializer.SerializeToElement(new Dictionary<string, string>()), CreatedAt = fx.Clock.GetUtcNow(),
+        };
+        await fx.Services.GetRequiredService<TheKrystalShip.Llm.Interfaces.IMonitorStore>().SaveAsync(monitor);
 
         await SayAsync(fx, hash, "c1", "never mind", rewindThrough: cut);
 
         ModelRead(fx).Should().Contain(
             "<since_your_last_reply>\n"
             + "This conversation was taken back to an earlier message. These happened after it and still hold:\n"
-            + "- Your schedule: Morning check, Every day at 8:00 AM. It stands.\n"
+            + $"- Your monitor: Morning check ({monitor.Id}). It stands.\n"
             + "</since_your_last_reply>");
 
         await SayAsync(fx, hash, "c1", "and then");

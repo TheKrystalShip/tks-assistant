@@ -1,7 +1,6 @@
 using TheKrystalShip.Llm.Agent;
 using TheKrystalShip.Harness.Events;
 using TheKrystalShip.Harness.Models;
-using TheKrystalShip.Harness.Schedules;
 using TheKrystalShip.Harness.Subagents;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -134,14 +133,6 @@ public static class HarnessCoreServices
         services.AddSingleton<NoticeBook>();
         services.AddSingleton<MemoryReview>();
         services.AddSingleton<TurnManager>();
-        services.AddSingleton(sp => new ScheduleBook(
-            sp.GetRequiredService<IConversationStore>(),
-            sp.GetRequiredService<PersonEvents>(),
-            sp.GetRequiredService<TurnManager>(),
-            sp.GetRequiredService<ProfileRegistry>(),
-            sp.GetRequiredService<TimeProvider>(),
-            sp.GetRequiredService<ILogger<ScheduleBook>>(),
-            sp.GetService<IAgentAccess>()));
         services.AddSingleton(sp => new SubagentBook(
             sp.GetRequiredService<IConversationStore>(),
             sp.GetRequiredService<PersonEvents>(),
@@ -149,15 +140,6 @@ public static class HarnessCoreServices
             sp.GetRequiredService<ProfileRegistry>(),
             sp.GetRequiredService<TimeProvider>(),
             sp.GetRequiredService<ILogger<SubagentBook>>()));
-        services.AddSingleton(sp => new EventBook(
-            sp.GetRequiredService<IEventStore>(),
-            sp.GetRequiredService<PersonEvents>(),
-            sp.GetRequiredService<TurnManager>(),
-            sp.GetRequiredService<ProfileRegistry>(),
-            sp.GetRequiredService<TimeProvider>(),
-            sp.GetRequiredService<ILogger<EventBook>>(),
-            sp.GetService<IAgentAccess>(),
-            sp.GetService<IAgentEvents>()));
         services.AddSingleton(sp => new Monitors.MonitorBook(
             sp.GetRequiredService<IMonitorStore>(),
             sp.GetRequiredService<TurnManager>(),
@@ -198,8 +180,6 @@ public static class HarnessCoreServices
             sp.GetRequiredService<IOptions<Llm.Conversation.PersonOptions>>(),
             sp.GetRequiredService<IOptions<HarnessOptions>>(),
             sp.GetRequiredService<IOptions<LlmBackendOptions>>(),
-            sp.GetRequiredService<ScheduleBook>(),
-            sp.GetRequiredService<EventBook>(),
             sp.GetRequiredService<SubagentBook>(),
             sp.GetRequiredService<NoticeBook>(),
             sp.GetRequiredService<ILogger<LocalHarness>>(),
@@ -217,8 +197,8 @@ public static class HarnessCoreServices
             sp.GetRequiredService<SpeechService>(), sp.GetRequiredService<IOptions<HarnessOptions>>()));
         services.AddSingleton(sp => new ToolSwitchBook(
             sp.GetRequiredService<ProfileRegistry>(), sp.GetRequiredService<ToolSwitches>(), sp.GetRequiredService<BaseToolCatalog>(),
-            sp.GetRequiredService<LocalHarness>(), sp.GetRequiredService<IConversationStore>(), sp.GetRequiredService<IMonitorStore>(),
-            sp.GetRequiredService<IEventStore>(), sp.GetRequiredService<TimeProvider>()));
+            sp.GetRequiredService<LocalHarness>(), sp.GetRequiredService<IMonitorStore>(),
+            sp.GetRequiredService<TimeProvider>()));
         return services;
     }
 

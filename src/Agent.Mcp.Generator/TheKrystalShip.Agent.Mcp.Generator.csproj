@@ -29,7 +29,6 @@
   <ItemGroup>
     <!-- The reserved names are the contract package's one list, compiled in. -->
     <Compile Include="..\Agent.Contracts\ReservedToolNames.cs" Link="ReservedToolNames.cs" />
-    <Compile Include="..\Agent.Contracts\ReservedSkillNames.cs" Link="ReservedSkillNames.cs" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="TheKrystalShip.Agent.Mcp.Generator.Tests" />

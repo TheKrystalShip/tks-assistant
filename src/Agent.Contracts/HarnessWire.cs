@@ -220,28 +220,6 @@ public static class HarnessRoutes
     public static string ConversationRules(string subject, string conversationId) =>
         $"{Conversation(subject, conversationId)}/rules";
 
-    /// <summary><c>GET</c>: every schedule of the person's conversations under the plugin (<see cref="ScheduleList"/>).</summary>
-    public static string Schedules(string subject) => $"/people/{Uri.EscapeDataString(subject)}/schedules";
-
-    /// <summary><c>GET</c>: a conversation's schedules (<see cref="ScheduleList"/>).</summary>
-    public static string ConversationSchedules(string subject, string conversationId) =>
-        $"{Conversation(subject, conversationId)}/schedules";
-
-    /// <summary><c>GET</c>: every standing event subscription of the person under the agent (<see cref="EventSubscriptionList"/>).</summary>
-    public static string EventSubscriptions(string subject) => $"/people/{Uri.EscapeDataString(subject)}/event-subscriptions";
-
-    /// <summary><c>GET</c>: the event subscriptions made in a conversation, removed ones included (<see cref="EventSubscriptionList"/>).</summary>
-    public static string ConversationEventSubscriptions(string subject, string conversationId) =>
-        $"{Conversation(subject, conversationId)}/event-subscriptions";
-
-    /// <summary><c>DELETE</c>: removes one of the person's event subscriptions.</summary>
-    public static string EventSubscription(string subject, string subscriptionId) =>
-        $"{EventSubscriptions(subject)}/{Uri.EscapeDataString(subscriptionId)}";
-
-    /// <summary><c>DELETE</c>: removes one of a conversation's schedules.</summary>
-    public static string ConversationSchedule(string subject, string conversationId, string scheduleId) =>
-        $"{ConversationSchedules(subject, conversationId)}/{Uri.EscapeDataString(scheduleId)}";
-
     /// <summary><c>POST</c>: branches a conversation; the answer is the new conversation.</summary>
     public static string Branches(string subject, string conversationId) =>
         $"{Conversation(subject, conversationId)}/branches";
@@ -696,9 +674,7 @@ public static class FrameTypes
     public const string ConversationDeleted = "conversation.deleted";
     public const string ConversationSwitches = "conversation.switches";
     public const string ConversationRules = "conversation.rules";
-    public const string SchedulesUpdated = "schedules.updated";
     public const string MonitorsUpdated = "monitors.updated";
-    public const string EventsUpdated = "events.updated";
     public const string SubagentsUpdated = "subagents.updated";
     public const string ConfirmationPending = "confirmation.pending";
     public const string ConfirmationResolved = "confirmation.resolved";
@@ -756,12 +732,12 @@ public sealed record TurnAdmittedFrame : HarnessFrame
     public int Ahead { get; set; }
 
     /// <summary>
-    /// True on a turn nobody started (a schedule's wake, an event), which runs unattended until it ends: its asks are
+    /// True on a turn nobody started (a monitor's wake), which runs unattended until it ends: its asks are
     /// evaluated against the profile's unattended set too. Absent on a turn a person started.
     /// </summary>
     public bool? Unattended { get; set; }
 
-    /// <summary>What started the turn when it was not the person: a schedule's wake. Absent on a person's message.</summary>
+    /// <summary>What started the turn when it was not the person: a monitor's wake. Absent on a person's message.</summary>
     public InputSource? Source { get; set; }
 }
 

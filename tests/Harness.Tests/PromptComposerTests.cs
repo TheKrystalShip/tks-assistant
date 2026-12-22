@@ -46,12 +46,6 @@ public sealed class PromptComposerTests : IDisposable
 
     private static PluginProfile Profile() => Profiles.Kgsm(Profiles.Tool("get_status"), Profiles.Tool("stop_server", ToolClasses.Write));
 
-    // A profile whose rules deny the schedule tools over every pattern, so it has no cron skill.
-    private static PluginProfile WithoutCron(PluginProfile profile) => profile with
-    {
-        Permissions = [new PermissionRule { Permission = "cron_*", Pattern = "*", Action = PermissionActions.Deny }],
-    };
-
     [Fact]
     public void The_same_profile_and_model_compose_to_the_same_bytes()
     {
@@ -101,7 +95,7 @@ public sealed class PromptComposerTests : IDisposable
     [Fact]
     public void A_profile_without_an_appendix_or_any_skill_is_the_base_and_the_steering_note_alone()
     {
-        var composed = Composer().Compose(WithoutCron(Profile() with { PromptAppendix = "  " }));
+        var composed = Composer().Compose(Profile() with { PromptAppendix = "  " });
 
         composed.SystemPrompt.Should().Be("GEMMA4 12B BASE\n\n" + SteerMarker.Note);
     }
@@ -144,15 +138,14 @@ public sealed class PromptComposerTests : IDisposable
         var composed = Composer().Compose(profile);
 
         composed.Tools.Select(t => t.Name).Should().Equal(
-            "remember", "forget", "recall", "webfetch", "question", "read", "grep", "glob", "todowrite", "cron_create", "cron_list", "cron_delete", "monitor", "subagent", "tool_search", "skill", "zeta", "alpha", "hidden");
+            "remember", "forget", "recall", "webfetch", "question", "read", "grep", "glob", "todowrite", "monitor", "subagent", "tool_search", "skill", "zeta", "alpha", "hidden");
     }
 
-    // A deferred tool whose declaration is 300 characters: 100 tokens at the default ratio. The profile has no cron
-    // skill, so its deferred tools are these alone.
+    // A deferred tool whose declaration is 300 characters: 100 tokens at the default ratio.
     private static PluginProfile WithDeferred(int tools)
     {
         var description = new string('d', 300 - "deferred_0".Length - Profiles.Schema().GetRawText().Length);
-        return WithoutCron(Profile()) with
+        return Profile() with
         {
             Tools =
             [
@@ -200,51 +193,13 @@ public sealed class PromptComposerTests : IDisposable
     }
 
     [Fact]
-    public void A_profile_without_skills_whose_rules_deny_every_schedule_tool_has_no_cron_and_is_not_offered_skill()
+    public void A_profile_without_skills_is_not_offered_skill()
     {
-        var composed = Composer().Compose(WithoutCron(Profile()));
+        var composed = Composer().Compose(Profile());
 
         composed.Tools.Select(t => t.Name).Should().Equal(
             "remember", "forget", "recall", "webfetch", "question", "read", "grep", "glob", "todowrite", "monitor", "subagent", "get_status", "stop_server");
         composed.SystemPrompt.Should().NotContain("available_skills");
-    }
-
-    // ---- the cron skill -----------------------------------------------------------------------
-
-    [Fact]
-    public void The_skills_catalog_lists_cron_beside_the_profiles_own_skills()
-    {
-        var profile = Profile() with { Skills = [new ProfileSkill { Name = "alpha", Description = "First.", Body = "a" }] };
-
-        var composed = Composer().Compose(profile);
-
-        composed.SystemPrompt.Should().Contain("<skill><name>alpha</name>")
-            .And.Contain("<skill><name>cron</name><description>The assistant's own scheduled jobs:");
-        composed.Tools.Single(t => t.Name == "skill").ParametersSchema.GetRawText().Should().Contain("\"alpha\"").And.Contain("\"cron\"");
-    }
-
-    [Fact]
-    public void The_cron_skills_tools_count_among_the_deferred_tools_and_are_declared_within_the_share()
-    {
-        var composer = Composer(window: 32_768, share: 0.1);
-        var cron = (int)Math.Ceiling(HarnessSkills.CronTools(Profile()).Sum(TokenCalibration.Characters) / new ContextOptions().CharsPerToken);
-
-        composer.DeferredTokens(Profile()).Should().Be(cron);
-        var composed = composer.Compose(Profile());
-
-        composed.Tools.Select(t => t.Name).Should().ContainInOrder("todowrite", "cron_create", "cron_list", "cron_delete", "subagent")
-            .And.NotContain(ToolBridge.Name);
-        composed.Bridged.Should().BeEmpty();
-    }
-
-    [Fact]
-    public void Past_the_share_the_cron_skills_tools_are_left_out_and_reached_through_the_bridge()
-    {
-        var composed = Composer(window: 1_000, share: 0.1).Compose(Profile());
-
-        composed.Tools.Select(t => t.Name).Should().NotContain(n => n.StartsWith("cron_"))
-            .And.ContainInOrder("subagent", "tool_search", "skill", ToolBridge.Name, "get_status");
-        composed.Bridged.Select(t => t.Name).Should().Equal("cron_create", "cron_list", "cron_delete");
     }
 
     [Fact]

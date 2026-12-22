@@ -64,7 +64,7 @@ public sealed record TurnStartedEvent : HarnessFrame
     /// <summary>True on a turn nobody started, which runs unattended; absent on one a person started.</summary>
     public bool? Unattended { get; set; }
 
-    /// <summary>What started the turn when it was not the person: a schedule's wake. Absent on a person's message.</summary>
+    /// <summary>What started the turn when it was not the person: a monitor's wake. Absent on a person's message.</summary>
     public InputSource? Source { get; set; }
 }
 
@@ -182,14 +182,8 @@ public sealed record QueuedWork
     /// <summary>The hash of the profile it was sent under.</summary>
     public string ProfileHash { get; set; } = "";
 
-    /// <summary>What put it in the inbox when it was not the person: a schedule's wake. Its turn runs unattended.</summary>
+    /// <summary>What put it in the inbox when it was not the person: a monitor's wake. Its turn runs unattended.</summary>
     public InputSource? Source { get; set; }
-
-    /// <summary>
-    /// A check run before the turn starts, without the model: the tool is called as the person and its result is weighed
-    /// against the schedule's pattern, which answers whether the turn is to start. Absent starts it.
-    /// </summary>
-    public WorkCheck? Check { get; set; }
 }
 
 /// <summary>Where an input came from when a person did not send it.</summary>
@@ -198,10 +192,10 @@ public sealed record InputSource
     /// <summary>One of <see cref="InputSources"/>.</summary>
     public string Kind { get; set; } = "";
 
-    /// <summary>The id of what sent it in its conversation: the schedule's.</summary>
+    /// <summary>The id of what sent it in its conversation: the monitor's.</summary>
     public string Id { get; set; } = "";
 
-    /// <summary>Its name as a person reads it: the schedule's title.</summary>
+    /// <summary>Its name as a person reads it: the monitor's description.</summary>
     public string Title { get; set; } = "";
 
     /// <summary>
@@ -227,12 +221,6 @@ public sealed record InputSource
 /// <summary>The kinds of <see cref="InputSource"/>.</summary>
 public static class InputSources
 {
-    /// <summary>A schedule of the conversation woke it.</summary>
-    public const string Schedule = "schedule";
-
-    /// <summary>An occurrence of an event the person subscribed to woke it, or opened it.</summary>
-    public const string Event = "event";
-
     /// <summary>
     /// The assistant of another conversation gave a sub-agent this conversation's task: its first input, and each
     /// follow-up. <see cref="InputSource.Id"/> is the parent conversation's id.
@@ -252,30 +240,14 @@ public static class InputSources
     public const string Monitor = "monitor";
 }
 
-/// <summary>A call of one of the profile's read tools a plugin makes before it starts a wake's turn.</summary>
-public sealed record WorkCheck
-{
-    public string Tool { get; set; } = "";
-
-    /// <summary>The tool's arguments, as the model wrote them when it made the schedule.</summary>
-    public JsonElement Arguments { get; set; }
-}
-
-/// <summary>What a wake's check call answered, as the harness weighs it.</summary>
+/// <summary>What a call the app made for a monitor's poll answered, as the harness weighs it.</summary>
 public sealed record WorkCheckPost
 {
     /// <summary>What the tool returned.</summary>
     public string Text { get; set; } = "";
 
-    /// <summary>Whether the call failed; a check that failed wakes nobody and says why.</summary>
+    /// <summary>Whether the call failed.</summary>
     public bool IsError { get; set; }
-}
-
-/// <summary>What a wake's check came to.</summary>
-public sealed record WorkCheckAnswer
-{
-    /// <summary>Whether the input's turn starts; when false the inbox no longer holds it.</summary>
-    public bool Wake { get; set; }
 }
 
 /// <summary>A message a conversation's inbox holds, not yet delivered.</summary>
@@ -296,7 +268,7 @@ public sealed record PendingInput
 
     public DateTimeOffset CreatedAt { get; set; }
 
-    /// <summary>What put it in the inbox when it was not the person: a schedule's wake.</summary>
+    /// <summary>What put it in the inbox when it was not the person: a monitor's wake.</summary>
     public InputSource? Source { get; set; }
 }
 

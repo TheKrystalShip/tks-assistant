@@ -309,7 +309,7 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
     /// </summary>
     public bool Attended { get; set; } = true;
 
-    /// <summary>What started the turn when it was not the person: a schedule's wake. Null on a person's message.</summary>
+    /// <summary>What started the turn when it was not the person: a monitor's wake. Null on a person's message.</summary>
     public InputSource? Source { get; init; }
 
     /// <summary>
@@ -675,7 +675,7 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
                 request.Title = call.Tool;
 
             // An ask no rule may allow goes to the person every time, whatever the rules, approvals and conversation settings say.
-            var always = post.EveryTime || Events.EventTools.AlwaysAsks(request.Permission);
+            var always = post.EveryTime;
             if (always)
                 request.Always = [];
             var verdict = Evaluate(request.Permission, request.Patterns, approvals);

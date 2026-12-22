@@ -142,7 +142,7 @@ public sealed record AgentTurn
     /// <summary>The <see cref="ConversationTurnRecord.TurnKey"/> of the turn a continuation picks up after; null when that turn has none.</summary>
     public string? ContinuesKey { get; init; }
 
-    /// <summary>Whether nobody started the turn: a schedule's wake, an event. Recorded with it.</summary>
+    /// <summary>Whether nobody started the turn: a monitor's wake. Recorded with it.</summary>
     public bool Unattended { get; init; }
 
     /// <summary>What started the turn when it was not the person; recorded with it.</summary>
