@@ -493,4 +493,64 @@ public class LoopGuardTests
         moving.Results.Should().AllSatisfy(r => r.Should().NotContain("[note:"));
         still.Results[^1].Should().Contain("consecutive identical call to change");
     }
+
+    // ---- a tool that stands for every action --------------------------------------------------
+
+    private static readonly LlmToolDefinition Shell =
+        LlmToolDefinition.FromSchema(new Tool("shell"), "Runs a command.", Schema) with { Kind = "write", General = true };
+
+    private static LlmToolCall Run(string command) =>
+        new(new Tool("shell"), System.Text.Json.JsonDocument.Parse($$"""{"name":"{{command}}"}""").RootElement.Clone(), "c");
+
+    private static ToolLoopGuard Guard() => new(new ToolLoopOptions(), name => ToolTraits.Of(name == "shell" ? Shell : Change));
+
+    [Fact]
+    public void Commands_that_bring_nothing_new_in_any_order_draw_a_note_and_then_one_more_is_not_run()
+    {
+        var guard = Guard();
+        // The order of no fixed cycle a small model went round in: the test run, one file, the other, the test run twice.
+        string[] seen = ["test", "cat a", "cat b"];
+        foreach (var command in seen)
+            guard.AfterCall(Run(command), $"output of {command}", failed: false).Action.Should().Be(LoopAction.Allow);
+
+        string[] again = ["test", "test", "cat a", "test", "cat b", "cat a", "test", "test"];
+        var actions = new List<LoopAction>();
+        foreach (var command in again)
+        {
+            guard.BeforeCall(Run(command)).Action.Should().Be(LoopAction.Allow);
+            actions.Add(guard.AfterCall(Run(command), $"output of {command}", failed: false).Action);
+        }
+
+        actions.Should().Equal([.. Enumerable.Repeat(LoopAction.Allow, 3), .. Enumerable.Repeat(LoopAction.Warn, 5)]);
+        guard.BeforeCall(Run("cat b")).Action.Should().Be(LoopAction.Close);
+        guard.BeforeCall(Run("sed the fix")).Action.Should().Be(LoopAction.Allow, "a command not run yet may be the way on");
+    }
+
+    [Fact]
+    public void How_long_a_run_took_is_nothing_new()
+    {
+        var guard = Guard();
+        var last = LoopAction.Allow;
+        for (var i = 0; i < 5; i++)
+            last = guard.AfterCall(Run("test"), $"2 failed in 0.0{i}s", failed: false).Action;
+
+        last.Should().Be(LoopAction.Warn);
+    }
+
+    [Fact]
+    public void Editing_and_testing_by_turns_is_never_held_back_however_often_the_test_says_the_same()
+    {
+        var guard = Guard();
+        for (var i = 0; i < 20; i++)
+        {
+            guard.AfterCall(Run($"edit {i}"), "", failed: false).Action.Should().Be(LoopAction.Allow);
+            guard.BeforeCall(Run("test")).Action.Should().Be(LoopAction.Allow);
+            guard.AfterCall(Run("test"), "5 passed", failed: false).Action.Should().Be(LoopAction.Allow);
+        }
+        for (var i = 0; i < 20; i++)
+        {
+            guard.AfterCall(new LlmToolCall(new Tool("change"), Run("x").Arguments, "c"), "Changed.", failed: false);
+            guard.AfterCall(Run("test"), "5 passed", failed: false).Action.Should().Be(LoopAction.Allow, "another tool made a change in between");
+        }
+    }
 }

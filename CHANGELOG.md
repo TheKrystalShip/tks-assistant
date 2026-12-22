@@ -3,6 +3,21 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 19.2.0, Harness.Native 14.2.0, Llm 32.2.0, Agent.Contracts 12.1.0: a shell, off unless the host has one
+
+- **`shell` runs a bash command on the harness's machine** (`Harness:Shell`), after OpenCode's: its output and exit code, the start and
+  the end of a long output, `background`, `timeout` and `stop`. A command still running after two minutes goes on in the
+  background and wakes its conversation when it ends (`InputSources.Shell`). An hour is the longest.
+- **It is off by default.** Without `Harness:Shell:Enabled` no agent is offered it, no operator can switch it on, and every prompt is what it was.
+- **Each command asks first**, unless `Harness:Shell:Ask` is off.
+- `POST /halt` and deleting a conversation end its background commands; a harness started again tells of those its end cut off.
+- **A file tool given a path it does not reach says that `shell` does**, where there is one (`FileTools.ExecuteAsync`, `elsewhere`).
+- **The loop guard sees a shell go round in circles** (`LlmToolDefinition.General`): commands in a row that were all run before with the
+  same output draw a note at four, and at eight the model answers. Gemma 4 12B ran 63 of them, reading two files and a test run
+  that found no tests over and over, and every one counted as progress.
+- `shell` is a reserved tool name.
+- `tools/shell-trial/run.sh` has the live model use it in a container, in eight tasks judged by what they leave behind.
+
 ## TheKrystalShip.Harness 19.1.2, Harness.Native 14.1.2: a reply read aloud readies the voice alone
 
 - **A spoken turn asks the speech daemon for its voice** (`WakeToSpeak`, TheKrystalShip.Voice 2.3.0) and no longer for its

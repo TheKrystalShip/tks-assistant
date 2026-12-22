@@ -150,9 +150,14 @@ public static class FileTools
     }
 
     /// <summary>Answers a call of a file tool over <paramref name="mounts"/>. A failure is a result the model reads and corrects.</summary>
-    public static async Task<ToolOutput> ExecuteAsync(LlmToolCall call, IReadOnlyList<IFileMount> mounts, CancellationToken cancellationToken)
+    /// <param name="call">The call.</param>
+    /// <param name="mounts">The mounts the tools reach.</param>
+    /// <param name="cancellationToken">Ends the call.</param>
+    /// <param name="elsewhere">How the model reaches a path outside every mount, said when it names one; null when it cannot.</param>
+    public static async Task<ToolOutput> ExecuteAsync(
+        LlmToolCall call, IReadOnlyList<IFileMount> mounts, CancellationToken cancellationToken, string? elsewhere = null)
     {
-        var space = new Space(mounts);
+        var space = new Space(mounts, elsewhere);
         try
         {
             return call.Name.Name switch
@@ -532,7 +537,7 @@ public static class FileTools
         : value;
 
     /// <summary>The mounts of a call, and where a path stands among them.</summary>
-    private sealed class Space(IReadOnlyList<IFileMount> mounts)
+    private sealed class Space(IReadOnlyList<IFileMount> mounts, string? elsewhere = null)
     {
         public IReadOnlyList<IFileMount> Mounts { get; } = [.. mounts.OrderBy(m => m.Path, StringComparer.Ordinal)];
 
@@ -561,7 +566,8 @@ public static class FileTools
 
         public string Outside(string path) =>
             $"{(string.IsNullOrWhiteSpace(path) ? "That path" : path.Trim())} is outside every mount. "
-            + $"The files are under {Join(Mounts.Select(m => m.Path).ToList())}; read / lists them.";
+            + $"The files are under {Join(Mounts.Select(m => m.Path).ToList())}; read / lists them."
+            + (elsewhere is null ? "" : " " + elsewhere);
 
         /// <summary><paramref name="raw"/> as an absolute path with <c>.</c> and <c>..</c> resolved; null when it climbs above <c>/</c>.</summary>
         private static string? Normalize(string raw)

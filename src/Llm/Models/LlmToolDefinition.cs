@@ -72,6 +72,12 @@ public sealed record LlmToolDefinition(Tool Tool, string Description, JsonElemen
     /// <summary>Whether the tool is a poller: an unchanged answer to the same call is not a loop.</summary>
     public bool Repeatable { get; init; }
 
+    /// <summary>
+    /// Whether one tool stands for every action, a shell: that a call succeeded says nothing of progress, so the loop guard
+    /// counts its calls in a row that brought nothing the turn had not seen.
+    /// </summary>
+    public bool General { get; init; }
+
     /// <summary>Whether a failure of the tool is a finding, never a reason to stop the turn.</summary>
     public bool FailureTolerant { get; init; }
 

@@ -8,6 +8,7 @@ using TheKrystalShip.Harness.Images;
 using TheKrystalShip.Harness.Person;
 using TheKrystalShip.Harness.Permissions;
 using TheKrystalShip.Harness.Search;
+using TheKrystalShip.Harness.Shell;
 using TheKrystalShip.Harness.Tools;
 using TheKrystalShip.Llm.Agent;
 using TheKrystalShip.Llm.Conversation;
@@ -35,6 +36,7 @@ public static class BaseTools
     public const string Grep = FileTools.Grep;
     public const string Glob = FileTools.Glob;
     public const string TodoWrite = TodoWriteTool.Name;
+    public const string Shell = ShellTool.Name;
 
     /// <summary>How a conversation offers to allow <c>write</c> and <c>edit</c>, for an agent whose files are writable.</summary>
     public const string WriteRuleTitle = "Write files";
@@ -62,7 +64,7 @@ public static class BaseTools
 /// does, then one fact to a line. Why a call failed is in its result, and a limit is stated only where it changes what
 /// the model writes. The tools are offered in a fixed order: the memory tools (<c>remember</c>, <c>forget</c>),
 /// <c>webfetch</c>, <c>web_search</c> when the harness has a usable search provider, <c>question</c>, the file tools (<c>read</c>,
-/// <c>write</c> and <c>edit</c> when the agent's files are writable, <c>grep</c>, <c>glob</c>), <c>todowrite</c>,
+/// <c>write</c> and <c>edit</c> when the agent's files are writable, <c>grep</c>, <c>glob</c>), <c>shell</c> on a host that has one, <c>todowrite</c>,
 /// <c>monitor</c>, <c>subagent</c>, <c>write_knowledge</c> when a skill of the agent lists it, <c>generate_image</c> and
 /// <c>view_image</c> when the harness draws pictures, then <c>tool_search</c> when the profile has deferred tools, then
 /// <c>skill</c> when it has skills, then <c>tool_call</c> when the profile's deferred tools are left out of the request
@@ -85,6 +87,7 @@ public sealed class BaseToolCatalog
     private readonly LlmToolDefinition? _generateImage;
     private readonly LlmToolDefinition? _viewImage;
     private readonly LlmToolDefinition _toolSearch;
+    private readonly LlmToolDefinition? _shell;
     private readonly PersonOptions _person;
     private readonly MemoryOptions _notes;
 
@@ -94,6 +97,7 @@ public sealed class BaseToolCatalog
     {
         _person = person.Value;
         _notes = memory.Value;
+        _shell = harness.Value.Shell.Offered ? ShellTool.DefinitionFor(harness.Value.Shell) : null;
         var web = search.Value;
         var fetchChars = harness.Value.FetchResultChars;
 
@@ -206,6 +210,8 @@ public sealed class BaseToolCatalog
 
         tools.Add(_question);
         tools.AddRange(FileTools.Definitions(FileSpace.PathsOf(profile), FileSpace.WritablePathsOf(profile)));
+        if (_shell is not null)
+            tools.Add(_shell);
         tools.Add(TodoWriteTool.Definition);
         tools.Add(Monitors.MonitorTool.For(profile.Events));
         tools.Add(SubagentTools.Definition);

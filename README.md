@@ -725,3 +725,8 @@ sample, which the harness starts as its child, and the person is a page in a bro
 asserts the answer, the guards' refusals of other sites' pages and of browsers at the harness, where the state is kept,
 that a harness killed outright leaves no program behind, and that the chat page of `page/dist`, served by the front,
 sends a message and shows the answer, then stops what it started and checks that nothing is left.
+
+`tools/shell-trial/run.sh` has the live model use the `shell` tool in a container that holds the harness, ordinary
+development tools and nothing of the host's; of the host it reaches the model server alone. Each case sets up a folder, asks in a
+person's words and is judged by what is left behind: a bug to fix, a program to write, an error in the middle of a long
+output, a missing command, a long test run, a server to start and stop, a question about a repository, and a refusal.

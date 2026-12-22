@@ -1,0 +1,217 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace TheKrystalShip.Harness.Shell;
+
+/// <summary>How a command ended.</summary>
+internal enum ShellEnd
+{
+    /// <summary>By itself, with an exit code.</summary>
+    Exited,
+
+    /// <summary>Its time ran out.</summary>
+    TimedOut,
+
+    /// <summary>It was stopped.</summary>
+    Stopped,
+
+    /// <summary>It printed more than a command may.</summary>
+    TooMuchOutput,
+}
+
+/// <summary>
+/// One command: bash in a session of its own, so that everything it starts is one process group and ends with it. What it
+/// prints, both streams in the order written, goes to a file.
+/// </summary>
+internal sealed partial class ShellProcess
+{
+    private static readonly TimeSpan Grace = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan Drain = TimeSpan.FromMilliseconds(200);
+
+    private readonly Process _process;
+    private readonly CancellationTokenSource _stop = new();
+    private readonly long _started = Stopwatch.GetTimestamp();
+    private readonly long _maxBytes;
+    private volatile bool _flooded;
+    private volatile string _last = "";
+
+    private ShellProcess(Process process, string id, string output, TimeSpan timeout, long maxBytes)
+    {
+        _mark = Encoding.UTF8.GetBytes($"{Mark}={id}\0");
+        _process = process;
+        _maxBytes = maxBytes;
+        Output = output;
+        Ended = RunAsync(timeout);
+    }
+
+    /// <summary>The file its output is written to.</summary>
+    public string Output { get; }
+
+    /// <summary>The last line it printed.</summary>
+    public string LastLine => _last;
+
+    /// <summary>Completes once the command and everything it started has ended and its output is written.</summary>
+    public Task<(ShellEnd End, int ExitCode)> Ended { get; }
+
+    /// <summary>How long it has run.</summary>
+    public TimeSpan Elapsed => Stopwatch.GetElapsedTime(_started);
+
+    // In the environment of everything the command starts, by which a process that left its group is still known as its own.
+    private const string Mark = "TKS_SHELL_ID";
+
+    private readonly byte[] _mark;
+
+    /// <summary>Starts <paramref name="command"/> in <paramref name="directory"/>.</summary>
+    /// <exception cref="Exception">The process could not be started.</exception>
+    public static ShellProcess Start(string id, string command, string directory, string output, TimeSpan timeout, long maxBytes)
+    {
+        var start = new ProcessStartInfo("setsid")
+        {
+            WorkingDirectory = directory,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            UseShellExecute = false,
+        };
+        start.ArgumentList.Add("bash");
+        start.ArgumentList.Add("-c");
+        // One pipe for both streams keeps their order. The command is a bash of its own, so that what bash says of a command
+        // it cannot parse is in the output too.
+        start.ArgumentList.Add("exec bash -c \"$1\" 2>&1");
+        start.ArgumentList.Add("bash");
+        start.ArgumentList.Add(command);
+
+        // The harness's own settings, its model server's key among them, are named Section__Key and stay with it.
+        foreach (var name in start.Environment.Keys.Where(k => k.Contains("__", StringComparison.Ordinal)).ToList())
+            start.Environment.Remove(name);
+        // Nobody is at a terminal: no colours, no pager, no prompt.
+        start.Environment["TERM"] = "dumb";
+        start.Environment[Mark] = id;
+        start.Environment["NO_COLOR"] = "1";
+        start.Environment["PAGER"] = "cat";
+        start.Environment["GIT_PAGER"] = "cat";
+        start.Environment["GIT_TERMINAL_PROMPT"] = "0";
+
+        var process = Process.Start(start) ?? throw new InvalidOperationException("bash did not start.");
+        process.StandardInput.Close();
+        return new ShellProcess(process, id, output, timeout, maxBytes);
+    }
+
+    /// <summary>Ends the command and everything it started.</summary>
+    public void Stop() => _stop.Cancel();
+
+    /// <summary>Ends the command at once, without waiting for it to end itself.</summary>
+    public void Kill()
+    {
+        Signal(SigKill);
+        KillStrays();
+    }
+
+    private async Task<(ShellEnd, int)> RunAsync(TimeSpan timeout)
+    {
+        var pump = PumpAsync();
+        var end = ShellEnd.Exited;
+        using var limit = new CancellationTokenSource(timeout);
+        using var either = CancellationTokenSource.CreateLinkedTokenSource(limit.Token, _stop.Token);
+        try
+        {
+            await _process.WaitForExitAsync(either.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            end = _flooded ? ShellEnd.TooMuchOutput : _stop.IsCancellationRequested ? ShellEnd.Stopped : ShellEnd.TimedOut;
+            Signal(SigTerm);
+            await Task.WhenAny(_process.WaitForExitAsync(CancellationToken.None), Task.Delay(Grace));
+        }
+
+        // The last of the output of a command that ended by itself, then whatever it left running.
+        if (end == ShellEnd.Exited)
+            await Task.WhenAny(pump, Task.Delay(Drain));
+        Signal(SigKill);
+        KillStrays();
+        await _process.WaitForExitAsync(CancellationToken.None);
+        // A process of another account may hold the pipe open for good, so the wait is bounded.
+        await Task.WhenAny(pump, Task.Delay(Grace));
+        var code = _process.ExitCode;
+        _process.Dispose();
+        await Task.WhenAny(pump, Task.Delay(Grace));
+        return (end, code);
+    }
+
+    private async Task PumpAsync()
+    {
+        try
+        {
+            await using var file = new FileStream(Output, FileMode.Create, FileAccess.Write, FileShare.ReadWrite);
+            var buffer = new byte[16 * 1024];
+            long written = 0;
+            int read;
+            while ((read = await _process.StandardOutput.BaseStream.ReadAsync(buffer)) > 0)
+            {
+                if (written >= _maxBytes)
+                    continue;
+                await file.WriteAsync(buffer.AsMemory(0, read));
+                await file.FlushAsync();
+                written += read;
+                if (ShellOutput.LastLineOf(buffer.AsSpan(0, read)) is { Length: > 0 } line)
+                    _last = line;
+                if (written >= _maxBytes)
+                {
+                    _flooded = true;
+                    _stop.Cancel();
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException)
+        {
+            // The pipe was closed under the read when the process was let go.
+        }
+    }
+
+    private const int SigKill = 9;
+    private const int SigTerm = 15;
+
+    // setsid makes bash the leader of a group of its own, whose number is its process id.
+    private void Signal(int signal)
+    {
+        try
+        {
+            _ = SendSignal(-_process.Id, signal);
+        }
+        catch (InvalidOperationException)
+        {
+            // Already ended and let go.
+        }
+    }
+
+    // A server that made a session of its own (a build server, a daemon) is no longer in the group. Looked for again while any is
+    // found, since one may start another meanwhile.
+    private void KillStrays()
+    {
+        for (var round = 0; round < 5; round++)
+        {
+            var found = false;
+            foreach (var folder in Directory.EnumerateDirectories("/proc"))
+            {
+                if (!int.TryParse(Path.GetFileName(folder), out var pid))
+                    continue;
+                try
+                {
+                    if (File.ReadAllBytes(Path.Combine(folder, "environ")).AsSpan().IndexOf(_mark) < 0)
+                        continue;
+                    found = true;
+                    _ = SendSignal(pid, SigKill);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // Another account's, or ended meanwhile.
+                }
+            }
+            if (!found)
+                return;
+        }
+    }
+
+    [LibraryImport("libc", EntryPoint = "kill", SetLastError = true)]
+    private static partial int SendSignal(int pid, int signal);
+}

@@ -154,7 +154,7 @@ internal sealed class SubagentBook
             }
 
             _turns.HoldInput(
-                scope.Plugin, spec, childId, "sub_" + Guid.NewGuid().ToString("N"),
+                scope.Plugin, spec.Subject, spec.DisplayName, spec.Zone, childId, "sub_" + Guid.NewGuid().ToString("N"),
                 first ? SubagentTools.TaskOpening + "\n" + prompt : prompt,
                 new InputSource { Kind = InputSources.Subagent, Id = scope.ConversationId, Title = spec.Description, Attended = spec.Attended, Text = prompt },
                 scope.ProfileHash, joinsRun: !first);
@@ -364,7 +364,7 @@ internal sealed class SubagentBook
             text.Append(body);
             var parentId = ConversationKeys.IdOf(spec.Subject, link.ParentKey);
             _turns.HoldInput(
-                plugin, spec, parentId, $"report_{childId}_{now.ToUnixTimeMilliseconds()}",
+                plugin, spec.Subject, spec.DisplayName, spec.Zone, parentId, $"report_{childId}_{now.ToUnixTimeMilliseconds()}",
                 SubagentTools.Report(childId, wire, spec.Description, text.ToString()),
                 new InputSource
                 {

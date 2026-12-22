@@ -187,6 +187,9 @@ public sealed class HarnessOptions
     /// <summary>Which tools are offered when no operator has switched them for an agent.</summary>
     public Profiles.ToolSwitchOptions Tools { get; set; } = new();
 
+    /// <summary>The shell: whether the harness has one, where its commands run and what bounds them.</summary>
+    public Shell.ShellOptions Shell { get; set; } = new();
+
     /// <summary>
     /// How long a voice session may go with no call from its client before it ends as gone (a page closed without saying so).
     /// Zero never ends one: an app's process is its session's life.

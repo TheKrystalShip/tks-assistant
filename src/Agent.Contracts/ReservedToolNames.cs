@@ -35,6 +35,7 @@ public static class ReservedToolNames
         "todowrite",
         "subagent",
         "monitor",
+        "shell",
         WriteKnowledge,
     ];
 

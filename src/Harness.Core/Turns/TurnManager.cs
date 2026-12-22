@@ -405,23 +405,23 @@ internal sealed class TurnManager : IDisposable
     }
 
     /// <summary>
-    /// Puts an input of the sub-agent machinery in a conversation's inbox: a sub-agent's task or follow-up, or the report
-    /// that wakes its parent. It is queued, whether or not a turn runs there, unless <paramref name="joinsRun"/> and a turn
+    /// Puts an input no person wrote in a conversation's inbox: a sub-agent's task or follow-up, the report that wakes its
+    /// parent, or a background command's. It is queued, whether or not a turn runs there, unless <paramref name="joinsRun"/> and a turn
     /// of the conversation takes input, which steers it into that run. The message id names the input, so one is held once.
     /// </summary>
     internal void HoldInput(
-        string plugin, SubagentSpec spec, string conversationId, string messageId, string text, InputSource source,
-        string profileHash, bool joinsRun, IReadOnlyList<string>? told = null)
+        string plugin, string subject, string displayName, string zone, string conversationId, string messageId, string text,
+        InputSource source, string profileHash, bool joinsRun)
     {
-        var key = ConversationKeys.Of(spec.Subject, conversationId);
+        var key = ConversationKeys.Of(subject, conversationId);
         var request = new TurnRequest
         {
             MessageId = messageId,
             ProfileHash = profileHash,
             ConversationId = conversationId,
-            Person = new TurnPerson { Subject = spec.Subject, DisplayName = spec.DisplayName },
+            Person = new TurnPerson { Subject = subject, DisplayName = displayName },
             Prompt = text,
-            TimeZone = spec.Zone,
+            TimeZone = zone,
         };
         lock (_admit)
         {
@@ -429,13 +429,13 @@ internal sealed class TurnManager : IDisposable
             {
                 Id = "in_" + Guid.NewGuid().ToString("N"),
                 Plugin = plugin,
-                Subject = spec.Subject,
+                Subject = subject,
                 ConversationKey = key,
                 ConversationId = conversationId,
                 MessageId = messageId,
                 Delivery = joinsRun && TakingInput(plugin, key) is not null ? InputDeliveries.Steer : InputDeliveries.Queue,
                 Text = text,
-                DisplayName = spec.DisplayName,
+                DisplayName = displayName,
                 ProfileHash = profileHash,
                 Attachments = 0,
                 Request = JsonSerializer.Serialize(request, AgentContractsJsonContext.Default.TurnRequest),
@@ -443,7 +443,7 @@ internal sealed class TurnManager : IDisposable
                 Source = source,
             });
             if (added)
-                InboxChanged(plugin, spec.Subject, conversationId, key);
+                InboxChanged(plugin, subject, conversationId, key);
         }
 
         WorkChanged?.Invoke(plugin);
@@ -645,7 +645,7 @@ internal sealed class TurnManager : IDisposable
 
     /// <summary>
     /// Stops everything the agent is doing: its inputs that wait are dropped first, so that nothing starts as the turns
-    /// that run and wait are cancelled. Its monitors stand. Answers how many turns were asked to stop.
+    /// that run and wait are cancelled, and its shell commands end. Its monitors stand. Answers how many turns were asked to stop.
     /// </summary>
     public int Halt(string plugin)
     {
@@ -658,6 +658,7 @@ internal sealed class TurnManager : IDisposable
             .OrderByDescending(t => t.StartedAt).ToList();
         foreach (var turn in open)
             Cancel(plugin, turn.Id);
+        Shell?.StopAll(plugin);
         return open.Count;
     }
 
@@ -745,6 +746,9 @@ internal sealed class TurnManager : IDisposable
     }
 
     internal Monitors.MonitorBook? Monitors { get; set; }
+
+    /// <summary>The conversations' shell commands, which a turn's <c>shell</c> tool runs; set by the book itself.</summary>
+    internal Shell.ShellBook? Shell { get; set; }
 
     /// <summary>The conversations' sub-agents, which a turn's <c>subagent</c> tool acts on; set by the book itself.</summary>
     internal SubagentBook? Subagents { get; set; }
@@ -1155,6 +1159,9 @@ internal sealed class TurnManager : IDisposable
             registered.Profile.Skills, SkillTools.LoadedIn(replayed),
             skill => skill.AllowedTools is { Count: > 0 } allowed ? deferred.OfferForSkill(allowed) : null,
             skill => skill.AllowedTools is { Count: > 0 } allowed ? deferred.ForSkillAgain(allowed) : null);
+        var scope = new SubagentScope(
+            turn.Plugin, request.Person.Subject, request.Person.DisplayName, request.ConversationId, registered.Hash, zone.Id,
+            turn.Attended, Subagents is not null && await Subagents.IsSubagentAsync(turn.Plugin, conversation, token));
         var baseTools = new BaseToolHost(
             turn.Plugin, registered.Profile, request.Person.Subject, request.ConversationId, _memories, _memoryOptions,
             _personStore, _person, _personLimits, _fetcher, _search, skills, deferred, _options,
@@ -1164,9 +1171,7 @@ internal sealed class TurnManager : IDisposable
                 && PermissionRules.Evaluate(PermissionRules.GenerateImage, [], registered.Profile.Permissions).Effect != PermissionActions.Deny,
             turn.Publish,
             Subagents,
-            new SubagentScope(
-                turn.Plugin, request.Person.Subject, request.Person.DisplayName, request.ConversationId, registered.Hash, zone.Id,
-                turn.Attended, Subagents is not null && await Subagents.IsSubagentAsync(turn.Plugin, conversation, token)),
+            scope,
             // The line a turn saves comes from the message it answers; a turn nobody started has no message of the person's.
             turn.Attended
                 ? new MemorySource(MemorySource.Message, resumed?.Entry.Turn?.StartedAt ?? turn.StartedAt, null, request.MessageId)
@@ -1212,7 +1217,8 @@ internal sealed class TurnManager : IDisposable
             {
                 Asked = turn.Source is null ? request.Prompt : null,
                 WokenBy = turn.Source is { Kind: InputSources.Monitor } waking ? waking.Id : null,
-            });
+            },
+            prompt.Tools.Any(t => t.Name == BaseTools.Shell) ? Shell : null, scope);
         // What a reply's claim of a change is held against: the agent's tools and the harness's own, declared or bridged.
         var counted = new HashSet<string>(holds, StringComparer.Ordinal);
         foreach (var tool in DeferredBaseTools.For(registered.Profile).Where(t => t.Kind is ToolClasses.Write or ToolClasses.Reversible))

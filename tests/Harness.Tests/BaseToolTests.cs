@@ -180,7 +180,7 @@ public class BaseToolTests
             BaseTools.Remember, BaseTools.Forget, BaseTools.Recall, BaseTools.WebFetch, BaseTools.WebSearch,
             BaseTools.Question, BaseTools.Read, BaseTools.Write, BaseTools.Edit, BaseTools.Grep, BaseTools.Glob, BaseTools.TodoWrite, BaseTools.ToolSearch, BaseTools.ToolCall, BaseTools.GenerateImage, BaseTools.ViewImage,
             Subagents.SubagentTools.Name, Knowledge.WriteKnowledgeTool.Name,
-            Monitors.MonitorTool.Name,
+            Monitors.MonitorTool.Name, BaseTools.Shell,
             TheKrystalShip.Agent.Skills.SkillTools.Tool.Name,
         ];
 

@@ -32,6 +32,7 @@ internal sealed class WorkDriver(
         void Ask(string _) => _asked.Release();
         void AskPerson(string _) => _asked.Release();
         harness.WorkChanged += Ask;
+        harness.RecoverCommands();
         headers.Resumed += AskPerson;
         try
         {

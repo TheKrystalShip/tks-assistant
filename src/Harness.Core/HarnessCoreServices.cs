@@ -140,6 +140,7 @@ public static class HarnessCoreServices
             sp.GetRequiredService<ProfileRegistry>(),
             sp.GetRequiredService<TimeProvider>(),
             sp.GetRequiredService<ILogger<SubagentBook>>()));
+        services.AddSingleton<Shell.ShellBook>();
         services.AddSingleton(sp => new Monitors.MonitorBook(
             sp.GetRequiredService<IMonitorStore>(),
             sp.GetRequiredService<TurnManager>(),
@@ -189,7 +190,8 @@ public static class HarnessCoreServices
             sp.GetRequiredService<MemoryProposals>(),
             sp.GetRequiredService<ModelJobCatalog>(),
             sp.GetRequiredService<Knowledge.KnowledgeRunner>(),
-            sp.GetService<IAgentTools>()));
+            sp.GetService<IAgentTools>(),
+            sp.GetRequiredService<Shell.ShellBook>()));
         services.AddSingleton<Voice.VoiceSessions>();
         services.AddSingleton(sp => new Voice.VoiceDesk(
             sp.GetRequiredService<LocalHarness>(), sp.GetRequiredService<TurnManager>(), sp.GetRequiredService<ProfileRegistry>(),

@@ -158,4 +158,13 @@ public class ToolLoopOptions
     /// streak or a cycle of identical calls with identical results this long ends the turn.
     /// </summary>
     public int NoProgressBlockAfter { get; set; } = 5;
+
+    /// <summary>
+    /// This many calls in a row of a tool that stands for every action (<see cref="Models.LlmToolDefinition.General"/>), each made
+    /// before with the same result, draw a note.
+    /// </summary>
+    public int NothingNewWarnAfter { get; set; } = 4;
+
+    /// <summary>After this many such calls in a row another of them is not run, and the model answers with what it has.</summary>
+    public int NothingNewBlockAfter { get; set; } = 8;
 }

@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 using TheKrystalShip.Llm.Models;
 
@@ -39,7 +40,7 @@ internal sealed record LoopDecision(LoopAction Action, string Code, string Messa
 internal sealed record LoopObservation(string? Notice, string? Stub);
 
 /// <summary>How the loop guard classifies a tool.</summary>
-internal sealed record ToolTraits(bool Idempotent, bool Mutating, bool Repeatable, bool FailureTolerant)
+internal sealed record ToolTraits(bool Idempotent, bool Mutating, bool Repeatable, bool FailureTolerant, bool General = false)
 {
     public static ToolTraits Of(LlmToolDefinition? tool) => tool is null
         ? new ToolTraits(false, false, false, false)
@@ -47,7 +48,8 @@ internal sealed record ToolTraits(bool Idempotent, bool Mutating, bool Repeatabl
             tool.Kind is ToolKinds.Read or ToolKinds.Search or ToolKinds.Fetch,
             tool.Kind is ToolKinds.Write or ToolKinds.Reversible,
             tool.Repeatable,
-            tool.FailureTolerant);
+            tool.FailureTolerant,
+            tool.General);
 }
 
 /// <summary>The tool classes the guard reads off <see cref="LlmToolDefinition.Kind"/>.</summary>
@@ -81,12 +83,17 @@ internal static class ToolKinds
 /// the turn.
 /// </para>
 /// <para>
+/// A tool that stands for every action, a shell, is mutating whatever it runs, so none of the counts above sees it going round
+/// in circles. Its calls are held to one of their own: how many in a row were each made before in the turn with the
+/// same result, times printed in it aside. A call or a result not seen yet, and a change by another tool, start it over.
+/// </para>
+/// <para>
 /// Hard stops are off for a turn a person follows, as for one a person attends in Hermes; warnings never stop a call.
 /// Without them the two repeats that can only come out the same (an identical call failing again, an identical read
 /// answering the same again) still close at the block thresholds: the call is not run and the model answers next.
 /// </para>
 /// </remarks>
-internal sealed class ToolLoopGuard
+internal sealed partial class ToolLoopGuard
 {
     internal const int IdenticalCallThreshold = 3;
     private const int MaxCyclePeriod = 4;
@@ -102,6 +109,9 @@ internal sealed class ToolLoopGuard
     private readonly Dictionary<string, int> _sameToolFailures = new(StringComparer.Ordinal);
     private readonly Dictionary<string, bool> _progressSinceFailure = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (string Hash, int Count)> _noProgress = new(StringComparer.Ordinal);
+
+    private readonly Dictionary<string, HashSet<string>> _seen = new(StringComparer.Ordinal);
+    private int _nothingNew;
 
     private string? _streakSignature;
     private string _streakHash = "";
@@ -130,6 +140,11 @@ internal sealed class ToolLoopGuard
         var tool = call.Name.Name;
         var signature = Signature(call);
         var exact = _progressSinceFailure.GetValueOrDefault(signature) ? 0 : _exactFailures.GetValueOrDefault(signature);
+
+        if (_nothingNew >= _options.NothingNewBlockAfter && _seen.ContainsKey(signature))
+            return Decide(HardStop ? LoopAction.Block : LoopAction.Close, "nothing_new_close", tool, _nothingNew,
+                $"{tool} was not run again: the last {_nothingNew} calls were all made before, with the same results. "
+                + "Answer the person now: what you found, what you tried, and what is still not done.");
 
         // Without hard stops a repeat that can only come out the same is still not run: the model answers instead.
         // A small model reads past the warnings and makes the same call until something stops it.
@@ -212,6 +227,21 @@ internal sealed class ToolLoopGuard
             foreach (var failing in _exactFailures.Keys)
                 _progressSinceFailure[failing] = true;
             _sameToolFailures.Clear();
+        }
+
+        if (traits.General)
+        {
+            if (!_seen.TryGetValue(signature, out var results))
+                _seen[signature] = results = new HashSet<string>(StringComparer.Ordinal);
+            _nothingNew = results.Add(Hash(Duration().Replace(result, ""))) ? 0 : _nothingNew + 1;
+            if (_options.WarningsEnabled && _nothingNew >= _options.NothingNewWarnAfter)
+                return Decide(LoopAction.Warn, "nothing_new_warning", tool, _nothingNew,
+                    $"The last {_nothingNew} calls of {tool} were all made before and returned the same. Running them again changes nothing. "
+                    + "If you know what to change, change it now; otherwise try something you have not run, or tell the person where you are stuck.");
+        }
+        else if (traits.Mutating)
+        {
+            _nothingNew = 0;
         }
 
         if (!IsIdempotent(tool))
@@ -386,6 +416,10 @@ internal sealed class ToolLoopGuard
 
         return null;
     }
+
+    // How long a run took differs each time and says nothing new.
+    [GeneratedRegex(@"\d+(?:\.\d+)?\s?(?:ms|s|sec|seconds)\b")]
+    private static partial Regex Duration();
 
     private static string Signature(LlmToolCall call) => $"{call.Name.Name}\n{Canonical(call.Arguments)}";
 

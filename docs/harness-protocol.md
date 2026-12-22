@@ -1147,6 +1147,16 @@ set to the prompt on a follow-up. A call that is refused is a failed call whose 
   (a child has an ask waiting). A child's turns carry `source` in its history, so its first turn reads as the parent's task.
   Every change of a child's state (started, a step, an ask, its answer, a report, a stop) is told on the person's event
   stream as `subagents.updated` (`conversationId`, the parent; `subagents`, as the history answers them).
+
+### 5.11 Commands in the background
+
+On a host with a shell (`Harness:Shell:Enabled`), a command the model leaves in the background, or that outlasts
+`Harness:Shell:ForegroundWait`, belongs to its conversation. When it ends, the conversation's inbox gains a queued input with
+`source: { kind: "shell", id: <the command's id>, title: <the command on one line>, attended?, text }`, whose text to the model is
+`<background-result kind="shell" id state command>` around the output and exit code; `state` is `completed`, `stopped`, or `cut-off` for one the
+harness's own end took with it. The turn it opens is attended as the one that started the command was. A command the
+model stops itself, one ended by `POST /halt`, and one whose conversation is deleted report nothing.
+
 ### 6.1 Changes
 
 A reversible tool makes a change at once and returns it with what the person is shown and how to reverse it:

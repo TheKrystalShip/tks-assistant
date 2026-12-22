@@ -6,6 +6,8 @@ using TheKrystalShip.Harness.Events;
 using TheKrystalShip.Harness.Monitors;
 using TheKrystalShip.Harness.Person;
 using TheKrystalShip.Harness.Profiles;
+using TheKrystalShip.Harness.Shell;
+using TheKrystalShip.Harness.Subagents;
 using TheKrystalShip.Harness.Tools;
 using TheKrystalShip.Llm.Files;
 using TheKrystalShip.Llm.Interfaces;
@@ -45,7 +47,8 @@ namespace TheKrystalShip.Harness.Turns;
 internal sealed class AgentToolDispatcher(
     HarnessTurn turn, BaseToolHost baseTools, TimeSpan defaultTimeout, TurnManager turns, IAgentTools? agents,
     string timeZone, ToolResume? resume = null, FileSpace? files = null,
-    MemoryReads? memoryReads = null, MonitorBook? monitors = null, MonitorScope? monitorScope = null)
+    MemoryReads? memoryReads = null, MonitorBook? monitors = null, MonitorScope? monitorScope = null,
+    ShellBook? shell = null, SubagentScope? shellScope = null)
     : IToolDispatcher, IFileToolHost
 {
     public async Task<ToolOutput> ExecuteAsync(LlmToolCall call, CancellationToken cancellationToken = default)
@@ -102,6 +105,10 @@ internal sealed class AgentToolDispatcher(
             return monitors is null || monitorScope is null
                 ? ToolOutput.Failure("This assistant keeps no monitors.")
                 : await RunMonitorAsync(call, monitors, monitorScope, cancellationToken);
+        if (ShellTool.Handles(call.Name))
+            return shell is null || shellScope is null
+                ? ToolOutput.Failure("This assistant has no shell.")
+                : await RunShellAsync(call, shell, shellScope, cancellationToken);
 
         var timeout = turn.Profile.TimeoutSecondsOf(call.Name.Name) is { } seconds
             ? TimeSpan.FromSeconds(seconds)
@@ -191,7 +198,7 @@ internal sealed class AgentToolDispatcher(
                 mounts.Add(agentMount);
             }
 
-            var output = await FileTools.ExecuteAsync(call, mounts, cancellationToken);
+            var output = await FileTools.ExecuteAsync(call, mounts, cancellationToken, shell is null ? null : ShellTool.Elsewhere);
             pending.Pictures = output.Images;
             post = new ToolResultPost
             {
@@ -318,6 +325,29 @@ internal sealed class AgentToolDispatcher(
             _ = RunAsync(pending, session => monitors.RunAsync(call, scope, session, (tool, arguments, ct) => LookAsync(pending, tool, arguments, ct), running.Token), running.Token);
             var output = await WaitAsync(pending, cancellationToken, interrupts: false);
             return output;
+        }
+        catch
+        {
+            turn.Abandon(pending);
+            throw;
+        }
+        finally
+        {
+            await running.CancelAsync();
+        }
+    }
+
+    // shell is run by the harness itself, as a call of the turn. Its command has bounds of its own, so the call's idle clock
+    // never ends it: a build that prints nothing is no call without an answer.
+    private async Task<ToolOutput> RunShellAsync(LlmToolCall call, ShellBook shell, SubagentScope scope, CancellationToken cancellationToken)
+    {
+        var callId = call.Id ?? Guid.NewGuid().ToString("N");
+        var pending = turn.OpenCall(callId, call.Name.Name, call.Arguments, TimeSpan.FromDays(1), null, announce: false);
+        using var running = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        try
+        {
+            _ = RunAsync(pending, session => shell.RunAsync(call, scope, session, running.Token), running.Token);
+            return await WaitAsync(pending, cancellationToken, interrupts: false);
         }
         catch
         {

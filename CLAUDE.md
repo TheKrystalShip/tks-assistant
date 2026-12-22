@@ -31,6 +31,7 @@ dotnet publish src/Harness/TheKrystalShip.Harness.csproj -c Release -r linux-x64
 ./deploy/harness/deploy.sh                            # the harness on this host; deploy/front and deploy/model-server alike
 (cd page && npm run build && npm run lint && npm run lint:css)   # the chat page a local front serves
 tools/standalone-check/check.sh                       # the assistant standalone, end to end, on this machine
+tools/shell-trial/run.sh                              # the shell tried by the live model, in a container
 ```
 
 The behavioural suites run from each product's repository (`kgsm-assistant/tests/KgsmAssistant.Suite/suite.sh`,

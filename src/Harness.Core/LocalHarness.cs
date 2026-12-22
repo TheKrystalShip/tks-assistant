@@ -72,6 +72,7 @@ public sealed class LocalHarness
     private readonly IAgentTools? _agents;
     private readonly ContextBreakdowns _breakdowns;
     private readonly ConversationWarmer _conversationWarmer;
+    private readonly Shell.ShellBook? _shell;
 
     internal LocalHarness(
         ProfileRegistry registry, ProfileWarmer warmer, TurnManager turns,
@@ -80,8 +81,9 @@ public sealed class LocalHarness
         IApprovalStore approvals, IPersonStore personStore, PersonKnowledge person, IOptions<PersonOptions> personLimits,
         IOptions<HarnessOptions> options, IOptions<LlmBackendOptions> backend, SubagentBook subagents, NoticeBook notices, ILogger<LocalHarness> logger,
         ContextBreakdowns breakdowns, ConversationWarmer conversationWarmer, MemoryReading reading, MemoryProposals proposals,
-        Models.ModelJobCatalog models, Knowledge.KnowledgeRunner knowledgeRunner, IAgentTools? agents = null)
+        Models.ModelJobCatalog models, Knowledge.KnowledgeRunner knowledgeRunner, IAgentTools? agents = null, Shell.ShellBook? shell = null)
     {
+        _shell = shell;
         _knowledgeRunner = knowledgeRunner;
         _models = models;
         _proposals = proposals;
@@ -564,6 +566,11 @@ public sealed class LocalHarness
         _conversationWarmer.WarmAsync(plugin, subject, id, cancellationToken);
 
     /// <summary>
+    /// Tells the conversations whose background commands an earlier harness's end cut off. A host calls it once, as it starts.
+    /// </summary>
+    public void RecoverCommands() => _shell?.Recover();
+
+    /// <summary>
     /// Hides a person's conversation: a <c>deleted</c> entry that takes it out of their list while every entry
     /// stays. Hiding what is hidden, or what never existed, is the state asked for.
     /// </summary>
@@ -572,6 +579,7 @@ public sealed class LocalHarness
         if (string.IsNullOrWhiteSpace(subject))
             return Error(HarnessErrors.BadRequest, "The person's subject is required.");
         await _conversations.SoftDeleteAsync(plugin, ConversationKeys.Of(subject, id), cancellationToken);
+        _shell?.StopAll(plugin, subject, id);
         _events.Publish(plugin, subject, new ConversationDeletedEvent { ConversationId = id });
         return null;
     }
@@ -1501,7 +1509,8 @@ public sealed class LocalHarness
     }
 
     // What a conversation of the plugin offers to allow: every default that asks and has a title, once per permission,
-    // then the file changes when the agent's files are writable and no default of its own decides them, then every ask.
+    // then the file changes when the agent's files are writable, and the shell where a command asks, when no default of its
+    // own decides them, then every ask.
     private IEnumerable<(string Permission, string Title)> Offered(string plugin)
     {
         var profile = ProfileOf(plugin);
@@ -1512,6 +1521,8 @@ public sealed class LocalHarness
         if (profile.Mount is { Writable: true })
             offered = offered.Concat(new[] { (BaseTools.Write, BaseTools.WriteRuleTitle), (BaseTools.Edit, BaseTools.EditRuleTitle) }
                 .Where(f => !rules.Any(r => r.Permission == f.Item1 && r.Action != PermissionActions.Ask)));
+        if (_options.Shell is { Offered: true, Ask: true } && !rules.Any(r => r.Permission == BaseTools.Shell && r.Action != PermissionActions.Ask))
+            offered = offered.Append((BaseTools.Shell, Shell.ShellTool.RuleTitle));
         return offered.DistinctBy(r => r.Permission, StringComparer.Ordinal).Append((ConversationRules.EveryAsk, ""));
     }
 

@@ -238,6 +238,12 @@ public static class InputSources
     /// <see cref="InputSource.Id"/> is the monitor's id and <see cref="InputSource.Title"/> its description.
     /// </summary>
     public const string Monitor = "monitor";
+
+    /// <summary>
+    /// A command the conversation left in the background ended: the report that wakes it. <see cref="InputSource.Id"/> is
+    /// the command's id and <see cref="InputSource.Title"/> the command on one line.
+    /// </summary>
+    public const string Shell = "shell";
 }
 
 /// <summary>What a call the app made for a monitor's poll answered, as the harness weighs it.</summary>
