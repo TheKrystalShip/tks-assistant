@@ -355,7 +355,7 @@ internal sealed class AgentToolDispatcher(
                     },
                     new RefusingSession(),
                     limit.Token);
-                return new MonitorRead(result.Text, result.IsError || result.Suspended);
+                return new MonitorRead(result.Text, result.IsError || result.Suspended) { OverWithin = result.OverWithin };
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {

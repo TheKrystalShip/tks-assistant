@@ -524,6 +524,33 @@ public class McpMonitorTests
     }
 
     [Fact]
+    public async Task What_a_tool_says_is_under_way_is_watched_until_it_ought_to_be_over()
+    {
+        await using var world = World();
+        var hash = await world.ReadyAsync();
+        world.Recipes.Copying = TimeSpan.FromHours(1);
+
+        await MonitorAsync(world, hash, """{"description":"The copying is done","watch":"recipe_count()","repeat":false}""");
+
+        var made = await TheMonitorAsync(world);
+        (made.EndsAt - made.CreatedAt).Should().Be(TimeSpan.FromHours(1));
+        LastToolResult(world).Should().Contain("No for was given, so it watches for 1 hour and then ends");
+    }
+
+    [Fact]
+    public async Task A_length_the_call_gives_holds_whatever_the_tool_says()
+    {
+        await using var world = World();
+        var hash = await world.ReadyAsync();
+        world.Recipes.Copying = TimeSpan.FromHours(1);
+
+        await MonitorAsync(world, hash, """{"description":"The copying is done","watch":"recipe_count()","for":"3h","repeat":false}""");
+
+        var made = await TheMonitorAsync(world);
+        (made.EndsAt - made.CreatedAt).Should().Be(TimeSpan.FromHours(3));
+    }
+
+    [Fact]
     public async Task Stop_with_a_monitors_id_ends_it_and_nothing_wakes_the_conversation_after()
     {
         await using var world = World();

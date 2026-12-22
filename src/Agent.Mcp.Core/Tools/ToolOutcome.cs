@@ -73,6 +73,15 @@ public sealed record ToolOutcome
     public ToolOutcome WithPicture(ReadOnlyMemory<byte> bytes, string mimeType) =>
         this with { Pictures = [.. Pictures, new ToolPicture(bytes, mimeType)] };
 
+    /// <summary>How soon what the result shows under way is over, or has gone wrong.</summary>
+    public TimeSpan? OverWithin { get; private init; }
+
+    /// <summary>
+    /// A result that shows something under way which is over, or has gone wrong, within <paramref name="time"/>: a monitor of the call
+    /// that was given no length ends then and says so, where any other watches for a day.
+    /// </summary>
+    public ToolOutcome UnderWayFor(TimeSpan time) => this with { OverWithin = time };
+
     /// <summary>A result after whose round the turn ends.</summary>
     public ToolOutcome Terminating() => this with { Terminate = true };
 
@@ -81,12 +90,12 @@ public sealed record ToolOutcome
     internal ToolOutcome WithChange(Change change) => this with { Change = change };
 
     internal ResultMeta? ToMeta() =>
-        Card is null && Outcome is null && !Terminate && Change is null && Knowledge is null && !Refused
+        Card is null && Outcome is null && !Terminate && Change is null && Knowledge is null && !Refused && OverWithin is null
             ? null
             : new ResultMeta
             {
                 Card = Card, Outcome = Outcome, Terminate = Terminate ? true : null, Change = Change, Knowledge = Knowledge,
-                Refused = Refused ? true : null,
+                Refused = Refused ? true : null, OverWithin = OverWithin is { } over ? (int)over.TotalSeconds : null,
             };
 }
 

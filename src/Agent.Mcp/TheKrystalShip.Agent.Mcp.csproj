@@ -13,7 +13,7 @@
     <IsPackable>true</IsPackable>
 
     <PackageId>TheKrystalShip.Agent.Mcp</PackageId>
-    <Version>3.5.0</Version>
+    <Version>3.6.0</Version>
     <Authors>Heisenberg</Authors>
     <Description>What a product serves its assistant agent over MCP with: stateless Streamable HTTP at /mcp, the agent's definition (instructions, settings, tools, skills, the mount of its files), the hidden storage tools the harness's file tools read and write that mount through, bearer validation through TheKrystalShip.Auth.Sessions for a person's token and the assistant's own, permission asks and questions as elicitations with sealed request state, changes with their undo, and a source generator that turns declared tools into server tools built with the product's own JSON context.</Description>
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>

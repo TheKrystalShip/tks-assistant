@@ -997,6 +997,8 @@ and the person's time zone, so the product's own journal records them. A result 
   count of sections (passages) when the server gave none.
 - **`refused`** marks an `isError` result as a refusal on a rule (the person may not do it), which the loop guard does not
   count as a failure of the tool. A server sets it by refusing with `ToolRefusal`.
+- **`overWithin`**, in seconds, says that the result shows something under way that is over, or has gone wrong, by then: a
+  server that is starting. A monitor of the call that was given no length ends then and tells the person so (§5.8).
 - **`terminate`** ends the turn after the round the call belongs to, once every result of the round sets
   it. A round with one result that does not keeps the turn going. A turn ended this way finishes with
   `turn.final` carrying whatever reply text was written, which may be empty.
@@ -1052,7 +1054,7 @@ permission `monitor`, its pattern the source (`clock`, `poll`, `event`), with `a
 - **A time that passed while nothing could fire it** fires once, late, and the wake says when it was due; the times a
   repeating one missed collapse into that wake. A monitor whose agent has no profile yet, or whose person the agent's header
   source refuses (§3.3), waits the same way, and nothing is recorded meanwhile.
-- **An end.** Without `for` a call is watched for `Harness:Monitor:DefaultPollFor` and one event for
+- **An end.** Without `for` a call is watched for `Harness:Monitor:DefaultPollFor`, or for the `overWithin` of its first result when that is sooner (§6), and one event for
   `Harness:Monitor:LongestPollFor`, and the result says so; an event watched every time stands until it is stopped. A
   monitor past its end looks once more before it ends, and wakes as fired when that look meets `until`. Unless it repeats, its
   end is told: a change that last look found is quoted, a look that failed leaves it unknown whether it happened, and

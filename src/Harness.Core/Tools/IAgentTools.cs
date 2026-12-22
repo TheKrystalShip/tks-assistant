@@ -128,6 +128,9 @@ public sealed record AgentCallResult
 
     public AgentChange? Change { get; init; }
 
+    /// <summary>How soon what the result shows under way is over, or has gone wrong; null when nothing is, or the server does not say.</summary>
+    public TimeSpan? OverWithin { get; init; }
+
     /// <summary>A question the tool put to the person in place of a result.</summary>
     public ToolAsk? Question { get; init; }
 

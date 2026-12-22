@@ -30,7 +30,11 @@ internal sealed record MonitorScope(
 }
 
 /// <summary>What one call of a monitored tool answered: its text, and whether it failed.</summary>
-public sealed record MonitorRead(string Text, bool IsError);
+public sealed record MonitorRead(string Text, bool IsError)
+{
+    /// <summary>How soon what the look shows under way is over, or has gone wrong, when the tool says.</summary>
+    public TimeSpan? OverWithin { get; init; }
+}
 
 /// <summary>A poll that is due: the read tool a host calls as the person, and the monitor its answer goes back to.</summary>
 public sealed record MonitorPoll
@@ -326,8 +330,7 @@ public sealed class MonitorBook
                 return AgentCallResult.Failure("until is a regular expression for the result text; leave it out to be woken when the result changes.");
             if (matches is not null && !MonitorForms.ValidPattern(matches))
                 return AgentCallResult.Failure("until is not a valid regular expression.");
-            var watchFor = forSpan ?? _options.DefaultPollFor;
-            if (watchFor > _options.LongestPollFor)
+            if (forSpan > _options.LongestPollFor)
                 return AgentCallResult.Failure($"for is at most {ClockTimes.Span(_options.LongestPollFor)} for a tool.");
 
             var arguments = Declared(found.Parameters, ObjectOf(args.Arguments) ?? Empty, out var strays);
@@ -337,6 +340,8 @@ public sealed class MonitorBook
             var first = await check(tool, arguments, cancellationToken);
             if (first.IsError)
                 return AgentCallResult.Failure($"The first call of {tool} failed, so nothing is watched:\n{Cut(first.Text, 600)}");
+            // A tool that shows something under way knows when it ought to be over: a server that has not started by then will not.
+            var watchFor = forSpan ?? (first.OverWithin is { } over && over < _options.DefaultPollFor ? over : _options.DefaultPollFor);
 
             record = record with
             {

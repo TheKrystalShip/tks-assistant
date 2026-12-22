@@ -30,8 +30,12 @@ public sealed partial class ListRecipesTool : AgentTool<ListRecipesArgs>
 [Description("Says how many recipes the book holds. Asks nobody anything.")]
 public sealed partial class RecipeCountTool : AgentTool<RecipeCountArgs>
 {
-    protected override ValueTask<ToolOutcome> RunAsync(RecipeCountArgs args, ToolContext context) =>
-        ValueTask.FromResult(ToolOutcome.Text($"The book holds {context.Services.GetRequiredService<SampleWorld>().Count()} recipes."));
+    protected override ValueTask<ToolOutcome> RunAsync(RecipeCountArgs args, ToolContext context)
+    {
+        var world = context.Services.GetRequiredService<SampleWorld>();
+        var count = ToolOutcome.Text($"The book holds {world.Count()} recipes.");
+        return ValueTask.FromResult(world.Copying is { } time ? count.UnderWayFor(time) : count);
+    }
 }
 
 [AgentTool("cooking_notes", ToolClass.Read, Title = "Notes on {dish}")]

@@ -10,7 +10,7 @@ a heading names the package it belongs to.
   0.32, and the model said a thing was done with nothing called. A prompt that goes back past the sliding window is read again
   instead. KGSM's suite passes 77 of 85 either way, reads 335,000 prompt tokens for 171,000 and takes 596 s for 525 s.
 
-## TheKrystalShip.Harness 19.1.0, Harness.Native 14.1.0, Llm 32.1.0, Agent 12.1.0: a change claimed is asked for, and a monitor ends with a word
+## TheKrystalShip.Harness 19.1.0, Harness.Native 14.1.0, Llm 32.1.0, Agent 12.1.0, Agent.Mcp.Core 1.4.0, Agent.Mcp 3.6.0: a change claimed is asked for, and a monitor ends with a word
 
 - **"I've added it" in a conversation that holds no change is sent back to be done**, then corrected
   (`UnmadeChangeClaim.OwnIn`, `MeasuredValues.NoteEarlierChange`). A turn that called no tool that makes changes was held only
@@ -30,6 +30,8 @@ a heading names the package it belongs to.
   required property that declares a default is that default when it is left out, for every tool. A time written to come again
   does, whatever `repeat` says.
 - **A call is watched for a day** when no length is given, where it was an hour (`Harness:Monitor:DefaultPollFor`).
+- **A tool says how soon what it shows under way is over** (`ToolOutcome.UnderWayFor`, `overWithin` in the result's `_meta`), and a
+  monitor of it without a length ends then: a server that has not started within the hour is told of then, not after a day.
 - Words written after a call are set aside; a `stop` naming a monitor of another tool, beside something new to watch, leaves that monitor standing.
 - `monitor`'s answer says what a change that is not the awaited one does, and no longer proposes an `until`.
 - **The follow-up check** finds an act promised for when something happens: "I'll read out each step as you move to it".

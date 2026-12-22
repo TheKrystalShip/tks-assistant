@@ -97,6 +97,12 @@ public sealed record ResultMeta
 
     /// <summary>Whether the failure is a refusal on a rule (the person may not do it), which the harness does not count as a failure of the tool.</summary>
     public bool? Refused { get; init; }
+
+    /// <summary>
+    /// The seconds within which what the result shows under way is over, or has gone wrong: a server that is starting. A monitor of the call
+    /// that was given no length watches so long.
+    /// </summary>
+    public int? OverWithin { get; init; }
 }
 
 /// <summary>

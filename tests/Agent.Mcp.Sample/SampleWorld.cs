@@ -3,6 +3,9 @@ namespace TheKrystalShip.Agent.Mcp.Sample;
 /// <summary>The recipe book the sample's tools work on, and a record of what they changed.</summary>
 public sealed class SampleWorld(AgentEventHub events)
 {
+    /// <summary>How soon a copying of recipes into the book is over, while one runs.</summary>
+    public TimeSpan? Copying { get; set; }
+
     private readonly object _gate = new();
     private readonly List<(long Seq, string Recipe, string Cook)> _kitchenLog = [];
     private readonly Dictionary<string, Recipe> _recipes = new(StringComparer.Ordinal)

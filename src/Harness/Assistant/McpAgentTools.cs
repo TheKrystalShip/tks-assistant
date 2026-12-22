@@ -362,6 +362,7 @@ internal sealed class McpAgentTools(
             Card = meta?.Card,
             Outcome = meta?.Outcome,
             Terminate = meta?.Terminate == true,
+            OverWithin = meta?.OverWithin is > 0 and var over && result.IsError != true ? TimeSpan.FromSeconds(over) : null,
             Knowledge = meta?.Knowledge is { Subject.Length: > 0 } knowledge && result.IsError != true
                 ? new AgentKnowledgeReference(knowledge.Subject, knowledge.About, knowledge.Replace, knowledge.Missing)
                 : null,
