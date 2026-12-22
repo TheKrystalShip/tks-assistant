@@ -7,6 +7,7 @@ using Microsoft.Extensions.Options;
 using TheKrystalShip.Llm.Backends.Scheduling;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
+using TheKrystalShip.Llm.Profiles;
 
 namespace TheKrystalShip.Llm.Backends.LiteRtLm;
 
@@ -39,13 +40,18 @@ namespace TheKrystalShip.Llm.Backends.LiteRtLm;
 /// The engine has no way to forbid calls, so a request whose tool choice is <c>none</c> keeps the model's
 /// text and leaves its calls out.
 /// </para>
+/// <para>
+/// The engine takes its sampling when a conversation opens, so it is the model profile's for every request; a request's
+/// own is not sent.
+/// </para>
 /// </summary>
 public sealed class LiteRtLmClient(
     ILiteRtLmEngine engine,
     ILlmContextWindow window,
     IOptions<SchedulerOptions> scheduler,
     ILogger<LiteRtLmClient> logger,
-    LiteRtLmHeld? held = null) : ILlmClient
+    LiteRtLmHeld? held = null,
+    ModelProfileSource? model = null) : ILlmClient
 {
     private readonly LiteRtLmHeld _ledger = held ?? new LiteRtLmHeld();
 
@@ -61,6 +67,7 @@ public sealed class LiteRtLmClient(
     private string? _system;
     private IReadOnlyList<LiteRtLmTool>? _tools;
     private List<LlmMessage>? _held;
+    private bool _withoutThinking;
 
     // The turn the engine holds last, as the next turn's history will replay what came before it: the history before
     // the turn, as the request replayed it, and the turn's first message as it was sent.
@@ -107,6 +114,14 @@ public sealed class LiteRtLmClient(
         {
             var (system, history) = LiteRtLmWire.Split(messages);
             var declared = (tools ?? []).Select(LiteRtLmWire.Declaration).ToList();
+            var withoutThinking = options?.WithoutThinking == true;
+            if (withoutThinking != _withoutThinking)
+            {
+                // The engine takes the choice when a conversation opens, so the open one cannot go on.
+                _held = null;
+                _withoutThinking = withoutThinking;
+            }
+
             if (options?.WarmsConversation == true && history is [.., { Role: LlmRole.User } placeholder]
                 && placeholder.Content == scheduler.Value.WarmupMessage)
             {
@@ -305,12 +320,16 @@ public sealed class LiteRtLmClient(
         logger.LogInformation(
             "Opening the engine's conversation with {Messages} messages and {Tools} tools{Prefill}",
             messages.Count, tools.Count, prefill ? ", read now" : "");
-        await engine.OpenAsync(new LiteRtLmConversation(system, tools, messages, prefill), cancellationToken);
+        await engine.OpenAsync(new LiteRtLmConversation(system, tools, messages, prefill, Sampling(), _withoutThinking), cancellationToken);
         _system = system;
         _tools = tools;
         _held = [.. initial];
         _ledger.Open(system, tools, initial);
     }
+
+    // The profile's sampling, when it names all of it; otherwise the engine keeps its own.
+    private LiteRtLmSampling? Sampling() =>
+        model?.Profile is { TopK: { } topK, TopP: { } topP } profile ? new LiteRtLmSampling(topK, topP, profile.Temperature) : null;
 
     // How many messages from the end make the last message the engine is sent: the results that follow one
     // model message's calls go as one message.

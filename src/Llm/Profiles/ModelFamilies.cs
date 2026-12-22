@@ -80,7 +80,10 @@ public static class ModelFamilies
                 LlamaCpp = new DialectSettings { SchemaProjection = Gemma4NativeSchemaProjection.ProjectionName },
             },
             // The phone's model: the 12B's rules cost it suite cases its own short prompt passes.
-            ["e2b"] = new() { BasePrompt = "base.gemma4-e2b.md" },
+            // It takes the likeliest token, as Google's own app has it do with tools (AI Edge Gallery, Agent Chat), and not the
+            // family's top-k: measured over Pocket's 262 cases, 186 pass at 1 and 164 at 64, where replies to English also
+            // came in other languages.
+            ["e2b"] = new() { BasePrompt = "base.gemma4-e2b.md", TopK = 1 },
         });
 
     /// <summary>

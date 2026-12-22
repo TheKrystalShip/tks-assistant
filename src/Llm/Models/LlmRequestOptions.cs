@@ -13,6 +13,13 @@ public sealed record LlmRequestOptions
     /// </summary>
     public bool? Think { get; init; }
 
+    /// <summary>
+    /// The answer is the harness's own work, not a reply to the person, so the model does not reason even where the host
+    /// holds the person's choice of reasoning itself (a LiteRT-LM engine's host, which <see cref="Think"/> does not reach).
+    /// A short answer would otherwise be spent on the reasoning.
+    /// </summary>
+    public bool WithoutThinking { get; init; }
+
     /// <summary>Sampling temperature. Unset reads the model profile's (<see cref="Profiles.ModelProfile.Temperature"/>).</summary>
     public double? Temperature { get; init; }
 

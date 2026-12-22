@@ -14,6 +14,7 @@ using TheKrystalShip.Llm.Backends.Scheduling;
 using TheKrystalShip.Llm.Extensions;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
+using TheKrystalShip.Llm.Profiles;
 
 namespace TheKrystalShip.Llm.Tests;
 
@@ -416,11 +417,41 @@ public sealed class LiteRtLmClientTests
         engine.Sent[0].Images.Should().ContainSingle().Which.Bytes.Should().Equal(1, 2, 3);
     }
 
+    [Theory]
+    [InlineData("gemma4", "e2b", true)]
+    [InlineData(null, null, false)]
+    public async Task AConversation_OpensWithTheProfilesSampling_OrNoneWhenTheProfileDoesNotNameItAll(string? family, string? variant, bool named)
+    {
+        var engine = new ScriptedEngine(Answer.Text("Hello."));
+        var model = ModelProfileSource.Declared(family, variant, LlmProvider.LiteRtLm);
+        var client = new LiteRtLmClient(
+            engine, new FixedWindow(8192), Options.Create(new SchedulerOptions()), NullLogger<LiteRtLmClient>.Instance, model: model);
+
+        await Stream(client, [LlmMessage.System("S"), LlmMessage.User("hi")]);
+
+        engine.Opens.Should().ContainSingle().Which.Sampling.Should().Be(
+            named ? new LiteRtLmSampling(model.Profile.TopK!.Value, model.Profile.TopP!.Value, model.Profile.Temperature) : null);
+    }
+
+    [Fact]
+    public async Task ARequestWithoutThinking_OpensItsOwnConversation_AndTheNextTurnOpensOneThatMayThink()
+    {
+        var engine = new ScriptedEngine(Answer.Text("One."), Answer.Text("Two."), Answer.Text("Three."));
+        var client = Client(engine);
+        IReadOnlyList<LlmMessage> request = [LlmMessage.System("S"), LlmMessage.User("hi")];
+
+        await Stream(client, request);
+        await Stream(client, [.. request, LlmMessage.Assistant("One."), LlmMessage.User("and?")], options: new LlmRequestOptions { WithoutThinking = true });
+        await Stream(client, [.. request, LlmMessage.Assistant("One."), LlmMessage.User("and?"), LlmMessage.Assistant("Two."), LlmMessage.User("so?")]);
+
+        engine.Opens.Select(o => o.WithoutThinking).Should().Equal(false, true, false);
+    }
+
     [Fact]
     public void TheEnginesRecords_RoundTripThroughTheirRegisteredContext()
     {
         var conversation = new LiteRtLmConversation("S", [new LiteRtLmTool("t", "d", """{"type":"object"}""")],
-            [new LiteRtLmMessage(LiteRtLmMessage.Model, "x", ToolCalls: [new LiteRtLmToolCall("t", "{}")])]);
+            [new LiteRtLmMessage(LiteRtLmMessage.Model, "x", ToolCalls: [new LiteRtLmToolCall("t", "{}")])], Sampling: new LiteRtLmSampling(64, 0.95, 1.0));
         var chunk = new LiteRtLmChunk(Done: true, PromptTokens: 3, ResponseTokens: 1);
 
         var json = JsonSerializer.Serialize(conversation, LiteRtLmJsonContext.Default.LiteRtLmConversation);

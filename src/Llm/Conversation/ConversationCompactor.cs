@@ -209,7 +209,7 @@ public sealed class ConversationCompactor : IConversationCompactor
         {
             var response = await _scheduler.ChatAsync(
                 family, request, tools: null,
-                new LlmRequestOptions { Think = false, MaxTokens = SummaryTokens(window) },
+                new LlmRequestOptions { Think = false, WithoutThinking = true, MaxTokens = SummaryTokens(window) },
                 cancellationToken);
             if (response.IsFailure)
                 return Result.Failure<string>(response.Error!);

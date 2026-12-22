@@ -66,13 +66,22 @@ public sealed record LiteRtLmRendering(string? Text = null, string? Error = null
 /// <summary>
 /// A conversation as it opens: the system instruction, the tools declared, the history it starts with. With
 /// <paramref name="Prefill"/> the engine reads all of it as it opens, so the next message is read alone; without, it
-/// reads it with the next message.
+/// reads it with the next message. <paramref name="Sampling"/> is how its answers are sampled; null leaves the engine's own. With
+/// <paramref name="WithoutThinking"/> the model does not reason in it, whatever the person chose.
 /// </summary>
 public sealed record LiteRtLmConversation(
     string SystemInstruction,
     IReadOnlyList<LiteRtLmTool> Tools,
     IReadOnlyList<LiteRtLmMessage> Messages,
-    bool Prefill = false);
+    bool Prefill = false,
+    LiteRtLmSampling? Sampling = null,
+    bool WithoutThinking = false);
+
+/// <summary>
+/// How the engine picks each token, for as long as the conversation is open. An engine given none falls back to a top-k
+/// of 1 when the model file names none, which always takes the likeliest token.
+/// </summary>
+public sealed record LiteRtLmSampling(int TopK, double TopP, double Temperature);
 
 /// <summary>A tool as the engine declares it: <paramref name="ParametersJson"/> is its parameters' JSON Schema.</summary>
 public sealed record LiteRtLmTool(string Name, string Description, string ParametersJson);

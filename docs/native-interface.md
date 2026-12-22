@@ -236,7 +236,9 @@ typedef struct {
 `open` gives the conversation to hold: its `systemInstruction`, `tools` and `messages`, and `prefill`. With `prefill`
 true the engine reads all of it as it opens, so the next `send` reads only its own message; the harness sets it on a
 warm-up (`conversations.warm`), which is the one open made ahead of a send. With `prefill` false the engine reads the
-conversation with the next message.
+conversation with the next message. `sampling` is the top-k, top-p and temperature its answers are sampled with; absent, the
+engine keeps its own. With `withoutThinking` true the model does not reason in the conversation, whatever the person chose: the
+harness sets it on its own work, such as a summary, whose few tokens the reasoning would take.
 
 `describe` says what the engine reads with: the path of the model file it loaded (whose tokenizer counts the
 prompt's tokens), a fingerprint that changes with the model and the reasoning choice, which change the text a

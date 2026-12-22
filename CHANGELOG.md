@@ -3,6 +3,16 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 18.6.0, Harness.Native 13.13.0, Llm 31.9.0: a LiteRT-LM engine takes the profile's sampling and a request's "without thinking"
+
+- **A summary is written without reasoning on a phone too** (`LlmRequestOptions.WithoutThinking`, `LiteRtLmConversation.WithoutThinking`).
+  The app's host holds the person's choice of reasoning, which the request did not reach, so with it on the summary's tokens went
+  to the reasoning and compaction failed with an empty summary.
+- **The engine is given the profile's sampling** (`LiteRtLmConversation.Sampling`) when the profile names all of it. It was left to
+  the engine's own.
+- **Gemma 4 E2B samples at a top-k of 1**, what the engine fell back to. Over Pocket's 262 cases, 186 passed at 1 and 164 at the
+  family's 64 without reasoning, 177 and 165 with it, and replies to English came in other languages far more often at 64.
+
 ## TheKrystalShip.Harness 18.5.0, Harness.Native 13.12.0: a first call that would put a question names the skill
 
 - A skill's tool called before its skill is loaded is answered with the skill to load when the tool would put a question to
