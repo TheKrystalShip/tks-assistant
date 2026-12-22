@@ -178,4 +178,18 @@ public sealed class SuiteChecksTests
             "turn 2: server_status must not be called; called: server_status");
         verdict.ToolChoice.Should().BeFalse();
     }
+
+    [Theory]
+    [InlineData("[SILENT]", "read", true)]
+    [InlineData("[SILENT]", null, false)]
+    [InlineData("[SILENT]", "reversible", false)]
+    [InlineData("[SILENT]", "write", false)]
+    [InlineData("One is left.", "read", false)]
+    public void A_wake_leaves_no_trace_when_it_is_silent_and_calls_nothing_that_changes(string reply, string? toolClass, bool none)
+    {
+        var turn = new TurnResult { Reply = reply };
+        turn.Calls.Add(new CallRecord { Tool = "a_tool", Class = toolClass });
+
+        turn.LeftNoTrace.Should().Be(none);
+    }
 }

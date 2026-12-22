@@ -84,6 +84,9 @@ public sealed record MonitorRecord
     /// <summary>What the wake asks the assistant to do; empty for the description alone.</summary>
     public string Prompt { get; init; } = "";
 
+    /// <summary>The person's message it was made for, cut to <see cref="AskedChars"/>; empty when none is known.</summary>
+    public string Asked { get; init; } = "";
+
     /// <summary>One of <see cref="MonitorSources"/>.</summary>
     public required string Source { get; init; }
 
@@ -134,6 +137,9 @@ public sealed record MonitorRecord
     /// <summary>How many times a poll has read its tool.</summary>
     public int Checks { get; init; }
 
+    /// <summary>How many wakes it has put in its conversation's inbox; <see cref="Runs"/> keeps the latest alone.</summary>
+    public int Wakes { get; init; }
+
     /// <summary>The event server's cursor after the last read.</summary>
     public string? Cursor { get; init; }
 
@@ -151,6 +157,9 @@ public sealed record MonitorRecord
 
     /// <summary>The most characters of a result a monitor keeps and quotes.</summary>
     public const int ResultChars = 4000;
+
+    /// <summary>The most characters of the person's message a monitor keeps.</summary>
+    public const int AskedChars = 600;
 
     /// <summary>The most characters of a result a monitor keeps, which the next look is compared with.</summary>
     public const int KeptChars = 32_000;

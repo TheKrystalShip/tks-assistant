@@ -12,9 +12,11 @@ namespace TheKrystalShip.Agent.Replies;
 /// from the request as readily as it makes the monitor, and the person then waits for a message that never comes.
 /// </para>
 /// <para>
-/// <b>Only a promise to tell or watch later is caught,</b> and only while no monitor stands in the conversation. A promise
-/// to look now ("I'll check the logs") is the deferred-look check's, and what the person may do ("let me know if...") is
-/// no promise of the assistant's.
+/// <b>Only a promise to tell, watch or act later is caught,</b> and only while no monitor stands in the conversation. An act is
+/// promised for later when it hangs on something that happens outside the conversation ("I'll read each step as you move to
+/// it"); one that hangs on the person's next words ("I'll import it once you confirm") is not, since those words start a turn.
+/// A promise to look now ("I'll check the logs") is the deferred-look check's, and what the person may do ("let me know
+/// if...") is no promise of the assistant's.
 /// </para>
 /// </remarks>
 public static partial class UnbackedFollowUp
@@ -54,6 +56,27 @@ public static partial class UnbackedFollowUp
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex GoingOn();
 
+    // What a clause hangs on when the person's next message brings it: their words, their choice or their wish.
+    private const string Spoken =
+        @"(?:confirm|tell|told|say|said|let\s+me|give|given|gave|share|send|sent|provide|repl|respond|answer|ask|approve|allow|agree|accept|"
+        + @"decide|choose|chose|pick|select|specif|name|want|wish|like|prefer|need|ready\s+to|if\s+you|you(?:'re|\s+are)\s+ready)";
+
+    private const string Happens =
+        @"(?:once|when|whenever|as\s+soon\s+as|the\s+moment|(?:each|every)\s+time)\s+(?:you|he|she|they|it|the|that|your|there|everyone|everything)(?:'\w+)?\b";
+
+    private const string NotSpoken = @"(?![^.!?\n]*\b" + Spoken + ")";
+
+    private const string Will = @"\b(?:I|we)(?:'ll|\s+will)\s+(?!not\b|never\b)";
+
+    // An act tied to what happens later, said before it or after it, or a wait for it.
+    [GeneratedRegex(
+        Will + @"[^.!?\n]{1,120}?\b" + NotSpoken + "(?:" + Happens + @"|as\s+you\s+(?:move|go|reach|get|progress|finish|start|step|work))"
+        + "|" + Will + NotSpoken + @"[^.!?\n]{1,60}?\b(?:each|every)\s+(?:new|next)\b"
+        + "|" + Will + NotSpoken + @"wait\s+(?:for|until)\b"
+        + @"|\b" + NotSpoken + Happens + @"[^.!?\n]{1,120}?,?\s+" + Will,
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ActLater();
+
     [GeneratedRegex(@"`[^`\n]*`")]
     private static partial Regex CodeSpan();
 
@@ -61,7 +84,9 @@ public static partial class UnbackedFollowUp
     public static string? In(string reply)
     {
         var prose = CodeSpan().Replace(reply.Replace('’', '\''), "");
-        var match = Promise().Match(prose) is { Success: true } promised ? promised : GoingOn().Match(prose);
-        return match.Success ? match.Value : null;
+        foreach (var form in (Regex[])[Promise(), GoingOn(), ActLater()])
+            if (form.Match(prose) is { Success: true } match)
+                return match.Value;
+        return null;
     }
 }

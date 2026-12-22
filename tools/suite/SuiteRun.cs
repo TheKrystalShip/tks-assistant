@@ -59,6 +59,8 @@ public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeHeaderSource
         outcome.NotOffered.AddRange(SuiteCases.ExpectedTools(spec).Where(tool => !harness.Offers(tool)));
         if (outcome.NotOffered.Count > 0)
             return outcome;
+        // What an earlier case left standing would be in this one's reminder, for the model to read and stop.
+        await harness.StopMonitorsAsync(loaded.Subject, cancellationToken);
 
         using var client = harness.Client();
         var conversation = $"{ConversationPrefix}{spec.Id}-{runId}";
@@ -119,8 +121,8 @@ public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeHeaderSource
         var step = new TurnResult { Say = $"(time passes: {after})" };
         var at = DateTimeOffset.UtcNow + passed;
         var held = await harness.RunMonitorsAsync(subject, conversation, at, known, cancellationToken);
-        step.Woke = held.Count > 0;
         var replies = new List<string>();
+        var silent = 0;
         foreach (var (messageId, inputId) in held)
         {
             var request = new TurnRequest
@@ -148,8 +150,11 @@ public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeHeaderSource
             step.PromptTokens = woken.PromptTokens ?? step.PromptTokens;
             step.CachedTokens = woken.CachedTokens ?? step.CachedTokens;
             step.ResponseTokens = woken.ResponseTokens ?? step.ResponseTokens;
-            if (woken.Reply.Length > 0)
+            // The silence marker is recorded and sent to nobody: it is no reply.
+            if (woken.Reply.Length > 0 && !TheKrystalShip.Harness.Turns.SilentReply.Is(woken.Reply))
                 replies.Add(woken.Reply);
+            if (woken.LeftNoTrace)
+                silent++;
             if (woken.Error is not null)
             {
                 step.Error = woken.Error;
@@ -158,6 +163,9 @@ public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeHeaderSource
         }
 
         step.Reply = string.Join("\n\n", replies);
+        step.Woke = held.Count > silent;
+        if (silent > 0)
+            step.Say += $"\n({silent} silent: the person was told nothing and nothing changed)";
         return step;
     }
 

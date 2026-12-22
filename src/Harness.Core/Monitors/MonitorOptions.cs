@@ -16,7 +16,7 @@ public sealed class MonitorOptions
     public TimeSpan MaximumPoll { get; set; } = TimeSpan.FromMinutes(5);
 
     /// <summary>How long a monitor of a tool watches when the model gives no <c>for</c>.</summary>
-    public TimeSpan DefaultPollFor { get; set; } = TimeSpan.FromHours(1);
+    public TimeSpan DefaultPollFor { get; set; } = TimeSpan.FromDays(1);
 
     /// <summary>
     /// The longest <c>for</c> a monitor of a tool takes, and how long one that waits for one event watches when the model gives

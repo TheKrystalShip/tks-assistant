@@ -10,13 +10,31 @@ a heading names the package it belongs to.
   0.32, and the model said a thing was done with nothing called. A prompt that goes back past the sliding window is read again
   instead. KGSM's suite passes 77 of 85 either way, reads 335,000 prompt tokens for 171,000 and takes 596 s for 525 s.
 
-## TheKrystalShip.Harness 19.1.0, Harness.Native 14.1.0, Agent 12.1.0: a change claimed with nothing called is asked for
+## TheKrystalShip.Harness 19.1.0, Harness.Native 14.1.0, Llm 32.1.0, Agent 12.1.0: a change claimed is asked for, and a monitor ends with a word
 
 - **"I've added it" in a conversation that holds no change is sent back to be done**, then corrected
   (`UnmadeChangeClaim.OwnIn`, `MeasuredValues.NoteEarlierChange`). A turn that called no tool that makes changes was held only
   to a claim worded as made just now. Over 4,645 recorded turns of the behaviour suites it sends back 23, each in a case that
   failed. A conversation with an earlier change, a summary, a branch or a wake is held as before,
   and so is a reply that carries the text it reworked.
+- **A monitor that woke for a change with nothing to tell still says when its time runs out.** Its silent wake was recorded as a
+  second one, which shifted the ids of the wakes after it, and it ended without a word. A change its last look finds is told
+  as the time running out.
+- **Every wake has an id of its own** (`MonitorRecord.Wakes`). It was counted from the last 20 runs, so from the 22nd wake on
+  they shared one and were not held.
+- **A length of time in a result is no change**: `20 minutes left` and `up 3 hours` count by themselves, and woke the
+  conversation each minute.
+- **A wake carries the person's words the monitor was made for** (`MonitorRecord.Asked`), and a reminder made without a note is
+  told from them.
+- **`repeat` takes the place of `once`** in `monitor`'s arguments, and the model is asked for it each time; `once` is still read. A
+  required property that declares a default is that default when it is left out, for every tool. A time written to come again
+  does, whatever `repeat` says.
+- **A call is watched for a day** when no length is given, where it was an hour (`Harness:Monitor:DefaultPollFor`).
+- Words written after a call are set aside; a `stop` naming a monitor of another tool, beside something new to watch, leaves that monitor standing.
+- `monitor`'s answer says what a change that is not the awaited one does, and no longer proposes an `until`.
+- **The follow-up check** finds an act promised for when something happens: "I'll read out each step as you move to it".
+- The behaviour suite stops the person's monitors before each case, and a wake answered with silence that
+  changed nothing does not count as woken.
 
 ## TheKrystalShip.Harness 19.0.0, Harness.Native 14.0.0, Llm 32.0.0, Agent 12.0.0, Agent.Contracts 12.0.0, Front 4.0.0: one tool for later, and a skill loads itself
 

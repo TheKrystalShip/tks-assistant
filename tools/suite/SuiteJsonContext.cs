@@ -15,7 +15,7 @@ public sealed record AdmittedData(string TurnId);
 
 public sealed record TextData(string Text);
 
-public sealed record ToolStartedData(string CallId, string Tool, RawJson? Arguments);
+public sealed record ToolStartedData(string CallId, string Tool, RawJson? Arguments, string? Class = null);
 
 public sealed record ToolEndedData(string CallId, string Tool, string Text, RawJson? Card);
 

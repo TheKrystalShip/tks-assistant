@@ -193,6 +193,7 @@ public sealed class TurnFolder(TurnResult result, int order)
                     CallId = started.CallId,
                     Tool = started.Tool,
                     Arguments = started.Arguments?.Text ?? "{}",
+                    Class = started.Class,
                     Order = _order++,
                 });
                 break;

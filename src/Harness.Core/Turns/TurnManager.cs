@@ -1208,7 +1208,11 @@ internal sealed class TurnManager : IDisposable
                     .SelectMany(e => e.Turn?.Tools ?? []),
                 resumed?.Rounds.SelectMany(r => r.Results) ?? [], registered.Profile.Mount?.Path),
             Monitors,
-            new Monitors.MonitorScope(turn.Plugin, request.Person.Subject, request.Person.DisplayName, request.ConversationId, registered.Profile, zone));
+            new Monitors.MonitorScope(turn.Plugin, request.Person.Subject, request.Person.DisplayName, request.ConversationId, registered.Profile, zone)
+            {
+                Asked = turn.Source is null ? request.Prompt : null,
+                WokenBy = turn.Source is { Kind: InputSources.Monitor } waking ? waking.Id : null,
+            });
         // What a reply's claim of a change is held against: the agent's tools and the harness's own, declared or bridged.
         var counted = new HashSet<string>(holds, StringComparer.Ordinal);
         foreach (var tool in DeferredBaseTools.For(registered.Profile).Where(t => t.Kind is ToolClasses.Write or ToolClasses.Reversible))
