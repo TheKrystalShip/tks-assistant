@@ -437,7 +437,7 @@ public sealed class ContextFitter
 
     /// <summary>Whether a tool message holds what is not a reading of anything, and stays whole.</summary>
     private static bool Kept(LlmMessage message) =>
-        message.ToolName is { } named && ModelContextProjection.ReplaysResult(named);
+        message.HoldsSkill || message.ToolName is { } named && ModelContextProjection.ReplaysResult(named);
 
     private const string AccountWords = " chars result";
 

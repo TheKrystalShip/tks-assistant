@@ -50,9 +50,37 @@ internal sealed class AgentToolDispatcher(
 {
     public async Task<ToolOutput> ExecuteAsync(LlmToolCall call, CancellationToken cancellationToken = default)
     {
-        // A deferred tool is refused before it runs, the harness's own as well as the agent's.
         if (baseTools.RefusalFor(call.Name) is { } refusal)
-            return await AnswerBeforeAskAsync(call, cancellationToken) ?? ToolOutput.Failure(refusal) with { Refused = true };
+            return ToolOutput.Failure(refusal) with { Refused = true };
+
+        // A skill's tool called before its skill, the harness's own as well as the agent's: the harness knows which skill the
+        // call needs, so it loads it. A reading runs at once; a change waits for a call made with the steps read.
+        if (baseTools.SkillsBefore(call.Name) is { Count: > 0 } skills)
+        {
+            if (OnlyReads(call.Name.Name))
+            {
+                baseTools.BringIn(call.Name);
+                var read = await RunCallAsync(call, cancellationToken);
+                return read with { Skill = baseTools.LoadFor(skills) };
+            }
+
+            if (await AnswerBeforeAskAsync(call, cancellationToken) is not { } answered)
+                return baseTools.HeldBack(call.Name, skills);
+            if (!answered.IsError)
+                baseTools.BringIn(call.Name);
+            return answered;
+        }
+
+        return await RunCallAsync(call, cancellationToken);
+    }
+
+    // Whether a call of the tool only reads, and asks the person nothing: the agent's own, or one of the harness's.
+    private bool OnlyReads(string tool) =>
+        !AsksFirst(tool)
+        && (Reads(tool) || HarnessSkills.DeferredBaseTools(turn.Profile.Profile).Any(t => t.Name == tool && t.Kind == ToolClasses.Read));
+
+    private async Task<ToolOutput> RunCallAsync(LlmToolCall call, CancellationToken cancellationToken)
+    {
         if (BaseToolHost.Handles(call.Name))
         {
             // Once the conversation has read a memory entry whole, or a photo or document of the person's, what it held may be
@@ -436,9 +464,6 @@ internal sealed class AgentToolDispatcher(
 
         if (session.Asked || result.Question is not null)
             return null;
-        if (result.IsError)
-            baseTools.Withhold(call.Name);
-
         var pending = turn.OpenCall(callId, call.Name.Name, call.Arguments, timeout, null, announce: false);
         _ = RunAsync(pending, _ => Task.FromResult(result), cancellationToken);
         return await WaitAsync(pending, cancellationToken, interrupts: false);

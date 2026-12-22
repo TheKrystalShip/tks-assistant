@@ -1311,7 +1311,11 @@ internal sealed class TurnManager : IDisposable
                 resumed?.Rounds.SelectMany(r => r.Results) ?? [], registered.Profile.Mount?.Path),
             Monitors,
             new Monitors.MonitorScope(turn.Plugin, request.Person.Subject, request.Person.DisplayName, request.ConversationId, registered.Profile, zone));
-        var dispatcher = new MeasuringToolDispatcher(plugin, changing.Contains);
+        // What a reply's claim of a change is held against: the agent's tools and the harness's own, declared or bridged.
+        var counted = new HashSet<string>(holds, StringComparer.Ordinal);
+        foreach (var tool in HarnessSkills.CronTools(registered.Profile).Where(t => t.Kind is ToolClasses.Write or ToolClasses.Reversible))
+            counted.Add(tool.Name);
+        var dispatcher = new MeasuringToolDispatcher(plugin, counted.Contains);
         // A bridge call refused before it ran tried the change its tool, or a skill named as its tool, makes: a reply that
         // says it was made is then held to that.
         var bridge = prompt.Bridged.Count == 0
@@ -1320,7 +1324,7 @@ internal sealed class TurnManager : IDisposable
                 prompt.Bridged, deferred.BridgeAnswer,
                 name =>
                 {
-                    if (changing.Contains(name) || deferred.SkillChanges(name, changing.Contains))
+                    if (counted.Contains(name) || deferred.SkillChanges(name, counted.Contains))
                         MeasuredValues.NoteChange(made: false);
                 });
 
@@ -1346,7 +1350,7 @@ internal sealed class TurnManager : IDisposable
         foreach (var done in resumed?.Rounds.SelectMany(r => r.Results) ?? [])
         {
             MeasuredValues.Note(done.Summary);
-            if (changing.Contains(done.Name.Name))
+            if (counted.Contains(done.Name.Name))
                 MeasuredValues.NoteChange(made: !done.IsError);
         }
 

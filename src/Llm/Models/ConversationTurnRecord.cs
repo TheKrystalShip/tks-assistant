@@ -76,7 +76,11 @@ public sealed record RecordedToolCall(
     int? ResultLimit = null,
     ToolPermission? Permission = null,
     int? Round = null,
-    JsonElement? Bridge = null);
+    JsonElement? Bridge = null)
+{
+    /// <summary>The skill loaded for the call, which <see cref="Read"/> ends with; null for most calls.</summary>
+    public LoadedSkill? Skill { get; init; }
+}
 
 /// <summary>
 /// The canonical, append-only record of one completed model↔tool turn — the per-turn <i>delta</i>

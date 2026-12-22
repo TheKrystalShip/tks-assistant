@@ -102,8 +102,9 @@ public sealed class SkillTools : IToolDispatcher
     [
         .. turns
             .SelectMany(turn => turn.Tools)
-            .Where(call => call.Name == Tool && !call.IsError)
-            .Select(call => WithoutAttachment(call.Summary)),
+            .Select(call => call.Skill?.Text ?? (call.Name == Tool && !call.IsError ? call.Summary : null))
+            .OfType<string>()
+            .Select(WithoutAttachment),
     ];
 
     private static string WithoutAttachment(string summary)
@@ -114,14 +115,14 @@ public sealed class SkillTools : IToolDispatcher
 
     /// <summary>
     /// The skill calls in <paramref name="turns"/> that loaded a skill's instructions, as the names of the
-    /// skills (a file of a skill is not one).
+    /// skills (a file of a skill is not one), and the skills the harness loaded for a call.
     /// </summary>
     public static IReadOnlyList<string> SkillsLoadedIn(IEnumerable<ConversationTurnRecord> turns) =>
     [
         .. turns
             .SelectMany(turn => turn.Tools)
-            .Where(call => call.Name == Tool && !call.IsError && ArgumentOf(call.Arguments, "file").Length == 0)
-            .Select(call => ArgumentOf(call.Arguments, "name"))
+            .Select(call => call.Skill?.Name
+                ?? (call.Name == Tool && !call.IsError && ArgumentOf(call.Arguments, "file").Length == 0 ? ArgumentOf(call.Arguments, "name") : ""))
             .Where(name => name.Length > 0),
     ];
 
@@ -137,6 +138,18 @@ public sealed class SkillTools : IToolDispatcher
             return Task.FromResult(ToolOutput.Failure($"'{call.Name}' is not a skill tool."));
 
         return Task.FromResult(Load(call.GetString("name")?.Trim(), call.GetString("file")?.Trim()));
+    }
+
+    /// <summary>
+    /// Loads <paramref name="name"/> for a call that needs it, as the model's own <c>skill</c> call would: its instructions
+    /// and what the host attaches. Null when the conversation holds them already, or no skill has the name.
+    /// </summary>
+    public LoadedSkill? LoadFor(string name)
+    {
+        if (!_skills.TryGetValue(name, out var skill))
+            return null;
+        var loaded = Load(skill.Name, null);
+        return loaded.Repeat ? null : new LoadedSkill(skill.Name, loaded.Summary);
     }
 
     private ToolOutput Load(string? name, string? file)

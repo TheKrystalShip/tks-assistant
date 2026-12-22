@@ -35,6 +35,14 @@ public static partial class UnmadeChangeClaim
         + "tried failed or the person said no to it. Write the reply again: say what was not done and why, in the words of "
         + "the results.";
 
+    /// <summary>
+    /// What the model is told when its reply claimed <paramref name="claim"/> and the change it tried was turned away before it
+    /// ran: the person still wants it, and no one refused it, so it is asked to do it.
+    /// </summary>
+    public static string NudgeForTurnedAway(string claim) =>
+        $"Your previous reply says it is done (\"{claim}\"), but nothing was done: your call was turned away before it ran. "
+        + "Do it now: call the tool that does what the person asked. If none does, say that it was not done.";
+
     /// <summary>The words of the first claim of a finished change in <paramref name="reply"/>, or null when it makes none.</summary>
     public static string? In(string reply)
     {

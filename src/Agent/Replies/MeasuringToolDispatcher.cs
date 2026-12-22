@@ -26,7 +26,7 @@ public sealed class MeasuringToolDispatcher(IToolDispatcher inner, Func<string, 
         if (output.Images is { Count: > 0 })
             MeasuredValues.NotePictures();
         if (changes?.Invoke(call.Name.Name) == true)
-            MeasuredValues.NoteChange(made: !output.IsError);
+            MeasuredValues.NoteChange(made: !output.IsError, output.TurnedAway);
         return output;
     }
 }

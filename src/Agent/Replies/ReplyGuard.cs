@@ -98,7 +98,7 @@ public static class ReplyChecks
     public static ReplyCheck UnmadeChange() => new(UnmadeChangeName, reply =>
     {
         if (MeasuredValues.NoChangeMade && UnmadeChangeClaim.In(reply) is { } claim)
-            return new ReplyFault(UnmadeChangeClaim.NudgeFor(claim), UnmadeChangeClaim.RetryNotice, UnmadeChangeClaim.Correction, claim);
+            return new ReplyFault(MeasuredValues.OnlyTurnedAway ? UnmadeChangeClaim.NudgeForTurnedAway(claim) : UnmadeChangeClaim.NudgeFor(claim), UnmadeChangeClaim.RetryNotice, UnmadeChangeClaim.Correction, claim);
 
         // A turn that called no change tool may describe a change an earlier turn made; only a change claimed as done now is false.
         return MeasuredValues.NoChangeTried && UnmadeChangeClaim.NowIn(reply) is { } now

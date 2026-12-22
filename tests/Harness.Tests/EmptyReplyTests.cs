@@ -13,8 +13,8 @@ public class EmptyReplyTests
     private static PluginProfile Profile() =>
         Profiles.Kgsm(Profiles.Tool("set_alarm", ToolClasses.Write), Profiles.Tool("get_status"));
 
-    // Answers every tool call the turn makes with "done", and reads the turn to its end.
-    private static async Task<List<Frame>> RunAsync(HarnessFixture fx, string hash)
+    // Answers every tool call the turn makes with the result, and reads the turn to its end.
+    private static async Task<List<Frame>> RunAsync(HarnessFixture fx, string hash, string result = "done")
     {
         await using var stream = await fx.OpenTurnAsync(hash, prompt: "remind me to put the bins out at nine");
         var frames = new List<Frame>();
@@ -25,7 +25,7 @@ public class EmptyReplyTests
             if (frame.Type == "turn.admitted")
                 turnId = frame.Str("turnId");
             if (frame.Type == FrameTypes.ToolCalled)
-                (await fx.PostResultAsync(turnId!, frame.Str("callId")!, new ToolResultPost { Text = "done" })).EnsureSuccessStatusCode();
+                (await fx.PostResultAsync(turnId!, frame.Str("callId")!, new ToolResultPost { Text = result })).EnsureSuccessStatusCode();
             if (frame.Type is FrameTypes.TurnFinal or "turn.error")
                 break;
         }
@@ -55,8 +55,10 @@ public class EmptyReplyTests
         requests[2].Options!.ToolChoice.Should().BeNull("the first ask leaves the tools, for a call still missing");
     }
 
-    [Fact]
-    public async Task A_turn_that_made_a_change_and_never_wrote_says_the_change_ran()
+    [Theory]
+    [InlineData("Set an alarm for 21:00. It rings once, today.\nAlarms set before stay on.", "I didn't manage to write my answer, but this was done:\nSet an alarm for 21:00. It rings once, today.")]
+    [InlineData("""{"alarm":"21:00"}""", "I didn't manage to write my answer, but the steps shown above ran: check them before asking again.")]
+    public async Task A_turn_that_made_a_change_and_never_wrote_says_what_was_done_or_that_it_ran(string result, string told)
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profile());
@@ -66,9 +68,9 @@ public class EmptyReplyTests
             Steps.Say(""),
             Steps.Say(""));
 
-        var frames = await RunAsync(fx, hash);
+        var frames = await RunAsync(fx, hash, result);
 
-        frames.Last().Str("text").Should().Be(new LlmAgentOptions().EmptyAfterChangeReply);
+        frames.Last().Str("text").Should().Be(told);
         fx.Scheduler.Requests.Should().HaveCount(4, "the model wrote nothing after its results and was asked twice, no more");
         fx.Scheduler.Requests.Last().Options!.ToolChoice.Should().Be("none");
     }

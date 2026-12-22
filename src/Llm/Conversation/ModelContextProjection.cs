@@ -162,7 +162,7 @@ public static class ModelContextProjection
                     : ReplayedToolResult;
                 if (call.Question is { Asks: true } && unanswered)
                     read += ToolQuestion.Unanswered;
-                messages.Add(LlmMessage.Tool(call.Bridge is null ? call.Name : BridgeTool, read, call.CallId));
+                messages.Add(LlmMessage.Tool(call.Bridge is null ? call.Name : BridgeTool, read, call.CallId) with { HoldsSkill = call.Skill is not null });
             }
 
             answered = end;

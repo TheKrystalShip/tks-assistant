@@ -95,6 +95,15 @@ public sealed record ToolOutput(
     bool Refused = false)
 {
     /// <summary>
+    /// The call was sent back before it ran so that the model makes it another way (a skill's tool called before its skill):
+    /// nothing failed, nobody said no, and what the person asked is still to be done.
+    /// </summary>
+    public bool TurnedAway { get; init; }
+
+    /// <summary>The skill loaded for this call, whose instructions the model reads after the result; null for most calls.</summary>
+    public LoadedSkill? Skill { get; init; }
+
+    /// <summary>
     /// A failed call whose model-facing text is <paramref name="message"/>, led by <c>Error:</c> unless
     /// it already starts that way.
     /// </summary>

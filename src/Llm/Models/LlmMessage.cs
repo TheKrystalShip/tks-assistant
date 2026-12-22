@@ -38,6 +38,9 @@ public record LlmMessage(LlmRole Role, string Content)
     /// </summary>
     public string? ToolCallId { get; init; }
 
+    /// <summary>Whether a tool message ends with a skill's instructions (<see cref="LoadedSkill"/>), so it is never cleared.</summary>
+    public bool HoldsSkill { get; init; }
+
     /// <summary>
     /// Images shown to the model beside <see cref="Content"/>, on a turn that carries any.
     /// </summary>

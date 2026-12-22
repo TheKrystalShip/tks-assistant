@@ -58,7 +58,24 @@ public class ScheduleTests
     // ---- reached through the cron skill ----------------------------------------------------------
 
     [Fact]
-    public async Task A_first_cron_create_before_the_cron_skill_is_refused_naming_it_and_runs_after_the_skill_loads()
+    public async Task A_schedule_claimed_after_its_first_call_was_turned_away_is_sent_back_to_be_made()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profile());
+        const string Morning = """{"title":"Morning check","prompt":"Check every server","when":"0 8 * * *"}""";
+        fx.Scheduler.Enqueue(
+            Steps.Call((ScheduleTools.Create, Morning)), Steps.Say("I have scheduled the morning check."),
+            Steps.Call((ScheduleTools.Create, Morning)), Steps.Say("I have scheduled the morning check."));
+
+        await using var stream = await fx.OpenTurnAsync(hash, messageId: "m1", conversation: "c1", prompt: "schedule it");
+        var frames = await stream.ReadToEndAsync();
+
+        frames.Last().Str("text").Should().EndWith("I have scheduled the morning check.");
+        (await SchedulesAsync(fx)).Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task A_first_cron_create_before_the_cron_skill_is_held_back_and_runs_after_the_skill_loads()
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profile());
@@ -68,7 +85,7 @@ public class ScheduleTests
         {
             var frames = await first.ReadToEndAsync();
             frames.Single(f => f.Type == FrameTypes.ToolFailed).Str("text")
-                .Should().Contain($"{ScheduleTools.Create} is part of a skill's steps").And.Contain("the cron skill");
+                .Should().Contain($"{ScheduleTools.Create} is a step of the cron skill");
         }
 
         (await SchedulesAsync(fx)).Should().BeEmpty();

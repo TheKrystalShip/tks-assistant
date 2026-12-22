@@ -236,18 +236,18 @@ public class ToolBridgeTests
     }
 
     [Fact]
-    public async Task A_tool_no_loaded_skill_brought_in_is_refused_with_the_skill_to_load()
+    public async Task A_change_no_loaded_skill_brought_in_is_held_back_with_its_skill()
     {
         await using var fx = Bridged();
         var hash = await fx.RegisterAsync(Profile());
-        fx.Scheduler.Enqueue(Steps.Call(("tool_call", Bridge("list_backups", "terraria"))), Steps.Say("I will load it."));
+        fx.Scheduler.Enqueue(Steps.Call(("tool_call", Bridge("restore_backup", """{"name":"terraria","archive":"monday"}"""))), Steps.Say("I will."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
         var frames = await stream.ReadToEndAsync();
 
         frames.Should().NotContain(f => f.Type == FrameTypes.ToolCalled);
         var failed = frames.Single(f => f.Type == "tool.failed");
-        failed.Str("tool").Should().Be("list_backups");
+        failed.Str("tool").Should().Be("restore_backup");
         failed.Str("text").Should().Contain("backup-guide skill").And.Contain("skill").And.Contain("with tool_call");
     }
 

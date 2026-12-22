@@ -1,3 +1,4 @@
+using TheKrystalShip.Llm.Models;
 using System.Text;
 
 namespace TheKrystalShip.Agent.Replies;
@@ -40,6 +41,7 @@ public static class MeasuredValues
         public int ChangesTried;
 
         public int ChangesMade;
+        public int ChangesTurnedAway;
 
         public void Add(string text)
         {
@@ -151,8 +153,18 @@ public static class MeasuredValues
     /// <summary>Whether the turn is open and has called no tool that makes changes. False outside a turn.</summary>
     public static bool NoChangeTried => Current.Value is { } ledger && Volatile.Read(ref ledger.ChangesTried) == 0;
 
-    /// <summary>Records a call of a tool that makes changes, and whether it made one. A no-op outside a turn.</summary>
-    public static void NoteChange(bool made)
+    /// <summary>
+    /// Whether every change the turn tried was turned away before it ran (<see cref="ToolOutput.TurnedAway"/>), so nothing
+    /// failed and nobody said no: the work is still to be done. False outside a turn.
+    /// </summary>
+    public static bool OnlyTurnedAway => NoChangeMade && Current.Value is { } ledger
+                                         && Volatile.Read(ref ledger.ChangesTurnedAway) == Volatile.Read(ref ledger.ChangesTried);
+
+    /// <summary>
+    /// Records a call of a tool that makes changes, whether it made one, and whether it was turned away before it ran. A
+    /// no-op outside a turn.
+    /// </summary>
+    public static void NoteChange(bool made, bool turnedAway = false)
     {
         if (Current.Value is not { } ledger)
             return;
@@ -160,6 +172,8 @@ public static class MeasuredValues
         Interlocked.Increment(ref ledger.ChangesTried);
         if (made)
             Interlocked.Increment(ref ledger.ChangesMade);
+        if (turnedAway)
+            Interlocked.Increment(ref ledger.ChangesTurnedAway);
     }
 
     private static void Append(Ledger ledger, string? text)

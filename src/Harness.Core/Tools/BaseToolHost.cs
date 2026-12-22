@@ -137,12 +137,30 @@ internal sealed class BaseToolHost : IToolDispatcher
         || SubagentTools.Handles(tool)
         || tool == SkillTools.Tool;
 
-    /// <summary>The refusal of a call to a deferred tool the conversation has not brought in; null when it may run.</summary>
+    /// <summary>The refusal of a call the person may not have made; null when they may.</summary>
     public string? RefusalFor(Tool tool) =>
-        tool.Name == WriteKnowledgeTool.Name && !_mayManageKnowledge ? WriteKnowledgeTool.Refused : _deferred.Refusal(tool.Name);
+        tool.Name == WriteKnowledgeTool.Name && !_mayManageKnowledge ? WriteKnowledgeTool.Refused : null;
 
-    /// <summary>Takes back that a refusal brought the tool in: the next call of it is again the first.</summary>
-    public void Withhold(Tool tool) => _deferred.Withhold(tool.Name);
+    /// <inheritdoc cref="DeferredTools.SkillsBefore"/>
+    public IReadOnlyList<string> SkillsBefore(Tool tool) => _deferred.SkillsBefore(tool.Name);
+
+    /// <inheritdoc cref="DeferredTools.BringIn"/>
+    public void BringIn(Tool tool) => _deferred.BringIn(tool.Name);
+
+    /// <summary>
+    /// The answer to a call of a tool that changes something, made before its skill: nothing ran, and the skill is loaded with
+    /// the answer when one alone lists the tool (<see cref="DeferredTools.HeldBack"/>).
+    /// </summary>
+    public ToolOutput HeldBack(Tool tool, IReadOnlyList<string> skills)
+    {
+        var text = _deferred.HeldBack(tool.Name, skills);
+        var loaded = LoadFor(skills);
+        _deferred.BringIn(tool.Name);
+        return ToolOutput.Failure(text) with { Refused = true, TurnedAway = true, Skill = loaded };
+    }
+
+    /// <summary>Loads the one skill of <paramref name="skills"/> for a call that needs it; null when there are several, or it is loaded.</summary>
+    public LoadedSkill? LoadFor(IReadOnlyList<string> skills) => skills is [var one] ? _skills.LoadFor(one) : null;
 
     public async Task<ToolOutput> ExecuteAsync(LlmToolCall call, CancellationToken cancellationToken = default)
     {

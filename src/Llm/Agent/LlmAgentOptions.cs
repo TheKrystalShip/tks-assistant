@@ -115,6 +115,12 @@ public class LlmAgentOptions
     /// </summary>
     public string EmptyAfterChangeReply { get; set; } =
         "I didn't manage to write my answer, but the steps shown above ran: check them before asking again.";
+
+    /// <summary>
+    /// Reply returned in place of <see cref="EmptyAfterChangeReply"/> when the changes' results each open on a short line a
+    /// person can read: those lines, which stand for <c>{done}</c>, say what was done.
+    /// </summary>
+    public string EmptyAfterToldChangeReply { get; set; } = "I didn't manage to write my answer, but this was done:\n{done}";
 }
 
 /// <summary>

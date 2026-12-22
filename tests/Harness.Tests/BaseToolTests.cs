@@ -15,9 +15,10 @@ namespace TheKrystalShip.Harness.Tests;
 /// <summary>The tools the harness runs itself: their offer, their descriptions, fetching and the deferred-tool lookup.</summary>
 public class BaseToolTests
 {
-    private static ProfileTool Deferred(string name, string description) => new()
+    private static ProfileTool Deferred(string name, string description, string kind = ToolClasses.Write) => new()
     {
         Name = name,
+        Class = kind,
         Description = description,
         Parameters = Profiles.Schema(),
         Deferred = true,
@@ -26,7 +27,7 @@ public class BaseToolTests
     private static PluginProfile WithDeferred() => Profiles.Kgsm(
         Profiles.Tool("get_status"),
         Deferred("restore_backup", "Restores a server from a backup archive.\nTakes the server name."),
-        Deferred("list_backups", "Lists the backups a server has."),
+        Deferred("list_backups", "Lists the backups a server has.", ToolClasses.Read),
         Deferred("set_motd", "Changes the message of the day.")) with
     {
         Skills =
@@ -246,17 +247,19 @@ public class BaseToolTests
     }
 
     [Fact]
-    public void A_first_schedule_call_before_cron_is_refused_naming_it_and_loading_cron_brings_its_tools_in()
+    public void A_first_schedule_call_before_cron_is_held_back_and_loading_cron_brings_its_tools_in()
     {
         var refused = new DeferredTools(Profiles.Kgsm());
-        refused.Refusal("cron_create").Should().Contain("cron_create is part of a skill's steps")
-            .And.Contain("the cron skill is for").And.EndWith("call cron_create again.");
-        refused.Refusal("cron_create").Should().BeNull("the refusal brought it in");
+        refused.SkillsBefore("cron_create").Should().Equal("cron");
+        refused.HeldBack("cron_create", ["cron"]).Should().Contain("cron_create is a step of the cron skill, whose instructions follow")
+            .And.EndWith("then call cron_create.");
+        refused.BringIn("cron_create");
+        refused.SkillsBefore("cron_create").Should().BeEmpty();
 
         var loaded = new DeferredTools(Profiles.Kgsm());
         loaded.OfferForSkill(HarnessSkills.CronFor(Profiles.Kgsm())!.AllowedTools!)
             .Should().Be("You can call these tools now: cron_create, cron_list, cron_delete.");
-        loaded.Refusal("cron_list").Should().BeNull();
+        loaded.SkillsBefore("cron_list").Should().BeEmpty();
     }
 
     [Fact]
@@ -267,7 +270,7 @@ public class BaseToolTests
         bridged.BridgeAnswer("cron").Should().Contain("cron is a skill, not a tool").And.Contain("<tool name=\"cron_create\">");
         bridged.OfferForSkill(HarnessSkills.CronFor(Profiles.Kgsm())!.AllowedTools!)
             .Should().Contain("<tool name=\"cron_list\">").And.Contain("tool_call");
-        bridged.Refusal("cron_delete").Should().BeNull();
+        bridged.SkillsBefore("cron_delete").Should().BeEmpty();
     }
 
     // ---- the lookup ---------------------------------------------------------------------------
@@ -284,9 +287,9 @@ public class BaseToolTests
         found.Summary.Should().Contain("<tool name=\"restore_backup\">\nRestores a server from a backup archive.")
             .And.Contain("Takes the server name.").And.Contain("\"type\":\"object\"");
         found.Summary.Should().EndWith("You can call these tools now: list_backups, restore_backup.");
-        deferred.Refusal("list_backups").Should().BeNull();
-        deferred.Refusal("restore_backup").Should().BeNull();
-        deferred.Refusal("set_motd").Should().NotBeNull();
+        deferred.SkillsBefore("list_backups").Should().BeEmpty();
+        deferred.SkillsBefore("restore_backup").Should().BeEmpty();
+        deferred.SkillsBefore("set_motd").Should().NotBeEmpty();
     }
 
     [Theory]
@@ -300,8 +303,8 @@ public class BaseToolTests
         var found = deferred.Search(query, limit: 5);
 
         found.Summary.Should().StartWith("<tool name=\"set_motd\">").And.EndWith("You can call these tools now: set_motd.");
-        deferred.Refusal("set_motd").Should().BeNull();
-        deferred.Refusal("restore_backup").Should().NotBeNull();
+        deferred.SkillsBefore("set_motd").Should().BeEmpty();
+        deferred.SkillsBefore("restore_backup").Should().NotBeEmpty();
     }
 
     [Fact]
@@ -336,24 +339,22 @@ public class BaseToolTests
     }
 
     [Fact]
-    public void A_first_call_is_refused_once_naming_the_skills_that_list_it_and_a_tool_no_skill_lists_runs()
+    public void A_tool_waits_for_the_skills_that_list_it_and_one_no_skill_lists_runs()
     {
         var profile = WithDeferred() with { Tools = [.. WithDeferred().Tools, Deferred("wipe_logs", "Wipes the logs.")] };
         var deferred = new DeferredTools(profile);
 
-        deferred.Refusal("restore_backup").Should().Be(
-            "Nothing was done: restore_backup is part of a skill's steps. When the request is what the restore-backup skill is for, "
-            + "load it with the skill tool and follow its steps; otherwise call restore_backup again.");
-        deferred.Refusal("restore_backup").Should().BeNull("the refusal brought it in");
-        deferred.Refusal("list_backups").Should().Be(
+        deferred.SkillsBefore("restore_backup").Should().Equal("restore-backup");
+        deferred.SkillsBefore("list_backups").Should().Equal("restore-backup", "troubleshoot");
+        deferred.HeldBack("list_backups", ["restore-backup", "troubleshoot"]).Should().Be(
             "Nothing was done: list_backups is part of a skill's steps. When the request is what one of the skills restore-backup, troubleshoot is for, "
             + "load it with the skill tool and follow its steps; otherwise call list_backups again.");
-        deferred.Refusal("wipe_logs").Should().BeNull("no skill lists it");
-        deferred.Refusal("get_status").Should().BeNull();
+        deferred.SkillsBefore("wipe_logs").Should().BeEmpty("no skill lists it");
+        deferred.SkillsBefore("get_status").Should().BeEmpty();
 
         var loaded = new DeferredTools(profile);
         loaded.OfferForSkill(["restore_backup", "list_backups", "get_status"]).Should().Be("You can call these tools now: restore_backup, list_backups.");
-        loaded.Refusal("restore_backup").Should().BeNull();
+        loaded.SkillsBefore("restore_backup").Should().BeEmpty();
     }
 
     [Fact]
@@ -384,8 +385,8 @@ public class BaseToolTests
 
         described.Should().Equal("list_backups");
         var deferred = new DeferredTools(WithDeferred(), described);
-        deferred.Refusal("list_backups").Should().BeNull();
-        deferred.Refusal("set_motd").Should().NotBeNull();
+        deferred.SkillsBefore("list_backups").Should().BeEmpty();
+        deferred.SkillsBefore("set_motd").Should().NotBeEmpty();
     }
 
     // ---- in a turn ----------------------------------------------------------------------------
@@ -454,11 +455,11 @@ public class BaseToolTests
         await using var other = await fx.OpenTurnAsync(hash, messageId: "m3", conversation: "c2");
         var frames = await other.ReadToEndAsync();
         frames.Select(f => f.Type).Should().NotContain("tool.called");
-        frames.Single(f => f.Type == "tool.failed").Str("text").Should().Contain("set_motd is part of a skill's steps");
+        frames.Single(f => f.Type == "tool.failed").Str("text").Should().Contain("set_motd is a step of the restore-backup skill");
     }
 
     [Fact]
-    public async Task A_first_call_before_the_tool_is_brought_in_is_refused_with_its_skill_and_the_next_runs_on_the_agent()
+    public async Task A_first_call_before_the_tool_is_brought_in_is_held_back_and_the_next_runs_on_the_agent()
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(WithDeferred());
@@ -475,13 +476,73 @@ public class BaseToolTests
 
         var failed = all.Single(f => f.Type == "tool.failed");
         failed.Str("tool").Should().Be("restore_backup");
-        failed.Str("text").Should().Contain("When the request is what the restore-backup skill is for, load it with the skill tool");
+        failed.Str("text").Should().Contain("Nothing was done yet: restore_backup is a step of the restore-backup skill, whose instructions follow");
         called.Str("tool").Should().Be("restore_backup");
 
-        // The refusal brought the tool in for the rest of the conversation.
+        // It is brought in for the rest of the conversation.
         fx.Scheduler.Enqueue(Steps.Call(("restore_backup", """{"name":"terraria"}""")), Steps.Say("Again."));
         await using var next = await fx.OpenTurnAsync(hash, messageId: "m2", conversation: "c1");
         (await next.UntilAsync("tool.called")).Found.Str("tool").Should().Be("restore_backup");
+    }
+
+    // A skill longer than any result limit of the tools that bring it in.
+    private static PluginProfile WithLongSkill()
+    {
+        var profile = Profiles.Kgsm(
+            Deferred("restore_backup", "Restores a server."), Profiles.Tool("list_saves", ToolClasses.Read) with { Deferred = true });
+        return profile with
+        {
+            Skills =
+            [
+                new ProfileSkill
+                {
+                    Name = "restore-backup", Description = "Restore.", AllowedTools = ["restore_backup", "list_saves"],
+                    Body = "First step.\n" + new string('x', 4000) + "\nLast step.",
+                },
+            ],
+        };
+    }
+
+    [Fact]
+    public async Task A_change_held_back_brings_its_skill_whole_and_the_conversation_holds_it_from_then_on()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(WithLongSkill());
+        fx.Scheduler.Enqueue(Steps.Call(("restore_backup", """{"name":"terraria"}""")), Steps.Say("Which backup?"));
+        await using (var first = await fx.OpenTurnAsync(hash, messageId: "m1", conversation: "c1"))
+        {
+            var frames = await first.ReadToEndAsync();
+            frames.Should().NotContain(f => f.Type == FrameTypes.ToolCalled);
+            frames.Single(f => f.Type == FrameTypes.ToolFailed).Str("text").Should().NotContain("First step", "a surface shows the answer, not the instructions");
+        }
+
+        fx.Scheduler.Requests.Last().Messages[^1].Content.Should().StartWith("Error: Nothing was done yet")
+            .And.Contain("<skill_content name=\"restore-backup\">\nFirst step.").And.Contain("Last step.\n</skill_content>");
+
+        fx.Scheduler.Enqueue(Steps.LoadSkill("restore-backup"), Steps.Say("Ready."));
+        await using var next = await fx.OpenTurnAsync(hash, messageId: "m2", conversation: "c1");
+        var again = await next.ReadToEndAsync();
+
+        again.Single(f => f.Type == FrameTypes.ToolSuccess).Str("text").Should().Contain("is already loaded above");
+        fx.Scheduler.Requests.Last().Messages.Count(m => m.Content.Contains("First step.", StringComparison.Ordinal)).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task A_first_call_of_a_skills_tool_that_reads_runs_at_once_and_its_skill_follows_the_result()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(WithLongSkill());
+        fx.Scheduler.Enqueue(Steps.Call(("list_saves", """{"name":"terraria"}""")), Steps.Say("Two saves."));
+
+        await using var stream = await fx.OpenTurnAsync(hash, messageId: "m1", conversation: "c1");
+        var (called, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
+        var turnId = before.First(f => f.Type == "turn.admitted").Str("turnId")!;
+        (await fx.PostResultAsync(turnId, called.Str("callId")!, new ToolResultPost { Text = "monday, tuesday" })).EnsureSuccessStatusCode();
+        var rest = await stream.ReadToEndAsync();
+
+        rest.Should().NotContain(f => f.Type == FrameTypes.ToolFailed);
+        fx.Scheduler.Requests.Last().Messages[^1].Content.Should().StartWith("monday, tuesday\n\n<skill_content name=\"restore-backup\">")
+            .And.Contain("Last step.");
     }
 
     [Fact]

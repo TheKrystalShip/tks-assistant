@@ -439,7 +439,11 @@ public class LlmAgent : ILlmAgent
                                 .Replace("{maximum}", turn.Steps!.Value.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
                         }
 
-                        working.Add(LlmMessage.Tool(sent[i].Name, read, calls[i].Id));
+                        // After every cut and note, so the instructions are read whole.
+                        if (outputs[i].Skill is { } loaded)
+                            read += "\n\n" + loaded.Text;
+
+                        working.Add(LlmMessage.Tool(sent[i].Name, read, calls[i].Id) with { HoldsSkill = outputs[i].Skill is not null });
                         // The model only sees the string Output (above); the structured Data card is NOT
                         // replayed to the model, but IS persisted in the trajectory so a surface can
                         // re-scaffold the §5·a tool.result (summary + card) from history.
@@ -447,7 +451,7 @@ public class LlmAgent : ILlmAgent
                             calls[i].Name, calls[i].Arguments, outputs[i].Output, outputs[i].DurationMs, outputs[i].Data,
                             outputs[i].IsError, outputs[i].Pending, titles[i], prepared[i].Tool?.Kind, outputs[i].Outcome,
                             outputs[i].Question, id, read == output ? null : read, limit, outputs[i].Permission, iteration,
-                            prepared[i].Sent?.Arguments));
+                            prepared[i].Sent?.Arguments) { Skill = outputs[i].Skill });
                         await log.ResultAsync(trajectory[^1]);
                         // Data also rides the live event untouched to the streaming surface.
                         yield return AgentEvent.ToolResult(
@@ -644,7 +648,9 @@ public class LlmAgent : ILlmAgent
                     _logger.LogWarning(
                         "Model produced an empty reply for conversation {Conversation} after {Iterations} iteration(s)",
                         turn.ConversationId, iterationsRun);
-                    var emptyReply = trajectory.Any(MadeChange) ? _options.EmptyAfterChangeReply : _options.EmptyReplyReply;
+                    var emptyReply = !trajectory.Any(MadeChange) ? _options.EmptyReplyReply
+                        : DoneIn(trajectory) is { } done ? _options.EmptyAfterToldChangeReply.Replace("{done}", done, StringComparison.Ordinal)
+                        : _options.EmptyAfterChangeReply;
                     var emptyTurnId = await PersistTurnAsync(turn, log, startedAt, trajectory, iterationsRun, TurnOutcome.Empty, emptyReply, usage, null, thinking.ToString());
                     recorded = true;
                     yield return AgentEvent.Token(emptyReply);
@@ -1093,7 +1099,8 @@ public class LlmAgent : ILlmAgent
                 output.DurationMs ?? (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds,
                 output.Data, output.IsError, output.Terminate, Pending: output.Pending, EndsTurn: output.EndsTurn,
                 Outcome: output.Outcome, Question: output.Question, Images: output.Images, Permission: output.Permission,
-                Repeat: output.Repeat, Interrupts: output.Interrupts, Closes: output.Closes, Refused: output.Refused);
+                Repeat: output.Repeat, Interrupts: output.Interrupts, Closes: output.Closes, Refused: output.Refused,
+                Skill: output.Skill);
         }));
     }
 
@@ -1194,7 +1201,7 @@ public class LlmAgent : ILlmAgent
                 trajectory.Add(result);
                 if (call.Id is { } id)
                     held[id] = new HeldResult(result.Summary, call.Name.Name);
-                working.Add(LlmMessage.Tool(call.Name, result.Read ?? result.Summary, call.Id));
+                working.Add(LlmMessage.Tool(call.Name, result.Read ?? result.Summary, call.Id) with { HoldsSkill = result.Skill is not null });
             }
 
             index++;
@@ -1457,7 +1464,7 @@ public class LlmAgent : ILlmAgent
         string Output, long DurationMs, JsonElement? Data = null, bool IsError = false, bool Terminate = false,
         PendingConfirmation? Pending = null, bool EndsTurn = false, string? Outcome = null,
         ToolQuestion? Question = null, IReadOnlyList<LlmImage>? Images = null, ToolPermission? Permission = null,
-        bool Repeat = false, bool Interrupts = false, bool Closes = false, bool Refused = false);
+        bool Repeat = false, bool Interrupts = false, bool Closes = false, bool Refused = false, LoadedSkill? Skill = null);
 
     /// <summary>The most rounds of nothing but repeats (<see cref="ToolOutput.Repeat"/>) a turn does not count against its step limit.</summary>
     private const int MaxFreeRounds = 2;
@@ -1468,6 +1475,17 @@ public class LlmAgent : ILlmAgent
     // A call that ran and changed something: a tool whose class makes changes, answered without an error.
     private static bool MadeChange(RecordedToolCall call) =>
         !call.IsError && call.Kind is ToolKinds.Write or ToolKinds.Reversible;
+
+    /// <summary>The longest opening line of a change's result that is told to a person as what was done.</summary>
+    private const int MaxDoneLine = 240;
+
+    // What the turn's changes came to in their results' own opening lines, or null when one of them is not a line to read:
+    // data, markup, or longer than a sentence or two.
+    private static string? DoneIn(IEnumerable<RecordedToolCall> trajectory)
+    {
+        var lines = trajectory.Where(MadeChange).Select(call => call.Summary.TrimStart().Split('\n')[0].Trim()).Distinct().ToList();
+        return lines.TrueForAll(line => line.Length is > 0 and <= MaxDoneLine && line[0] is not ('{' or '[' or '<')) ? string.Join("\n", lines) : null;
+    }
 }
 
 /// <summary>A result of the running turn, whole, and the tool that answered it.</summary>

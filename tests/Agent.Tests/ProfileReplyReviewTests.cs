@@ -187,6 +187,27 @@ public sealed class ProfileReplyReviewTests
     }
 
     [Fact]
+    public void AChangeOnlyTurnedAway_IsAskedForAgain_AndAFailedOneIsToldAsNotDone()
+    {
+        using (MeasuredValues.BeginTurn("wake me at 7"))
+        {
+            MeasuredValues.NoteChange(made: false, turnedAway: true);
+            var review = ReplyGuard.Review([ReplyChecks.UnmadeChange()]);
+
+            review("I have set an alarm for 7:00.").Nudge.Should().Contain("Do it now");
+            review("I have set an alarm for 7:00.").Amendment.Should().Be(UnmadeChangeClaim.Correction);
+        }
+
+        using (MeasuredValues.BeginTurn("wake me at 7"))
+        {
+            MeasuredValues.NoteChange(made: false, turnedAway: true);
+            MeasuredValues.NoteChange(made: false);
+
+            ReplyGuard.Review([ReplyChecks.UnmadeChange()])("I have set an alarm for 7:00.").Nudge.Should().Contain("say what was not done");
+        }
+    }
+
+    [Fact]
     public void ATurnThatMadeAChange_MayClaimItNow()
     {
         using var turn = MeasuredValues.BeginTurn("make a draft");

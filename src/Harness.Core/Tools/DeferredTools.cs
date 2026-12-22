@@ -14,8 +14,9 @@ namespace TheKrystalShip.Harness.Tools;
 /// The tools a profile keeps for a skill or a lookup, and which of them a conversation has brought in. The deferred tools
 /// are declared to the model from the conversation's first request, or, past the window's share, left out of every
 /// request and called through <c>tool_call</c> (bridged: <see cref="ToolBridge"/>). A deferred tool a skill lists runs
-/// once the conversation has brought it in: the skill was loaded, <c>tool_search</c> returned it, or a first call was
-/// refused with the skill to load (<see cref="Refusal"/>). The tools of the harness's
+/// once the conversation has brought it in: the skill was loaded, <c>tool_search</c> returned it, or a first call of it was
+/// answered. The first call of one that reads runs and has its skill loaded beside the result; the first call of one that
+/// changes something is held back while its skill is loaded (<see cref="HeldBack"/>). The tools of the harness's
 /// own skills are deferred tools like the profile's, listed by those skills (<see cref="HarnessSkills"/>).
 /// </summary>
 /// <remarks>
@@ -23,8 +24,8 @@ namespace TheKrystalShip.Harness.Tools;
 /// <b>The catalog never changes in a conversation.</b> A backend reuses what it computed of a request up to the first
 /// token that differs, and the tools are declared ahead of the conversation, so a tool added mid-conversation would
 /// have the whole conversation read again: by llama-server from the tools on, by an engine that holds one
-/// conversation (LiteRT-LM) from the start. A refusal costs a round of a few tokens instead, and points the model at
-/// the skill whose steps the call belongs to before it acts.
+/// conversation (LiteRT-LM) from the start. Holding a call back costs a round of a few tokens instead, and puts the
+/// steps the call belongs to before the model as it acts.
 /// </para>
 /// <para>
 /// <b>Brought in once, callable for the rest of the conversation.</b> The set a turn starts with is read from the
@@ -62,11 +63,11 @@ internal sealed class DeferredTools
 
     /// <summary>
     /// The tools brought in by the calls in <paramref name="turns"/>, which are the turns still in the model's context: the
-    /// tools a <c>tool_search</c> returned, and a deferred tool whose first call was refused with the skill to load.
+    /// tools a <c>tool_search</c> returned, and a deferred tool whose first call was refused naming the skills to choose from.
     /// </summary>
     public static IReadOnlyList<string> DescribedIn(IEnumerable<ConversationTurnRecord> turns) =>
     [
-        // A first call refused with the skill to load brought its tool in.
+        // A first call refused naming its skills brought its tool in.
         .. turns
             .SelectMany(turn => turn.Tools)
             .Where(call => call.IsError && call.Summary.Contains(RefusalMark, StringComparison.Ordinal))
@@ -151,35 +152,38 @@ internal sealed class DeferredTools
     }
 
     /// <summary>
-    /// What the model reads when it calls <paramref name="name"/> before bringing it in: the skills that list the tool,
-    /// whose steps the call is part of. The refusal brings the tool in, so a call made again runs. Null for a tool that is not deferred, is
-    /// callable, or is listed by no skill.
+    /// The skills that list <paramref name="name"/> while it is a deferred tool the conversation has not brought in; empty
+    /// for a tool that is not deferred, is callable, or is listed by no skill.
     /// </summary>
-    public string? Refusal(string name)
+    public IReadOnlyList<string> SkillsBefore(string name)
     {
         if (!_deferred.Exists(t => t.Name == name))
-            return null;
-        var skills = _skills
-            .Where(s => s.AllowedTools?.Contains(name, StringComparer.Ordinal) == true)
-            .Select(s => s.Name)
-            .ToList();
-        if (skills.Count == 0)
-            return null;
+            return [];
         lock (_gate)
-            if (!_described.Add(name))
-                return null;
-
-        var which = skills is [var one] ? $"the {one} skill is" : $"one of the skills {string.Join(", ", skills)} is";
-        return $"Nothing was done: {name}{RefusalMark}When the request is what {which} for, "
-            + $"load it with the {SkillTools.Tool.Name} tool and follow its steps; otherwise call {name} again"
-            + (_bridged ? " with tool_call." : ".");
+            if (_described.Contains(name))
+                return [];
+        return [.. _skills.Where(s => s.AllowedTools?.Contains(name, StringComparer.Ordinal) == true).Select(s => s.Name)];
     }
 
-    /// <summary>Takes back that <see cref="Refusal"/> brought <paramref name="name"/> in, when the agent itself refused the call.</summary>
-    public void Withhold(string name)
+    /// <summary>Brings <paramref name="name"/> in: its next call runs.</summary>
+    public void BringIn(string name)
     {
         lock (_gate)
-            _described.Remove(name);
+            _described.Add(name);
+    }
+
+    /// <summary>
+    /// What the model reads when the call of <paramref name="name"/>, a tool that changes something, is held back before its
+    /// skill: with one skill listing it, that the skill's steps follow (the harness loads it with the answer); with several,
+    /// their names, since only the model knows which the request is for. The call made again runs.
+    /// </summary>
+    public string HeldBack(string name, IReadOnlyList<string> skills)
+    {
+        var again = $"call {name}{(_bridged ? " with tool_call" : "")}";
+        return skills is [var one]
+            ? $"Nothing was done yet: {name} is a step of the {one} skill, whose instructions follow. Do what they say, then {again}."
+            : $"Nothing was done: {name}{RefusalMark}When the request is what one of the skills {string.Join(", ", skills)} is for, "
+              + $"load it with the {SkillTools.Tool.Name} tool and follow its steps; otherwise {again} again.";
     }
 
     /// <summary>

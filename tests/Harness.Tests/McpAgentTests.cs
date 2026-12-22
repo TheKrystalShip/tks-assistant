@@ -62,7 +62,7 @@ public class McpAgentTests
     [Theory]
     [InlineData(false, "ramen", "Failed: the call did not succeed.\nDeleting a recipe needs the right to edit the book.")]
     [InlineData(true, "none", "Failed: the call did not succeed.\nThere is no recipe 'none'.")]
-    [InlineData(true, "ramen", "delete_recipe is part of a skill's steps")]
+    [InlineData(true, "ramen", "delete_recipe is a step of the tidy-up skill")]
     public async Task The_first_call_of_a_skills_tool_that_asks_is_answered_by_the_agent_up_to_its_ask_and_changes_nothing(bool mayEdit, string id, string answer)
     {
         await using var world = new McpWorld();
@@ -87,7 +87,7 @@ public class McpAgentTests
     }
 
     [Fact]
-    public async Task The_first_call_of_a_skills_tool_that_would_put_a_question_names_the_skill_and_asks_nothing()
+    public async Task The_first_call_of_a_skills_tool_that_would_put_a_question_is_held_back_and_asks_nothing()
     {
         await using var world = new McpWorld();
         await world.ReadyAsync();
@@ -104,7 +104,7 @@ public class McpAgentTests
         await using var stream = await world.OpenTurnAsync(hash);
         var frames = await stream.ReadToEndAsync();
 
-        frames.Single(f => f.Type == FrameTypes.ToolFailed).Str("text").Should().Contain("pick_cuisine is part of a skill's steps");
+        frames.Single(f => f.Type == FrameTypes.ToolFailed).Str("text").Should().Contain("pick_cuisine is a step of the weeknight skill");
         frames.Should().NotContain(f => f.Type == FrameTypes.PermissionAsked);
     }
 
