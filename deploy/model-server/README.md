@@ -75,6 +75,9 @@ checkpoints (`--checkpoint-min-step 0`), an unquantized cache, no draft head, on
 it. Without checkpoints the same sequence matches its cold reads. What it costs is the whole prompt read again after such a step back,
 about 7 s for that prefix on an RTX 3060; a conversation that only goes on is not read again.
 
+A full window (`--swa-full`) needs neither a checkpoint nor the second read, and its replies match too. It holds every token of
+the context in all layers: 11,560 MiB for 69,632 tokens where the window takes 765 MiB, more than a 12 GB card has beside the model.
+
 ## Tool calls need `--jinja`
 
 Without it `llama-server` accepts the `tools` array and never emits a tool call: an assistant answers
