@@ -448,6 +448,30 @@ public sealed class LiteRtLmClientTests
     }
 
     [Fact]
+    public async Task TheFirstOpeningIsKept_AndAnotherTakesItsPlaceOnlyWhenItComesAgain()
+    {
+        var engine = new ScriptedEngine([.. Enumerable.Range(0, 7).Select(_ => Answer.Text("Yes."))]);
+        var client = Client(engine);
+
+        foreach (var system in new[] { "S", "once", "S", "new", "new", "S", "new" })
+            await Stream(client, [LlmMessage.System(system), LlmMessage.User("hi")]);
+
+        engine.Opens.Select(o => o.Keep).Should().Equal(true, false, true, false, true, false, true);
+    }
+
+    [Fact]
+    public async Task AConversationWithHistory_AndTheHarnessesOwnWork_AreNotKept()
+    {
+        var engine = new ScriptedEngine(Answer.Text("Yes."), Answer.Text("Yes."));
+        var client = Client(engine);
+
+        await Stream(client, [LlmMessage.System("S"), LlmMessage.User("a"), LlmMessage.Assistant("b"), LlmMessage.User("c")]);
+        await Stream(client, [LlmMessage.System("Summarise"), LlmMessage.User("x")], options: new LlmRequestOptions { WithoutThinking = true });
+
+        engine.Opens.Select(o => o.Keep).Should().Equal(false, false);
+    }
+
+    [Fact]
     public void TheEnginesRecords_RoundTripThroughTheirRegisteredContext()
     {
         var conversation = new LiteRtLmConversation("S", [new LiteRtLmTool("t", "d", """{"type":"object"}""")],

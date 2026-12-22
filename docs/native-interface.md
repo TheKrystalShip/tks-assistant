@@ -238,7 +238,9 @@ true the engine reads all of it as it opens, so the next `send` reads only its o
 warm-up (`conversations.warm`), which is the one open made ahead of a send. With `prefill` false the engine reads the
 conversation with the next message. `sampling` is the top-k, top-p and temperature its answers are sampled with; absent, the
 engine keeps its own. With `withoutThinking` true the model does not reason in the conversation, whatever the person chose: the
-harness sets it on its own work, such as a summary, whose few tokens the reasoning would take.
+harness sets it on its own work, such as a summary, whose few tokens the reasoning would take. `keep` true says later conversations are expected to open the same way: the host may
+read the opening once, leave that conversation untouched and answer in a copy of it. The harness keeps one opening, and changes
+it only when another comes a second time.
 
 `describe` says what the engine reads with: the path of the model file it loaded (whose tokenizer counts the
 prompt's tokens), a fingerprint that changes with the model and the reasoning choice, which change the text a

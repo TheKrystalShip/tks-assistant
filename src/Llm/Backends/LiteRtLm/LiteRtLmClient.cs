@@ -44,6 +44,11 @@ namespace TheKrystalShip.Llm.Backends.LiteRtLm;
 /// The engine takes its sampling when a conversation opens, so it is the model profile's for every request; a request's
 /// own is not sent.
 /// </para>
+/// <para>
+/// New conversations open on the same instruction and tools until what is known of the person changes, so the host is asked
+/// to keep such an opening read (<see cref="LiteRtLmConversation.Keep"/>): the first one, and another in its place only once
+/// it comes a second time, so an opening used once does not push out the one every conversation shares.
+/// </para>
 /// </summary>
 public sealed class LiteRtLmClient(
     ILiteRtLmEngine engine,
@@ -68,6 +73,10 @@ public sealed class LiteRtLmClient(
     private IReadOnlyList<LiteRtLmTool>? _tools;
     private List<LlmMessage>? _held;
     private bool _withoutThinking;
+
+    // The opening the host is asked to keep read, and the last other one, which takes its place if it comes again.
+    private Opening? _kept;
+    private Opening? _seen;
 
     // The turn the engine holds last, as the next turn's history will replay what came before it: the history before
     // the turn, as the request replayed it, and the turn's first message as it was sent.
@@ -320,11 +329,30 @@ public sealed class LiteRtLmClient(
         logger.LogInformation(
             "Opening the engine's conversation with {Messages} messages and {Tools} tools{Prefill}",
             messages.Count, tools.Count, prefill ? ", read now" : "");
-        await engine.OpenAsync(new LiteRtLmConversation(system, tools, messages, prefill, Sampling(), _withoutThinking), cancellationToken);
+        await engine.OpenAsync(
+            new LiteRtLmConversation(system, tools, messages, prefill, Sampling(), _withoutThinking, Keeps(system, tools, messages.Count)), cancellationToken);
         _system = system;
         _tools = tools;
         _held = [.. initial];
         _ledger.Open(system, tools, initial);
+    }
+
+    // Whether the opening is one to keep read. The harness's own work and a conversation with history are not.
+    private bool Keeps(string system, IReadOnlyList<LiteRtLmTool> tools, int messages)
+    {
+        if (messages > 0 || _withoutThinking)
+            return false;
+        var opening = new Opening(system, tools);
+        if (_kept is null || opening.Same(_seen))
+            (_kept, _seen) = (opening, null);
+        else if (!opening.Same(_kept))
+            _seen = opening;
+        return opening.Same(_kept);
+    }
+
+    private sealed record Opening(string System, IReadOnlyList<LiteRtLmTool> Tools)
+    {
+        public bool Same(Opening? other) => other is not null && System == other.System && SameTools(other.Tools, Tools);
     }
 
     // The profile's sampling, when it names all of it; otherwise the engine keeps its own.

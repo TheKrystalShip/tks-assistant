@@ -3,6 +3,12 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 18.7.0, Harness.Native 13.14.0, Llm 31.10.0: the opening new conversations share is kept read
+
+- **A LiteRT-LM engine's host is asked to keep an opening read** (`LiteRtLmConversation.Keep`): the first one, and another in its
+  place once it comes a second time. A host that copies it for each new conversation reads the instruction and the tools once.
+  It takes LiteRT-LM 0.21.0; before it a copy answers from a damaged state.
+
 ## TheKrystalShip.Harness 18.6.0, Harness.Native 13.13.0, Llm 31.9.0: a LiteRT-LM engine takes the profile's sampling and a request's "without thinking"
 
 - **A summary is written without reasoning on a phone too** (`LlmRequestOptions.WithoutThinking`, `LiteRtLmConversation.WithoutThinking`).
