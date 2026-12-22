@@ -3,6 +3,20 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 18.3.0, Harness.Native 13.10.0, Llm 31.8.0: a search says where it looked, and a cut says what was cut
+
+- **`glob` from `/` finds a pattern with folders in it.** `feats/*.md` reached no mount and answered "No files found" with
+  nothing searched; a pattern that names no mount now matches from any folder.
+- **An empty `glob` names where it looked**, and how to widen a pattern that starts at the folder searched. An empty `grep`
+  with `include` names the files it was narrowed to.
+- **`grep` and `glob` leave `/conversation/results` out** unless `path` names it or `/conversation`: a search made twice found
+  its own first answer.
+- **A search that reaches its most names the mounts it did not come to**, and one that ended early says a match may be missing.
+- **A very long line is read honestly:** `read` says it is cut, `grep` shows the part around the match where it printed an
+  empty quote, and a result cut inside its only line points back at that line rather than past it.
+- **A picture that left the request says where to see it again** (`/conversation/attachments`); only one whose file is gone
+  asks the person to attach it again (`AttachmentMessage.Lost`).
+
 ## TheKrystalShip.Harness 18.2.0, Harness.Native 13.9.0, Llm 31.7.0: Gemma 4 is run as Google documents it
 
 - **A picture is sent at a size Gemma is trained on.** The harness scales it, up or down, to whole 48-pixel tiles that

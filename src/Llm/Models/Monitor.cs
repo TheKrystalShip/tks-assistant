@@ -125,7 +125,7 @@ public sealed record MonitorRecord
     /// <summary>Until when a poll handed to the host is waited on before it is handed out again.</summary>
     public DateTimeOffset? PollingUntil { get; init; }
 
-    /// <summary>The last result a poll read, cut to <see cref="ResultChars"/>.</summary>
+    /// <summary>The last result a poll read, cut to <see cref="KeptChars"/>.</summary>
     public string? LastResult { get; init; }
 
     /// <summary>When a poll last read its tool.</summary>
@@ -151,4 +151,7 @@ public sealed record MonitorRecord
 
     /// <summary>The most characters of a result a monitor keeps and quotes.</summary>
     public const int ResultChars = 4000;
+
+    /// <summary>The most characters of a result a monitor keeps, which the next look is compared with.</summary>
+    public const int KeptChars = 32_000;
 }

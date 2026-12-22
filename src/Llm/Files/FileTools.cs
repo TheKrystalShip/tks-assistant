@@ -116,7 +116,7 @@ public static class FileTools
             $"grep -rniE over the files under {Join(mounts)}: \"path:N:line\" for a match, \"path-N-line\" for a context line, \"--\" between groups.",
             [
                 new LlmToolParameter("pattern", "A regular expression, as grep -E takes it; never a glob: `.*` matches any characters, and `*` repeats what stands before it."),
-                new LlmToolParameter("path", "A file or folder, searched through every subfolder. Default /: every mount.", Required: false),
+                new LlmToolParameter("path", $"A file or folder, searched through every subfolder. Default /: every mount but {ResultsPath}.", Required: false),
                 new LlmToolParameter("include", "--include: only files whose name matches this glob, such as *.log.", Required: false),
                 new LlmToolParameter("ignore_case", "-i, on unless false: false matches case exactly.", Required: false, Type: "boolean"),
                 new LlmToolParameter("context", "-C: lines of context before and after each match.", Required: false, Type: "integer"),
@@ -134,7 +134,7 @@ public static class FileTools
         tools.Add(new LlmToolDefinition(new Tool(Glob),
             $"Find files by a glob pattern over their paths. The files are under {Join(mounts)}.\n"
             + "- pattern: * matches within one folder or file name, ** across folders, ? one character, {a,b} either. A pattern without \"/\" matches the file's name in any folder: \"*.txt\" finds every .txt file.\n"
-            + "- path is the folder searched, default /: every mount. A pattern with \"/\" is matched from that folder.\n"
+            + $"- path is the folder searched, which a pattern with \"/\" starts from. Default /: every mount but {ResultsPath}, from any folder.\n"
             + "- One path per line, newest first. To find text inside files, use grep.",
             [
                 new LlmToolParameter("pattern", "The glob, such as \"**/*.md\" or \"*.log\"."),
@@ -230,7 +230,7 @@ public static class FileTools
             var left = FileShape.MaxPaths - paths.Count;
             if (left <= 0)
             {
-                truncated = true;
+                notes.Add(StoppedBefore(targets, mount));
                 break;
             }
 
@@ -251,7 +251,12 @@ public static class FileTools
         if (failures.Count > 0)
             notes.Add($"Not searched: {string.Join("; ", failures)}");
 
-        var (text, outcome) = FileShape.Glob([.. paths.Take(FileShape.MaxPaths)], truncated || paths.Count > FileShape.MaxPaths, notes);
+        // A pattern with folders in it stands for paths from the folder searched, which an empty answer says how to widen.
+        if (paths.Count == 0 && pattern.Contains('/') && !pattern.StartsWith("**", StringComparison.Ordinal) && targets.Count == 1 && targets[0].Pattern == pattern)
+            notes.Add($"The pattern was matched from that folder; \"**/{pattern}\" matches in any folder under it.");
+
+        var searched = targets.Count > 0 ? Join([.. targets.Select(t => Shown(t.Mount, t.Inside))]) : where;
+        var (text, outcome) = FileShape.Glob(searched, [.. paths.Take(FileShape.MaxPaths)], truncated || paths.Count > FileShape.MaxPaths, notes);
         return new ToolOutput(text, Outcome: outcome);
     }
 
@@ -312,7 +317,7 @@ public static class FileTools
             var left = FileShape.MaxMatches - hits.Count(h => !h.Context);
             if (left <= 0)
             {
-                truncated = true;
+                notes.Add(StoppedBefore(targets, mount));
                 break;
             }
 
@@ -340,10 +345,16 @@ public static class FileTools
         return new ToolOutput(text, Outcome: outcome);
     }
 
+    // The mounts a search that reached its most did not come to, so what they hold is not read as absent.
+    private static string StoppedBefore(IReadOnlyList<(IFileMount Mount, string Inside, string Pattern)> targets, IFileMount next) =>
+        $"Stopped at the most one search answers; not searched: {Join([.. targets.Select(t => t.Mount.Path).SkipWhile(p => p != next.Path)])}.";
+
     /// <summary>
     /// The mounts a search covers, each with the folder in it and the pattern relative to it: the one mount a path is in, or
-    /// every mount under a folder above them. A glob pattern with <c>/</c> reaches into a mount under it only when it starts
-    /// with <c>**/</c> or with that mount's own path.
+    /// every mount under a folder above them. The conversation's results are searched only by a path that names them or
+    /// <c>/conversation</c>: they quote what the other mounts hold, and the answers of earlier searches. A glob pattern with
+    /// <c>/</c> that starts with a mount's own path reaches into that mount; any other is matched from every folder, since
+    /// none starts at a mount.
     /// </summary>
     private static List<(IFileMount Mount, string Inside, string Pattern)> Targets(Space space, string? path, string? pattern, out string where)
     {
@@ -357,15 +368,15 @@ public static class FileTools
                 var folder = at is Above above ? above.Path : "";
                 where = folder.Length == 0 ? "/" : folder;
                 var targets = new List<(IFileMount, string, string)>();
-                foreach (var mount in at is Above a ? a.Below : space.Mounts)
-                {
-                    var relative = mount.Path[(folder.Length + 1)..];
-                    if (pattern is null || !pattern.Contains('/') || pattern.StartsWith("**", StringComparison.Ordinal))
-                        targets.Add((mount, "", pattern ?? ""));
-                    else if (pattern.StartsWith(relative + "/", StringComparison.OrdinalIgnoreCase))
-                        targets.Add((mount, "", pattern[(relative.Length + 1)..]));
-                }
-
+                IReadOnlyList<IFileMount> below = at is Above a ? a.Below
+                    : space.Mounts.Where(m => m.Path != ResultsPath).ToList() is { Count: > 0 } others ? others : space.Mounts;
+                var folders = pattern is not null && pattern.Contains('/') && !pattern.StartsWith("**", StringComparison.Ordinal);
+                if (folders)
+                    foreach (var mount in at is Above over ? over.Below : space.Mounts)
+                        if (mount.Path[(folder.Length + 1)..] is var relative && pattern!.StartsWith(relative + "/", StringComparison.OrdinalIgnoreCase))
+                            targets.Add((mount, "", pattern[(relative.Length + 1)..]));
+                if (targets.Count == 0)
+                    targets.AddRange(below.Select(mount => (mount, "", folders ? $"**/{pattern}" : pattern ?? "")));
                 return targets;
             default:
                 throw new Refusal(space.Outside(path!));

@@ -47,15 +47,19 @@ public static class AttachmentMessage
     }
 
     /// <summary>
-    /// The line that stands for an image a replayed turn no longer shows: the model reads that one was
-    /// attached and that it cannot see it, so it asks for it again rather than describing it.
+    /// The line that stands for an image the request no longer shows, whose file the conversation still holds: the model
+    /// reads that one was attached, that it cannot see it, and where to look at it again.
     /// </summary>
     public static string Hidden(string name) =>
-        $"[The person attached an image here, `{name}`. It is no longer shown to you; to read it again, ask them to attach it again.]";
+        $"[The person attached an image here, `{name}`. It is no longer shown to you; to see it again, {FileTools.Read} it under {FileTools.AttachmentsPath}.]";
+
+    /// <summary>The line that stands for an image whose file is gone: only the person can show it again.</summary>
+    public static string Lost(string name) =>
+        $"[The person attached an image here, `{name}`. It is no longer held; to see it again, ask them to attach it again.]";
 
     /// <summary>The line that stands for an attachment whose bytes the message does not carry.</summary>
     public static string Named(TurnAttachment attachment) =>
-        attachment.Kind == TurnAttachment.Image ? Hidden(attachment.Name) : $"[The person attached a file here, `{attachment.Name}`.]";
+        attachment.Kind == TurnAttachment.Image ? Lost(attachment.Name) : $"[The person attached a file here, `{attachment.Name}`.]";
 
     /// <summary>
     /// What a message shows of the document <paramref name="attachment"/>: its first <see cref="TurnAttachment.Pages"/>

@@ -93,7 +93,7 @@ owns that loop and nothing about what the tools do:
   the open harnesses share: `read` answers `<path> (lines a-b of n)` and `N: text` lines inside the quoting of outside
   text, ending `[More lines: continue with offset=N]` when more follows, and lists a folder with a `/` after each
   folder and each file's size; `grep` answers grep's `path:N:text`, `path-N-text` and `--`; `glob` one path per line,
-  newest first, or `No files found`; `edit` replaces `old_string` where it appears exactly once, or everywhere with
+  newest first, or `No files found under` the mounts it searched; `edit` replaces `old_string` where it appears exactly once, or everywhere with
   `replace_all`. They read a space of mounts (`IFileMount`), a path resolving to the mount with the longest matching
   prefix: `/` lists the mounts, and a path outside every one fails naming them. One formatter (`FileShape`) writes every
   answer, and a mount's notes follow it. A host supplies its mounts on the turn (`AgentTurn.Files`, an

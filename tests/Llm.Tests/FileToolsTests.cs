@@ -24,6 +24,9 @@ public class FileToolsTests
         new TextFile("tc_2", "two\nbeta", 8, "list_servers"),
     ]));
 
+    private static TextMount Skills() =>
+        new(FileTools.SkillsPath, "your skills", _ => Task.FromResult<IReadOnlyList<TextFile>>([new TextFile("cook/SKILL.md", "first\nthen", 10)]));
+
     private static TextFile File(string path, string text, string? label = null) => new(path, text, text.Length, label);
 
     private static Task<ToolOutput> Run(string tool, string arguments, params IFileMount[] mounts) =>
@@ -216,11 +219,50 @@ public class FileToolsTests
     [Fact]
     public async Task Grep_over_the_root_searches_every_mount_and_skips_what_is_not_text_saying_so()
     {
-        var grep = await Run("grep", """{"pattern":"alpha|entry 01$"}""",
-            Results(), Attachments(File("server.log", Log), new TextFile("cat.png", null, 10, NotText: "a picture")));
+        var grep = await Run("grep", """{"pattern":"^first$|entry 01$"}""",
+            Skills(), Attachments(File("server.log", Log), new TextFile("cat.png", null, 10, NotText: "a picture")));
 
-        grep.Summary.Should().Contain("/conversation/attachments/server.log:1:entry 01\n/conversation/results/tc_10:2:alpha")
+        grep.Summary.Should().Contain("/conversation/attachments/server.log:1:entry 01\n/skills/cook/SKILL.md:1:first")
             .And.EndWith("Not searched, not text: /conversation/attachments/cat.png.");
+    }
+
+    [Theory]
+    [InlineData("""{"pattern":"alpha"}""", false)]
+    [InlineData("""{"pattern":"alpha","path":"/"}""", false)]
+    [InlineData("""{"pattern":"alpha","path":"/conversation"}""", true)]
+    [InlineData("""{"pattern":"alpha","path":"/conversation/results"}""", true)]
+    public async Task The_conversations_results_are_searched_only_by_a_path_that_reaches_them(string arguments, bool found)
+    {
+        (await Run("grep", arguments, Results(), Attachments(File("a.log", "x")))).Summary.Contains("tc_10:2:alpha", StringComparison.Ordinal).Should().Be(found);
+    }
+
+    [Fact]
+    public async Task Grep_that_reaches_its_most_names_the_mounts_it_did_not_come_to()
+    {
+        var many = string.Join('\n', Enumerable.Repeat("first", 200));
+
+        var grep = await Run("grep", """{"pattern":"first"}""", Skills(), Attachments(File("many.txt", many)));
+
+        grep.Summary.Should().EndWith("Stopped at the most one search answers; not searched: /skills.");
+    }
+
+    [Fact]
+    public async Task Grep_shows_the_part_of_a_very_long_line_around_its_match()
+    {
+        var line = new string('x', 40_000) + "NEEDLE" + new string('y', 40_000);
+
+        var grep = await Run("grep", """{"pattern":"needle"}""", Attachments(File("one.json", line)));
+
+        grep.Summary.Should().Contain("xNEEDLEy").And.Contain("[cut from a line of 80006 characters]").And.NotContain("did not fit");
+        grep.Summary.Length.Should().BeLessThan(FileShape.GrepLineChars + 300);
+    }
+
+    [Fact]
+    public async Task Read_says_a_line_longer_than_a_page_is_cut()
+    {
+        var read = await Run("read", """{"path":"/conversation/attachments/one.json"}""", Attachments(File("one.json", new string('x', 40_000))));
+
+        read.Summary.Should().EndWith("[Line 1 is cut: its first 15000 of 40000 characters are shown. grep shows the part around a match.]");
     }
 
     [Theory]
@@ -262,6 +304,7 @@ public class FileToolsTests
     public async Task Grep_with_no_match_says_so()
     {
         (await Run("grep", """{"pattern":"zzz"}""", Results())).Summary.Should().Be("grep in /: no line matches.");
+        (await Run("grep", """{"pattern":"two","include":"*.ini"}""", Results())).Summary.Should().Be("grep in /: no line matches in the files named *.ini.");
     }
 
     // ---- glob ---------------------------------------------------------------------------------
@@ -288,9 +331,19 @@ public class FileToolsTests
     }
 
     [Fact]
-    public async Task Glob_that_finds_nothing_says_No_files_found()
+    public async Task Glob_from_the_root_matches_a_pattern_with_folders_in_any_mount()
     {
-        (await Run("glob", """{"pattern":"*.ini"}""", Results())).Summary.Should().Be("No files found");
+        (await Run("glob", """{"pattern":"notes/*.md"}""", Skills(), Attachments(File("trip/notes/a.md", "a")))).Summary
+            .Should().Be("/conversation/attachments/trip/notes/a.md");
+    }
+
+    [Theory]
+    [InlineData("""{"pattern":"*.ini"}""", "No files found under /conversation/attachments and /skills.")]
+    [InlineData("""{"pattern":"notes/*.md","path":"/conversation/attachments"}""",
+        "No files found under /conversation/attachments.\nThe pattern was matched from that folder; \"**/notes/*.md\" matches in any folder under it.")]
+    public async Task Glob_that_finds_nothing_says_where_it_looked(string arguments, string expected)
+    {
+        (await Run("glob", arguments, Skills(), Attachments(File("trip/notes/a.md", "a")))).Summary.Should().Be(expected);
     }
 
     [Fact]

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace TheKrystalShip.Llm.Files;
 
@@ -28,6 +29,9 @@ public static class FileShape
     /// <summary>The most matching lines one grep answers, over every mount it searches.</summary>
     public const int MaxMatches = 200;
 
+    /// <summary>The most characters of one line grep prints: a longer one is shown around its match.</summary>
+    public const int GrepLineChars = 4000;
+
     /// <summary>The most paths one glob answers.</summary>
     public const int MaxPaths = 200;
 
@@ -54,7 +58,10 @@ public static class FileShape
         var kept = Kept(view, fromEnd);
         int first = kept[0].Number, last = kept[^1].Number;
         var numbered = string.Join('\n', kept.Select(l => $"{l.Number}: {l.Text}"));
-        var more = last < view.TotalLines ? $"\n[More lines: continue with offset={last + 1}]" : "";
+        // A line longer than a page is cut to it, which nothing else in the page shows.
+        var whole = view.Lines.First(l => l.Number == kept[0].Number).Text.Length;
+        var more = (whole > PageChars ? $"\n[Line {first} is cut: its first {PageChars} of {whole} characters are shown. grep shows the part around a match.]" : "")
+            + (last < view.TotalLines ? $"\n[More lines: continue with offset={last + 1}]" : "");
         return $"{path} (lines {first}-{last} of {view.TotalLines})\n{Quoted(path, numbered)}{more}";
     }
 
@@ -130,20 +137,22 @@ public static class FileShape
         var after = (found.Truncated
                 ? $"\nStopped at {Number(query.Limit, "matching line")}; more match. Narrow the pattern or the path."
                 : "")
-            + (found.Incomplete ? "\nThe search stopped before every file was read." : "")
+            + (found.Incomplete ? "\nThe search stopped before every file was read, so a match may be missing: search a smaller path." : "")
             + Notes(notes);
 
+        // A search of some files alone names them, so nothing matching is not read as nothing in any file.
+        var none = $"no line matches{(query.Include is { } include ? $" in the files named {include}" : "")}.";
         if (query.Count)
         {
             var counts = found.Counts ?? [];
             if (counts.Count == 0)
-                return ($"grep -c in {where}: no line matches.{after}", "no match");
+                return ($"grep -c in {where}: {none}{after}", "no match");
             return ($"grep -c in {where}:\n{string.Join('\n', counts.Select(c => $"{c.Path}:{c.Count}"))}{after}",
                 Number(counts.Sum(c => c.Count), "matching line"));
         }
 
         if (found.Matches.Count == 0)
-            return ($"grep in {where}: no line matches.{after}", "no match");
+            return ($"grep in {where}: {none}{after}", "no match");
 
         if (query.FilesOnly)
         {
@@ -160,7 +169,7 @@ public static class FileShape
         {
             var separator = grouped && lastPath is not null && (hit.Path != lastPath || hit.Line != lastLine + 1) ? "--\n" : "";
             var mark = hit.Context ? '-' : ':';
-            var line = $"{separator}{hit.Path}{mark}{hit.Line}{mark}{hit.Text}\n";
+            var line = $"{separator}{hit.Path}{mark}{hit.Line}{mark}{Around(hit.Text, query)}\n";
             if (output.Length + line.Length > PageChars)
             {
                 cut = true;
@@ -180,12 +189,37 @@ public static class FileShape
         return ($"{heading}\n{Quoted("grep", output.ToString().TrimEnd())}{rest}{after}", Number(matching, "matching line"));
     }
 
-    /// <summary>glob's answer: one path a line, a label beside it in brackets, or <c>No files found</c>; then the notes.</summary>
-    public static (string Text, string Outcome) Glob(IReadOnlyList<FoundPath> paths, bool truncated, IReadOnlyList<string> notes)
+    // A line as grep prints it: whole, or, longer than GrepLineChars, the part around its first match.
+    private static string Around(string line, GrepQuery query)
+    {
+        if (line.Length <= GrepLineChars)
+            return line;
+
+        var at = 0;
+        try
+        {
+            var match = Regex.Match(
+                line, query.Pattern, (query.IgnoreCase ? RegexOptions.IgnoreCase : RegexOptions.None) | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+            at = match.Success ? match.Index : 0;
+        }
+        catch (Exception ex) when (ex is ArgumentException or RegexMatchTimeoutException)
+        {
+            // The mount matched it by an engine of its own; the line's start is shown.
+        }
+
+        var from = Math.Clamp(at - GrepLineChars / 4, 0, line.Length - GrepLineChars);
+        return $"{(from > 0 ? "…" : "")}{line.Substring(from, GrepLineChars)}{(from + GrepLineChars < line.Length ? "…" : "")} [cut from a line of {line.Length} characters]";
+    }
+
+    /// <summary>
+    /// glob's answer: one path a line, a label beside it in brackets, or <c>No files found</c> and <paramref name="where"/>
+    /// it looked; then the notes.
+    /// </summary>
+    public static (string Text, string Outcome) Glob(string where, IReadOnlyList<FoundPath> paths, bool truncated, IReadOnlyList<string> notes)
     {
         var after = (truncated ? "\nMore files match than are listed: narrow the pattern or the path." : "") + Notes(notes);
         if (paths.Count == 0)
-            return ("No files found" + after, "no match");
+            return ($"No files found under {where}.{after}", "no match");
 
         var lines = paths.Select(p => p.Label is { Length: > 0 } label ? $"{p.Path} ({label})" : p.Path);
         return (string.Join('\n', lines) + after, Number(paths.Count, "file"));

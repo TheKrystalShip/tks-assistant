@@ -26,7 +26,7 @@ public class ToolResultTextTests
     [Fact]
     public void AFirstLineLongerThanTheLimit_IsCutInsideTheLine_AndSaysSo() =>
         ToolResultText.Truncate(new string('x', 50), 10, "c1").Should().Be(
-            new string('x', 10) + "\n[showing lines 1-1 of 1 (last line cut); read on with read, path \"/conversation/results/c1\", offset 2]");
+            new string('x', 10) + "\n[showing lines 1-1 of 1 (last line cut); read on with read, path \"/conversation/results/c1\", offset 1]");
 
     [Fact]
     public void AFinalLineBreak_AddsNoLine() =>

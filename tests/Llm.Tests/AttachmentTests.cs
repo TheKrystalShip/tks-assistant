@@ -191,7 +191,7 @@ public sealed class AttachmentTests : IDisposable
         var user = (await store.GetModelContextAsync(TestTurns.Plugin, Conversation)).Single(m => m.Role == LlmRole.User);
 
         user.Images.Should().BeNull();
-        user.Content.Should().Be(AttachmentMessage.Hidden("photo.jpg") + "\n\nlook");
+        user.Content.Should().Be(AttachmentMessage.Lost("photo.jpg") + "\n\nlook");
     }
 
     // ---- the message ----------------------------------------------------------------------------

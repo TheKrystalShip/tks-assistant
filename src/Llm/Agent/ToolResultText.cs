@@ -5,7 +5,8 @@ namespace TheKrystalShip.Llm.Agent;
 /// </summary>
 /// <remarks>
 /// A cut result ends with OpenCode's marker, naming the lines shown and the lines there are, and where the rest
-/// is: the result's path under <see cref="Files.FileTools.ResultsPath"/> and the line to read on from with <c>read</c>.
+/// is: the result's path under <see cref="Files.FileTools.ResultsPath"/> and the line to read on from with <c>read</c>, the
+/// cut line itself when one was cut.
 /// </remarks>
 internal static class ToolResultText
 {
@@ -48,7 +49,7 @@ internal static class ToolResultText
 
         return shown
             + $"\n[showing lines 1-{taken} of {all.Count}{(lastLineCut ? " (last line cut)" : "")}; "
-            + $"read on with {Files.FileTools.Read}, path \"{Files.FileTools.ResultPath(callId)}\", offset {taken + 1}]";
+            + $"read on with {Files.FileTools.Read}, path \"{Files.FileTools.ResultPath(callId)}\", offset {(lastLineCut ? taken : taken + 1)}]";
     }
 
     /// <summary>The lines of <paramref name="text"/>; a final line break ends the last line and adds none.</summary>
