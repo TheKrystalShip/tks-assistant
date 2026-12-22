@@ -150,6 +150,15 @@ public sealed class SuiteHarness : IAsyncDisposable
         return history.Value?.Entries.LastOrDefault(e => e.Turn is not null)?.Turn?.Prompt;
     }
 
+    /// <summary>Stops every monitor <paramref name="subject"/> has standing: the next case is the same person's and starts with none.</summary>
+    public async Task StopMonitorsAsync(string subject, CancellationToken cancellationToken)
+    {
+        var book = _app.Services.GetRequiredService<TheKrystalShip.Harness.Monitors.MonitorBook>();
+        foreach (var monitor in await book.OfPersonAsync(Setup.Agent, subject, cancellationToken))
+            if (monitor.EndedAt is null)
+                await book.StopAsync(Setup.Agent, subject, monitor.Id, "the case ended", cancellationToken);
+    }
+
     /// <summary>
     /// Runs the monitors once as of <paramref name="at"/>, their polls called on the world server as the person, and answers
     /// the wakes that round put in <paramref name="conversationId"/>'s inbox, oldest first: each by the message id that

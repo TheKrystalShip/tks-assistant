@@ -1,3 +1,4 @@
+using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Assistant.Suite.Json;
 
 namespace TheKrystalShip.Assistant.Suite.Turns;
@@ -14,6 +15,9 @@ public sealed class CallRecord
 
     /// <summary>The arguments the model sent, as their JSON text.</summary>
     public string Arguments { get; set; } = "{}";
+
+    /// <summary>The tool's class, <c>read</c> or <c>write</c>; null when the stream did not say.</summary>
+    public string? Class { get; set; }
 
     /// <summary>What the model read of the result.</summary>
     public string Result { get; set; } = "";
@@ -73,6 +77,14 @@ public sealed class TurnResult
     /// <summary>Why the turn did not complete; null when it did.</summary>
     public string? Error { get; set; }
 
-    /// <summary>On a step of time: whether a monitor woke the conversation; null on a person's turn.</summary>
+    /// <summary>On a step of time: whether a wake reached the person or changed something; null on a person's turn.</summary>
     public bool? Woke { get; set; }
+
+    /// <summary>
+    /// Whether this turn, a monitor's wake, left the person where they were: it answered with the silence marker, and it called
+    /// no tool that changes something.
+    /// </summary>
+    public bool LeftNoTrace =>
+        Error is null && Asks.Count == 0 && Harness.Turns.SilentReply.Is(Reply)
+        && Calls.TrueForAll(c => c.Class is ToolClasses.Read or ToolClasses.Search or ToolClasses.Fetch);
 }
