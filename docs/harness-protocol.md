@@ -479,10 +479,9 @@ does. The first call before that, declared or bridged, needs the skill, and the 
   When one skill lists the tool, its instructions follow the answer (`Nothing was done yet: <tool> is a step of the
   <skill> skill, whose instructions follow. Do what they say, then call <tool>.`); when several do, the answer names
   them, since only the model knows which the request is for. The call made again runs.
-- **A tool the agent's rules ask the person about** (`ask`), on a server the harness calls itself, is called first
-  with every ask refused: what the agent answers before it would ask (the person may not do it, or the call cannot be)
-  is the answer, with no skill loaded, and an error leaves the tool not brought in. A call that would ask is held back as
-  above. So a tool declared `ask` changes nothing before it asks.
+- **A tool the agent's rules ask the person about** (`ask`) runs as called: the person sees what it would do before it does it.
+  What it did is followed by its skill's instructions as a reading is. Turned down, by the person or by the agent on a rule, it is
+  answered with that alone, with no skill loaded, and is not brought in.
 
 The instructions a call loaded are read after the result's own cut and notes, whole whatever the tool's `resultLimit`,
 replay with the call, and are never cleared from the context; the recorded call's `summary` holds the result alone. A

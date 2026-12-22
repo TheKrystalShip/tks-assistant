@@ -143,9 +143,9 @@ internal sealed class BaseToolHost : IToolDispatcher
     /// The answer to a call of a tool that changes something, made before its skill: nothing ran, and the skill is loaded with
     /// the answer when one alone lists the tool (<see cref="DeferredTools.HeldBack"/>).
     /// </summary>
-    public ToolOutput HeldBack(Tool tool, IReadOnlyList<string> skills, bool asks)
+    public ToolOutput HeldBack(Tool tool, IReadOnlyList<string> skills)
     {
-        var text = _deferred.HeldBack(tool.Name, skills, asks);
+        var text = _deferred.HeldBack(tool.Name, skills);
         var loaded = LoadFor(skills);
         _deferred.BringIn(tool.Name);
         return ToolOutput.Failure(text) with { Refused = true, TurnedAway = true, Skill = loaded };

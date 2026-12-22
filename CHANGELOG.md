@@ -3,6 +3,11 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 19.1.1, Harness.Native 14.1.1: a call that asks goes on to its ask
+
+- **A call that asks the person before it acts goes on to its ask**, with its skill's instructions after what it did. Held back for
+  the skill, it left the model asking in words and stopping there.
+
 ## tks-model-server 1.6.0: no context checkpoints
 
 - **`--ctx-checkpoints 0`.** After llama.cpp restores a checkpoint, the next request that goes on from the restored state answers

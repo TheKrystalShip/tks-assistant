@@ -54,7 +54,8 @@ internal sealed class AgentToolDispatcher(
             return ToolOutput.Failure(refusal) with { Refused = true };
 
         // A skill's tool called before its skill, the harness's own as well as the agent's: the harness knows which skill the
-        // call needs, so it loads it. A reading runs at once; a change waits for a call made with the steps read.
+        // call needs, so it loads it. A reading runs at once, and so does what asks the person before it acts, since they see it
+        // first; any other change waits for a call made with the steps read.
         if (baseTools.SkillsBefore(call.Name) is { Count: > 0 } skills)
         {
             if (OnlyReads(call.Name.Name))
@@ -64,11 +65,14 @@ internal sealed class AgentToolDispatcher(
                 return read with { Skill = baseTools.LoadFor(skills) };
             }
 
-            if (await AnswerBeforeAskAsync(call, cancellationToken) is not { } answered)
-                return baseTools.HeldBack(call.Name, skills, AsksFirst(call.Name.Name));
-            if (!answered.IsError)
-                baseTools.BringIn(call.Name);
-            return answered;
+            if (!AsksFirst(call.Name.Name))
+                return baseTools.HeldBack(call.Name, skills);
+            // Turned down, by the person or by the agent on a rule, it needs no steps, and the next call of it is again the first.
+            var asked = await RunCallAsync(call, cancellationToken);
+            if (asked.IsError)
+                return asked;
+            baseTools.BringIn(call.Name);
+            return asked with { Skill = baseTools.LoadFor(skills) };
         }
 
         return await RunCallAsync(call, cancellationToken);
@@ -378,67 +382,15 @@ internal sealed class AgentToolDispatcher(
         }
     }
 
-    // A call nobody is asked about: a monitor's look, and a first call of a tool that asks. A permission it wants is refused.
+    // A call nobody is asked about: a monitor's look. A permission it wants is refused.
     private sealed class RefusingSession : IAgentCallSession
     {
-        /// <summary>Whether the call got as far as asking.</summary>
-        public bool Asked { get; private set; }
-
         public void Progress(string text)
         {
         }
 
-        public Task<string> AskAsync(PermissionAskPost ask, CancellationToken cancellationToken)
-        {
-            Asked = true;
-            return Task.FromResult(PermissionReplies.Reject);
-        }
-    }
-
-    // What the agent itself answers to the first call of a deferred tool before it would ask the person: that they may not
-    // do it, or that the call cannot be, which no skill's steps change. Only a tool the agent's rules ask about is tried, and
-    // the ask is refused: a call runs again from its start with the person's answer, so what precedes its ask changes nothing.
-    // Null when the call got as far as asking for a permission or putting a question, and the skill is named. A tool that
-    // answered with an error is not brought in: the next call of it is again the first.
-    private async Task<ToolOutput?> AnswerBeforeAskAsync(LlmToolCall call, CancellationToken cancellationToken)
-    {
-        if (agents is null || !agents.Serves(turn.Plugin) || !AsksFirst(call.Name.Name))
-            return null;
-
-        var session = new RefusingSession();
-        var timeout = turn.Profile.TimeoutSecondsOf(call.Name.Name) is { } seconds ? TimeSpan.FromSeconds(seconds) : defaultTimeout;
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        limit.CancelAfter(timeout);
-        var callId = call.Id ?? Guid.NewGuid().ToString("N");
-        AgentCallResult result;
-        try
-        {
-            result = await agents.CallAsync(
-                new AgentCall
-                {
-                    Agent = turn.Plugin,
-                    Subject = turn.Request.Person.Subject,
-                    Tool = call.Name.Name,
-                    Arguments = call.Arguments,
-                    ConversationId = turn.Request.ConversationId,
-                    TurnId = turn.Id,
-                    CallId = $"{callId}-first",
-                    Attended = turn.Attended,
-                    TimeZone = timeZone,
-                    TurnStartedAt = turn.BeganAt,
-                },
-                session, limit.Token);
-        }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            return null;
-        }
-
-        if (session.Asked || result.Question is not null)
-            return null;
-        var pending = turn.OpenCall(callId, call.Name.Name, call.Arguments, timeout, null, announce: false);
-        _ = RunAsync(pending, _ => Task.FromResult(result), cancellationToken);
-        return await WaitAsync(pending, cancellationToken, interrupts: false);
+        public Task<string> AskAsync(PermissionAskPost ask, CancellationToken cancellationToken) =>
+            Task.FromResult(PermissionReplies.Reject);
     }
 
     // Whether the agent's own rules ask the person about the tool: its declaration says a call asks before it acts.
