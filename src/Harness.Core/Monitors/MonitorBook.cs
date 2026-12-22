@@ -377,6 +377,16 @@ public sealed class MonitorBook
             stillToCome = "";
         }
 
+        // The same call made again is the same monitor: a second one would wake the conversation twice for one thing.
+        if (standing.FirstOrDefault(m => Same(m, record, lengthGiven: forSpan is not null)) is { } already)
+            return new AgentCallResult
+            {
+                Text = $"This is watched already ({already.Id}): {InfoOf(already, scope.Zone).Watches}"
+                    + (already.EndsAt is { } stands ? $"; until {Local(stands, scope.Zone)}" : "")
+                    + ". Nothing more was made, and nothing more is needed: tell the person what is watched.",
+                Outcome = "watched already",
+            };
+
         var reply = await session.AskAsync(
             new PermissionAskPost
             {
@@ -400,13 +410,30 @@ public sealed class MonitorBook
                 + (record.EndsAt is { } end ? $"; until {Local(end, scope.Zone)}" : "")
                 + ". You are woken in this conversation when it fires." + stillToCome
                 + (forSpan is null && record.EndsAt is { } unasked && record.Source != MonitorSources.Clock
-                    ? $" No for was given, so it watches for {ScheduleTimes.Length(unasked - now)}: if the person waits longer, stop it and make it again with for."
+                    ? $" No for was given, so it watches for {ScheduleTimes.Length(unasked - now)} and then ends: tell the person until when."
                     : "")
                 + (ignored.Count > 0 ? "\nSet aside: " + string.Join("; ", ignored) + "." : ""),
             Card = JsonSerializer.SerializeToElement(info, AgentContractsJsonContext.Default.MonitorInfo),
             Outcome = "watching",
         };
     }
+
+    /// <summary>
+    /// Whether a standing monitor of the conversation is what <paramref name="asked"/> would be: the same thing watched for the
+    /// same condition and, when the call gave a length, the same length. A reminder is the same only when it is also of the same thing.
+    /// </summary>
+    private static bool Same(MonitorRecord standing, MonitorRecord asked, bool lengthGiven) =>
+        standing.ConversationId == asked.ConversationId
+        && standing.Source == asked.Source
+        && standing.Target == asked.Target
+        && JsonElement.DeepEquals(standing.Arguments, asked.Arguments)
+        && standing.Matches == asked.Matches
+        && standing.On == asked.On
+        && standing.Once == asked.Once
+        && (asked.Source == MonitorSources.Clock
+            ? (standing.ClockKind, standing.ClockAt, standing.EverySeconds, standing.Cron) == (asked.ClockKind, asked.ClockAt, asked.EverySeconds, asked.Cron)
+                && string.Equals(standing.Description, asked.Description, StringComparison.OrdinalIgnoreCase)
+            : !lengthGiven || standing.EndsAt - standing.CreatedAt == asked.EndsAt - asked.CreatedAt);
 
     private static readonly Regex CallStarts = new(@"[A-Za-z_][\w.-]*\s*\(", RegexOptions.CultureInvariant);
 

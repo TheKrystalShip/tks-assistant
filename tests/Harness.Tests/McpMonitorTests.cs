@@ -204,6 +204,24 @@ public class McpMonitorTests
     }
 
     [Fact]
+    public async Task The_same_monitor_made_again_is_the_one_that_stands()
+    {
+        await using var world = World();
+        var hash = await world.ReadyAsync();
+        await MonitorAsync(world, hash, """{"description":"A recipe is added","watch":"recipe_count()"}""");
+        var made = await TheMonitorAsync(world);
+
+        var asked = await MonitorAsync(world, hash, """{"description":"Another recipe","watch":"recipe_count()"}""", messageId: "m2");
+
+        asked.Should().BeFalse("nothing is made that the person could allow");
+        (await TheMonitorAsync(world)).Id.Should().Be(made.Id);
+        LastToolResult(world).Should().Contain($"This is watched already ({made.Id})");
+
+        await MonitorAsync(world, hash, """{"description":"Two left","watch":"recipe_count()","until":"holds 2"}""", messageId: "m3");
+        (await Store(world).ListAsync("sample", Una)).Should().HaveCount(2, "another condition is another monitor");
+    }
+
+    [Fact]
     public async Task A_quoted_time_is_read_as_the_time_it_names()
     {
         await using var world = World();

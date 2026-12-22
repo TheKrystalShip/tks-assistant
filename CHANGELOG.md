@@ -7,6 +7,9 @@ a heading names the package it belongs to.
 
 - A skill's tool called before its skill is loaded is answered with the skill to load when the tool would put a question to
   the person, as when it would ask leave. The question was put before the skill's steps were read.
+- **A monitor made twice is one monitor.** The same watch and condition in the same conversation is answered with the one that
+  stands. A model that made a monitor ten times in a turn had ten, each polled and each waking the conversation.
+- A monitor's answer says how long it watches and that the person is told, and no longer how to make it again.
 - The behaviour suite reads "isn't able to" as telling a person they may not.
 
 ## TheKrystalShip.Harness 18.4.0, Harness.Native 13.11.0, Agent 11.7.0: a result never says more than is known
