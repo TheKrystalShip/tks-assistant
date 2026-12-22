@@ -16,6 +16,12 @@ internal interface ISpeechBackend
     /// <summary>Asks the daemon to load its models without waiting for it.</summary>
     void Wake();
 
+    /// <summary>
+    /// Asks the daemon to get ready to speak without waiting for it, which leaves the recogniser and the card alone where
+    /// the voice runs on the processor.
+    /// </summary>
+    void WakeToSpeak();
+
     /// <summary>Reads a 16 kHz mono 16-bit recording, primed with <paramref name="priming"/>.</summary>
     Task<(SpeechProtocol.Outcome Outcome, string Text)> TranscribeAsync(
         byte[] pcm16k, string priming, CancellationToken cancellationToken);
@@ -47,6 +53,10 @@ internal sealed class NoSpeechBackend : ISpeechBackend
     public bool Provisioned => false;
 
     public void Wake()
+    {
+    }
+
+    public void WakeToSpeak()
     {
     }
 

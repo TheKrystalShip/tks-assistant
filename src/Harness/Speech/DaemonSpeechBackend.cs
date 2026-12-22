@@ -16,6 +16,8 @@ internal sealed class DaemonSpeechBackend(string socketPath, ILogger logger) : I
 
     public void Wake() => _client.Wake();
 
+    public void WakeToSpeak() => _client.WakeToSpeak();
+
     public async Task<(SpeechProtocol.Outcome Outcome, string Text)> TranscribeAsync(
         byte[] pcm16k, string priming, CancellationToken cancellationToken)
     {

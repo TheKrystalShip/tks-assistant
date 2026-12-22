@@ -28,7 +28,7 @@
   <ItemGroup>
     <!-- The speech daemon's wire, and the sentence splitter and vocabulary rules a spoken turn and a
          transcription share. The daemon's client is the transport's (src/Harness). -->
-    <PackageReference Include="TheKrystalShip.Voice" Version="2.1.0" />
+    <PackageReference Include="TheKrystalShip.Voice" Version="2.3.0" />
 
     <!-- The image job and the validator that clamps it. -->
     <PackageReference Include="TheKrystalShip.Vision" Version="1.0.0-dev.1" />

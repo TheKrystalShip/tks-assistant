@@ -3,6 +3,11 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 19.1.2, Harness.Native 14.1.2: a reply read aloud readies the voice alone
+
+- **A spoken turn asks the speech daemon for its voice** (`WakeToSpeak`, TheKrystalShip.Voice 2.3.0) and no longer for its
+  recogniser, which took the card for a reply nobody was speaking to. Opening a microphone still wakes both.
+
 ## TheKrystalShip.Harness 19.1.1, Harness.Native 14.1.1: a call that asks goes on to its ask
 
 - **A call that asks the person before it acts goes on to its ask**, with its skill's instructions after what it did. Held back for

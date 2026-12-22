@@ -216,7 +216,7 @@ internal sealed class SpeechService
             : Task.FromResult<byte[]?>(null);
 
     /// <summary>
-    /// Starts reading a turn aloud: wakes the daemon and returns the reader, or null when this host
+    /// Starts reading a turn aloud: readies the voice and returns the reader, or null when this host
     /// cannot speak, which leaves the turn unspoken.
     /// </summary>
     public SpokenTurn? Begin(
@@ -225,7 +225,7 @@ internal sealed class SpeechService
         if (!Available)
             return null;
 
-        _backend.Wake();
+        _backend.WakeToSpeak();
         return new SpokenTurn(_backend, FormatOf(format), SpeechMimeTypes.Of(format), voice: null, emit, _logger, cancellationToken);
     }
 

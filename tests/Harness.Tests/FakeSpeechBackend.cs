@@ -21,6 +21,8 @@ internal sealed class FakeSpeechBackend : ISpeechBackend
 
     public int Wakes { get; set; }
 
+    public int WakesToSpeak { get; set; }
+
     public int StatusReads { get; set; }
 
     public int VoiceReads { get; set; }
@@ -92,6 +94,8 @@ internal sealed class FakeSpeechBackend : ISpeechBackend
     private static SpeechLane Lane(bool loaded) => new() { Available = loaded, ModelBytes = 1000, Detail = loaded ? "ready" : "not loaded yet" };
 
     public void Wake() => Wakes++;
+
+    public void WakeToSpeak() => WakesToSpeak++;
 
     public Task<(SpeechProtocol.Outcome Outcome, string Text)> TranscribeAsync(
         byte[] pcm16k, string priming, CancellationToken cancellationToken)

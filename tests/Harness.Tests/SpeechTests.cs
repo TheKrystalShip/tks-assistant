@@ -76,7 +76,8 @@ public class SpeechTests
         frames.Last().Str("text").Should().Be(TwoSentences);
         frames.FindLastIndex(f => f.Type == "audio.delta").Should().BeLessThan(frames.Count - 1);
 
-        speech.Wakes.Should().Be(1);
+        speech.WakesToSpeak.Should().Be(1);
+        speech.Wakes.Should().Be(0, "a reply read aloud needs no recogniser");
         speech.Said.Select(s => s.Voice).Should().OnlyContain(v => v == null, "the daemon speaks in its own voice");
         speech.Said.Select(s => s.Format).Should().OnlyContain(f => f == SpeechProtocol.Format.Wav);
     }
@@ -172,6 +173,7 @@ public class SpeechTests
         frames.Should().NotContain(f => f.Type == "audio.delta");
         frames.Last().Type.Should().Be("turn.final");
         speech.Wakes.Should().Be(0);
+        speech.WakesToSpeak.Should().Be(0);
         speech.Said.Should().BeEmpty();
     }
 
@@ -188,6 +190,7 @@ public class SpeechTests
 
         frames.Should().NotContain(f => f.Type == "audio.delta");
         speech.Wakes.Should().Be(0);
+        speech.WakesToSpeak.Should().Be(0);
         speech.Said.Should().BeEmpty();
     }
 
@@ -319,6 +322,7 @@ public class SpeechTests
 
         capabilities.Should().BeEquivalentTo(new SpeechCapabilities { Hear = true, Speak = true, Scan = true, Loaded = false, Voice = "af_sky" });
         speech.Wakes.Should().Be(0);
+        speech.WakesToSpeak.Should().Be(0);
         speech.Said.Should().BeEmpty();
         speech.Heard.Should().BeEmpty();
     }
