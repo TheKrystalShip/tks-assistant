@@ -122,7 +122,7 @@ public class ModelProfileTests
     }
 
     [Fact]
-    public void A_later_system_message_is_a_reminder_for_a_template_that_takes_one_system_message_and_stays_one_for_Gemma()
+    public void A_later_system_message_is_a_reminder_for_a_template_that_takes_one_system_message_and_joins_the_first_for_Gemma()
     {
         IReadOnlyList<LlmMessage> messages =
         [
@@ -139,8 +139,9 @@ public class ModelProfileTests
         qwen.EnumerateArray().Select(m => m.GetProperty("role").GetString()).Should().Equal("system", "user", "user");
         qwen[1].GetProperty("content").GetString().Should().Be("<system-reminder>\n<person>Cristian</person>\n</system-reminder>");
 
-        Roles(ModelProfileSource.Declared("gemma4", "12b")).EnumerateArray().Select(m => m.GetProperty("role").GetString())
-            .Should().Equal("system", "system", "user");
+        var gemma = Roles(ModelProfileSource.Declared("gemma4", "12b"));
+        gemma.EnumerateArray().Select(m => m.GetProperty("role").GetString()).Should().Equal("system", "user");
+        gemma[0].GetProperty("content").GetString().Should().Be("You are the assistant.\n\n<person>Cristian</person>");
     }
 
     // ---- detection --------------------------------------------------------------------------

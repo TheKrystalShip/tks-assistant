@@ -45,6 +45,8 @@ a heading names the package it belongs to.
 - **Sampling is Google's:** temperature 1.0, top-p 0.95, top-k 64.
 - **Reasoning is sent back between a turn's tool calls**, past a picture a tool returned, with `preserve_thinking` on the
   template (`KeepThinkingTemplateKwarg`).
+- **One system turn:** what the harness knows of the person stands at the end of the instructions, before the tools
+  (`LaterSystemMessages.JoinFirst`).
 - **The model server runs Google's own files**, `google/gemma-4-12B-it-qat-q4_0-gguf`, whose chat template closes the
   model's turn before a tool's picture. `LLAMA_ARG_IMAGE_MIN_TOKENS` is not set. A host runs `fetch-models.sh` and names
   the new files in its settings.

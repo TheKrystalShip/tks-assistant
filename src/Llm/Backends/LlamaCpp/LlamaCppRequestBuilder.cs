@@ -180,6 +180,11 @@ public static class LlamaCppRequestBuilder
                     });
                     break;
 
+                // A model trained on one system turn reads what stands with the first message at that message's end.
+                case LlmRole.System when payloads is [{ Role: "system" } first] && laterSystem == LaterSystemMessages.JoinFirst:
+                    payloads[0] = first with { Content = new LlamaCppContent($"{first.Content.Text}\n\n{message.Content}", null) };
+                    break;
+
                 case LlmRole.Tool:
                     payloads.Add(new LlamaCppMessage
                     {

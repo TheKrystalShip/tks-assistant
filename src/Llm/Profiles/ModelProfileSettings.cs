@@ -94,6 +94,13 @@ public enum LaterSystemMessages
     /// message only first. The base prompts read a <c>&lt;system-reminder&gt;</c> as facts the harness gives, not a request.
     /// </summary>
     Reminder,
+
+    /// <summary>
+    /// At the end of the first, a blank line between them, for a model trained on one system turn that holds everything:
+    /// the instructions, what is known of the person and the tools. Only a message that stands with the first, before any
+    /// other, is joined; one further on stays where it is.
+    /// </summary>
+    JoinFirst,
 }
 
 /// <summary>

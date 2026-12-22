@@ -58,6 +58,8 @@ public static class ModelFamilies
                 // reply: llama.cpp parses no call on a request without tools, so the text went to the person as written.
                 BarredTokensWithoutTools = ["<|tool_call>"],
                 ProbeMarkers = ["<|turn>system", "<|tool>declaration:"],
+                // One system turn holds the instructions, what is known of the person and the tools (gemma.ai, "Prompt formatting").
+                LaterSystemMessages = LaterSystemMessages.JoinFirst,
                 // Within one turn the thoughts between tool calls stay (gemma.ai, "Prompt formatting").
                 ReasoningReplay = ReasoningReplay.ReasoningContent,
                 KeepThinkingTemplateKwarg = "preserve_thinking",
