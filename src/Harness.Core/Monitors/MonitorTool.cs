@@ -55,7 +55,7 @@ public static class MonitorTool
             + "thing you wait for, and write until for the text it will show then. The call is made once right away; when "
             + "until already matches, nothing is made.\n"
             + "A monitor of a call" + (hasEvents ? " or an event" : "") + " ends after its first wake, or after 'for' ("
-            + (hasEvents ? "1h for a call, 7d for an event, unless given" : "1h unless given") + "); when that runs out first you "
+            + (hasEvents ? "1d for a call, 7d for an event, unless given" : "1d unless given") + "); when that runs out first you "
             + "are woken once to say so. repeat true keeps watching after a wake" + (hasEvents ? ", an event until it is stopped" : "") + ".\n"
             + "When woken, you read what was reported and your prompt. The person's monitors are listed in the "
             + "reminder; stop with one's id ends it.\n"

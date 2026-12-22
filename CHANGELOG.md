@@ -17,6 +17,7 @@ a heading names the package it belongs to.
 - **`repeat` takes the place of `once`** in `monitor`'s arguments, and the model is asked for it each time; `once` is still read. A
   required property that declares a default is that default when it is left out, for every tool. A time written to come again
   does, whatever `repeat` says.
+- **A call is watched for a day** when no length is given, where it was an hour (`Harness:Monitor:DefaultPollFor`).
 - Words written after a call are set aside; a `stop` naming a monitor of another tool, beside something new to watch, leaves that monitor standing.
 - `monitor`'s answer says what a change that is not the awaited one does, and no longer proposes an `until`.
 - **The follow-up check** finds an act promised for when something happens: "I'll read out each step as you move to it".

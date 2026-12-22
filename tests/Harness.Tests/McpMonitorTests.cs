@@ -201,7 +201,7 @@ public class McpMonitorTests
 
         (await TheMonitorAsync(world)).Arguments.EnumerateObject().Should().BeEmpty();
         LastToolResult(world).Should().Contain("Set aside: cuisine (thai), which recipe_count does not take: any change of its result fires this.")
-            .And.NotContain("cuisine=thai").And.Contain("it watches for 1 hour");
+            .And.NotContain("cuisine=thai").And.Contain("it watches for 1 day");
     }
 
     [Fact]
