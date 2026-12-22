@@ -80,8 +80,9 @@ curl -s 127.0.0.1:8081/props | jq '{chat_template_caps, total_slots, n_ctx: .def
 
 ## Models
 
-From the models' own GGUF repositories, never an Ollama blob store: Ollama's blobs are not portable
-GGUFs, and mainline llama.cpp refuses some of them. `fetch-models.sh` knows the ones the env template
+From the models' own publishers' GGUF repositories, never an Ollama blob store: Ollama's blobs are not portable
+GGUFs, and mainline llama.cpp refuses some of them. Gemma's is Google's (`google/gemma-4-12B-it-qat-q4_0-gguf`), which
+carries Google's chat template; its draft head is a conversion, since Google publishes none as a GGUF. `fetch-models.sh` knows the ones the env template
 names; a host naming another puts it in `/var/lib/llama/models` itself.
 
 ## Multi-token prediction
@@ -90,48 +91,30 @@ The model's draft head proposes several tokens and the main model verifies them 
 identical; only the speed changes, in proportion to how predictable the text is. Measured on an RTX
 3060 with gemma4 12B and two slots: tool-call decoding 33–53% faster, free prose 13%, a whole turn
 12–20%, for 0.56 GB of GPU memory. It is on in the env template, through the four
-`LLAMA_ARG_SPEC_*` keys llama-server reads itself.
+`LLAMA_ARG_SPEC_*` keys llama-server reads itself. The draft is three tokens, llama.cpp's default: six,
+which Google's configuration of the draft model names, wrote 70 tokens a second against 81 over five prompts.
 
 ## Memory on the card
 
 The context is cheap on the card: the model's sliding-window layers hold a fixed window, and only the
 rest grow with it, about 213 MiB per 16,384 tokens of total context, all of it reserved at launch. The
 step (`-ub`) is not: each step's working memory is reserved at launch for the largest step, and the step
-must hold a whole image (see "Images"). Measured on an RTX 3060 (11,960 MiB usable) with two slots of
-34,816 tokens and the draft head, after reading images:
-
-| Image budget | `-ub` | Server |
-|---|---|---|
-| 512 | 512 | 9,480 MiB |
-| 1,120 | 1,280 | 9,940 MiB |
-| 1,800 | 2,048 | 10,490 MiB |
-
-The template runs 1,120 on a 1,280 step. tks-gpu reserves 10,136 MiB for the server (its peak and a
-margin) and 128 MiB of headroom, which leaves 1,696 MiB for its queued tenants: speech (1,488 MiB) or
-the embedding router (1,424 MiB) beside the language model, never both, and the broker unloads the
-embedding model when speech needs the room. Image generation (2,114 MiB) does not fit beside the
-language model, and the broker refuses it while the server holds the card.
+must hold a whole image (see "Images"). On an RTX 3060 (11,960 MiB usable), with two slots of 34,816 tokens,
+the draft head, images at 1,120 tokens and a 1,280 step, the server holds 9,553 MiB after reading images.
+tks-gpu reserves its peak and a margin for it; what the reservation leaves is its queued tenants'.
 
 ## Images
 
 `tools/vision-check/` measures what follows; run it after a change to the model, its projector, the
-budget or llama.cpp. Every image takes the same number of tokens, `LLAMA_ARG_IMAGE_MIN_TOKENS` and
-`..._MAX_TOKENS` held equal: llama.cpp resizes it and cuts it into that many patches, whatever its size.
+budget or llama.cpp. A picture arrives at the size the harness gives it: whole
+48-pixel tiles that fill 1,120 tokens and never pass it, which is how Gemma 4 is trained. The server is given that budget
+as its maximum (`LLAMA_ARG_IMAGE_MAX_TOKENS`) and no minimum: with one, llama.cpp enlarges a smaller picture past the
+budget and the model misplaces what it points at. A client that sends pictures as they are gets llama.cpp's own sizing.
 Gemma 4 attends across an image's tokens both ways, so llama.cpp reads an image in one step: it shrinks a
-budget above `-ub` to fit, and aborts on an image that comes out larger than `-ub`, which an image does by
-a few percent over its budget (1,172 tokens at 1,120). Measured over 22 screenshots with 111 random
-values the model was asked for (server consoles, config files, dialogs, tables of addresses, an IDE,
-phone chats, lists and settings), one run each:
-
-| Tokens an image | Values exact | Consoles | Config files | Phone, chat, table, dialog |
-|---|---|---|---|---|
-| 512 | 64% | 30% | 13% | 62-100% |
-| 1,120 | 87% | 70% | 73% | 100% |
-| 1,800 | 90% | 73% | 87% | 100% |
-
-A turn takes about the same time at each of them (median 1.6 s, 2.2 s and 2.9 s). Ordinary text reads at any budget; small desktop text
-is where the budget matters, and is not exact at any. A minimum below the maximum lets llama.cpp size
-an image's tokens by its pixels, which gives a large desktop screenshot, whose text is smallest, the
-fewest. The model reads a value it cannot make out as a plausible one, often a product's default, and
+budget above `-ub` to fit, and aborts on an image that comes out larger than `-ub`. Measured over 22 screenshots with
+111 random values the model was asked for (server consoles, config files, dialogs, tables of addresses, an IDE,
+phone chats, lists and settings), one run each, at Google's sampling: 84% of the values exact, 63% of those in
+consoles, 60% in config files, 75% in the IDE and all of the rest, at a median turn of 2.1 s. Ordinary text reads whole;
+small desktop text does not. The model reads a value it cannot make out as a plausible one, often a product's default, and
 says nothing of it.
 
