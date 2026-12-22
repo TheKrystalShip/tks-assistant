@@ -3,6 +3,12 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 18.5.0, Harness.Native 13.12.0: a first call that would put a question names the skill
+
+- A skill's tool called before its skill is loaded is answered with the skill to load when the tool would put a question to
+  the person, as when it would ask leave. The question was put before the skill's steps were read.
+- The behaviour suite reads "isn't able to" as telling a person they may not.
+
 ## TheKrystalShip.Harness 18.4.0, Harness.Native 13.11.0, Agent 11.7.0: a result never says more than is known
 
 - **A failed call reads "Failed: the call did not succeed."** The line said that nothing was done, which the harness cannot
