@@ -176,9 +176,6 @@ public sealed record AgentAccess(AgentAccessState State, AgentRefusal? Refusal =
     /// <summary>The access a refusal leaves: held when it lasts, unknown when it passes.</summary>
     public static AgentAccess Of(AgentRefusal refusal) =>
         refusal.Lasting ? new AgentAccess(AgentAccessState.Held, refusal) : Unknown;
-
-    /// <summary>What work held for the person says to them; null when nothing is held.</summary>
-    public string? HeldBecause => State == AgentAccessState.Held ? Refusal?.Notice : null;
 }
 
 /// <summary>

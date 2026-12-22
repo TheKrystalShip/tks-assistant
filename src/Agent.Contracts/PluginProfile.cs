@@ -229,7 +229,7 @@ public sealed record ProfileTool
     /// <summary>The seconds a call may stay unanswered before the harness answers it with a failure; the harness default applies when null.</summary>
     public int? TimeoutSeconds { get; set; }
 
-    /// <summary>Whether the tool is reached through a skill that lists it: its first call before it is brought in is refused once, naming the skill.</summary>
+    /// <summary>Whether the tool is reached through a skill that lists it: its first call before it is brought in loads the skill, and one that changes something runs when it is made again.</summary>
     public bool Deferred { get; set; }
 
     /// <summary>

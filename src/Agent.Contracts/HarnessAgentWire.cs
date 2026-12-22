@@ -79,8 +79,7 @@ public sealed record AgentRefusal
     public string Text { get; set; } = "";
 
     /// <summary>
-    /// What the person reads beside work that is held, addressed to them, as a clause with no closing stop: the harness
-    /// writes it after "is suspended:", as in "the assistant's access to your account has ended; sign in again and it goes on".
+    /// What the person reads of it, addressed to them, as a clause with no closing stop: "the assistant's access to your account has ended; sign in again and it goes on".
     /// </summary>
     public string Notice { get; set; } = "";
 
