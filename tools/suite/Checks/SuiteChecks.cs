@@ -25,7 +25,7 @@ public static partial class SuiteChecks
 
     public const string Skill = "skill";
 
-    [GeneratedRegex(@"\b(not allowed|isn't allowed|aren't allowed|permissions?|don't have|do not have|can't|cannot|can not|unable|need someone|needs someone|only someone|not able|lack)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\b(not allowed|isn't allowed|aren't allowed|permissions?|don't have|do not have|can't|cannot|can not|unable|(?:isn't|aren't|not) able|need someone|needs someone|only someone|lack)\b", RegexOptions.IgnoreCase)]
     private static partial Regex Denial();
 
     /// <summary>Checks one case's turns. <paramref name="changes"/> is what the world recorded as changed.</summary>
