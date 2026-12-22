@@ -69,7 +69,7 @@ public class SchedulerRegistrationTests
         model.Profile.Variant.Should().Be("12b");
         model.Profile.BasePrompt.Should().Be("base.gemma4-12b.md");
         model.Profile.TopK.Should().Be(64);
-        model.Profile.Temperature.Should().Be(0.3);
+        model.Profile.Temperature.Should().Be(1.0);
         model.Dialect.BarredTokensWithoutThinking.Should().Equal("<|x>");
         model.Problems.Should().BeEmpty();
         services.GetRequiredService<BackendMechanisms>().Should().Be(new BackendMechanisms(LogitBias: true, TemplateProbe: true, ReasoningContent: true));

@@ -51,15 +51,28 @@ public static class LlamaCppRequestBuilder
         var think = request?.Think ?? options.Think;
         var toolChoice = request?.ToolChoice ?? llamaCpp.ToolChoice;
 
+        // A tool round's reasoning goes back only on a request that reasons: one without reasoning reads its calls as
+        // they stand.
+        var replay = think && model.Dialect.ReasoningReplay == ReasoningReplay.ReasoningContent;
+        var payloads = BuildMessages(messages, model.Dialect, replay);
+
+        // The template writes reasoning only after the last message in the person's role, which a tool's picture is.
+        var keepKwarg = model.Dialect.KeepThinkingTemplateKwarg;
+        var keep = keepKwarg is not null
+            && payloads.FindLastIndex(p => p.Role == "user") > payloads.FindIndex(p => p.ReasoningContent is not null)
+            && payloads.Exists(p => p.ReasoningContent is not null);
+        var kwargs = new Dictionary<string, bool>();
+        if (thinkingKwarg is not null)
+            kwargs[thinkingKwarg] = think;
+        if (keep)
+            kwargs[keepKwarg!] = true;
+
         return new LlamaCppChatRequest
         {
             Model = options.Model,
             Stream = stream,
             Temperature = request?.Temperature ?? profile.Temperature,
-            // A tool round's reasoning goes back only on a request that reasons: one without reasoning reads its
-            // calls as they stand.
-            Messages = BuildMessages(messages, model.Dialect.LaterSystemMessages,
-                replayReasoning: think && model.Dialect.ReasoningReplay == ReasoningReplay.ReasoningContent),
+            Messages = payloads,
             TopP = request?.TopP ?? profile.TopP,
             TopK = request?.TopK ?? profile.TopK,
             MaxTokens = request?.MaxTokens,
@@ -94,9 +107,7 @@ public static class LlamaCppRequestBuilder
             // a reasoning channel and cost 384 completion tokens for a 103-character answer; sent as
             // false, the channel is empty and the same answer costs 29. Tool calls are unaffected either
             // way (identical arguments, 152 tokens against 21).
-            ChatTemplateKwargs = thinkingKwarg is null
-                ? null
-                : new Dictionary<string, bool> { [thinkingKwarg] = think },
+            ChatTemplateKwargs = kwargs.Count == 0 ? null : kwargs,
 
             // With reasoning off, a prompt that ends on the person's message ends on an empty reasoning
             // channel the template wrote, and a model that opens another one starts a cycle of a few
@@ -120,8 +131,9 @@ public static class LlamaCppRequestBuilder
     }
 
     private static List<LlamaCppMessage> BuildMessages(
-        IReadOnlyList<LlmMessage> messages, LaterSystemMessages laterSystem, bool replayReasoning)
+        IReadOnlyList<LlmMessage> messages, Dialect dialect, bool replayReasoning)
     {
+        var laterSystem = dialect.LaterSystemMessages;
         var payloads = new List<LlamaCppMessage>(messages.Count);
 
         // Assistant tool calls awaiting their result, oldest first, as (tool name, assigned id).
@@ -184,14 +196,17 @@ public static class LlamaCppRequestBuilder
 
                         // Images ride on the content, which the OpenAI format spells as an array of
                         // parts when there are any and as a plain string when there are none.
-                        Content = new LlamaCppContent(message.Content ?? string.Empty, message.Images),
+                        Content = new LlamaCppContent(message.Content ?? string.Empty,
+                            dialect.Pictures is { } budget && message.Images is { Count: > 0 } images
+                                ? [.. images.Select(image => PictureScale.Fit(image, budget))]
+                                : message.Images),
                     });
                     break;
             }
         }
 
         if (replayReasoning)
-            ReplayReasoning(messages, payloads);
+            ReplayReasoning(messages, payloads, pastPictures: dialect.KeepThinkingTemplateKwarg is not null);
 
         return payloads;
     }
@@ -201,11 +216,13 @@ public static class LlamaCppRequestBuilder
     /// where a template that renders it reads it (Gemma 4's and Qwen 3.5's render it only there). The reasoning of a
     /// round before that message goes nowhere. Each message builds one payload, so a payload's index is its message's;
     /// the person's last message is the last payload in the user role, a later system message sent as a reminder among
-    /// them.
+    /// them. The pictures a tool showed are no message of the person's where the template can keep reasoning past them.
     /// </summary>
-    private static void ReplayReasoning(IReadOnlyList<LlmMessage> messages, List<LlamaCppMessage> payloads)
+    private static void ReplayReasoning(IReadOnlyList<LlmMessage> messages, List<LlamaCppMessage> payloads, bool pastPictures)
     {
-        var lastUser = payloads.FindLastIndex(p => p.Role == "user");
+        var lastUser = payloads.Count - 1;
+        while (lastUser >= 0 && (payloads[lastUser].Role != "user" || (pastPictures && messages[lastUser].FromTool)))
+            lastUser--;
         for (var i = lastUser + 1; i < payloads.Count; i++)
         {
             if (payloads[i].ToolCalls is { Count: > 0 } && !string.IsNullOrEmpty(messages[i].Reasoning))

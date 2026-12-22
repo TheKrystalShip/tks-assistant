@@ -14,7 +14,7 @@
     <EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
 
     <PackageId>TheKrystalShip.Llm</PackageId>
-    <Version>31.6.0</Version>
+    <Version>31.7.0</Version>
     <Authors>Heisenberg</Authors>
     <Description>The tool-calling agent loop for a local language model, with llama.cpp and Ollama clients, a LiteRT-LM provider for an engine in the host's process, and a durable conversation store. The host supplies the tools, the system prompt and the reply review; the loop never learns what a tool means. The file tools (read, write, edit, grep, glob) read and change a space of mounts the host supplies, beside the conversation's tool results, which the loop holds.</Description>
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
@@ -42,6 +42,9 @@
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.13" />
     <!-- A shared document's text layer, read the same way on every surface. -->
     <PackageReference Include="PdfPig" Version="0.1.15" />
+    <!-- Pictures are read and written in managed code, in the public domain, to be scaled to the size a model reads them at. -->
+    <PackageReference Include="StbImageSharp" Version="2.30.16" />
+    <PackageReference Include="StbImageWriteSharp" Version="1.16.7" />
   </ItemGroup>
 
   <!-- SHA-256 in managed code, shared with the other library that hashes content. -->

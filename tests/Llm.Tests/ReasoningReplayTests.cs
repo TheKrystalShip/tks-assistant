@@ -82,15 +82,16 @@ public class ReasoningReplayTests
     // ---- the dialect value ------------------------------------------------------------------
 
     [Theory]
-    [InlineData(null, null)]
-    [InlineData("gemma4", "12b")]
-    [InlineData("gemma4", "e2b")]
-    [InlineData("qwen3.5", "9b")]
-    public void No_profile_replays_reasoning_until_a_host_selects_it(string? family, string? variant)
+    [InlineData("gemma4", "12b", ReasoningReplay.ReasoningContent)]
+    [InlineData("gemma4", "e2b", ReasoningReplay.ReasoningContent)]
+    [InlineData("qwen3.5", "9b", ReasoningReplay.None)]
+    [InlineData(null, null, ReasoningReplay.None)]
+    public void A_family_whose_publisher_keeps_thoughts_between_tool_calls_replays_them_on_llama_cpp(
+        string? family, string? variant, ReasoningReplay expected)
     {
         var profile = ModelProfileResolver.Resolve(family, variant, null).Profile;
 
-        profile.LlamaCpp.ReasoningReplay.Should().Be(ReasoningReplay.None);
+        profile.LlamaCpp.ReasoningReplay.Should().Be(expected);
         profile.Ollama.ReasoningReplay.Should().Be(ReasoningReplay.None);
         profile.LiteRtLm.ReasoningReplay.Should().Be(ReasoningReplay.None);
     }
@@ -102,8 +103,8 @@ public class ReasoningReplayTests
         {
             ["Llm:Provider"] = "LlamaCpp",
             ["Llm:Endpoint"] = "http://127.0.0.1:1",
-            ["Llm:Family"] = "gemma4",
-            ["Llm:Variant"] = "12b",
+            ["Llm:Family"] = "qwen3.5",
+            ["Llm:Variant"] = "9b",
             ["Llm:Profile:LlamaCpp:ReasoningReplay"] = "ReasoningContent",
             ["Conversation:DatabasePath"] = Path.Combine(Path.GetTempPath(), "never-opened.db"),
         }).Build();
@@ -144,7 +145,6 @@ public class ReasoningReplayTests
 
     [Theory]
     [InlineData(null, null)]
-    [InlineData("gemma4", "12b")]
     [InlineData("qwen3.5", "9b")]
     public void Nothing_is_sent_by_a_dialect_that_replays_none(string? family, string? variant)
     {

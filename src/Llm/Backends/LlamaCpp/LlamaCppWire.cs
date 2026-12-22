@@ -172,11 +172,6 @@ public sealed class LlamaCppContentConverter : JsonConverter<LlamaCppContent>
 
         writer.WriteStartArray();
 
-        writer.WriteStartObject();
-        writer.WriteString("type", "text");
-        writer.WriteString("text", value.Text);
-        writer.WriteEndObject();
-
         foreach (var image in images)
         {
             writer.WriteStartObject();
@@ -187,6 +182,12 @@ public sealed class LlamaCppContentConverter : JsonConverter<LlamaCppContent>
             writer.WriteEndObject();
             writer.WriteEndObject();
         }
+
+        // Google has Gemma's pictures stand before the text of their turn (gemma.ai, "Best practices"), as it was trained.
+        writer.WriteStartObject();
+        writer.WriteString("type", "text");
+        writer.WriteString("text", value.Text);
+        writer.WriteEndObject();
 
         writer.WriteEndArray();
     }

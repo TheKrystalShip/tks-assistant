@@ -414,14 +414,16 @@ public class LlmAgent : ILlmAgent
                             todos = (written, id);
 
                         // A call the guard refused is reported as failed and judged no further, and so is one the
-                        // person said no to or a rule refused: their answer is not a failure of the tool, and the guard's
-                        // advice to keep using tools would work against it. A call refused for its input is a failure the guard counts.
+                        // person said no to: their answer is not a failure of the tool, and the guard's advice to keep
+                        // using tools would work against it. A call a rule refused is no failure either, and only the
+                        // same call made again counts. A call refused for its input is a failure the guard counts.
                         var failed = outputs[i].IsError;
-                        if ((prepared[i].Refusal is null || invalid[i]) && outputs[i].Permission?.Reply != ToolPermission.Rejected && !outputs[i].Closes
-                            && !outputs[i].Refused)
+                        if ((prepared[i].Refusal is null || invalid[i]) && outputs[i].Permission?.Reply != ToolPermission.Rejected && !outputs[i].Closes)
                         {
                             var compared = ToolLoopGuard.Compared(output, outputs[i].Images);
-                            var decision = guard.AfterCall(calls[i], compared, failed);
+                            var decision = outputs[i].Refused
+                                ? guard.AfterRefusal(calls[i])
+                                : guard.AfterCall(calls[i], compared, failed);
                             var observed = guard.ObserveCall(calls[i], compared, failed);
                             // One note at most: the streak's or the cycle's notice, which names the repeat, or else the
                             // decision's guidance.
@@ -470,7 +472,7 @@ public class LlmAgent : ILlmAgent
                     // Pictures a tool hands the model stand in one message after the round's results.
                     var shown = outputs.Where(o => o.Images is { Count: > 0 }).SelectMany(o => o.Images!).ToList();
                     if (shown.Count > 0)
-                        working.Add(await _pictures.InWordsAsync(LlmMessage.User(ToolImagesNote, shown), cancellationToken));
+                        working.Add(await _pictures.InWordsAsync(LlmMessage.User(ToolImagesNote, shown) with { FromTool = true }, cancellationToken));
                     Publish(turn, working, tools, turnStart, measured);
 
                     closeNext = closedByGuard || outputs.Any(o => o.Closes);

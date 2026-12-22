@@ -19,6 +19,12 @@ public enum LlmRole
 /// </summary>
 public record LlmMessage(LlmRole Role, string Content)
 {
+    /// <summary>
+    /// Whether the message carries pictures a tool showed the model: it stands in the person's role, and nobody said it, so
+    /// the turn it is in goes on.
+    /// </summary>
+    public bool FromTool { get; init; }
+
     /// <summary>Tool calls requested by the model (assistant turns only).</summary>
     public IReadOnlyList<LlmToolCall>? ToolCalls { get; init; }
 

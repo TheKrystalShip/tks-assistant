@@ -1,4 +1,5 @@
 using TheKrystalShip.Llm.Backends;
+using TheKrystalShip.Llm.Models;
 
 namespace TheKrystalShip.Llm.Profiles;
 
@@ -57,4 +58,11 @@ public sealed record Dialect(
     LaterSystemMessages LaterSystemMessages,
     ReasoningReplay ReasoningReplay,
     IReadOnlyList<string> ProbeMarkers,
-    bool Registered);
+    bool Registered)
+{
+    /// <summary>The chat-template variable that keeps reasoning past a tool's picture; null sends none.</summary>
+    public string? KeepThinkingTemplateKwarg { get; init; }
+
+    /// <summary>The size every picture is scaled to before it is sent; null sends pictures as they are.</summary>
+    public PictureBudget? Pictures { get; init; }
+}

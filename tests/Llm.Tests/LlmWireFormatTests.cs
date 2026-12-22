@@ -122,7 +122,7 @@ public class LlmWireFormatTests
 
     /// <summary>
     /// An image reaches llama-server inside <c>content</c>, which becomes an array of typed parts:
-    /// the text first, then one <c>image_url</c> per picture carrying it as a <c>data:</c> URL.
+    /// one <c>image_url</c> per picture carrying it as a <c>data:</c> URL, then the text.
     /// </summary>
     [Fact]
     public void LlamaCpp_CarriesImagesAsContentParts()

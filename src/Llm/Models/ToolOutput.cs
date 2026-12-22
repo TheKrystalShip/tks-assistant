@@ -75,7 +75,7 @@ namespace TheKrystalShip.Llm.Models;
 /// </param>
 /// <param name="Refused">
 /// Whether the call was refused on a rule, not failed: the person may not do it, or the tool is not yet on offer. A refusal
-/// is the answer to the call and no failure of the tool, so the loop guard does not count it.
+/// is the answer to the call and no failure of the tool, so the loop guard counts only the same call made again.
 /// </param>
 public sealed record ToolOutput(
     string Summary,

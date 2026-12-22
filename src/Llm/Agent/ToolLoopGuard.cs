@@ -232,6 +232,19 @@ internal sealed class ToolLoopGuard
     }
 
     /// <summary>
+    /// Records that a rule refused <paramref name="call"/>. A refusal is no failure of the tool, so it draws no warning and
+    /// other calls of the tool are not held to it; the same call made again can only be refused again, so it counts
+    /// toward the bound past which it is not run.
+    /// </summary>
+    public LoopDecision AfterRefusal(LlmToolCall call)
+    {
+        var signature = Signature(call);
+        if (_progressSinceFailure.Remove(signature, out var progressed) && progressed)
+            _exactFailures.Remove(signature);
+        return LoopDecision.Allow(call.Name.Name, _exactFailures[signature] = _exactFailures.GetValueOrDefault(signature) + 1);
+    }
+
+    /// <summary>
     /// Tracks identical calls with identical results: a note from the third in a row or the third lap of a
     /// cycle, and a reference in place of a repeated result long enough to be worth replacing.
     /// </summary>

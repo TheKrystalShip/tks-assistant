@@ -320,6 +320,20 @@ public class LoopGuardTests
     }
 
     [Fact]
+    public async Task TheSameCallRefusedOnARuleFiveTimes_IsNotRunASixth_AndTheModelAnswers()
+    {
+        Answers("change", ToolOutput.Failure("An amount report names its line.") with { Refused = true });
+        var script = new Script([.. Enumerable.Range(0, 6).Select(_ => Call("change", "a")), Text("Which line is it?")]);
+
+        var events = await DrainAsync(Agent(script).RunStreamAsync(Turn()));
+
+        await _tools.Received(5).ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>());
+        script.Results[2].Should().Contain("this is the 3rd consecutive identical call to change");
+        script.ToolChoices.Last().Should().Be("none", "the model answers the person instead of calling again");
+        events[^1].Text.Should().Be("Which line is it?");
+    }
+
+    [Fact]
     public async Task TheThirdIdenticalCall_WithTheSameResult_CarriesTheNote()
     {
         Answers("lookup", new ToolOutput("ketchup is running"));

@@ -41,12 +41,16 @@ public static class ModelFamilies
     /// Gemma 4. With reasoning off its template ends a prompt that ends on the person's message on an empty reasoning
     /// channel, and the model sometimes opens another and another until the generation cap: measured against a recorded
     /// request, 9 of 40 closing messages ran to the cap, and none with <c>&lt;|channel&gt;</c> barred. A prompt that ends
-    /// on a tool result carries no such channel and the model opens one there itself, so nothing is barred then.
+    /// on a tool result carries no such channel and the model opens one there itself, so nothing is barred then. Sampling is
+    /// the publisher's, for every use (gemma.ai, "Best practices").
     /// </summary>
     public static ModelFamily Gemma4 { get; } = new(
         "gemma4",
         new ModelProfileSettings
         {
+            Temperature = 1.0,
+            TopP = 0.95,
+            TopK = 64,
             LlamaCpp = new DialectSettings
             {
                 BarredTokensWithoutThinking = ["<|channel>"],
@@ -54,6 +58,13 @@ public static class ModelFamilies
                 // reply: llama.cpp parses no call on a request without tools, so the text went to the person as written.
                 BarredTokensWithoutTools = ["<|tool_call>"],
                 ProbeMarkers = ["<|turn>system", "<|tool>declaration:"],
+                // Within one turn the thoughts between tool calls stay (gemma.ai, "Prompt formatting").
+                ReasoningReplay = ReasoningReplay.ReasoningContent,
+                KeepThinkingTemplateKwarg = "preserve_thinking",
+                // The highest of the budgets the family is trained on (70, 140, 280, 560, 1120), for the small text of
+                // screenshots and documents (gemma.ai, "Best practices"). A picture at any other size is misplaced.
+                PictureTile = 48,
+                PictureTokens = 1120,
             },
             LiteRtLm = new DialectSettings(),
         },

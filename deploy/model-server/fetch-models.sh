@@ -15,8 +15,9 @@ DIR=/var/lib/llama/models
 HF=https://huggingface.co
 # name|url — one line per model, so adding one is one line and the loop stays dumb.
 MODELS=(
-  "gemma4-12b-q4_k_m.gguf|$HF/unsloth/gemma-4-12B-it-qat-GGUF/resolve/main/gemma-4-12B-it-qat-UD-Q4_K_XL.gguf"
-  "gemma4-12b-mmproj.gguf|$HF/unsloth/gemma-4-12B-it-qat-GGUF/resolve/main/mmproj-F16.gguf"
+  # Google's own build: weights trained for this very quantization, with Google's current chat template inside.
+  "gemma-4-12b-it-qat-q4_0.gguf|$HF/google/gemma-4-12B-it-qat-q4_0-gguf/resolve/main/gemma-4-12b-it-qat-q4_0.gguf"
+  "gemma-4-12b-it-qat-mmproj.gguf|$HF/google/gemma-4-12B-it-qat-q4_0-gguf/resolve/main/mmproj-gemma-4-12b-it-qat-q4_0.gguf"
   "mtp-gemma-4-12b-q8_0.gguf|$HF/unsloth/gemma-4-12B-it-qat-GGUF/resolve/main/MTP/mtp-gemma-4-12B-it-Q8_0.gguf"
   # The embedding server's folder: every model in it is one the router serves.
   "embedding/embeddinggemma-2-q8_0.gguf|$HF/ggml-org/embeddinggemma-2-GGUF/resolve/main/embeddinggemma-2-Q8_0.gguf"

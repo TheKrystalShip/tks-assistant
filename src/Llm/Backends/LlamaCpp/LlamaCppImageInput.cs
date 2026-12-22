@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Llm.Interfaces;
+using TheKrystalShip.Llm.Models;
 
 namespace TheKrystalShip.Llm.Backends.LlamaCpp;
 
@@ -17,10 +18,9 @@ namespace TheKrystalShip.Llm.Backends.LlamaCpp;
 /// Whether it reads them is <c>modalities.vision</c> in <c>GET /props</c>, which
 /// <see cref="LlamaCppContextWindow"/> reads. What one costs the server does not state: it resizes every
 /// image to a token budget fixed at launch (<c>--image-min-tokens</c>, <c>--image-max-tokens</c>). So it
-/// is measured: the same one-word request once alone and once with a one-pixel image, each answering one
-/// token, and the difference in the prompt tokens the server counted is the image. With the minimum and
-/// the maximum equal, as the model server's template sets them, every image costs exactly that; with a
-/// lower minimum a large image costs more than this measures.
+/// is measured: the same one-word request once alone and once with a large blank image, each answering one
+/// token, and the difference in the prompt tokens the server counted is the most an image costs. A picture scaled to
+/// fill the budget (<see cref="PictureScale"/>) comes to that or a few tiles less.
 /// </para>
 /// <para>
 /// Measured once each time the server is seen to restart (<see cref="IBackendTopology.Epoch"/>), when the
@@ -33,9 +33,9 @@ public sealed class LlamaCppImageInput : ILlmImageInput, IDisposable
 {
     private const string CompletionsPath = "/v1/chat/completions";
 
-    // The smallest PNG: one pixel. Its cost is the budget, whatever its size.
-    private const string OnePixelPng =
-        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+    // A blank picture larger than any budget: the server scales it down to the most tokens a picture takes there. Its
+    // shape is 10 to 7, which fills the budgets of 70, 280 and 1,120 square tiles to the last one.
+    private static readonly string LargePng = Convert.ToBase64String(PictureScale.Png(new byte[2400 * 1680 * 3], 2400, 1680));
 
     private readonly LlamaCppContextWindow _window;
     private readonly HttpClient _httpClient;
@@ -118,7 +118,7 @@ public sealed class LlamaCppImageInput : ILlmImageInput, IDisposable
     {
         var body = new StringBuilder("{\"messages\":[{\"role\":\"user\",\"content\":");
         body.Append(withImage
-            ? "[{\"type\":\"text\",\"text\":\"Hi\"},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64," + OnePixelPng + "\"}}]"
+            ? "[{\"type\":\"text\",\"text\":\"Hi\"},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64," + LargePng + "\"}}]"
             : "\"Hi\"");
         body.Append("}],\"max_tokens\":1,\"cache_prompt\":false,\"chat_template_kwargs\":{\"enable_thinking\":false}}");
 

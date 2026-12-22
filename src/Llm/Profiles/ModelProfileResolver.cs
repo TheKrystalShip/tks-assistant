@@ -74,6 +74,10 @@ public static class ModelProfileResolver
 
         var kwarg = dialects.Where(d => d?.ThinkingTemplateKwarg is not null).Select(d => d!.ThinkingTemplateKwarg).FirstOrDefault();
 
+        var keep = dialects.Select(d => d?.KeepThinkingTemplateKwarg).FirstOrDefault(v => v is not null);
+        var tile = dialects.Select(d => d?.PictureTile).FirstOrDefault(v => v is not null);
+        var tokens = dialects.Select(d => d?.PictureTokens).FirstOrDefault(v => v is not null);
+
         return new Dialect(
             SchemaProjection: dialects.Select(d => d?.SchemaProjection).First(v => !string.IsNullOrWhiteSpace(v))!,
             ThinkingTemplateKwarg: string.IsNullOrWhiteSpace(kwarg) ? null : kwarg,
@@ -82,6 +86,10 @@ public static class ModelProfileResolver
             LaterSystemMessages: dialects.Select(d => d?.LaterSystemMessages).FirstOrDefault(v => v is not null) ?? Profiles.LaterSystemMessages.Keep,
             ReasoningReplay: dialects.Select(d => d?.ReasoningReplay).FirstOrDefault(v => v is not null) ?? Profiles.ReasoningReplay.None,
             ProbeMarkers: dialects.Select(d => d?.ProbeMarkers).FirstOrDefault(v => v is not null) ?? [],
-            Registered: registeredHere);
+            Registered: registeredHere)
+        {
+            KeepThinkingTemplateKwarg = string.IsNullOrWhiteSpace(keep) ? null : keep,
+            Pictures = tile is > 0 && tokens is > 0 ? new Models.PictureBudget(tile.Value, tokens.Value) : null,
+        };
     }
 }

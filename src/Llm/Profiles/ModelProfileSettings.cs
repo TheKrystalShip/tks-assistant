@@ -61,6 +61,22 @@ public sealed class DialectSettings
     public ReasoningReplay? ReasoningReplay { get; set; }
 
     /// <summary>
+    /// The chat-template variable that keeps the reasoning of tool rounds the person's side has spoken after, sent on a
+    /// request that replays reasoning past a picture a tool showed: the picture stands in a message of the person's side.
+    /// Empty sends none. Read by llama.cpp.
+    /// </summary>
+    public string? KeepThinkingTemplateKwarg { get; set; }
+
+    /// <summary>The side in pixels of the square tile the family reads a picture in, one token each. Read by llama.cpp.</summary>
+    public int? PictureTile { get; set; }
+
+    /// <summary>
+    /// The most tokens a picture comes to. With <see cref="PictureTile"/>, every picture is scaled to fill it before it is
+    /// sent; without, pictures go as they are. The server's own maximum is no less.
+    /// </summary>
+    public int? PictureTokens { get; set; }
+
+    /// <summary>
     /// Text that appears in the served template's rendering of the probe conversation only when the template belongs to
     /// the family, every marker together. Empty means the family cannot be detected on this backend.
     /// </summary>

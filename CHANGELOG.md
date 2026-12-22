@@ -3,6 +3,23 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 18.2.0, Harness.Native 13.9.0, Llm 31.7.0: Gemma 4 is run as Google documents it
+
+- **A picture is sent at a size Gemma is trained on.** The harness scales it, up or down, to whole 48-pixel tiles that
+  fill the 1,120-token budget and never pass it (`PictureScale`, from the profile's `PictureTile` and `PictureTokens`).
+  llama.cpp scales only what is over the budget, and a forced minimum enlarges the rest past it, which moved what the
+  model pointed at by up to a sixth of the picture's height. A profile that names no tile sends pictures as they are.
+- **A picture comes before the text** of its message.
+- **Sampling is Google's:** temperature 1.0, top-p 0.95, top-k 64.
+- **Reasoning is sent back between a turn's tool calls**, past a picture a tool returned, with `preserve_thinking` on the
+  template (`KeepThinkingTemplateKwarg`).
+- **The model server runs Google's own files**, `google/gemma-4-12B-it-qat-q4_0-gguf`, whose chat template closes the
+  model's turn before a tool's picture. `LLAMA_ARG_IMAGE_MIN_TOKENS` is not set. A host runs `fetch-models.sh` and names
+  the new files in its settings.
+- **The loop guard counts a refused call made again unchanged:** at the bound for identical failures it is not run and the
+  model answers. A refusal is still no failure of the tool, and another call of it is not held to one.
+- `tools/vision-check` scales a screenshot as the harness does (`--as-is` leaves it to the server).
+
 ## TheKrystalShip.Harness 18.1.0, Harness.Native 13.8.0, Llm 31.6.0, Agent.Contracts 11.1.0, Agent.Mcp.Core 1.3.0: an agent is halted, and a long turn of pictures fits
 
 - **`POST /halt`** (`HarnessRoutes.Halt`) stops everything the request's agent does, for whomever: what its conversations'

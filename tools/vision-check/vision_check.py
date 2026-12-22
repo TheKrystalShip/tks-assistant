@@ -13,8 +13,13 @@ The key is VISION_CHECK_KEY, or the first key in --key-file (default /etc/tks-mo
 which is root's to read). --prompt is a captured chat-completions request: its system message, tools and
 sampling settings are reused, so the check reads as an assistant reads; without it the question is asked
 alone. --min exits 1 when fewer values than that came back exact.
+
+A screenshot is asked about as the harness asks: scaled to fill --budget in whole 48-pixel tiles, before its question, with
+Google's sampling. --as-is sends the file's own bytes and leaves the scaling to the server. Needs Pillow.
 """
-import argparse, base64, collections, copy, json, os, re, sys, time, urllib.request
+import argparse, base64, collections, copy, io, json, math, os, re, sys, time, urllib.request
+
+from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIXTURES = os.path.join(HERE, "fixtures")
@@ -30,6 +35,16 @@ def read_key(path):
             if line and not line.startswith("#"):
                 return line.split()[-1]
     return ""
+
+
+def fitted(data, budget):
+    """The picture at the size the harness sends it (src/Llm/Models/PictureScale.cs)."""
+    picture = Image.open(io.BytesIO(data)).convert("RGB")
+    by = math.sqrt(budget * 48 * 48 / (picture.width * picture.height))
+    size = max(48, int(picture.width * by // 48) * 48), max(48, int(picture.height * by // 48) * 48)
+    out = io.BytesIO()
+    (picture if size == picture.size else picture.resize(size, Image.Resampling.BICUBIC)).save(out, "PNG", compress_level=1)
+    return out.getvalue()
 
 
 def norm(s):
@@ -56,6 +71,8 @@ def main():
     ap.add_argument("--fixtures", default=FIXTURES, help="a directory of fixtures and their fixtures.json, as render.mjs writes them")
     ap.add_argument("--runs", type=int, default=3)
     ap.add_argument("--think", action="store_true", help="let the model reason before answering")
+    ap.add_argument("--budget", type=int, default=1120, help="the tokens a picture is scaled to: 70, 140, 280, 560 or 1120")
+    ap.add_argument("--as-is", action="store_true", help="send each file as it is")
     ap.add_argument("--min", type=float, help="exit 1 below this percentage of values exact")
     args = ap.parse_args()
 
@@ -66,7 +83,7 @@ def main():
         req = urllib.request.Request(args.endpoint.rstrip("/") + "/v1/chat/completions", json.dumps(body).encode(), headers)
         return json.load(urllib.request.urlopen(req, timeout=900))
 
-    base = json.load(open(args.prompt)) if args.prompt else {"messages": [], "temperature": 0.3}
+    base = json.load(open(args.prompt)) if args.prompt else {"messages": [], "temperature": 1.0, "top_p": 0.95, "top_k": 64}
     system = [m for m in base.get("messages", []) if m.get("role") == "system"]
     if not args.think:
         base["chat_template_kwargs"] = {**base.get("chat_template_kwargs", {}), "enable_thinking": False}
@@ -84,11 +101,12 @@ def main():
     fixtures = json.load(open(os.path.join(args.fixtures, "fixtures.json")))
     rows = []
     for fx in fixtures:
-        image = "data:image/png;base64," + base64.b64encode(open(os.path.join(args.fixtures, fx["file"]), "rb").read()).decode()
+        data = open(os.path.join(args.fixtures, fx["file"]), "rb").read()
+        image = "data:image/png;base64," + base64.b64encode(data if args.as_is else fitted(data, args.budget)).decode()
         without = call(request(fx["question"], 1))["usage"]["prompt_tokens"]
         for run in range(args.runs):
             started = time.time()
-            r = call(request([{"type": "text", "text": fx["question"]}, {"type": "image_url", "image_url": {"url": image}}], 1200))
+            r = call(request([{"type": "image_url", "image_url": {"url": image}}, {"type": "text", "text": fx["question"]}], 1200))
             message = r["choices"][0]["message"]
             answer = message.get("content") or ""
             rows.append({"fixture": fx["name"], "kind": fx["name"].split("-")[0], "hits": score(fx, answer), "of": len(fx["facts"]),
