@@ -175,13 +175,15 @@ internal sealed class DeferredTools
     /// <summary>
     /// What the model reads when the call of <paramref name="name"/>, a tool that changes something, is held back before its
     /// skill: with one skill listing it, that the skill's steps follow (the harness loads it with the answer); with several,
-    /// their names, since only the model knows which the request is for. The call made again runs.
+    /// their names, since only the model knows which the request is for. The call made again runs. <paramref name="asks"/> says
+    /// the call puts an ask to the person, which a reply that asks them in words would only repeat.
     /// </summary>
-    public string HeldBack(string name, IReadOnlyList<string> skills)
+    public string HeldBack(string name, IReadOnlyList<string> skills, bool asks = false)
     {
         var again = $"call {name}{(_bridged ? " with tool_call" : "")}";
         return skills is [var one]
             ? $"Nothing was done yet: {name} is a step of the {one} skill, whose instructions follow. Do what they say, then {again}."
+              + (asks ? " The call asks the person for leave by itself: do not ask them in your reply." : "")
             : $"Nothing was done: {name}{RefusalMark}When the request is what one of the skills {string.Join(", ", skills)} is for, "
               + $"load it with the {SkillTools.Tool.Name} tool and follow its steps; otherwise {again} again.";
     }

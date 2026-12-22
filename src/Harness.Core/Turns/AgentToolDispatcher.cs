@@ -65,7 +65,7 @@ internal sealed class AgentToolDispatcher(
             }
 
             if (await AnswerBeforeAskAsync(call, cancellationToken) is not { } answered)
-                return baseTools.HeldBack(call.Name, skills);
+                return baseTools.HeldBack(call.Name, skills, AsksFirst(call.Name.Name));
             if (!answered.IsError)
                 baseTools.BringIn(call.Name);
             return answered;

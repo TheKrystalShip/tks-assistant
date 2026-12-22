@@ -104,7 +104,7 @@ public class McpAgentTests
         await using var stream = await world.OpenTurnAsync(hash);
         var frames = await stream.ReadToEndAsync();
 
-        frames.Single(f => f.Type == FrameTypes.ToolFailed).Str("text").Should().Contain("pick_cuisine is a step of the weeknight skill");
+        frames.Single(f => f.Type == FrameTypes.ToolFailed).Str("text").Should().Contain("pick_cuisine is a step of the weeknight skill").And.EndWith("do not ask them in your reply.");
         frames.Should().NotContain(f => f.Type == FrameTypes.PermissionAsked);
     }
 

@@ -19,6 +19,7 @@ a heading names the package it belongs to.
   tools count among those a reply's claim is held against.
 - **A turn that changed something and wrote nothing says what was done**, from its results' own first lines.
 - A conversation taken back to an earlier message names its standing monitors.
+- A monitor of `time` with a length in `for` is a reminder after that length, as one of `time()` is.
 - No skill name is reserved: `ReservedSkillNames` and the generator's `TKSMT011` are removed.
 
 ## TheKrystalShip.Harness 18.7.0, Harness.Native 13.14.0, Llm 31.10.0: the opening new conversations share is kept read

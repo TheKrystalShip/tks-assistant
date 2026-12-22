@@ -454,7 +454,7 @@ public sealed class MonitorBook
     private static readonly Regex Inside = new(@"^\s*[A-Za-z_][\w.-]*\s*\((.*)\)\s*$", RegexOptions.Singleline | RegexOptions.CultureInvariant);
 
     private static readonly Regex EmptyTimeCall = new(
-        @"^\s*(time|clock|timer|reminder|remind|wait|delay|after|in|at|now|schedule)\s*\(\s*\)\s*$",
+        @"^\s*(time|clock|timer|reminder|remind|wait|delay|after|in|at|now|schedule)\s*(\(\s*\)\s*)?$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static readonly Regex BareTime = new(@"^\s*(\d{4}-\d{2}-\d{2}[ T]\d{1,2}:\d{2}(:\d{2})?|\d{1,2}:\d{2})\s*$", RegexOptions.CultureInvariant);

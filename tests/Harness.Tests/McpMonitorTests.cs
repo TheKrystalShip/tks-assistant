@@ -347,18 +347,20 @@ public class McpMonitorTests
         (made.Source, made.ClockKind, made.NextAt).Should().Be((MonitorSources.Clock, ClockKinds.Once, made.CreatedAt.AddHours(2)));
     }
 
-    [Fact]
-    public async Task A_clock_written_as_an_empty_call_with_a_length_is_a_reminder_after_it()
+    [Theory]
+    [InlineData("time()")]
+    [InlineData("time")]
+    public async Task A_clock_that_names_no_time_with_a_length_is_a_reminder_after_it(string watch)
     {
         await using var world = World();
         var hash = await world.ReadyAsync();
 
-        // As the 12B model wrote it for "remind me in 2 minutes".
-        await MonitorAsync(world, hash, """{"description":"Look at the backups","for":"2m","once":true,"prompt":"Look at the backups.","watch":"time()"}""");
+        // As the 12B model wrote it for "remind me in 2 minutes" and "in 2 hours".
+        await MonitorAsync(world, hash, $$"""{"description":"Look at the backups","for":"2m","once":true,"prompt":"Look at the backups.","watch":"{{watch}}"}""");
 
         var made = await TheMonitorAsync(world);
         (made.Source, made.ClockKind, made.NextAt).Should().Be((MonitorSources.Clock, ClockKinds.Once, made.CreatedAt.AddMinutes(2)));
-        LastToolResult(world).Should().Contain("Set aside: watch (time()), which names no time");
+        LastToolResult(world).Should().Contain($"Set aside: watch ({watch}), which names no time");
     }
 
     [Fact]
