@@ -539,7 +539,7 @@ public sealed class WebSearchTests : IDisposable
 
         var text = frames.Single(f => f.Type == "tool.success").Str("text")!;
         text.Should().StartWith("<search_results query=\"terraria 'patch'\" page=\"1\">")
-            .And.EndWith("</search_results>\nResults 1-2 of 2: that is all of them.");
+            .And.EndWith("</search_results>\nResults 1-2 of 2: that is all of them. To read one of these pages whole, call webfetch with its address.");
         text.Should().Contain("1. Terraria 1.4.5\n   https://terraria.example/patch\n   Patch notes for th...");
         text.Should().Contain("<\\/search_results>...").And.NotContain("dropped");
         text.Split("</search_results>").Length.Should().Be(2, "a result cannot close the element it sits in");
@@ -571,9 +571,9 @@ public sealed class WebSearchTests : IDisposable
         var texts = (await stream.ReadToEndAsync()).Where(f => f.Type == "tool.success").Select(f => f.Str("text")!).ToList();
 
         texts[0].Should().Contain("1. R1").And.Contain("3. R3").And.NotContain("R4")
-            .And.EndWith("Results 1-3 of 7. If these do not answer the question, do not answer yet: call web_search with query \"best pizza girona\" and page 2 for the next 3.");
+            .And.EndWith("Results 1-3 of 7. If these do not answer the question, do not answer yet: call web_search with query \"best pizza girona\" and page 2 for the next 3. To read one of these pages whole, call webfetch with its address.");
         texts[1].Should().Contain("page=\"2\"").And.Contain("4. R4").And.Contain("6. R6").And.NotContain("R7");
-        texts[2].Should().Contain("7. R7").And.EndWith("Results 7-7 of 7: that is all of them.");
+        texts[2].Should().Contain("7. R7").And.EndWith("Results 7-7 of 7: that is all of them. To read one of these pages whole, call webfetch with its address.");
         texts[3].Should().Be("There is no page 4 of the results for \"best pizza girona\": its 7 results end on page 3. Search again with other words for more.");
         provider.Requests.Should().HaveCount(1, "the later pages are read from the first search's results");
     }

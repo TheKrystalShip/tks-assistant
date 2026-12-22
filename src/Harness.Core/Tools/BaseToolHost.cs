@@ -45,6 +45,7 @@ internal sealed class BaseToolHost : IToolDispatcher
     private readonly ImageContext _imageContext;
     private readonly bool _mayDraw;
     private readonly WriteKnowledgeTool _writeKnowledge;
+    private readonly bool _mayManageKnowledge;
     private readonly KnowledgeReader _knowledge;
     private readonly ScheduleBook? _schedules;
     private readonly ScheduleScope? _scheduleScope;
@@ -95,6 +96,7 @@ internal sealed class BaseToolHost : IToolDispatcher
         _writeKnowledge = new WriteKnowledgeTool(
             new KnowledgeBook(memories, plugin, () => (clock ?? TimeProvider.System).GetUtcNow(), person.Knowledge), mayManageKnowledge,
             ConversationKeys.Of(subject, conversationId));
+        _mayManageKnowledge = mayManageKnowledge;
         _knowledge = new KnowledgeReader(person.Engine, person.Knowledge, plugin);
         _subagents = subagents;
         _subagentScope = subagentScope;
@@ -136,7 +138,11 @@ internal sealed class BaseToolHost : IToolDispatcher
         || tool == SkillTools.Tool;
 
     /// <summary>The refusal of a call to a deferred tool the conversation has not brought in; null when it may run.</summary>
-    public string? RefusalFor(Tool tool) => _deferred.Refusal(tool.Name);
+    public string? RefusalFor(Tool tool) =>
+        tool.Name == WriteKnowledgeTool.Name && !_mayManageKnowledge ? WriteKnowledgeTool.Refused : _deferred.Refusal(tool.Name);
+
+    /// <summary>Takes back that a refusal brought the tool in: the next call of it is again the first.</summary>
+    public void Withhold(Tool tool) => _deferred.Withhold(tool.Name);
 
     public async Task<ToolOutput> ExecuteAsync(LlmToolCall call, CancellationToken cancellationToken = default)
     {
@@ -207,7 +213,7 @@ internal sealed class BaseToolHost : IToolDispatcher
         if (searched.IsFailure)
             return ToolOutput.Failure(searched.Error == WebSearchClient.BudgetSpent
                 ? "Search is unavailable until tomorrow: today's searches are spent."
-                : $"Search failed: {searched.Error}.");
+                : $"Search failed: {searched.Error}. Other words will not help now: answer from what you have, and say the search failed.");
 
         var hits = searched.Value!;
         var quoted = query.Replace("\"", "'", StringComparison.Ordinal);
@@ -231,6 +237,8 @@ internal sealed class BaseToolHost : IToolDispatcher
         var more = page < pages
             ? $"Results {first + 1}-{last} of {hits.Count}. " + UnreadResults.PointerFor(quoted, page + 1, Math.Min(size, hits.Count - last))
             : $"Results {first + 1}-{last} of {hits.Count}: that is all of them.";
+        if (_options.FetchEnabled)
+            more += $" To read one of these pages whole, call {BaseTools.WebFetch} with its address.";
         return new ToolOutput(
             $"{UnreadResults.Opening(quoted, page)}\n{body}\n</search_results>\n{more}",
             Outcome: shown.Count == 1 ? "1 result" : $"{shown.Count} results");
@@ -253,9 +261,10 @@ internal sealed class BaseToolHost : IToolDispatcher
             return ToolOutput.Failure($"Could not fetch {url.Trim()}: {fetched.Error}.");
 
         var page = fetched.Value!;
-        var text = PageText.HeadAndTail(page.Text, _options.FetchResultChars);
-        var note = page.Capped
-            ? $"\n[The page is longer than the {_options.FetchMaxBytes} bytes the harness reads; the end of it is not here.]"
+        // The result is held whole and the loop cuts what the model is shown, so read and grep reach the rest of a long page.
+        var text = page.Text.Length <= PageText.MaxChars ? page.Text : page.Text[..PageText.MaxChars];
+        var note = string.IsNullOrWhiteSpace(text) ? "[The page holds no readable text; it may be drawn by a script.]"
+            : page.Capped || text.Length < page.Text.Length ? "\n[The page is longer than the harness reads; the end of it is not here.]"
             : "";
         var title = page.Title is { } t ? $" title=\"{t.Replace("\"", "'", StringComparison.Ordinal)}\"" : "";
         return new ToolOutput(

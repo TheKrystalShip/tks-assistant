@@ -266,39 +266,4 @@ public class FetchTests : IAsyncLifetime
 
         (await fetcher.FetchAsync($"{_base}/text", CancellationToken.None)).Error.Should().Contain("switched off");
     }
-
-    // ---- the page budget ----------------------------------------------------------------------
-
-    [Fact]
-    public void A_page_within_the_budget_is_returned_whole()
-    {
-        PageText.HeadAndTail("short", 100).Should().Be("short");
-    }
-
-    [Fact]
-    public void A_page_over_the_budget_keeps_its_head_and_tail_and_says_what_was_left_out()
-    {
-        var text = string.Join('\n', Enumerable.Range(0, 400).Select(i => $"line {i:000}"));
-
-        var cut = PageText.HeadAndTail(text, 1000);
-
-        cut.Should().StartWith("line 000").And.Contain("line 399");
-        cut.Should().Contain("characters omitted").And.Contain($"Page of {text.Length} characters");
-        cut.Should().NotContain("line 200");
-        cut.Length.Should().BeLessThan(1300);
-        // Cut at line breaks: no line is split in two.
-        cut.Split('\n').Where(l => l.StartsWith("line ", StringComparison.Ordinal)).Should().OnlyContain(l => l.Length == 8);
-    }
-
-    [Fact]
-    public void The_omitted_count_is_the_number_of_characters_between_head_and_tail()
-    {
-        var text = new string('a', 5000);
-
-        var cut = PageText.HeadAndTail(text, 1000);
-
-        var omitted = int.Parse(System.Text.RegularExpressions.Regex.Match(cut, @"\[\.\.\. (\d+) characters omitted").Groups[1].Value);
-        var kept = cut.Split("\n\n").Where(part => part.Length > 0 && part.All(c => c == 'a')).Sum(part => part.Length);
-        (kept + omitted).Should().Be(5000);
-    }
 }

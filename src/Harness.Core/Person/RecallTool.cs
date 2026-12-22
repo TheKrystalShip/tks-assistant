@@ -134,7 +134,7 @@ internal sealed class RecallTool(
 
         var listing = listed == 0
             ? ""
-            : $"{listed} saved {(listed == 1 ? "entry matches" : "entries match")}; to see all of one, call the 'recall' tool again with its key as the query:\n{text}{Precedence}";
+            : $"{Matching(listed, found.Count)}; to see all of one, call the 'recall' tool again with its key as the query:\n{text}{Precedence}";
         if (notes.Count == 0)
             return listing;
 
@@ -150,6 +150,11 @@ internal sealed class RecallTool(
 
         return listing + passages.ToString().TrimEnd('\n');
     }
+
+    // How many entries match, or that these are the best of more: the search answers its most, or the budget took fewer.
+    private static string Matching(int listed, int found) =>
+        listed < found || found >= MaxMatches ? $"The {listed} saved entries that match best; more may match"
+        : listed == 1 ? "1 saved entry matches" : $"{listed} saved entries match";
 
     // The agent's reference notes that hold the query, by their words and by meaning, for an agent without memory.
     private async Task<ToolOutput> NotesAsync(string query, CancellationToken cancellationToken)

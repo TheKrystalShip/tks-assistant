@@ -3,6 +3,7 @@ using System.Text.Json;
 
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Agent.Skills;
+using TheKrystalShip.Harness.Person;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Llm.Agent;
 using TheKrystalShip.Llm.Models;
@@ -151,8 +152,7 @@ internal sealed class DeferredTools
 
     /// <summary>
     /// What the model reads when it calls <paramref name="name"/> before bringing it in: the skills that list the tool,
-    /// whose steps the call is part of. The refusal brings the tool in, so a call made again runs and meets the agent's
-    /// own answer (a person who may not make the call is told so by it). Null for a tool that is not deferred, is
+    /// whose steps the call is part of. The refusal brings the tool in, so a call made again runs. Null for a tool that is not deferred, is
     /// callable, or is listed by no skill.
     /// </summary>
     public string? Refusal(string name)
@@ -173,6 +173,13 @@ internal sealed class DeferredTools
         return $"Nothing was done: {name}{RefusalMark}When the request is what {which} for, "
             + $"load it with the {SkillTools.Tool.Name} tool and follow its steps; otherwise call {name} again"
             + (_bridged ? " with tool_call." : ".");
+    }
+
+    /// <summary>Takes back that <see cref="Refusal"/> brought <paramref name="name"/> in, when the agent itself refused the call.</summary>
+    public void Withhold(string name)
+    {
+        lock (_gate)
+            _described.Remove(name);
     }
 
     /// <summary>
@@ -235,6 +242,7 @@ internal sealed class DeferredTools
             var words = tokens
                 .SelectMany(token => token.Split(['_', '-', '.'], StringSplitOptions.RemoveEmptyEntries))
                 .Select(w => w.ToLowerInvariant())
+                .Where(w => w.Length > 1 && !MemoryMatches.FunctionWords.Contains(w))
                 .Distinct()
                 .ToList();
             found = [.. _deferred
@@ -270,14 +278,24 @@ internal sealed class DeferredTools
     private static int Score(ProfileTool tool, List<string> words)
     {
         var score = 0;
+        var name = WordsOf(tool.Name);
+        var description = WordsOf(tool.Description);
         foreach (var word in words)
         {
-            if (tool.Name.Contains(word, StringComparison.OrdinalIgnoreCase))
+            if (name.Any(w => Same(w, word)))
                 score += 3;
-            if (tool.Description.Contains(word, StringComparison.OrdinalIgnoreCase))
+            if (description.Any(w => Same(w, word)))
                 score += 1;
         }
 
         return score;
     }
+
+    private static HashSet<string> WordsOf(string text) =>
+        [.. new string([.. text.Select(c => char.IsLetterOrDigit(c) ? char.ToLowerInvariant(c) : ' ')]).Split(' ', StringSplitOptions.RemoveEmptyEntries)];
+
+    // One word, or one and its plural or another ending: backup and backups, restore and restored.
+    private static bool Same(string a, string b) =>
+        a == b || (Math.Min(a.Length, b.Length) >= 4 && Math.Abs(a.Length - b.Length) <= 3
+            && (a.StartsWith(b, StringComparison.Ordinal) || b.StartsWith(a, StringComparison.Ordinal)));
 }

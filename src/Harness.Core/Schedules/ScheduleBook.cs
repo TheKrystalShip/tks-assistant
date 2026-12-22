@@ -82,6 +82,11 @@ public sealed class ScheduleBook
                     : string.Join('\n', standing.Select(s =>
                         $"- {s.Id}: {s.Title}. {s.When}; next {Local(s.NextAt!.Value, scope.Zone)}"
                         + (s.Runs.Count > 0 ? $"; last {Said(s.Runs[^1])}" : "") + "."));
+                var elsewhere = (await StandingAsync(scope.Plugin, scope.Subject, cancellationToken))
+                    .Where(s => s.ConversationId != scope.ConversationId).ToList();
+                if (elsewhere.Count > 0)
+                    text += "\nIn the person's other conversations, which delete them: "
+                        + string.Join("; ", elsewhere.Select(s => $"{s.Title}, {s.When}, next {Local(s.NextAt!.Value, scope.Zone)}")) + ".";
                 return ToolOutput.Card(text, new ScheduleList { Schedules = standing }, ScheduleJson.Default.ScheduleList)
                     with { Outcome = standing.Count == 1 ? "1 schedule" : $"{standing.Count} schedules" };
             }
@@ -182,7 +187,8 @@ public sealed class ScheduleBook
     // One string for every form: a delay, a local time, an interval with its first time, or a cron.
     internal static ParsedWhen? When(string? text, TimeZoneInfo zone, DateTimeOffset now)
     {
-        text = string.Join(' ', (text ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        // A model quotes the date it writes, at '2026-12-05 09:00'; no form holds a quote.
+        text = string.Join(' ', (text ?? "").Replace("'", "", StringComparison.Ordinal).Replace("\"", "", StringComparison.Ordinal).Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
         if (text.Length == 0)
             return null;
 

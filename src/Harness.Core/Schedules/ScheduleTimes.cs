@@ -91,6 +91,9 @@ public static class ScheduleTimes
             : Of(Math.Round(span.TotalMinutes), "minute");
     }
 
+    /// <summary>A span as a length: <c>1 hour</c>, <c>15 minutes</c>.</summary>
+    public static string Length(TimeSpan span) => Span(span) is var words && char.IsAsciiDigit(words[0]) ? words : "1 " + words;
+
     private static readonly string[] Weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
     // The common crons in words; any other is said as times the person set.

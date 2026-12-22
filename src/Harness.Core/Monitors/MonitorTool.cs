@@ -58,14 +58,15 @@ public static class MonitorTool
             + "Choose the call whose result will read differently once it happens, narrowed with its arguments to the one "
             + "thing you wait for, and write until for the text it will show then. The call is made once right away; when "
             + "until already matches, nothing is made.\n"
-            + "A monitor of a call" + (hasEvents ? " or an event" : "") + " ends after its first wake, or after 'for' (1h "
-            + "unless given); when that runs out first you are woken once to say so. once false keeps watching after a wake.\n"
-            + "When woken, you read what was reported and your prompt. The monitors of this conversation are listed in the "
+            + "A monitor of a call" + (hasEvents ? " or an event" : "") + " ends after its first wake, or after 'for' ("
+            + (hasEvents ? "1h for a call, 7d for an event, unless given" : "1h unless given") + "); when that runs out first you "
+            + "are woken once to say so. once false keeps watching after a wake" + (hasEvents ? ", an event until it is stopped" : "") + ".\n"
+            + "When woken, you read what was reported and your prompt. The person's monitors are listed in the "
             + "reminder; stop with one's id ends it.\n"
             + described;
 
         return LlmToolDefinition.FromSchema(new Tool(Name), description.TrimEnd('\n'), Schema)
-            with { Title = "Monitor \"{description}\"", Kind = ToolClasses.Write };
+            with { Title = "Monitor \"{description}\"", Kind = ToolClasses.Write, ResultLimit = MonitorRecord.ResultChars };
     }
 
     private const string Schema =
@@ -74,8 +75,8 @@ public static class MonitorTool
             "watch": { "type": "string", "description": "A read tool's call with its arguments, an event, or a time: see above." },
             "until": { "type": "string", "description": "For a call or an event: a case-insensitive regular expression for the text you wait for. Leave it out to be woken on any change." },
             "description": { "type": "string", "description": "What you are waiting for, as the person reads it: 'valheim is ready to join'." },
-            "prompt": { "type": "string", "description": "What to do when woken, as the person would ask it: 'Tell me valheim is ready and how to join.'" },
-            "for": { "type": "string", "description": "How long to watch: '15m', '2h', '3d'. 1h for a call unless given." },
+            "prompt": { "type": "string", "description": "What to do when woken, as the person would ask it: 'Tell me valheim is ready and how to join.', 'Remind me to restart it.'" },
+            "for": { "type": "string", "description": "How long to watch: '15m', '2h', '3d'." },
             "once": { "type": "boolean", "description": "End after the first wake: true unless the person wants every time." },
             "stop": { "type": "string", "description": "Only to end a monitor: its id from the reminder, m_ and ten characters." }
         }, "required": ["watch", "description"] }
@@ -135,4 +136,5 @@ internal sealed record MonitorArgs
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true)]
 [JsonSerializable(typeof(MonitorArgs))]
 [JsonSerializable(typeof(Dictionary<string, string>))]
+[JsonSerializable(typeof(Dictionary<string, JsonElement>))]
 internal sealed partial class MonitorJson : JsonSerializerContext;

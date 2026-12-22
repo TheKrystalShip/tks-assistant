@@ -35,6 +35,9 @@ internal sealed class FakeHeaderSource(AgentMcpHost<SampleProgram> server) : Htt
     /// <summary>The refusal each person is given, by subject.</summary>
     public Dictionary<string, AgentRefusal> Refused { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>The actions a person's token lists, by subject; the usual person's when they are not here.</summary>
+    public Dictionary<string, IReadOnlyList<string>> Actions { get; } = new(StringComparer.Ordinal);
+
     /// <summary>Whether the source answers <c>503</c> to every question.</summary>
     public bool Down { get; set; }
 
@@ -102,7 +105,7 @@ internal sealed class FakeHeaderSource(AgentMcpHost<SampleProgram> server) : Htt
                     {
                         Headers = new Dictionary<string, string>(StringComparer.Ordinal)
                         {
-                            ["Authorization"] = "Bearer " + (asked.Subject is { } person ? server.PersonToken(person) : server.AssistantToken()),
+                            ["Authorization"] = "Bearer " + (asked.Subject is { } person ? Actions.TryGetValue(person, out var held) ? server.PersonToken(person, held) : server.PersonToken(person) : server.AssistantToken()),
                         },
                         Until = Until,
                     };

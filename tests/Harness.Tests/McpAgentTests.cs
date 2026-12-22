@@ -59,6 +59,33 @@ public class McpAgentTests
         registered.Family.Should().Be($"sample:{info.ProfileHash}");
     }
 
+    [Theory]
+    [InlineData(false, "ramen", "Failed: the call did not succeed.\nDeleting a recipe needs the right to edit the book.")]
+    [InlineData(true, "none", "Failed: the call did not succeed.\nThere is no recipe 'none'.")]
+    [InlineData(true, "ramen", "delete_recipe is part of a skill's steps")]
+    public async Task The_first_call_of_a_skills_tool_that_asks_is_answered_by_the_agent_up_to_its_ask_and_changes_nothing(bool mayEdit, string id, string answer)
+    {
+        await using var world = new McpWorld();
+        if (!mayEdit)
+            world.Source.Actions[McpWorld.Subject] = [];
+        await world.ReadyAsync();
+        var registry = world.Harness.Services.GetRequiredService<ProfileRegistry>();
+        var profile = registry.Current("sample")!.Profile;
+        var hash = registry.Register("sample", profile with
+        {
+            Tools = [.. profile.Tools.Select(t => t.Name == "delete_recipe" ? t with { Deferred = true } : t)],
+            Skills = [new ProfileSkill { Name = "tidy-up", Description = "Tidying the book.", Body = "b", AllowedTools = ["delete_recipe"] }],
+        }).Profile!.Hash;
+        world.Harness.Scheduler.Enqueue(Steps.Call(("delete_recipe", $$"""{"id":"{{id}}"}""")), Steps.Say("No."));
+
+        await using var stream = await world.OpenTurnAsync(hash);
+        var frames = await stream.ReadToEndAsync();
+
+        frames.Select(f => f.Type).Should().NotContain(FrameTypes.PermissionAsked);
+        frames.Single(f => f.Type == FrameTypes.ToolFailed).Str("text").Should().Contain(answer);
+        world.Recipes.Find("ramen").Should().NotBeNull();
+    }
+
     [Fact]
     public async Task A_definition_read_again_unchanged_keeps_its_prompt_family_and_a_changed_one_is_a_new_family()
     {

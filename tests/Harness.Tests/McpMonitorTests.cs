@@ -191,6 +191,133 @@ public class McpMonitorTests
     }
 
     [Fact]
+    public async Task An_argument_the_tool_does_not_take_is_set_aside_and_said_and_not_watched_as_a_filter()
+    {
+        await using var world = World();
+        var hash = await world.ReadyAsync();
+
+        await MonitorAsync(world, hash, """{"description":"A Thai recipe","watch":"recipe_count(cuisine='thai')"}""");
+
+        (await TheMonitorAsync(world)).Arguments.EnumerateObject().Should().BeEmpty();
+        LastToolResult(world).Should().Contain("Set aside: cuisine (thai), which recipe_count does not take: any change of its result fires this, so put it in until.")
+            .And.NotContain("cuisine=thai").And.Contain("it watches for 1 hour");
+    }
+
+    [Fact]
+    public async Task A_quoted_time_is_read_as_the_time_it_names()
+    {
+        await using var world = World();
+        var hash = await world.ReadyAsync();
+        var day = world.Harness.Clock.GetUtcNow().AddDays(3);
+
+        await MonitorAsync(world, hash, $$"""{"description":"Hidden Figures","watch":"at '{{day:yyyy-MM-dd}} 08:00'","prompt":"Remind me."}""");
+
+        var made = await TheMonitorAsync(world);
+        made.Source.Should().Be(MonitorSources.Clock);
+        made.NextAt!.Value.Should().BeCloseTo(new DateTimeOffset(day.Date.AddHours(8), TimeSpan.Zero), TimeSpan.FromHours(14));
+    }
+
+    [Fact]
+    public async Task A_monitor_past_its_end_looks_once_more_and_fires_when_it_holds()
+    {
+        await using var world = World();
+        var hash = await world.ReadyAsync();
+        await MonitorAsync(world, hash, """{"description":"Down to two","watch":"recipe_count()","until":"holds 2","for":"15m"}""");
+
+        world.Recipes.Delete("ramen");
+        world.Harness.Clock.Advance(TimeSpan.FromDays(2));
+        await PassAsync(world);
+
+        (await TheMonitorAsync(world)).EndedBecause.Should().Be("woke");
+    }
+
+    [Fact]
+    public async Task A_last_look_that_fails_leaves_it_unknown_whether_it_happened()
+    {
+        await using var world = World();
+        var hash = await world.ReadyAsync();
+        await MonitorAsync(world, hash, """{"description":"Down to two","watch":"recipe_count()","until":"holds 2","for":"15m"}""");
+        world.Harness.Clock.Advance(TimeSpan.FromMinutes(16));
+        var now = world.Harness.Clock.GetUtcNow();
+        var book = world.Harness.Services.GetRequiredService<MonitorBook>();
+
+        var poll = (await book.RoundAsync(now, CancellationToken.None)).Polls.Should().ContainSingle().Which;
+        await book.AnswerAsync(poll.Plugin, poll.MonitorId, new MonitorRead("The node is down.", true), now, CancellationToken.None);
+
+        var ended = await TheMonitorAsync(world);
+        ended.EndedBecause.Should().Be("expired");
+        ended.Runs[^1].Detail.Should().Contain("its last look failed (The node is down.), so whether it happened is not known");
+    }
+
+    [Fact]
+    public async Task An_event_monitor_with_no_for_ends_after_a_week_and_says_so()
+    {
+        await using var world = World();
+        var hash = await world.ReadyAsync();
+
+        await MonitorAsync(world, hash, """{"description":"A French recipe","watch":"recipe.added(cuisine='french')"}""");
+
+        var made = await TheMonitorAsync(world);
+        (made.EndsAt - made.CreatedAt).Should().Be(TimeSpan.FromDays(7));
+        LastToolResult(world).Should().Contain("No for was given, so it watches for 7 days");
+    }
+
+    [Fact]
+    public void A_wake_on_any_change_sets_the_changed_lines_apart_and_asks_for_what_the_quote_shows()
+    {
+        var text = MonitorBook.WakeText(
+            Polled(MonitorConditions.Change) with { Prompt = "A player has joined." }, "the result of events changed",
+            "2 events\nSam joined\nstarted", expired: false, previous: "1 event\nstarted");
+
+        text.Should().Contain("<quoted source=\"tool events, what changed: + is new, - is gone\">\n+ 2 events\n+ Sam joined\n- 1 event\n</quoted>")
+            .And.Contain("Your note for this, written before it happened: A player has joined.\nTell the person what the quote shows, with its names and figures")
+            .And.NotContain("meant to do");
+    }
+
+    [Fact]
+    public void A_wake_whose_quote_is_cut_before_the_match_shows_the_line_that_matched()
+    {
+        var text = MonitorBook.WakeText(
+            Polled(MonitorConditions.Match) with { Matches = "ready" }, "it matches", new string('x', 5000) + "\nserver ready", expired: false);
+
+        text.Should().Contain("the line that matched\">\nserver ready\n</quoted>");
+    }
+
+    [Fact]
+    public void A_reminders_wake_is_said_and_not_done()
+    {
+        var text = MonitorBook.WakeText(
+            Polled(MonitorConditions.Match) with { Source = MonitorSources.Clock, Prompt = "Restart the server." }, "its time came", null, expired: false);
+
+        text.Should().EndWith("Restart the server.\nIf the note is something to remind them of, tell them; do not do it for them.\n"
+            + "This monitor has ended. If what it waits for has not happened yet and you tell the person you will keep watching, make a new monitor first: nothing else brings you back.");
+    }
+
+    [Fact]
+    public async Task A_monitor_of_another_conversation_is_in_the_reminder_and_stopped_from_here()
+    {
+        await using var world = World();
+        var hash = await world.ReadyAsync();
+        await MonitorAsync(world, hash, """{"description":"Two left","watch":"recipe_count()","until":"holds 2"}""");
+        var made = await TheMonitorAsync(world);
+
+        world.Harness.Scheduler.Enqueue(
+            Steps.Call((MonitorTool.Name, $$"""{"watch":"","description":"Stop it","stop":"{{made.Id}}"}""")), Steps.Say("Stopped."));
+        await using (var stream = await world.Harness.OpenTurnAsync(hash, "m2", "what are you watching?", "c2", agent: "sample"))
+            await stream.ReadToEndAsync();
+
+        world.Harness.Scheduler.Requests.Last().Messages.Last(m => m.Role == LlmRole.User).Content
+            .Should().Contain($"{made.Id}: Two left").And.Contain("; in another conversation)");
+        (await TheMonitorAsync(world)).EndedBecause.Should().Be("stopped by the assistant");
+    }
+
+    private static MonitorRecord Polled(string on) => new()
+    {
+        Id = "m_1", Plugin = "sample", Subject = Una, DisplayName = "Una", ConversationId = "c1", Zone = "UTC", Description = "someone joins",
+        Prompt = "", Source = MonitorSources.Poll, Target = "events", On = on, Arguments = default, CreatedAt = DateTimeOffset.UnixEpoch, Once = true,
+    };
+
+    [Fact]
     public async Task A_length_with_nothing_to_watch_is_a_reminder_after_it()
     {
         await using var world = World();

@@ -139,7 +139,7 @@ internal sealed class McpAgentTools(
             }
             catch (Exception ex) when (Unreachable(ex))
             {
-                return AgentCallResult.Failure($"The {tool} tool could not be reached: {ex.Message}");
+                return AgentCallResult.Failure($"The {tool} tool gave no answer: {ex.Message}") with { Unanswered = true };
             }
         }
 

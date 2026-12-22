@@ -47,6 +47,13 @@ public static partial class UnbackedFollowUp
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Promise();
 
+    // The same said as going on now ("I'm still keeping an eye on it"), which the assistant is not once it has replied.
+    [GeneratedRegex(
+        @"\b(?:I|we)(?:'m|\s+am|'re|\s+are)\s+(?:(?:still|now|currently|also|already)\s+){0,2}"
+        + @"(?:keeping\s+(?:an\s+eye|watch|you\s+(?:posted|updated|informed))|watching|monitoring)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex GoingOn();
+
     [GeneratedRegex(@"`[^`\n]*`")]
     private static partial Regex CodeSpan();
 
@@ -54,7 +61,7 @@ public static partial class UnbackedFollowUp
     public static string? In(string reply)
     {
         var prose = CodeSpan().Replace(reply.Replace('’', '\''), "");
-        var match = Promise().Match(prose);
+        var match = Promise().Match(prose) is { Success: true } promised ? promised : GoingOn().Match(prose);
         return match.Success ? match.Value : null;
     }
 }

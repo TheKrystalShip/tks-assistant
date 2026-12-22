@@ -17,6 +17,8 @@ public sealed class UnbackedFollowUpTests
     [InlineData("I'll remind you in two hours to restart it.")]
     [InlineData("I’ll tell you when Nuria replies.")]
     [InlineData("I'll check back in a few minutes.")]
+    [InlineData("Bob is still online on Ketchup, so I'm still keeping an eye on it for you.")]
+    [InlineData("I am now monitoring the server.")]
     public void A_promise_to_come_back_later_is_found(string reply) =>
         UnbackedFollowUp.In(reply).Should().NotBeNull();
 
@@ -26,7 +28,9 @@ public sealed class UnbackedFollowUpTests
     [InlineData("You can ask me again later to check on it.")]
     // A report of what was done.
     [InlineData("I let them know the server is up.")]
+    [InlineData("They are watching the film now, and I was monitoring it.")]
     // A promise refused.
+    [InlineData("I'm not watching it any more.")]
     [InlineData("I will not keep watching it; ask me again later.")]
     // A promise to look now is the deferred-look check's.
     [InlineData("I'll check the logs.")]

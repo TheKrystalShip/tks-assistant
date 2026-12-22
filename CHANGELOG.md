@@ -3,6 +3,24 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 18.4.0, Harness.Native 13.11.0, Agent 11.7.0: a result never says more than is known
+
+- **A failed call reads "Failed: the call did not succeed."** The line said that nothing was done, which the harness cannot
+  know: a tool may do part of its work, or all of it before its answer is lost. A call that changes things and gives no answer
+  says it may or may not have run. The base prompt of Gemma 4 12B says a failed call did only what its result says.
+- **The agent answers the first call of a skill's tool up to its ask.** A tool the agent's rules ask the person about is called
+  with every ask refused before the skill is named, so a person who may not do it is told at once. `write_knowledge` says the
+  same before it names its skill.
+- **Monitors:** an argument the tool does not take is set aside and said; a length nobody gave is said, and an event monitor
+  that waits for one event ends after a week with a wake; a quoted time is read; a monitor past its end looks once more, and
+  one whose last look failed says it is not known whether it happened; a wake sets the changed lines apart, asks for what the
+  quote shows rather than for the note, and tells a reminder instead of doing it; the reminder lists the person's monitors of
+  other conversations, which `stop` ends. `cron_list` names the schedules of other conversations.
+- **`webfetch` holds the whole page** (up to 100,000 characters), so `read` and `grep` reach what its cut leaves out, and says
+  when a page has no text. `web_search` points at `webfetch`, and a failed search says that other words will not help.
+- `recall` says when more may match; `tool_search` matches whole words; `view_image` names where an attached picture is.
+- The follow-up check finds "I'm still keeping an eye on it".
+
 ## TheKrystalShip.Harness 18.3.0, Harness.Native 13.10.0, Llm 31.8.0: a search says where it looked, and a cut says what was cut
 
 - **`glob` from `/` finds a pattern with folders in it.** `feats/*.md` reached no mount and answered "No files found" with

@@ -501,6 +501,16 @@ public class BaseToolTests
     }
 
     [Fact]
+    public void A_search_matches_whole_words_and_their_endings_and_leaves_out_the_ones_that_say_nothing()
+    {
+        var deferred = new DeferredTools(WithDeferred());
+
+        deferred.Search("list the backup of a server", limit: 1).Summary.Should().StartWith("<tool name=\"list_backups\">");
+        deferred.Search("up to a day", limit: 5).Summary.Should().StartWith("<tool name=\"set_motd\">").And.NotContain("<tool name=\"list_backups\">");
+        deferred.Search("something to do with a", limit: 5).IsError.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task Fetching_with_no_url_asks_for_one()
     {
         await using var fx = new HarnessFixture();

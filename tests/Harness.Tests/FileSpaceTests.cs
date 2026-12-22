@@ -153,7 +153,7 @@ public class FileSpaceTests
         var refused = await ReadAsync(fx, hash, "write", """{"path":"/conversation/attachments/a.txt","content":"x"}""");
 
         refused.Should().Be(
-            "Failed: nothing was done.\n/conversation/attachments/a.txt is read-only: /conversation/attachments holds the files the person attached "
+            "Failed: the call did not succeed.\n/conversation/attachments/a.txt is read-only: /conversation/attachments holds the files the person attached "
             + "to this conversation. write changes files under /servers.");
     }
 
@@ -184,7 +184,7 @@ public class FileSpaceTests
         }
 
         called.Should().Equal(AgentFileTools.Read);
-        LastResult(fx).Should().Be("Failed: nothing was done.\n/servers/a.log is not on this host.");
+        LastResult(fx).Should().Be("Failed: the call did not succeed.\n/servers/a.log is not on this host.");
     }
 
     [Theory]
@@ -347,7 +347,7 @@ public class FileSpaceTests
         var rest = await stream.ReadToEndAsync();
 
         rest.Single(f => f.Type == FrameTypes.ToolFailed).Str("text").Should()
-            .Be("Failed: nothing was done.\n/notebook/pancakes.md changed since it was read, so nothing was written. Read it again and redo the edit.");
+            .Be("Failed: the call did not succeed.\n/notebook/pancakes.md changed since it was read, so nothing was written. Read it again and redo the edit.");
         world.Recipes.Notebook()["pancakes.md"].Text.Should().Be("# Pancakes\neggs 4\n");
     }
 
@@ -366,7 +366,7 @@ public class FileSpaceTests
         var frames = await stream.ReadToEndAsync();
 
         frames.Single(f => f.Type == FrameTypes.ToolFailed).Str("text").Should()
-            .Be("Failed: nothing was done.\nkitchen.md is kept by the kitchen; it is not written.");
+            .Be("Failed: the call did not succeed.\nkitchen.md is kept by the kitchen; it is not written.");
     }
 
     [Fact]

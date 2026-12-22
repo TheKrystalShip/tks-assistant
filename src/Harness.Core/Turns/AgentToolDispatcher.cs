@@ -52,7 +52,7 @@ internal sealed class AgentToolDispatcher(
     {
         // A deferred tool is refused before it runs, the harness's own as well as the agent's.
         if (baseTools.RefusalFor(call.Name) is { } refusal)
-            return ToolOutput.Failure(refusal) with { Refused = true };
+            return await AnswerBeforeAskAsync(call, cancellationToken) ?? ToolOutput.Failure(refusal) with { Refused = true };
         if (BaseToolHost.Handles(call.Name))
         {
             // Once the conversation has read a memory entry whole, or a photo or document of the person's, what it held may be
@@ -204,9 +204,7 @@ internal sealed class AgentToolDispatcher(
         try
         {
             var output = await WaitAsync(storage, cancellationToken, interrupts: false);
-            var text = output.IsError && output.Summary.StartsWith(ToolHeadline.Failed + "\n", StringComparison.Ordinal)
-                ? output.Summary[(ToolHeadline.Failed.Length + 1)..]
-                : output.Summary;
+            var text = output.IsError ? ToolHeadline.WithoutFailed(output.Summary) : output.Summary;
             return new AgentCallResult { Text = text, IsError = output.IsError };
         }
         catch
@@ -370,9 +368,7 @@ internal sealed class AgentToolDispatcher(
         try
         {
             var output = await WaitAsync(look, cancellationToken, interrupts: false);
-            var text = output.IsError && output.Summary.StartsWith(ToolHeadline.Failed + "\n", StringComparison.Ordinal)
-                ? output.Summary[(ToolHeadline.Failed.Length + 1)..]
-                : output.Summary;
+            var text = output.IsError ? ToolHeadline.WithoutFailed(output.Summary) : output.Summary;
             return new MonitorRead(text, output.IsError);
         }
         catch
@@ -382,16 +378,75 @@ internal sealed class AgentToolDispatcher(
         }
     }
 
-    // A monitor's look asks nobody anything: a read tool that wants a permission is refused.
+    // A call nobody is asked about: a monitor's look, and a first call of a tool that asks. A permission it wants is refused.
     private sealed class RefusingSession : IAgentCallSession
     {
+        /// <summary>Whether the call got as far as asking.</summary>
+        public bool Asked { get; private set; }
+
         public void Progress(string text)
         {
         }
 
-        public Task<string> AskAsync(PermissionAskPost ask, CancellationToken cancellationToken) =>
-            Task.FromResult(PermissionReplies.Reject);
+        public Task<string> AskAsync(PermissionAskPost ask, CancellationToken cancellationToken)
+        {
+            Asked = true;
+            return Task.FromResult(PermissionReplies.Reject);
+        }
     }
+
+    // What the agent itself answers to the first call of a deferred tool before it would ask the person: that they may not
+    // do it, or that the call cannot be, which no skill's steps change. Only a tool the agent's rules ask about is tried, and
+    // the ask is refused: a call runs again from its start with the person's answer, so what precedes its ask changes nothing.
+    // Null when the call got as far as asking, and the skill is named. A tool that answered with an error is not brought in:
+    // the next call of it is again the first.
+    private async Task<ToolOutput?> AnswerBeforeAskAsync(LlmToolCall call, CancellationToken cancellationToken)
+    {
+        if (agents is null || !agents.Serves(turn.Plugin) || !AsksFirst(call.Name.Name))
+            return null;
+
+        var session = new RefusingSession();
+        var timeout = turn.Profile.TimeoutSecondsOf(call.Name.Name) is { } seconds ? TimeSpan.FromSeconds(seconds) : defaultTimeout;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(timeout);
+        var callId = call.Id ?? Guid.NewGuid().ToString("N");
+        AgentCallResult result;
+        try
+        {
+            result = await agents.CallAsync(
+                new AgentCall
+                {
+                    Agent = turn.Plugin,
+                    Subject = turn.Request.Person.Subject,
+                    Tool = call.Name.Name,
+                    Arguments = call.Arguments,
+                    ConversationId = turn.Request.ConversationId,
+                    TurnId = turn.Id,
+                    CallId = $"{callId}-first",
+                    Attended = turn.Attended,
+                    TimeZone = timeZone,
+                    TurnStartedAt = turn.BeganAt,
+                },
+                session, limit.Token);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return null;
+        }
+
+        if (session.Asked)
+            return null;
+        if (result.IsError)
+            baseTools.Withhold(call.Name);
+
+        var pending = turn.OpenCall(callId, call.Name.Name, call.Arguments, timeout, null, announce: false);
+        _ = RunAsync(pending, _ => Task.FromResult(result), cancellationToken);
+        return await WaitAsync(pending, cancellationToken, interrupts: false);
+    }
+
+    // Whether the agent's own rules ask the person about the tool: its declaration says a call asks before it acts.
+    private bool AsksFirst(string tool) =>
+        turn.Profile.Profile.Permissions?.Any(r => r.Permission == tool && r.Action == PermissionActions.Ask) == true;
 
     // Runs the call on the agent's server and answers it, as a host that owns the tool posts its result.
     private Task RunAsync(IAgentTools agents, ToolCall pending, ToolResume? delivers, CancellationToken cancellationToken) =>
@@ -420,6 +475,8 @@ internal sealed class AgentToolDispatcher(
         RunAsync(pending, async (IAgentCallSession session) =>
         {
             var result = await WithKnowledgeAsync(await run(session), cancellationToken);
+            if (result.Unanswered && !Reads(pending.Tool))
+                result = result with { Text = $"{result.Text.TrimEnd()}\n{ToolHeadline.MayHaveRun}" };
             pending.Pictures = result.Images;
             return PostOf(result, 0);
         }, cancellationToken);
@@ -513,6 +570,12 @@ internal sealed class AgentToolDispatcher(
         };
     }
 
+    // Whether a call of the tool changes nothing, so one that gave no answer left nothing to check.
+    private bool Reads(string tool) =>
+        FileTools.Handles(tool) ? tool is not (FileTools.Write or FileTools.Edit)
+        : turn.Profile.Profile.Tools.FirstOrDefault(t => t.Name == tool) is { } own ? own.Class is ToolClasses.Read or ToolClasses.Search or ToolClasses.Fetch
+        : tool is BaseTools.WebSearch or BaseTools.WebFetch;
+
     private async Task<ToolOutput> WaitAsync(ToolCall pending, CancellationToken cancellationToken, bool interrupts)
     {
         while (true)
@@ -537,7 +600,8 @@ internal sealed class AgentToolDispatcher(
 
         return new ToolOutput(ToolHeadline.Lead(
             $"Error: The {pending.Tool} tool did not answer within {Math.Max(1, (int)pending.Timeout.TotalSeconds)} seconds, "
-            + "so the call was abandoned. Tell the user it did not respond, or try something else.",
+            + "so the call was abandoned. "
+            + (Reads(pending.Tool) ? "Tell the user it did not respond, or try something else." : ToolHeadline.MayHaveRun),
             isError: true, pending: null), IsError: true, Interrupts: interrupts);
     }
 

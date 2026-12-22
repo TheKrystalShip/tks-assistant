@@ -150,9 +150,9 @@ public class ToolCallTests
 
         var rest = await stream.ReadToEndAsync();
         rest.Select(f => f.Type).Should().Contain("tool.failed").And.NotContain("tool.success");
-        rest.Single(f => f.Type == "tool.failed").Str("text").Should().Be("Failed: nothing was done.\nError: no such server");
+        rest.Single(f => f.Type == "tool.failed").Str("text").Should().Be("Failed: the call did not succeed.\nError: no such server");
         fx.Scheduler.Requests.Last().Messages.Should().Contain(
-            m => m.Role == LlmRole.Tool && m.Content == "Failed: nothing was done.\nError: no such server");
+            m => m.Role == LlmRole.Tool && m.Content == "Failed: the call did not succeed.\nError: no such server");
     }
 
     [Fact]
@@ -176,7 +176,7 @@ public class ToolCallTests
         var change = new TheKrystalShip.Llm.Models.PendingConfirmation("h", "start", "Ketchup", "Ketchup", "Started it.", DateTimeOffset.MaxValue, Kind: ConfirmationKinds.Change);
 
         ToolHeadline.Lead("running", false, null).Should().Be("running");
-        ToolHeadline.Lead("no such server", true, null).Should().Be("Failed: nothing was done.\nno such server");
+        ToolHeadline.Lead("no such server", true, null).Should().Be("Failed: the call did not succeed.\nno such server");
         ToolHeadline.Lead("Started it.", false, change)
             .Should().Be("Done: the person can undo it.\nStarted it.");
     }
@@ -212,6 +212,20 @@ public class ToolCallTests
     }
 
     [Fact]
+    public async Task A_change_nobody_answers_says_it_may_have_run()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profiles.Kgsm(Profiles.Tool("restart_server", timeoutSeconds: 1) with { Class = ToolClasses.Write }));
+        fx.Scheduler.Enqueue(Steps.Call(("restart_server", """{"name":"x"}""")), Steps.Say("I do not know."));
+
+        await using var stream = await fx.OpenTurnAsync(hash);
+
+        (await stream.ReadToEndAsync()).Single(f => f.Type == "tool.failed").Str("text").Should().Be(
+            "Failed: the call did not succeed.\nError: The restart_server tool did not answer within 1 seconds, so the call was abandoned. "
+            + ToolHeadline.MayHaveRun);
+    }
+
+    [Fact]
     public async Task A_call_nobody_answers_gives_the_model_an_error_and_is_closed()
     {
         await using var fx = new HarnessFixture();
@@ -225,7 +239,7 @@ public class ToolCallTests
         var rest = await stream.ReadToEndAsync();
 
         var failed = rest.Single(f => f.Type == "tool.failed");
-        failed.Str("text").Should().Contain("did not answer within 1 seconds");
+        failed.Str("text").Should().Contain("did not answer within 1 seconds").And.NotContain("may or may not", "a read left nothing to check");
         failed.Long("durationMs").Should().BeGreaterThanOrEqualTo(900);
         rest.Last().Str("text").Should().Be("It did not respond.");
         fx.Scheduler.Requests.Last().Messages.Should().Contain(

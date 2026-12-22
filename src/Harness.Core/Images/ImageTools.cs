@@ -1,6 +1,7 @@
 using System.Globalization;
 
 using TheKrystalShip.Llm.Agent;
+using TheKrystalShip.Llm.Files;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Llm.Interfaces;
@@ -67,7 +68,8 @@ internal static class ImageTools
 
         var stored = await store.GetAsync(context.Plugin, id, cancellationToken);
         if (stored is null || stored.Owner != context.Owner || stored.ConversationId != context.ConversationKey)
-            return Failed($"This conversation holds no picture with the id {id}; it may have been discarded or have expired.");
+            return Failed($"This conversation holds no picture with the id {id}; it may have been discarded or have expired. "
+                + $"A picture the person attached is read with {BaseTools.Read}, under {FileTools.AttachmentsPath}.");
 
         if (!await pictures.ReadsAsync(cancellationToken))
             return Failed("You cannot read pictures; work from the job the result stated.");
