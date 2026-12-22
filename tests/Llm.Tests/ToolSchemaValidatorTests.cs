@@ -132,6 +132,14 @@ public class ToolSchemaValidatorTests
         Problems("{}").Should().ContainSingle().Which.Should().Be("missing required property 'name'");
 
     [Fact]
+    public void AMissingRequiredProperty_ThatDeclaresADefault_IsNoProblem()
+    {
+        var schema = Json("""{"type":"object","properties":{"repeat":{"type":"boolean","default":false},"watch":{"type":"string"}},"required":["repeat","watch"]}""");
+        ToolSchemaValidator.Validate(schema, Json("""{"watch":"x"}""")).Should().BeEmpty();
+        ToolSchemaValidator.Validate(schema, Json("""{"repeat":true}""")).Should().Equal("missing required property 'watch'");
+    }
+
+    [Fact]
     public void AWrongType_NamesTheProperty_TheTypeWantedAndTheTypeSent() =>
         Problems("""{"name":"a","port":"many"}""").Should().ContainSingle()
             .Which.Should().Be("'port' must be an integer but is a string");

@@ -93,7 +93,10 @@ internal static class ToolSchemaValidator
             {
                 if (name.ValueKind != JsonValueKind.String)
                     continue;
-                if (!value.TryGetProperty(name.GetString()!, out var present) || present.ValueKind == JsonValueKind.Null)
+                // One that declares a default is asked for so the model decides it; left out, it is that default.
+                if ((!value.TryGetProperty(name.GetString()!, out var present) || present.ValueKind == JsonValueKind.Null)
+                    && !(properties is { } declared && declared.TryGetProperty(name.GetString()!, out var said)
+                        && said.ValueKind == JsonValueKind.Object && said.TryGetProperty("default", out _)))
                 {
                     missing.Add(name.GetString()!);
                     problems.Add($"missing required property '{Join(path, name.GetString()!)}'");

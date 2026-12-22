@@ -1029,7 +1029,7 @@ call and an ask (§6.2). A second answer to a call, or an answer to one that tim
 `monitor` is the one tool that brings the assistant back to a conversation after its turn has ended (canon:
 `kgsm-docs/systems/assistant/harness.md`, "Monitors"). The harness runs it for every agent, always declared, unless an
 operator switches it off (§3.0). Its arguments are `watch`, `until` (a case-insensitive pattern for the result's text;
-absent, any change), `description`, `prompt`, `for`, `once` and `stop` (a monitor's id). Making one asks under the
+absent, any change), `description`, `prompt`, `for`, `repeat` and `stop` (a monitor's id). Making one asks under the
 permission `monitor`, its pattern the source (`clock`, `poll`, `event`), with `always` offered for every source.
 
 - **`watch` is read by its form**: a read tool's call written as a call, `tool_name(argument='value')`; an event type's
@@ -1045,15 +1045,18 @@ permission `monitor`, its pattern the source (`clock`, `poll`, `event`), with `a
   monitor is made.
 - **A wake** is held in the conversation's inbox, queued, with `source: { kind: "monitor", id, title }` (`title` the
   monitor's description); its turn is unattended and its message id names the monitor and the wake's count. It carries
-  the silence note only for a wake on any change of a result, and a wake answered with `[SILENT]` watches on. It quotes
-  what was reported, a poll's changed lines (`+` new, `-` gone) quoted apart before it.
+  the silence note only for a wake on any change of a result, and a wake answered with `[SILENT]` watches on, still
+  counted as the one wake it was. A length of time in a result (`20 minutes left`) is no change. It carries the person's
+  message the monitor was made for and quotes what was reported, a poll's changed lines (`+` new, `-` gone) quoted apart before it.
 - **A time that passed while nothing could fire it** fires once, late, and the wake says when it was due; the times a
   repeating one missed collapse into that wake. A monitor whose agent has no profile yet, or whose person the agent's header
   source refuses (§3.3), waits the same way, and nothing is recorded meanwhile.
 - **An end.** Without `for` a call is watched for `Harness:Monitor:DefaultPollFor` and one event for
   `Harness:Monitor:LongestPollFor`, and the result says so; an event watched every time stands until it is stopped. A
-  monitor past its end looks once more before it ends, and wakes as fired when that look holds; when the look fails, the
-  wake says it is not known whether it happened.
+  monitor past its end looks once more before it ends, and wakes as fired when that look meets `until`. Unless it repeats, its
+  end is told: a change that last look found is quoted, a look that failed leaves it unknown whether it happened, and
+  changes it woke for in silence before do not stand in for it.
+- **`repeat`** wakes again after the first; a time written to come again does so whatever `repeat` says.
 - **An argument the tool or event type does not take** is set aside and named in the result, never sent.
 - **The reminder** of every turn lists the person's standing monitors with their ids, the conversation's first and the others marked; `stop` takes any of them.
 - **A host** runs the monitors in a driver of its own; an app runs a round in `clock.tick` and takes the polls due

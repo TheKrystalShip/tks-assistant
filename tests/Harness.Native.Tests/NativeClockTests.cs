@@ -172,7 +172,7 @@ public sealed class NativeClockTests : IAsyncLifetime
     public async Task ATick_FiresWhatIsDue_AndSaysWhenTheNextOneFallsDue()
     {
         await RegisterAsync();
-        await RemindAsync("""{"description":"Stretch","watch":"in 30m","prompt":"Remind me to stretch"}""");
+        await RemindAsync("""{"description":"Stretch","watch":"in 30m","prompt":"Remind me to stretch","repeat":false}""");
 
         // Nothing is due yet: the tick holds the wake back and says when the reminder falls due.
         (await TickAsync()).Should().Be(Start.AddMinutes(30));
@@ -192,7 +192,7 @@ public sealed class NativeClockTests : IAsyncLifetime
     public async Task ARecurringReminderThatFellDueManyTimesWhileNothingRan_FiresOnce_AndTheNextTimeIsAhead()
     {
         await RegisterAsync();
-        await RemindAsync("""{"description":"Water","watch":"every 10m","prompt":"Remind me to drink"}""");
+        await RemindAsync("""{"description":"Water","watch":"every 10m","prompt":"Remind me to drink","repeat":false}""");
 
         _clock.Advance(TimeSpan.FromHours(1));
         var next = await TickAsync();
@@ -215,7 +215,7 @@ public sealed class NativeClockTests : IAsyncLifetime
     public async Task TheSignals_SayThatAMonitorWasMade_AndThatTheWakeIsWork()
     {
         await RegisterAsync();
-        await RemindAsync("""{"description":"Stretch","watch":"in 30m","prompt":"Remind me to stretch"}""");
+        await RemindAsync("""{"description":"Stretch","watch":"in 30m","prompt":"Remind me to stretch","repeat":false}""");
 
         // The turn that made it ended: its work, its notice and the monitor are all said by now.
         var made = await SignalsUntilAsync(s =>

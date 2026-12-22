@@ -19,6 +19,12 @@ public sealed class UnbackedFollowUpTests
     [InlineData("I'll check back in a few minutes.")]
     [InlineData("Bob is still online on Ketchup, so I'm still keeping an eye on it for you.")]
     [InlineData("I am now monitoring the server.")]
+    [InlineData("I'll read out each step as you move to it. You are currently on step 1.")]
+    [InlineData("I'll read out each new step for you. You're currently on step 1.")]
+    [InlineData("I'll read out each step for you as you move through them.")]
+    [InlineData("I'll wait for you to add a dinner to next Wednesday's plan and will then add those ingredients to your list.")]
+    [InlineData("As soon as it's on the plan, I'll add those ingredients to your shopping list.")]
+    [InlineData("I will restart it once everyone has left.")]
     public void A_promise_to_come_back_later_is_found(string reply) =>
         UnbackedFollowUp.In(reply).Should().NotBeNull();
 
@@ -32,6 +38,13 @@ public sealed class UnbackedFollowUpTests
     // A promise refused.
     [InlineData("I'm not watching it any more.")]
     [InlineData("I will not keep watching it; ask me again later.")]
+    // The person's next words start a turn.
+    [InlineData("I'll import it once you confirm.")]
+    [InlineData("Once you tell me which one, I'll add it to your list.")]
+    [InlineData("When you're ready, I'll walk you through the next step.")]
+    [InlineData("I'll wait for your answer.")]
+    [InlineData("I'll leave the mushrooms out.")]
+    [InlineData("I will not restart it once everyone has left.")]
     // A promise to look now is the deferred-look check's.
     [InlineData("I'll check the logs.")]
     public void A_reply_that_promises_no_later_message_is_left_alone(string reply) =>

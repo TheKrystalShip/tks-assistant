@@ -42,7 +42,7 @@ public static class MonitorTool
             "Watches something in the background and wakes you in this conversation when it happens, so you can tell the "
             + "person or act. Once your reply is sent you stop running: nothing brings you back to check, wait or follow up "
             + "except a monitor. Use it whenever you would tell the person you will let them know, keep an eye on something, "
-            + "check again later, or remind them.\n"
+            + "check again later or remind them, and whenever they ask for something each time, or once something else has happened.\n"
             + "watch is one of:\n"
             + "- a call of one of your read tools, written as you would make it: tool_name(argument='value'), or tool_name() for "
             + "one that takes no arguments. "
@@ -56,7 +56,7 @@ public static class MonitorTool
             + "until already matches, nothing is made.\n"
             + "A monitor of a call" + (hasEvents ? " or an event" : "") + " ends after its first wake, or after 'for' ("
             + (hasEvents ? "1h for a call, 7d for an event, unless given" : "1h unless given") + "); when that runs out first you "
-            + "are woken once to say so. once false keeps watching after a wake" + (hasEvents ? ", an event until it is stopped" : "") + ".\n"
+            + "are woken once to say so. repeat true keeps watching after a wake" + (hasEvents ? ", an event until it is stopped" : "") + ".\n"
             + "When woken, you read what was reported and your prompt. The person's monitors are listed in the "
             + "reminder; stop with one's id ends it.\n"
             + described;
@@ -73,9 +73,9 @@ public static class MonitorTool
             "description": { "type": "string", "description": "What you are waiting for, as the person reads it: 'valheim is ready to join'." },
             "prompt": { "type": "string", "description": "What to do when woken, as the person would ask it: 'Tell me valheim is ready and how to join.', 'Remind me to restart it.'" },
             "for": { "type": "string", "description": "How long to watch: '15m', '2h', '3d'." },
-            "once": { "type": "boolean", "description": "End after the first wake: true unless the person wants every time." },
+            "repeat": { "type": "boolean", "default": false, "description": "true when the person wants it each time or every time: you are woken again and again. false when once is enough: the monitor ends after the first." },
             "stop": { "type": "string", "description": "Only to end a monitor: its id from the reminder, m_ and ten characters." }
-        }, "required": ["watch", "description"] }
+        }, "required": ["watch", "description", "repeat"] }
         """;
 
     // The arguments an event type takes, one by name and type: enough for the model to fill them in.
@@ -122,7 +122,10 @@ internal sealed record MonitorArgs
     public string? At { get; init; }
     public string? For { get; init; }
 
-    /// <summary>A boolean, or the words a model writes for one: "true", "false".</summary>
+    /// <summary>Whether it wakes again after its first: a boolean, or the words a model writes for one, "true", "false".</summary>
+    public JsonElement? Repeat { get; init; }
+
+    /// <summary>The same the other way round, as a model may still write it.</summary>
     public JsonElement? Once { get; init; }
 
     /// <summary>A monitor's id; a model that reads it as a switch writes a boolean or "true", which names no monitor.</summary>

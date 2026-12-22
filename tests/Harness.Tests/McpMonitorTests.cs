@@ -11,6 +11,7 @@ using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Assistant;
 using TheKrystalShip.Harness.Monitors;
 using TheKrystalShip.Harness.Profiles;
+using TheKrystalShip.Harness.Turns;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 using TheKrystalShip.Testing;
@@ -74,7 +75,7 @@ public class McpMonitorTests
         var hash = await world.ReadyAsync();
 
         var asked = await MonitorAsync(world, hash,
-            """{"description":"The book is down to two","watch":"recipe_count()","until":"holds 2 recipes","prompt":"Tell me what is left."}""");
+            """{"description":"The book is down to two","watch":"recipe_count()","until":"holds 2 recipes","prompt":"Tell me what is left.","repeat":false}""");
 
         asked.Should().BeTrue("making a monitor is the person's to allow");
         var made = await TheMonitorAsync(world);
@@ -105,7 +106,7 @@ public class McpMonitorTests
         await using var world = World();
         var hash = await world.ReadyAsync();
 
-        var asked = await MonitorAsync(world, hash, """{"description":"Three recipes","watch":"recipe_count","until":"holds 3"}""");
+        var asked = await MonitorAsync(world, hash, """{"description":"Three recipes","watch":"recipe_count","until":"holds 3","repeat":false}""");
 
         asked.Should().BeFalse();
         (await Store(world).ListAsync("sample", Una)).Should().BeEmpty();
@@ -117,7 +118,7 @@ public class McpMonitorTests
     {
         await using var world = World();
         var hash = await world.ReadyAsync();
-        await MonitorAsync(world, hash, """{"description":"Restart reminder","watch":"in 30m","prompt":"Remind me to restart it."}""");
+        await MonitorAsync(world, hash, """{"description":"Restart reminder","watch":"in 30m","prompt":"Remind me to restart it.","repeat":false}""");
         var turnsBefore = world.Harness.Scheduler.Requests.Count;
 
         world.Harness.Clock.Advance(TimeSpan.FromMinutes(20));
@@ -140,7 +141,7 @@ public class McpMonitorTests
     {
         await using var world = World();
         var hash = await world.ReadyAsync();
-        await MonitorAsync(world, hash, """{"description":"Down to one","watch":"recipe_count()","until":"holds 1 recipe","for":"15m"}""");
+        await MonitorAsync(world, hash, """{"description":"Down to one","watch":"recipe_count()","until":"holds 1 recipe","for":"15m","repeat":false}""");
         var turnsBefore = world.Harness.Scheduler.Requests.Count;
 
         world.Harness.Scheduler.Enqueue(Steps.Say("It never got down to one."));
@@ -159,7 +160,7 @@ public class McpMonitorTests
     {
         await using var world = World();
         var hash = await world.ReadyAsync();
-        await MonitorAsync(world, hash, """{"description":"A French recipe","watch":"recipe_added(cuisine='french')"}""");
+        await MonitorAsync(world, hash, """{"description":"A French recipe","watch":"recipe_added(cuisine='french')","repeat":false}""");
         var made = await TheMonitorAsync(world);
         (made.Source, made.Target).Should().Be((MonitorSources.Event, "recipe.added"), "an event type's name is read whatever the separator");
         var turnsBefore = world.Harness.Scheduler.Requests.Count;
@@ -182,7 +183,7 @@ public class McpMonitorTests
         var hash = await world.ReadyAsync();
 
         await MonitorAsync(world, hash,
-            """{"description":"Two left","watch":"recipe_count()","until":"holds 2","stop":"true","event":"recipe.added","once":"true","for":"a few hours"}""");
+            """{"description":"Two left","watch":"recipe_count()","until":"holds 2","stop":"true","event":"recipe.added","repeat":"false","for":"a few hours"}""");
 
         var made = await TheMonitorAsync(world);
         (made.Source, made.Once).Should().Be((MonitorSources.Poll, true));
@@ -196,10 +197,10 @@ public class McpMonitorTests
         await using var world = World();
         var hash = await world.ReadyAsync();
 
-        await MonitorAsync(world, hash, """{"description":"A Thai recipe","watch":"recipe_count(cuisine='thai')"}""");
+        await MonitorAsync(world, hash, """{"description":"A Thai recipe","watch":"recipe_count(cuisine='thai')","repeat":false}""");
 
         (await TheMonitorAsync(world)).Arguments.EnumerateObject().Should().BeEmpty();
-        LastToolResult(world).Should().Contain("Set aside: cuisine (thai), which recipe_count does not take: any change of its result fires this, so put it in until.")
+        LastToolResult(world).Should().Contain("Set aside: cuisine (thai), which recipe_count does not take: any change of its result fires this.")
             .And.NotContain("cuisine=thai").And.Contain("it watches for 1 hour");
     }
 
@@ -208,17 +209,58 @@ public class McpMonitorTests
     {
         await using var world = World();
         var hash = await world.ReadyAsync();
-        await MonitorAsync(world, hash, """{"description":"A recipe is added","watch":"recipe_count()"}""");
+        await MonitorAsync(world, hash, """{"description":"A recipe is added","watch":"recipe_count()","repeat":false}""");
         var made = await TheMonitorAsync(world);
 
-        var asked = await MonitorAsync(world, hash, """{"description":"Another recipe","watch":"recipe_count()"}""", messageId: "m2");
+        var asked = await MonitorAsync(world, hash, """{"description":"Another recipe","watch":"recipe_count()","repeat":false}""", messageId: "m2");
 
         asked.Should().BeFalse("nothing is made that the person could allow");
         (await TheMonitorAsync(world)).Id.Should().Be(made.Id);
         LastToolResult(world).Should().Contain($"This is watched already ({made.Id})");
 
-        await MonitorAsync(world, hash, """{"description":"Two left","watch":"recipe_count()","until":"holds 2"}""", messageId: "m3");
+        await MonitorAsync(world, hash, """{"description":"Two left","watch":"recipe_count()","until":"holds 2","repeat":false}""", messageId: "m3");
         (await Store(world).ListAsync("sample", Una)).Should().HaveCount(2, "another condition is another monitor");
+    }
+
+    [Theory]
+    [InlineData("recipe_count() until holds 2 recipes")]
+    [InlineData("recipe_count().count=2")]
+    public async Task Words_after_the_call_are_set_aside_and_the_call_is_watched_on_any_change(string watch)
+    {
+        await using var world = World();
+        var hash = await world.ReadyAsync();
+
+        await MonitorAsync(world, hash, $$"""{"description":"Down to two","watch":"{{watch}}","repeat":false}""");
+
+        (await TheMonitorAsync(world)).Should().Match<MonitorRecord>(m => m.Target == "recipe_count" && m.On == MonitorConditions.Change);
+        LastToolResult(world).Should().Contain("Set aside: what follows the call in watch");
+    }
+
+    [Fact]
+    public async Task A_wake_carries_the_persons_words_it_was_made_for()
+    {
+        await using var world = World();
+        var hash = await world.ReadyAsync();
+        await MonitorAsync(world, hash, """{"description":"A change","watch":"recipe_count()","repeat":false}""");
+
+        world.Recipes.Delete("ramen");
+        await WakeAsync(world, TimeSpan.FromMinutes(1), "Two are left.");
+
+        LastWake(world).Should().Contain("The person's words you made it for: \"tell me when\"");
+    }
+
+    [Fact]
+    public async Task A_new_thing_to_watch_with_another_monitors_id_in_stop_is_made_and_the_other_stands()
+    {
+        await using var world = World();
+        var hash = await world.ReadyAsync();
+        await MonitorAsync(world, hash, """{"description":"A change","watch":"recipe_count()","repeat":false}""");
+        var first = await TheMonitorAsync(world);
+
+        await MonitorAsync(world, hash, $$"""{"description":"The notes","watch":"cooking_notes(dish='ramen')","repeat":false,"stop":"{{first.Id}}"}""", messageId: "m2");
+
+        (await Store(world).ListAsync("sample", Una)).Should().HaveCount(2).And.OnlyContain(m => m.EndedAt == null);
+        LastToolResult(world).Should().Contain($"Set aside: stop ({first.Id} watches something else, and stands)");
     }
 
     [Fact]
@@ -228,7 +270,7 @@ public class McpMonitorTests
         var hash = await world.ReadyAsync();
         var day = world.Harness.Clock.GetUtcNow().AddDays(3);
 
-        await MonitorAsync(world, hash, $$"""{"description":"Hidden Figures","watch":"at '{{day:yyyy-MM-dd}} 08:00'","prompt":"Remind me."}""");
+        await MonitorAsync(world, hash, $$"""{"description":"Hidden Figures","watch":"at '{{day:yyyy-MM-dd}} 08:00'","prompt":"Remind me.","repeat":false}""");
 
         var made = await TheMonitorAsync(world);
         made.Source.Should().Be(MonitorSources.Clock);
@@ -240,7 +282,7 @@ public class McpMonitorTests
     {
         await using var world = World();
         var hash = await world.ReadyAsync();
-        await MonitorAsync(world, hash, """{"description":"Down to two","watch":"recipe_count()","until":"holds 2","for":"15m"}""");
+        await MonitorAsync(world, hash, """{"description":"Down to two","watch":"recipe_count()","until":"holds 2","for":"15m","repeat":false}""");
 
         world.Recipes.Delete("ramen");
         world.Harness.Clock.Advance(TimeSpan.FromDays(2));
@@ -254,7 +296,7 @@ public class McpMonitorTests
     {
         await using var world = World();
         var hash = await world.ReadyAsync();
-        await MonitorAsync(world, hash, """{"description":"Down to two","watch":"recipe_count()","until":"holds 2","for":"15m"}""");
+        await MonitorAsync(world, hash, """{"description":"Down to two","watch":"recipe_count()","until":"holds 2","for":"15m","repeat":false}""");
         world.Harness.Clock.Advance(TimeSpan.FromMinutes(16));
         var now = world.Harness.Clock.GetUtcNow();
         var book = world.Harness.Services.GetRequiredService<MonitorBook>();
@@ -273,7 +315,7 @@ public class McpMonitorTests
         await using var world = World();
         var hash = await world.ReadyAsync();
 
-        await MonitorAsync(world, hash, """{"description":"A French recipe","watch":"recipe.added(cuisine='french')"}""");
+        await MonitorAsync(world, hash, """{"description":"A French recipe","watch":"recipe.added(cuisine='french')","repeat":false}""");
 
         var made = await TheMonitorAsync(world);
         (made.EndsAt - made.CreatedAt).Should().Be(TimeSpan.FromDays(7));
@@ -307,8 +349,17 @@ public class McpMonitorTests
         var text = MonitorBook.WakeText(
             Polled(MonitorConditions.Match) with { Source = MonitorSources.Clock, Prompt = "Restart the server." }, "its time came", null, expired: false);
 
-        text.Should().EndWith("Restart the server.\nIf the note is something to remind them of, tell them; do not do it for them.\n"
+        text.Should().EndWith("Restart the server.\nIf that is something to remind them of, tell them; do not do it for them.\n"
             + "This monitor has ended. If what it waits for has not happened yet and you tell the person you will keep watching, make a new monitor first: nothing else brings you back.");
+    }
+
+    [Fact]
+    public void A_reminder_with_no_note_is_said_from_the_persons_words()
+    {
+        var text = MonitorBook.WakeText(
+            Polled(MonitorConditions.Match) with { Source = MonitorSources.Clock, Asked = "Remind me to restart the server." }, "its time came", null, expired: false);
+
+        text.Should().Contain("\"Remind me to restart the server.\"\nIf that is something to remind them of, tell them; do not do it for them.");
     }
 
     [Fact]
@@ -316,7 +367,7 @@ public class McpMonitorTests
     {
         await using var world = World();
         var hash = await world.ReadyAsync();
-        await MonitorAsync(world, hash, """{"description":"Two left","watch":"recipe_count()","until":"holds 2"}""");
+        await MonitorAsync(world, hash, """{"description":"Two left","watch":"recipe_count()","until":"holds 2","repeat":false}""");
         var made = await TheMonitorAsync(world);
 
         world.Harness.Scheduler.Enqueue(
@@ -327,6 +378,115 @@ public class McpMonitorTests
         world.Harness.Scheduler.Requests.Last().Messages.Last(m => m.Role == LlmRole.User).Content
             .Should().Contain($"{made.Id}: Two left").And.Contain("; in another conversation)");
         (await TheMonitorAsync(world)).EndedBecause.Should().Be("stopped by the assistant");
+    }
+
+    // What the model was last woken with.
+    private static string LastWake(McpWorld world) =>
+        world.Harness.Scheduler.Requests.Last().Messages.Last(m => m.Role == LlmRole.User).Content;
+
+    // Time passes, the monitors run once, and the wake they hold is answered with this reply.
+    private static async Task WakeAsync(McpWorld world, TimeSpan after, string reply)
+    {
+        var before = world.Harness.Scheduler.Requests.Count;
+        world.Harness.Scheduler.Enqueue(Steps.Say(reply));
+        world.Harness.Clock.Advance(after);
+        await PassAsync(world);
+        await StartWorkAsync(world);
+        await world.Harness.Scheduler.WaitForRequestsAsync(before + 1);
+    }
+
+    // The monitor's record once it meets this; it is read when the harness says it changed.
+    private static async Task<MonitorRecord> UntilAsync(McpWorld world, Func<MonitorRecord, bool> met)
+    {
+        var book = world.Harness.Services.GetRequiredService<MonitorBook>();
+        using var changed = new SemaphoreSlim(0);
+        void Signal() => changed.Release();
+        book.Changed += Signal;
+        try
+        {
+            while (true)
+            {
+                if (await TheMonitorAsync(world) is var record && met(record))
+                    return record;
+                await changed.WaitAsync(CancellationToken.None);
+            }
+        }
+        finally
+        {
+            book.Changed -= Signal;
+        }
+    }
+
+    [Fact]
+    public async Task A_change_with_nothing_to_tell_is_one_wake_and_the_time_running_out_after_it_is_told()
+    {
+        await using var world = World();
+        var hash = await world.ReadyAsync();
+        await MonitorAsync(world, hash, """{"description":"Down to one recipe","watch":"recipe_count()","for":"1h","repeat":false}""");
+
+        world.Recipes.Delete("ramen");
+        await WakeAsync(world, TimeSpan.FromMinutes(10), SilentReply.Marker);
+        LastWake(world).Should().Contain(SilentReply.Note);
+        var on = await UntilAsync(world, m => m.EndedAt is null && m.Runs.Count > 0);
+        on.Runs.Should().ContainSingle("it woke the conversation once").Which.Outcome.Should().Be(MonitorOutcomes.Woke);
+
+        await WakeAsync(world, TimeSpan.FromHours(2), "It never got down to one; two are left.");
+
+        LastWake(world).Should().Contain("ended without firing").And.Contain("what changed was not what it waited for")
+            .And.Contain("The book holds 2 recipes.").And.NotContain(SilentReply.Note);
+        (await TheMonitorAsync(world)).EndedBecause.Should().Be("expired");
+    }
+
+    [Fact]
+    public async Task A_change_found_by_the_last_look_is_told_as_the_time_running_out()
+    {
+        await using var world = World();
+        var hash = await world.ReadyAsync();
+        await MonitorAsync(world, hash, """{"description":"Down to one recipe","watch":"recipe_count()","for":"1h","repeat":false}""");
+
+        world.Recipes.Delete("ramen");
+        await WakeAsync(world, TimeSpan.FromDays(2), "Two are left.");
+
+        LastWake(world).Should().Contain("ended because its time ran out").And.Contain("+ The book holds 2 recipes.").And.NotContain("It fires on any change").And.NotContain(SilentReply.Note);
+        (await TheMonitorAsync(world)).EndedBecause.Should().Be("expired");
+    }
+
+    [Fact]
+    public async Task Every_wake_of_a_monitor_has_an_id_of_its_own_however_many_there_are()
+    {
+        await using var world = World();
+        var hash = await world.ReadyAsync();
+        await MonitorAsync(world, hash, """{"description":"Any recipe","watch":"recipe_count()","repeat":true,"for":"7d"}""");
+        var made = await TheMonitorAsync(world);
+        var book = world.Harness.Services.GetRequiredService<MonitorBook>();
+
+        for (var n = 0; n < 25; n++)
+            await book.AnswerAsync("sample", made.Id, new MonitorRead($"Result {(char)('a' + n)}", false), world.Harness.Clock.GetUtcNow(), CancellationToken.None);
+
+        (await TheMonitorAsync(world)).Wakes.Should().Be(25);
+        world.Harness.Services.GetRequiredService<LocalHarness>().InboxOf("sample", Una, "c1").Inputs.Select(i => i.MessageId)
+            .Should().OnlyHaveUniqueItems().And.HaveCount(25);
+    }
+
+    [Theory]
+    [InlineData("A timer is running: Potatoes, 20 minutes left.", "A timer is running: Potatoes, 19 minutes left.", false)]
+    [InlineData("running (up less than a minute)", "running (up 1 minute)", false)]
+    [InlineData("1 hour 2 minutes left", "59 minutes left", false)]
+    [InlineData("A timer is running: Potatoes, 1 minute left.", "A timer has ended: Potatoes.", true)]
+    [InlineData("3 left to buy", "1 left to buy", true)]
+    [InlineData("4 days planned", "5 dinners planned", true)]
+    public async Task A_length_of_time_that_counts_by_itself_is_no_change(string first, string then, bool wakes)
+    {
+        await using var world = World();
+        var hash = await world.ReadyAsync();
+        await MonitorAsync(world, hash, """{"description":"It happens","watch":"recipe_count()","repeat":true,"for":"1h"}""");
+        var made = await TheMonitorAsync(world);
+        await Store(world).SaveAsync(made with { LastResult = first });
+
+        await world.Harness.Services.GetRequiredService<MonitorBook>()
+            .AnswerAsync("sample", made.Id, new MonitorRead(then, false), world.Harness.Clock.GetUtcNow(), CancellationToken.None);
+
+        (await TheMonitorAsync(world)).Wakes.Should().Be(wakes ? 1 : 0);
     }
 
     private static MonitorRecord Polled(string on) => new()
@@ -356,7 +516,7 @@ public class McpMonitorTests
         var hash = await world.ReadyAsync();
 
         // As the 12B model wrote it for "remind me in 2 minutes" and "in 2 hours".
-        await MonitorAsync(world, hash, $$"""{"description":"Look at the backups","for":"2m","once":true,"prompt":"Look at the backups.","watch":"{{watch}}"}""");
+        await MonitorAsync(world, hash, $$"""{"description":"Look at the backups","for":"2m","repeat":false,"prompt":"Look at the backups.","watch":"{{watch}}"}""");
 
         var made = await TheMonitorAsync(world);
         (made.Source, made.ClockKind, made.NextAt).Should().Be((MonitorSources.Clock, ClockKinds.Once, made.CreatedAt.AddMinutes(2)));
@@ -368,7 +528,7 @@ public class McpMonitorTests
     {
         await using var world = World();
         var hash = await world.ReadyAsync();
-        await MonitorAsync(world, hash, """{"description":"Two left","watch":"recipe_count()","until":"holds 2"}""");
+        await MonitorAsync(world, hash, """{"description":"Two left","watch":"recipe_count()","until":"holds 2","repeat":false}""");
         var made = await TheMonitorAsync(world);
 
         await MonitorAsync(world, hash, $$"""{"watch":"","description":"Stop it","stop":"{{made.Id}}"}""", "m2");
@@ -387,7 +547,7 @@ public class McpMonitorTests
         await using var world = World();
         var hash = await world.ReadyAsync();
         await using var follower = await SseStream.OpenAsync(world.Client(), new HttpRequestMessage(HttpMethod.Get, HarnessRoutes.PersonEvents(Una)));
-        await MonitorAsync(world, hash, """{"description":"Down to two","watch":"recipe_count()","until":"holds 2 recipes"}""");
+        await MonitorAsync(world, hash, """{"description":"Down to two","watch":"recipe_count()","until":"holds 2 recipes","repeat":false}""");
 
         var made = (await follower.UntilAsync(FrameTypes.MonitorsUpdated)).Found;
         made.Str("conversationId").Should().Be("c1");

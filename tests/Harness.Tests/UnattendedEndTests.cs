@@ -23,7 +23,7 @@ public class UnattendedEndTests
     private static async Task WatchAsync(McpWorld world, string hash)
     {
         world.Harness.Scheduler.Enqueue(
-            Steps.Call((MonitorTool.Name, """{"description":"The book changes","watch":"recipe_count()","prompt":"Tell me what changed."}""")), Steps.Say("Watching it."));
+            Steps.Call((MonitorTool.Name, """{"description":"The book changes","watch":"recipe_count()","prompt":"Tell me what changed.","repeat":false}""")), Steps.Say("Watching it."));
         await using var stream = await world.Harness.OpenTurnAsync(hash, "m1", "tell me when", "c1", agent: "sample");
         var (asked, before) = await stream.UntilAsync(FrameTypes.PermissionAsked);
         using var client = world.Client();
