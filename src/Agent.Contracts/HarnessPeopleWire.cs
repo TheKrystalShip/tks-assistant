@@ -263,6 +263,9 @@ public sealed record HistoryTurn
     /// </summary>
     public IReadOnlyList<HistoryGate> Gates { get; set; } = [];
 
+    /// <summary>What the turn's hooks answered, in order. Empty when none had anything to say.</summary>
+    public IReadOnlyList<HistoryHook> Hooks { get; set; } = [];
+
     /// <summary>When the turn picked up after a restart of the harness, in order. Empty when it ran through.</summary>
     public IReadOnlyList<HistoryResume> Resumes { get; set; } = [];
 

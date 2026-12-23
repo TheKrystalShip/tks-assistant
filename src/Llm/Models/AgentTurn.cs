@@ -181,13 +181,19 @@ public sealed record AgentTurn
     public Agent.ToolBridge? Bridge { get; init; }
 
     /// <summary>
-    /// Optional review of the model's reply, evaluated once per candidate reply before the turn is
-    /// recorded. The host answers with <see cref="ReplyReview"/>: accept it, amend it, or re-prompt
-    /// once. A closure created per turn can hold the state the verdict
-    /// needs (what this turn actually did, whether it has already been re-prompted). When null,
-    /// every reply is accepted as written.
+    /// The host's hooks, run in this order at each point of the turn after the loop's own (<see cref="TodoGate"/>).
+    /// Empty runs none, and every reply is accepted as written.
     /// </summary>
-    public Func<string, ReplyReview>? ReviewReply { get; init; }
+    public IReadOnlyList<Hooks.ITurnHook> Hooks { get; init; } = [];
+
+    /// <summary>Whether a reply written while the todo list has open items sends the turn on.</summary>
+    public bool TodoGate { get; init; } = true;
+
+    /// <summary>
+    /// Told of each call a hook stopped, by its tool's name, and whether it was only held back: the dispatcher never sees such a
+    /// call, and a host that keeps what the turn did needs to know it was tried.
+    /// </summary>
+    public Action<string, bool>? CallStopped { get; init; }
 
     /// <summary>
     /// When true, enables the model's thinking/reasoning mode for this turn. The model

@@ -5065,6 +5065,342 @@
           }
         }
       }
+    },
+    "/hooks": {
+      "get": {
+        "tags": [
+          "agents"
+        ],
+        "operationId": "listHooks",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HookList"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "agents"
+        ],
+        "operationId": "writeHook",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HookWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HookList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/hooks/{name}": {
+      "put": {
+        "tags": [
+          "agents"
+        ],
+        "operationId": "switchHook",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HookSet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HookList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "agents"
+        ],
+        "operationId": "removeHook",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HookList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/hooks/{name}/text": {
+      "put": {
+        "tags": [
+          "agents"
+        ],
+        "operationId": "rewriteHook",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HookWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HookList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6500,6 +6836,43 @@
         },
         "description": "A stop gate that sent a recorded turn\u0027s reply back."
       },
+      "HistoryHook": {
+        "type": "object",
+        "properties": {
+          "hook": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "point": {
+            "type": "string",
+            "description": "\u0060before-call\u0060, \u0060after-call\u0060 or \u0060before-end\u0060."
+          },
+          "answer": {
+            "type": "string",
+            "description": "\u0060held\u0060, \u0060refused\u0060, \u0060noted\u0060, \u0060continued\u0060, \u0060taken-back\u0060, \u0060amended\u0060 or \u0060broke\u0060."
+          },
+          "tool": {
+            "type": "string",
+            "nullable": true
+          },
+          "callId": {
+            "type": "string",
+            "nullable": true
+          },
+          "reason": {
+            "type": "string",
+            "description": "On \u0060broke\u0060, what went wrong.",
+            "nullable": true
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "description": "One time a hook of a recorded turn had something to say."
+      },
       "HistoryResume": {
         "type": "object",
         "properties": {
@@ -6726,6 +7099,13 @@
             },
             "description": "The times a stop gate sent the reply back, in order; a surface shows each as a step of the turn after the first after of IReadOnlyList\u0026lt;HistoryTool\u0026gt; HistoryTurn.Tools. Empty when none did."
           },
+          "hooks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistoryHook"
+            },
+            "description": "What the turn\u0027s hooks answered, in order. Empty when none had anything to say."
+          },
           "resumes": {
             "type": "array",
             "items": {
@@ -6754,6 +7134,152 @@
           }
         },
         "description": "One turn as recorded: a completed one, or one that has steps and no end (outcome \u0060unfinished\u0060), which holds its prompt and the calls with the results it has and no reply."
+      },
+      "HookBreak": {
+        "type": "object",
+        "properties": {
+          "hook": {
+            "type": "string",
+            "description": "The hook\u0027s name."
+          },
+          "title": {
+            "type": "string",
+            "description": "The hook as a person reads it."
+          },
+          "point": {
+            "type": "string",
+            "description": "Where it was running: \u0060before-call\u0060, \u0060after-call\u0060 or \u0060before-end\u0060."
+          },
+          "tool": {
+            "type": "string",
+            "description": "The tool of the call it was asked about; absent at the turn\u0027s end.",
+            "nullable": true
+          },
+          "reason": {
+            "type": "string",
+            "description": "What went wrong."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "description": "A hook that broke and stopped a turn."
+      },
+      "HookInfo": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The hook\u0027s stable name, which its routes take."
+          },
+          "title": {
+            "type": "string",
+            "description": "The hook as a person reads it, a short line."
+          },
+          "description": {
+            "type": "string",
+            "description": "What it does, a sentence; empty on an operator\u0027s hook, whose string? HookInfo.Text says it."
+          },
+          "source": {
+            "type": "string",
+            "description": "One of HookSources."
+          },
+          "point": {
+            "type": "string",
+            "description": "Where it runs: \u0060before-call\u0060, \u0060after-call\u0060 or \u0060before-end\u0060."
+          },
+          "on": {
+            "type": "boolean",
+            "description": "Whether it runs."
+          },
+          "by": {
+            "type": "string",
+            "description": "The subject of the operator who switched or wrote it last; absent while it stands at the host\u0027s default.",
+            "nullable": true
+          },
+          "at": {
+            "type": "string",
+            "description": "When that was; absent while it stands at the host\u0027s default.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "does": {
+            "type": "string",
+            "description": "On an operator\u0027s hook, one of HookActions.",
+            "nullable": true
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "On an operator\u0027s hook, the tools it is for, by the names the model calls.",
+            "nullable": true
+          },
+          "text": {
+            "type": "string",
+            "description": "On an operator\u0027s hook, what the model is told, before the harness\u0027s words around it.",
+            "nullable": true
+          },
+          "broken": {
+            "type": "object",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HookBreak"
+              }
+            ],
+            "nullable": true
+          }
+        },
+        "description": "One of an agent\u0027s hooks: what runs at a fixed point of its turns, whatever the model does."
+      },
+      "HookList": {
+        "type": "object",
+        "properties": {
+          "hooks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HookInfo"
+            }
+          }
+        },
+        "description": "The answer to every hook route: the agent\u0027s hooks, the harness\u0027s in the order they run and then the operators\u0027."
+      },
+      "HookSet": {
+        "type": "object",
+        "properties": {
+          "on": {
+            "type": "boolean",
+            "description": "Whether the hook is to run."
+          }
+        },
+        "description": "The body of \u0060PUT /hooks/{name}\u0060."
+      },
+      "HookWrite": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "What it is called."
+          },
+          "does": {
+            "type": "string",
+            "description": "One of HookActions."
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The tools it is for, by the names the model calls."
+          },
+          "text": {
+            "type": "string",
+            "description": "What the model is told."
+          }
+        },
+        "description": "A hook as an operator writes it: the body of \u0060POST /hooks\u0060 and \u0060PUT /hooks/{name}/text\u0060."
       },
       "ImageAccepted": {
         "type": "object",
@@ -11615,6 +12141,37 @@
           },
           "message": {
             "type": "string"
+          },
+          "hook": {
+            "type": "object",
+            "properties": {
+              "hook": {
+                "type": "string",
+                "description": "The hook\u0027s name."
+              },
+              "title": {
+                "type": "string",
+                "description": "The hook as a person reads it."
+              },
+              "point": {
+                "type": "string",
+                "description": "Where it was running: \u0060before-call\u0060, \u0060after-call\u0060 or \u0060before-end\u0060."
+              },
+              "tool": {
+                "type": "string",
+                "description": "The tool of the call it was asked about; absent at the turn\u0027s end.",
+                "nullable": true
+              },
+              "reason": {
+                "type": "string",
+                "description": "What went wrong."
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "description": "A hook that broke and stopped a turn."
           },
           "seq": {
             "type": "integer",

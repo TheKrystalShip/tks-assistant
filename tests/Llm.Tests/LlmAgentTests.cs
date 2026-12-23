@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using NSubstitute;
 
 using TheKrystalShip.Llm.Agent;
+using TheKrystalShip.Llm.Hooks;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 
@@ -190,7 +191,7 @@ public class LlmAgentTests
             return ReplyReview.Retry("call the tool", "[amended]");
         }
 
-        var result = await CreateAgent().RunAsync(Turn() with { ReviewReply = Review });
+        var result = await CreateAgent().RunAsync(Turn() with { Hooks = [new ReplyReviewHook(Review)] });
 
         result.Value!.Text.Should().Be("Stopping it now.");
         _store.Messages.Last().Content.Should().Be("Stopping it now.");
@@ -208,7 +209,7 @@ public class LlmAgentTests
 
         var result = await CreateAgent().RunAsync(Turn() with
         {
-            ReviewReply = _ => ReplyReview.Amend(" [correction]"),
+            Hooks = [new ReplyReviewHook(_ => ReplyReview.Amend(" [correction]"))],
         });
 
         result.Value!.Text.Should().Be("I stopped it. [correction]");
@@ -302,14 +303,14 @@ public class LlmAgentTests
         ReplyReview Review(string _) => ReplyReview.Amend(" [checked]");
 
         ScriptLlm(script);
-        var buffered = await CreateAgent().RunAsync(Turn() with { ReviewReply = Review });
+        var buffered = await CreateAgent().RunAsync(Turn() with { Hooks = [new ReplyReviewHook(Review)] });
 
         var streamStore = new TestConversationStore();
         ScriptLlm(script);
         var streamed = new List<AgentEvent>();
         await foreach (var agentEvent in TestContext.RoomyAgent(
                            TestScheduler.Over(_llm), _dispatcher, streamStore, Options.Create(new LlmAgentOptions()))
-                       .RunStreamAsync(Turn() with { ReviewReply = Review }))
+                       .RunStreamAsync(Turn() with { Hooks = [new ReplyReviewHook(Review)] }))
             streamed.Add(agentEvent);
 
         var final = streamed[^1];

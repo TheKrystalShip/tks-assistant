@@ -26,6 +26,7 @@ using TheKrystalShip.Harness.Tools;
 using TheKrystalShip.Llm.Agent;
 using TheKrystalShip.Llm.Backends;
 using TheKrystalShip.Llm.Conversation;
+using TheKrystalShip.Llm.Hooks;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 
@@ -100,6 +101,7 @@ internal sealed class TurnManager : IDisposable
     private readonly IAgentTools? _agents;
     private readonly IAttachmentStore? _attachments;
     private readonly MemoryReview? _review;
+    private readonly Hooks.HookBook? _hooks;
 
     private readonly Lock _admit = new();
     private readonly ConcurrentDictionary<string, HarnessTurn> _byId = new(StringComparer.Ordinal);
@@ -140,8 +142,10 @@ internal sealed class TurnManager : IDisposable
         IAgentTools? agents = null,
         MemoryReview? review = null,
         IAttachmentStore? attachments = null,
-        Profiles.ProfileRegistry? profiles = null)
+        Profiles.ProfileRegistry? profiles = null,
+        Hooks.HookBook? hooks = null)
     {
+        _hooks = hooks;
         _profiles = profiles;
         _attachments = attachments;
         _review = review;
@@ -1248,11 +1252,12 @@ internal sealed class TurnManager : IDisposable
             (check, fault, resolution) => _logger.LogInformation(
                 "Turn {Turn} of {Plugin}: reply check {Check} found {Fault}, resolved by {Resolution}",
                 turn.Id, turn.Plugin, check.Name, fault.Detail ?? "a fault", resolution),
-            _options.DeferredLookCheck,
+            deferredLook: true,
             Monitors is { } monitors && prompt.Tools.Any(t => t.Name == TheKrystalShip.Harness.Monitors.MonitorTool.Name)
                 // A command in the background brings the assistant back as a monitor does, so a promise to report is backed by it.
                 ? () => monitors.Standing(turn.Plugin, request.Person.Subject, request.ConversationId) || Shell?.WillReport(scope) == true
-                : null);
+                : null,
+            check => _hooks?.IsOn(turn.Plugin, check) ?? (check != ReplyChecks.DeferredLookName || _options.DeferredLookCheck));
 
         // The ledger the figures check reads is opened here, in the flow the loop runs on.
         using var ledger = ProfileReplyReview.BeginTurn(userText, reminder, prompt.SystemPrompt);
@@ -1304,7 +1309,14 @@ internal sealed class TurnManager : IDisposable
             Preamble = preamble,
             Tools = prompt.Tools,
             Bridge = bridge,
-            ReviewReply = review,
+            TodoGate = _hooks?.IsOn(turn.Plugin, TurnGates.Todo) ?? true,
+            Hooks = [new ReplyReviewHook(review), .. _hooks?.WrittenFor(turn.Plugin) ?? []],
+            // The dispatcher, which keeps what was changed, never sees a call a hook stopped.
+            CallStopped = (tool, held) =>
+            {
+                if (counted.Contains(tool))
+                    MeasuredValues.NoteChange(made: false, turnedAway: held);
+            },
             Think = request.Switches.Think ?? preferences.Think ?? _backend.Think,
             PromptFamily = registered.Family,
             Reminder = reminder,
@@ -1345,6 +1357,14 @@ internal sealed class TurnManager : IDisposable
         await foreach (var agentEvent in _agent.RunStreamAsync(agentTurn, token))
         {
             var frame = FrameOf(agentEvent);
+            if (frame is TurnErrorFrame stoppedBy && agentEvent.Hook is { } fault)
+            {
+                stoppedBy.Hook = _hooks?.Broke(turn.Plugin, fault);
+                stoppedBy.Message = HookText.Broken(fault with { Title = stoppedBy.Hook?.Title ?? fault.Title });
+            }
+            else if (frame is TurnFinalFrame)
+                _hooks?.Worked(turn.Plugin);
+
             if (frame is StepEndedFrame step)
             {
                 _usage.Step(turn.Plugin, step.Usage);

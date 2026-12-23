@@ -97,6 +97,7 @@ public static unsafe class NativeApi
             _harness = _services.GetRequiredService<LocalHarness>();
             NativeMonitors.Open(_services.GetRequiredService<TheKrystalShip.Harness.Monitors.MonitorBook>(), _harness);
             NativeCalls.ToolSwitches = _services.GetRequiredService<Profiles.ToolSwitchBook>();
+            NativeCalls.Hooks = _services.GetRequiredService<Harness.Hooks.HookBook>();
             NativeCalls.Voice = _services.GetRequiredService<Voice.VoiceDesk>();
             NativeCalls.Voice.Listen();
             return null;
@@ -679,6 +680,26 @@ internal static class NativeCalls
                 return Reply(refusal is null ? SwitchesOf(await ToolSwitches.ListAsync(call.Plugin, none)) : new ToolSwitchesReply(null, refusal),
                     NativeJsonContext.Default.ToolSwitchesReply);
             }
+            case "hooks.list":
+            {
+                var call = Read(json, NativeJsonContext.Default.HooksCall);
+                return HooksOf(call.Plugin, null);
+            }
+            case "hooks.set":
+            {
+                var call = Read(json, NativeJsonContext.Default.SetHookCall);
+                return HooksOf(call.Plugin, () => Hooks.Set(call.Plugin, call.Name, call.On, call.Subject));
+            }
+            case "hooks.write":
+            {
+                var call = Read(json, NativeJsonContext.Default.WriteHookCall);
+                return HooksOf(call.Plugin, () => Hooks.Write(call.Plugin, call.Name, call.Hook, call.Subject));
+            }
+            case "hooks.remove":
+            {
+                var call = Read(json, NativeJsonContext.Default.RemoveHookCall);
+                return HooksOf(call.Plugin, () => Hooks.Remove(call.Plugin, call.Name));
+            }
             case "clock.tick":
             {
                 var next = await harness.TickClocksAsync(none);
@@ -736,6 +757,22 @@ internal static class NativeCalls
 
     /// <summary>The voice session's operations, from the harness open now.</summary>
     internal static Voice.VoiceDesk Voice { get; set; } = null!;
+
+    /// <summary>The agents' hooks, from the harness open now.</summary>
+    internal static Harness.Hooks.HookBook Hooks { get; set; } = null!;
+
+    // The agent's hooks after a change, or why it was refused.
+    private static string HooksOf(string plugin, Func<Harness.Hooks.HookRefusal?>? change)
+    {
+        HooksReply reply;
+        if (Hooks.List(plugin) is not { } standing)
+            reply = new HooksReply(null, Refusal(HarnessErrors.NotFound, "The agent has registered no profile."));
+        else if (change?.Invoke() is { } refused)
+            reply = new HooksReply(null, Refusal(refused.Unknown ? HarnessErrors.NotFound : HarnessErrors.BadRequest, refused.Refusal));
+        else
+            reply = new HooksReply(change is null ? standing : Hooks.List(plugin), null);
+        return Reply(reply, NativeJsonContext.Default.HooksReply);
+    }
 
     private static ToolSwitchesReply SwitchesOf(ToolSwitchList? list) =>
         new(list, list is null ? Refusal(HarnessErrors.NotFound, "The agent has registered no profile.") : null);

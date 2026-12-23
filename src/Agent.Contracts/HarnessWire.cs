@@ -124,6 +124,21 @@ public static class HarnessRoutes
     /// </summary>
     public static string ToolSwitchOf(string tool) => $"{ToolSwitches}/{Uri.EscapeDataString(tool)}";
 
+    /// <summary>
+    /// <c>GET</c>: the agent's hooks (<see cref="HookList"/>). <c>POST</c>: writes one (<see cref="HookWrite"/>). An operator's
+    /// routes, marked with <see cref="OperatorHeader"/>, as is every route of a hook.
+    /// </summary>
+    public const string Hooks = "/hooks";
+
+    /// <summary>
+    /// <c>PUT</c>: switches a hook on or off (<see cref="HookSet"/>), from each conversation's next turn. <c>DELETE</c>: removes one an
+    /// operator wrote. Each is answered with <see cref="HookList"/>.
+    /// </summary>
+    public static string HookOf(string name) => $"{Hooks}/{Uri.EscapeDataString(name)}";
+
+    /// <summary><c>PUT</c>: writes an operator's hook again (<see cref="HookWrite"/>, answered with <see cref="HookList"/>).</summary>
+    public static string HookTextOf(string name) => $"{HookOf(name)}/text";
+
     /// <summary><c>GET</c>: the agent's skills without their instructions, the same for every person.</summary>
     public const string Skills = "/skills";
 
@@ -1000,6 +1015,9 @@ public sealed record TurnErrorFrame : HarnessFrame
     public override string Type => FrameTypes.TurnError;
     public string Code { get; set; } = "";
     public string Message { get; set; } = "";
+
+    /// <summary>On <c>interrupted</c>, the hook that broke and stopped the turn; absent for any other cause.</summary>
+    public HookBreak? Hook { get; set; }
 }
 
 /// <summary><c>heartbeat</c> — nothing happened for a while. Not part of the turn's log.</summary>

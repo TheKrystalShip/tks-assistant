@@ -26,7 +26,7 @@ public enum ReplyResolution
 }
 
 /// <summary>
-/// Composes checks into the <see cref="AgentTurn.ReviewReply"/> a turn runs with.
+/// Composes checks into the review a turn's <see cref="TheKrystalShip.Llm.Hooks.ReplyReviewHook"/> runs.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -57,7 +57,7 @@ public static class ReplyGuard
         {
             foreach (var check in checks)
             {
-                if (check.Inspect(reply) is not { } fault)
+                if (Asked(check, reply) is not { } fault)
                     continue;
 
                 var spent = retried.GetValueOrDefault(check.Name);
@@ -74,6 +74,19 @@ public static class ReplyGuard
 
             return ReplyReview.Accept;
         };
+    }
+
+    // A check that breaks is named, so that what the person is told is about it and not about the review.
+    private static ReplyFault? Asked(ReplyCheck check, string reply)
+    {
+        try
+        {
+            return check.Inspect(reply);
+        }
+        catch (Exception ex)
+        {
+            throw new TheKrystalShip.Llm.Hooks.HookBrokeException(check.Name, check.Name, ex);
+        }
     }
 }
 

@@ -700,6 +700,10 @@ from each conversation's next turn, and answers the list as it stands after. Bot
 and are `403 forbidden` without it, so a client reads the list to learn whether to draw switches. A switch is written to
 the front's journal with who made it.
 
+`GET /hooks` answers the agent's hooks, and `PUT /hooks/{name}`, `POST /hooks`, `PUT /hooks/{name}/text` and `DELETE /hooks/{name}`
+switch, write, rewrite and remove one, each answering the list as it stands after (`harness-protocol.md` §3.0). They take the same
+action and are journaled alike.
+
 ---
 
 ## 7 · Asks and changes

@@ -9,6 +9,7 @@ using Microsoft.Extensions.Options;
 using NSubstitute;
 
 using TheKrystalShip.Llm.Agent;
+using TheKrystalShip.Llm.Hooks;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 using TheKrystalShip.Llm.Backends.Ollama;
@@ -138,7 +139,7 @@ public class LlmAgentStreamTests
         var reviewed = new List<string>();
 
         var events = await DrainAsync(CreateAgent(client).RunStreamAsync(
-            Turn() with { ReviewReply = Reviewing(reviewed, once: true) }));
+            Turn() with { Hooks = [new ReplyReviewHook(Reviewing(reviewed, once: true))] }));
 
         reviewed.Should().Equal("I stopped it.", "Stopping it now.");
         events.Single(e => e.Kind == AgentEventKind.Final).Text.Should().Be("Stopping it now.");
@@ -169,7 +170,7 @@ public class LlmAgentStreamTests
         var reviewed = new List<string>();
 
         var events = await DrainAsync(CreateAgent(client).RunStreamAsync(
-            Turn() with { ReviewReply = Reviewing(reviewed, once: false) }));
+            Turn() with { Hooks = [new ReplyReviewHook(Reviewing(reviewed, once: false))] }));
 
         reviewed.Should().HaveCount(3);
         events.Count(e => e.Kind == AgentEventKind.TextReset).Should().Be(2);
@@ -186,7 +187,7 @@ public class LlmAgentStreamTests
         });
 
         var events = await DrainAsync(CreateAgent(client).RunStreamAsync(
-            Turn() with { ReviewReply = _ => ReplyReview.Accept }));
+            Turn() with { Hooks = [new ReplyReviewHook(_ => ReplyReview.Accept)] }));
 
         events.Single(e => e.Kind == AgentEventKind.Final).Text.Should().Be("all good");
     }

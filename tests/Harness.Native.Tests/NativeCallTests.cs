@@ -41,6 +41,7 @@ public sealed class NativeCallTests : IAsyncLifetime
             _engine);
         _harness = _services.GetRequiredService<LocalHarness>();
         NativeCalls.ToolSwitches = _services.GetRequiredService<Profiles.ToolSwitchBook>();
+        NativeCalls.Hooks = _services.GetRequiredService<Harness.Hooks.HookBook>();
     }
 
     public Task InitializeAsync() => Task.CompletedTask;
@@ -444,6 +445,30 @@ public sealed class NativeCallTests : IAsyncLifetime
         Read(await CallAsync("tools.switch", new SwitchToolCall(Plugin, "owner", "question", false), NativeJsonContext.Default.SwitchToolCall), NativeJsonContext.Default.ToolSwitchesReply)
             .Error!.Error.Should().Be(HarnessErrors.BadRequest);
         Read(await CallAsync("tools.switch", new SwitchToolCall(Plugin, "owner", "nope", false), NativeJsonContext.Default.SwitchToolCall), NativeJsonContext.Default.ToolSwitchesReply)
+            .Error!.Error.Should().Be(HarnessErrors.NotFound);
+    }
+
+    [Fact]
+    public async Task TheAgentsHooks_AreListed_AndThePersonSwitchesWritesAndRemovesOne()
+    {
+        Task<string> ListAsync() => CallAsync("hooks.list", new HooksCall(Plugin), NativeJsonContext.Default.HooksCall);
+        HooksReply Hooks(string json) => Read(json, NativeJsonContext.Default.HooksReply);
+
+        Hooks(await ListAsync()).Error!.Error.Should().Be(HarnessErrors.NotFound);
+        await CallAsync("profiles.register", new RegisterProfileCall(Plugin, Profile()), NativeJsonContext.Default.RegisterProfileCall);
+        Hooks(await ListAsync()).Hooks!.Hooks.Should().Contain(h => h.Name == "fabricated-figure" && h.On);
+
+        Hooks(await CallAsync("hooks.set", new SetHookCall(Plugin, "owner", "fabricated-figure", false), NativeJsonContext.Default.SetHookCall))
+            .Hooks!.Hooks.Should().Contain(h => h.Name == "fabricated-figure" && !h.On && h.By == "owner");
+
+        var hook = new HookWrite { Title = "Ask first", Does = HookActions.Hold, Tools = ["current_time"], Text = "Ask the person first." };
+        var written = Hooks(await CallAsync("hooks.write", new WriteHookCall(Plugin, "owner", hook), NativeJsonContext.Default.WriteHookCall)).Hooks!.Hooks[^1];
+        written.Text.Should().Be("Ask the person first.");
+        Hooks(await CallAsync("hooks.write", new WriteHookCall(Plugin, "owner", hook with { Text = "" }, written.Name), NativeJsonContext.Default.WriteHookCall))
+            .Error!.Error.Should().Be(HarnessErrors.BadRequest);
+        Hooks(await CallAsync("hooks.remove", new RemoveHookCall(Plugin, "owner", written.Name), NativeJsonContext.Default.RemoveHookCall))
+            .Hooks!.Hooks.Should().NotContain(h => h.Name == written.Name);
+        Hooks(await CallAsync("hooks.remove", new RemoveHookCall(Plugin, "owner", written.Name), NativeJsonContext.Default.RemoveHookCall))
             .Error!.Error.Should().Be(HarnessErrors.NotFound);
     }
 

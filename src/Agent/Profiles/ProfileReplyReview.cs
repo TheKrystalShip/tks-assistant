@@ -6,7 +6,7 @@ namespace TheKrystalShip.Agent.Profiles;
 
 /// <summary>
 /// The reply review of one turn, driven by an agent's profile: it composes the harness's own checks and
-/// returns the function <see cref="AgentTurn.ReviewReply"/> takes.
+/// returns the function a <see cref="TheKrystalShip.Llm.Hooks.ReplyReviewHook"/> takes.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -37,10 +37,11 @@ public static class ProfileReplyReview
     /// Whether a monitor stands in the turn's conversation, for a harness that offers monitors; with it the unbacked
     /// follow-up check is asked.
     /// </param>
+    /// <param name="on">Whether a check is asked, by its name; null asks every one.</param>
     public static Func<string, ReplyReview> Create(
         PluginProfile profile, Action<ReplyCheck, ReplyFault, ReplyResolution>? observed = null, bool deferredLook = true,
-        Func<bool>? watching = null) =>
-        ReplyGuard.Review(Checks(profile, deferredLook, watching), observed);
+        Func<bool>? watching = null, Func<string, bool>? on = null) =>
+        ReplyGuard.Review([.. Checks(profile, deferredLook, watching).Where(c => on?.Invoke(c.Name) != false)], observed);
 
     /// <summary>
     /// The checks the profile asks for, in the order they are asked; the deferred-look check among them when

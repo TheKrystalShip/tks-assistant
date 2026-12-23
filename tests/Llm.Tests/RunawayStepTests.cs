@@ -8,6 +8,7 @@ using NSubstitute;
 
 using TheKrystalShip.Llm.Agent;
 using TheKrystalShip.Llm.Context;
+using TheKrystalShip.Llm.Hooks;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 
@@ -57,7 +58,7 @@ public class RunawayStepTests
         UserPrompt = "list the backups",
         SystemPrompt = "system",
         Tools = [],
-        ReviewReply = review,
+        Hooks = review is null ? [] : [new ReplyReviewHook(review)],
     };
 
     private static async Task<List<AgentEvent>> DrainAsync(IAsyncEnumerable<AgentEvent> events)

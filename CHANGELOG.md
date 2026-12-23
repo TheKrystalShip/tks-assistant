@@ -3,6 +3,18 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 19.4.0, Harness.Native 14.4.0, Llm 34.0.0, Agent 12.2.0, Agent.Contracts 12.2.0, Assistant.Front 4.1.0: hooks
+
+- **Hooks run at three points of every turn**: before a call (hold it once, refuse it), after it (add a note) and before the turn ends (send it on,
+  take the reply back). They only narrow, run in order, and are recorded with the turn.
+- **The todo gate and the reply checks are hooks**, with every word the model reads as it was.
+- **A hook that breaks or passes its time stops the turn**, says which one, where and why, and is shown broken until it works or is switched.
+- **An agent's operators manage its hooks**: `GET /hooks`, `PUT /hooks/{name}`, `POST /hooks`, `PUT /hooks/{name}/text`, `DELETE /hooks/{name}`, relayed by the
+  front behind the models action; `hooks.list`, `hooks.set`, `hooks.write` and `hooks.remove` in an app. A written hook has no code: tools, what it does, and the text.
+- `turn.error` carries `hook` when one stopped the turn, and a turn of the history lists what its hooks answered (`hooks`).
+- **Breaking, Llm:** `AgentTurn.ReviewReply` is gone; a review is a `ReplyReviewHook` in `AgentTurn.Hooks`.
+- `Harness:DeferredLookCheck` is the default of that check's switch.
+
 ## TheKrystalShip.Harness 19.3.0, Harness.Native 14.3.0, Llm 33.0.0: the shell says where it is, in plainer words
 
 - **An agent with a shell is told where its commands run** (`<environment>` in the system prompt: the working directory, whether it is in a git

@@ -12,6 +12,7 @@ using TheKrystalShip.Llm.Backends;
 using TheKrystalShip.Llm.Context;
 using TheKrystalShip.Llm.Conversation;
 using TheKrystalShip.Llm.Files;
+using TheKrystalShip.Llm.Hooks;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 
@@ -61,11 +62,11 @@ namespace TheKrystalShip.Llm.Agent;
 /// calls with the results the model read, and the final reply of prior turns, after the latest
 /// checkpoint summary (<see cref="Conversation.ModelContextProjection"/>).
 ///
-/// When the model stops calling tools, a stop gate runs before the turn may end: a todo list with
-/// items unfinished (<see cref="TodoWriteTool"/>), a bounded number of times, then the reply review. A gate that
-/// fires sends its note as a user message and the turn goes on; the reply it stopped on stays the start of
-/// the turn's reply, a paragraph before what the model writes next, and is the whole reply should the turn
-/// reach its step limit.
+/// Hooks run at fixed points (<see cref="ITurnHook"/>): before a call, after it, and when the model stops calling
+/// tools, before the turn may end. There a todo list with items unfinished (<see cref="TodoHook"/>) comes first, then the
+/// host's hooks (<see cref="AgentTurn.Hooks"/>). One that sends the turn on has its note read as a user message; the reply
+/// it stopped on stays the start of the turn's reply, a paragraph before what the model writes next, and is the whole reply
+/// should the turn reach its step limit. One that takes the reply back has it written again. A hook that breaks stops the turn.
 /// </summary>
 public class LlmAgent : ILlmAgent
 {
@@ -111,13 +112,6 @@ public class LlmAgent : ILlmAgent
         _logger = logger;
     }
 
-    /// <summary>
-    /// How many times one turn may be re-prompted after <see cref="AgentTurn.ReviewReply"/> rejects
-    /// a reply. Two: a review asks several questions, and the second attempt at one fault can commit
-    /// another; a model that repeats itself past that is not talked round by more attempts.
-    /// </summary>
-    private const int MaxReplyRetries = 2;
-
     public async Task<Result<AgentRunResult>> RunAsync(AgentTurn turn, CancellationToken cancellationToken = default)
     {
         await foreach (var agentEvent in RunStreamAsync(turn, cancellationToken))
@@ -159,7 +153,6 @@ public class LlmAgent : ILlmAgent
         // A terminal record was emitted (Ok/Error/CapHit). The finally then captures only the case
         // we can't reach in-body: cancellation / an exception unwinding the iterator before a finish.
         var recorded = false;
-        var replyRetries = 0;
         var emptyAsks = 0;
         var budgetWarned = false;
         var freeRounds = 0;
@@ -168,10 +161,12 @@ public class LlmAgent : ILlmAgent
         // A summary that could not be written is not tried again by the next round of this turn; an
         // overflow still tries it.
         var summaryFailed = false;
-        // The stop gates: how often each has sent the turn back, and the replies the model stopped on when one
-        // did. They stay the start of the reply, as Hermes keeps each as a message the person sees, and what
-        // the model writes after a gate follows them.
-        var todoNudges = 0;
+        // The turn's hooks: the todo gate, then the host's.
+        var hooks = new HookRunner(
+            turn.TodoGate ? [new TodoHook(_options.TodoStopNote, _options.TodoStopNudges), .. turn.Hooks] : turn.Hooks, _clock, _logger);
+        log.Hooks = hooks;
+        // The replies the model stopped on when a hook sent it on. They stay the start of the reply, as Hermes keeps
+        // each as a message the person sees, and what the model writes after follows them.
         var gated = new StringBuilder();
         // Where the step budget was last reset: a delivery of steered messages resets it once, as OpenCode's does.
         var budgetStart = 0;
@@ -374,7 +369,7 @@ public class LlmAgent : ILlmAgent
                         yield return AgentEvent.ToolStart(calls[i].Name, calls[i].Arguments, calls[i].Id, titles[i], prepared[i].Tool?.Kind);
 
                     var dispatching = turn.Dispatcher ?? _dispatcher;
-                    var started = DispatchRoundAsync([.. now.Select(i => prepared[i])], dispatching, turn.Files, results, cancellationToken);
+                    var started = DispatchRoundAsync([.. now.Select(i => prepared[i])], turn, hooks, iteration, dispatching, results, cancellationToken);
                     var outputs = new ToolExecution[calls.Count];
                     var released = new List<int>();
                     Task<ToolExecution[]>? afterwards = null;
@@ -386,7 +381,7 @@ public class LlmAgent : ILlmAgent
                     }
 
                     if (released.Count > 0)
-                        afterwards = DispatchRoundAsync([.. released.Select(i => prepared[i])], dispatching, turn.Files, results, cancellationToken);
+                        afterwards = DispatchRoundAsync([.. released.Select(i => prepared[i])], turn, hooks, iteration, dispatching, results, cancellationToken);
 
                     var ranNow = await started;
                     for (var k = 0; k < now.Count; k++)
@@ -439,6 +434,11 @@ public class LlmAgent : ILlmAgent
                                 .Replace("{maximum}", turn.Steps!.Value.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
                         }
 
+                        // A call a hook stopped has nothing for the hooks to look at.
+                        if (prepared[i].Refusal is null && !outputs[i].Stopped && !outputs[i].Interrupts && hooks.Fault is null
+                            && await hooks.AfterCallAsync(new HookCall(calls[i], prepared[i].Tool), new HookResult(output, outputs[i].IsError), cancellationToken) is { } noted)
+                            read += "\n\n" + noted;
+
                         // After every cut and note, so the instructions are read whole.
                         if (outputs[i].Skill is { } loaded)
                             read += "\n\n" + loaded.Text;
@@ -470,6 +470,19 @@ public class LlmAgent : ILlmAgent
                             stopped.Length == 0 ? null : stopped, usage, null, thinking.ToString());
                         recorded = true;
                         yield return AgentEvent.Interrupted("A tool did not answer, so the turn was interrupted.");
+                        yield break;
+                    }
+
+                    // A hook that broke ends the turn after the round: its calls that ran keep their results, and the model
+                    // is asked nothing more until the hook is mended.
+                    if (hooks.Fault is { } broken)
+                    {
+                        var stopped = streamed.ToString().Trim();
+                        await PersistTurnAsync(
+                            turn, log, startedAt, trajectory, iterationsRun, TurnOutcome.Interrupted,
+                            stopped.Length == 0 ? null : stopped, usage, HookText.Broken(broken), thinking.ToString());
+                        recorded = true;
+                        yield return AgentEvent.HookBroke(broken);
                         yield break;
                     }
 
@@ -570,68 +583,56 @@ public class LlmAgent : ILlmAgent
                     continue;
                 }
 
-                // The stop gate, Hermes's: the todo list. One that fires keeps the reply as the fallback, sends its note and continues the turn.
-                if (text.Length > 0)
-                {
-                    string? note = null;
-                    TurnGate? sentBack = null;
-                    if (TodoWriteTool.Active(todos?.Todos) is { Count: > 0 } unfinished && todoNudges < _options.TodoStopNudges)
-                    {
-                        todoNudges++;
-                        sentBack = new TurnGate(TurnGates.Todo, [.. unfinished.Select(t => t.Content)], trajectory.Count, _clock.GetUtcNow());
-                        note = _options.TodoStopNote.Replace(
-                            "{items}", string.Join("\n", unfinished.Select(t => $"- {t.Content} ({t.Status})")), StringComparison.Ordinal);
-                        _logger.LogInformation(
-                            "Conversation {Conversation} stopped with {Count} todo item(s) unfinished; sending it back ({Attempt} of {Max})",
-                            turn.ConversationId, unfinished.Count, todoNudges, _options.TodoStopNudges);
-                    }
-
-                    if (note is not null)
-                    {
-                        gated.Clear().Append(text).Append(GatedBreak);
-                        continued.Clear();
-                        streamed.Append(GatedBreak);
-                        yield return AgentEvent.Token(GatedBreak);
-                        log.Gates.Add(sentBack!);
-                        yield return AgentEvent.Gated(sentBack!.Gate, sentBack.Open);
-                        working.Add(LlmMessage.Assistant(content.ToString().Trim()));
-                        working.Add(LlmMessage.User(note));
-                        continue;
-                    }
-                }
-
-                var review = turn.ReviewReply?.Invoke(text) ?? ReplyReview.Accept;
-
-                // Past the last re-prompt the reply stands as written: what a retry carries is a notice
-                // of an attempt that will not come.
-                if (review.WantsRetry && replyRetries >= MaxReplyRetries)
-                    review = ReplyReview.Accept;
-
-                if (review.HasAmendment)
+                // The hooks see the reply before the turn may end on it.
+                var verdict = await hooks.BeforeEndAsync(new HookReply { Text = text, Calls = trajectory, Todos = todos?.Todos }, cancellationToken);
+                if (verdict.Amendment is { } amendment)
                 {
                     // The reply is already on the consumer's screen token by token, so the amendment is
                     // streamed too — a client that renders the live tokens and never re-reads the final
                     // text still sees it.
-                    text += review.Amendment;
-                    streamed.Append(review.Amendment);
-                    yield return AgentEvent.Token(review.Amendment!);
+                    text += amendment;
+                    streamed.Append(amendment);
+                    yield return AgentEvent.Token(amendment);
                 }
 
-                if (review.WantsRetry && replyRetries < MaxReplyRetries)
+                if (hooks.Fault is { } endFault)
                 {
-                    replyRetries++;
+                    await PersistTurnAsync(turn, log, startedAt, trajectory, iterationsRun, TurnOutcome.Interrupted,
+                        text.Length == 0 ? null : text, usage, HookText.Broken(endFault), thinking.ToString());
+                    recorded = true;
+                    yield return AgentEvent.HookBroke(endFault);
+                    yield break;
+                }
+
+                if (verdict.SendBack is { TakesBack: false } goesOn)
+                {
+                    _logger.LogInformation(
+                        "Conversation {Conversation} was sent on by the hook {Hook}: {Count} item(s) open",
+                        turn.ConversationId, verdict.Hook, goesOn.Open.Count);
+                    gated.Clear().Append(text).Append(GatedBreak);
+                    continued.Clear();
+                    streamed.Append(GatedBreak);
+                    yield return AgentEvent.Token(GatedBreak);
+                    log.Gates.Add(new TurnGate(verdict.Hook!, goesOn.Open, trajectory.Count, _clock.GetUtcNow()));
+                    yield return AgentEvent.Gated(verdict.Hook!, goesOn.Open);
+                    working.Add(LlmMessage.Assistant(content.ToString().Trim()));
+                    working.Add(LlmMessage.User(goesOn.Note!));
+                    continue;
+                }
+
+                if (verdict.SendBack is { } again)
+                {
                     _logger.LogWarning(
-                        "Reply rejected by the turn's review; re-prompting ({Attempt} of {Max}) for conversation {Conversation}",
-                        replyRetries, MaxReplyRetries, turn.ConversationId);
+                        "Reply taken back by the hook {Hook}; re-prompting for conversation {Conversation}", verdict.Hook, turn.ConversationId);
                     // The rejected attempt is taken back: a surface that honours the reset clears it now,
                     // and the final text and the record hold only what the next attempt writes, so a
-                    // claim the review found false is never the answer a person is left with.
+                    // claim a hook found false is never the answer a person is left with.
                     streamed.Clear();
                     continued.Clear();
                     gated.Clear();
                     yield return AgentEvent.TextReset();
                     working.Add(LlmMessage.Assistant(content.ToString().Trim()));
-                    working.Add(LlmMessage.User(review.FramedNudge));
+                    working.Add(LlmMessage.User(again.Note!));
                     continue;
                 }
 
@@ -723,12 +724,22 @@ public class LlmAgent : ILlmAgent
             var cappedText = (continued.ToString() + closing.Content).Trim();
             if (cappedText.Length > 0)
             {
-                var closingReview = turn.ReviewReply?.Invoke(cappedText) ?? ReplyReview.Accept;
-                if (closingReview.HasAmendment)
+                var closingVerdict = await hooks.BeforeEndAsync(
+                    new HookReply { Text = cappedText, Calls = trajectory, Todos = todos?.Todos, Closing = true }, cancellationToken);
+                if (closingVerdict.Amendment is { } last)
                 {
-                    cappedText += closingReview.Amendment;
-                    streamed.Append(closingReview.Amendment);
-                    yield return AgentEvent.Token(closingReview.Amendment!);
+                    cappedText += last;
+                    streamed.Append(last);
+                    yield return AgentEvent.Token(last);
+                }
+
+                if (hooks.Fault is { } closingFault)
+                {
+                    await PersistTurnAsync(turn, log, startedAt, trajectory, iterationsRun, TurnOutcome.Interrupted,
+                        cappedText, closing.Usage, HookText.Broken(closingFault), thinking.ToString());
+                    recorded = true;
+                    yield return AgentEvent.HookBroke(closingFault);
+                    yield break;
                 }
             }
             else
@@ -1071,16 +1082,25 @@ public class LlmAgent : ILlmAgent
     /// </summary>
     private async Task<ToolExecution[]> DispatchRoundAsync(
         IReadOnlyList<PreparedCall> toolCalls,
+        AgentTurn turn,
+        HookRunner hooks,
+        int round,
         IToolDispatcher dispatcher,
-        IFileToolHost? files,
         IFileMount results,
         CancellationToken cancellationToken)
     {
+        var files = turn.Files;
         return await Task.WhenAll(toolCalls.Select(async prepared =>
         {
             var call = prepared.Call;
             if (prepared.Refusal is not null)
                 return new ToolExecution(prepared.Refusal, 0, IsError: true);
+
+            if (await hooks.BeforeCallAsync(new HookCall(call, prepared.Tool), round, cancellationToken) is { } stopped)
+            {
+                turn.CallStopped?.Invoke(call.Name.Name, stopped.Held);
+                return new ToolExecution(ToolOutput.Failure(stopped.Text).Summary, 0, IsError: true, Refused: true, Stopped: true);
+            }
 
             // The loop keeps the todo list, so it answers todowrite itself.
             if (call.Name.Name == TodoWriteTool.Name)
@@ -1313,6 +1333,9 @@ public class LlmAgent : ILlmAgent
         /// <summary>The times a stop gate sent the reply back.</summary>
         public List<TurnGate> Gates { get; } = [];
 
+        /// <summary>The turn's hooks, whose answers are recorded with it.</summary>
+        public HookRunner? Hooks { get; set; }
+
         /// <summary>When the turn picked up after a restart.</summary>
         public List<TurnResume> Resumes { get; } = [];
 
@@ -1425,6 +1448,7 @@ public class LlmAgent : ILlmAgent
                 Tools = log.Covers ? [] : trajectory,
                 Steers = log.Covers || log.Steers.Count == 0 ? null : [.. log.Steers],
                 Gates = log.Gates.Count == 0 ? null : [.. log.Gates],
+                Hooks = log.Hooks?.Runs is { Count: > 0 } ran ? ran : null,
                 Resumes = log.Resumes.Count == 0 ? null : [.. log.Resumes],
                 Iterations = iterations,
                 Outcome = outcome,
@@ -1457,6 +1481,7 @@ public class LlmAgent : ILlmAgent
     internal const string ToolImagesNote = "[The tool attached the pictures it described. They are shown to you here, for this turn only.]";
 
     /// <summary>One tool call's raw output and how long the dispatch took.</summary>
+    // Stopped = a hook kept the call from running.
     // Output = the model-facing summary; Data = the dispatcher's optional surface card
     // (ToolOutput.Data) and Outcome its line for a surface, index-aligned to its call by Task.WhenAll's
     // input-order guarantee.
@@ -1464,7 +1489,8 @@ public class LlmAgent : ILlmAgent
         string Output, long DurationMs, JsonElement? Data = null, bool IsError = false, bool Terminate = false,
         PendingConfirmation? Pending = null, bool EndsTurn = false, string? Outcome = null,
         ToolQuestion? Question = null, IReadOnlyList<LlmImage>? Images = null, ToolPermission? Permission = null,
-        bool Repeat = false, bool Interrupts = false, bool Closes = false, bool Refused = false, LoadedSkill? Skill = null);
+        bool Repeat = false, bool Interrupts = false, bool Closes = false, bool Refused = false, LoadedSkill? Skill = null,
+        bool Stopped = false);
 
     /// <summary>The most rounds of nothing but repeats (<see cref="ToolOutput.Repeat"/>) a turn does not count against its step limit.</summary>
     private const int MaxFreeRounds = 2;

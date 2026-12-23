@@ -113,6 +113,9 @@ public sealed record AgentEvent(
     int Count = 0,
     TurnOutcome Outcome = TurnOutcome.Ok)
 {
+    /// <summary>On <see cref="AgentEventKind.Interrupted"/>, the hook that broke and stopped the turn; null for any other cause.</summary>
+    public Hooks.HookFault? Hook { get; init; }
+
     public static AgentEvent StepEnded(LlmUsage usage) => new(AgentEventKind.StepEnded, Usage: usage);
     public static AgentEvent Token(string delta) => new(AgentEventKind.Token, Text: delta);
     public static AgentEvent TextReset() => new(AgentEventKind.TextReset);
@@ -158,4 +161,8 @@ public sealed record AgentEvent(
 
     /// <summary>The turn was interrupted; <paramref name="message"/> says why.</summary>
     public static AgentEvent Interrupted(string message) => new(AgentEventKind.Interrupted, ErrorMessage: message);
+
+    /// <summary>A hook broke, so the turn is interrupted (<see cref="Hook"/>).</summary>
+    public static AgentEvent HookBroke(Hooks.HookFault fault) =>
+        new(AgentEventKind.Interrupted, ErrorMessage: Hooks.HookText.Broken(fault)) { Hook = fault };
 }

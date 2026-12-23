@@ -13,6 +13,7 @@ using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Attachments;
 using TheKrystalShip.Harness.Callers;
 using TheKrystalShip.Harness.Conversations;
+using TheKrystalShip.Harness.Hooks;
 using TheKrystalShip.Harness.Images;
 using TheKrystalShip.Harness.Memory;
 using TheKrystalShip.Harness.Notices;
@@ -92,6 +93,7 @@ internal static class HarnessEndpoints
         routes.MapNotices();
         routes.MapAssistant();
         routes.MapToolSwitches();
+        routes.MapHooks();
     }
 
     // ---- turns --------------------------------------------------------------------------------

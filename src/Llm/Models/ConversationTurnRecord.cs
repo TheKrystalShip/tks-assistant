@@ -196,6 +196,9 @@ public sealed record ConversationTurnRecord
     /// <summary>The times a stop gate sent the reply back (<see cref="TurnGate"/>), in order; null when none did.</summary>
     public IReadOnlyList<TurnGate>? Gates { get; init; }
 
+    /// <summary>What the turn's hooks answered (<see cref="HookRun"/>), in order; null when none had anything to say.</summary>
+    public IReadOnlyList<HookRun>? Hooks { get; init; }
+
     /// <summary>When the turn picked up after a restart (<see cref="TurnResume"/>); null when it ran through.</summary>
     public IReadOnlyList<TurnResume>? Resumes { get; init; }
 

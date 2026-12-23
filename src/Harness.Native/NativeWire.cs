@@ -292,6 +292,20 @@ public sealed record SwitchToolCall(string Plugin, string Subject, string Tool, 
 
 public sealed record ToolSwitchesReply(ToolSwitchList? Switches, HarnessError? Error);
 
+/// <summary><c>hooks.list</c>: the agent's hooks.</summary>
+public sealed record HooksCall(string Plugin);
+
+/// <summary><c>hooks.set</c>: the person switches one of the agent's hooks on or off.</summary>
+public sealed record SetHookCall(string Plugin, string Subject, string Name, bool On);
+
+/// <summary><c>hooks.write</c>: the person writes a hook, or writes the one named again.</summary>
+public sealed record WriteHookCall(string Plugin, string Subject, HookWrite Hook, string? Name = null);
+
+/// <summary><c>hooks.remove</c>: the person removes a hook they wrote.</summary>
+public sealed record RemoveHookCall(string Plugin, string Subject, string Name);
+
+public sealed record HooksReply(HookList? Hooks, HarnessError? Error);
+
 /// <summary><c>rules.list</c>: a conversation's own rules.</summary>
 public sealed record ConversationRulesCall(string Plugin, string Subject, string ConversationId);
 
@@ -437,6 +451,11 @@ public sealed record DoneReply(HarnessError? Error);
 [JsonSerializable(typeof(ToolSwitchesCall))]
 [JsonSerializable(typeof(SwitchToolCall))]
 [JsonSerializable(typeof(ToolSwitchesReply))]
+[JsonSerializable(typeof(HooksCall))]
+[JsonSerializable(typeof(SetHookCall))]
+[JsonSerializable(typeof(WriteHookCall))]
+[JsonSerializable(typeof(RemoveHookCall))]
+[JsonSerializable(typeof(HooksReply))]
 [JsonSerializable(typeof(ConversationRulesCall))]
 [JsonSerializable(typeof(SetConversationRuleCall))]
 [JsonSerializable(typeof(ConversationRulesReply))]

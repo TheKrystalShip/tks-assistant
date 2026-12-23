@@ -193,9 +193,10 @@ internal sealed class FrontRelay(
                 route.Gate == Gate.Models ? caller.Subject : null),
             file: route.Shape == Shape.Download);
 
-        // The knowledge and the tool switches reach every person's conversations with the agent, so who changed them is in
+        // The knowledge, the tool switches and the hooks reach every person's conversations with the agent, so who changed them is in
         // the journal.
-        if ((route.Harness.StartsWith("/knowledge", StringComparison.Ordinal) || route.Harness.StartsWith("/tools/switches", StringComparison.Ordinal))
+        if ((route.Harness.StartsWith("/knowledge", StringComparison.Ordinal) || route.Harness.StartsWith("/tools/switches", StringComparison.Ordinal)
+             || route.Harness.StartsWith("/hooks", StringComparison.Ordinal))
             && route.Method != "GET"
             && http.Response.StatusCode < StatusCodes.Status400BadRequest)
             logger.LogInformation(

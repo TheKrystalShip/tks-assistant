@@ -105,6 +105,12 @@ internal static class ConversationShapes
         Gates = turn.Gates is { } gates
             ? [.. gates.Select(g => new HistoryGate { Gate = g.Gate, Open = g.Open, After = g.After, At = g.At })]
             : [],
+        Hooks = turn.Hooks is { } hooks
+            ? [.. hooks.Select(h => new HistoryHook
+            {
+                Hook = h.Hook, Title = h.Title, Point = h.Point, Answer = h.Answer, Tool = h.Tool, CallId = h.CallId, Reason = h.Reason, At = h.At,
+            })]
+            : [],
         Resumes = turn.Resumes is { } resumes
             ? [.. resumes.Select(r => new HistoryResume { After = r.After, At = r.At })]
             : [],
