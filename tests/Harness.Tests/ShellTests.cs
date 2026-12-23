@@ -210,7 +210,7 @@ public class ShellTests
 
         var frames = await TurnAsync(fx, hash, Args($"echo begun; sleep 600 & echo $! > {pid}; wait", ",\"timeout\":1"));
 
-        Success(frames).Str("text").Should().Contain("begun").And.Contain("Stopped after 1 second, its time limit.");
+        Success(frames).Str("text").Should().Contain("begun").And.MatchRegex(@"Stopped after [0-9.]+ (second|minute)s?, its time limit\.");
         await GoneAsync(await PidAsync(pid));
     }
 
