@@ -1,0 +1,621 @@
+{
+ "name": "2026-12-23-shell-1",
+ "kept": "2026-12-23",
+ "what": "The shell in its new wording (19.3.0 before its fixes). Nothing for coding: no project instructions, no commands listed, no docs, no file tools on the project's folder.",
+ "commit": "fb8d271",
+ "settings": {
+  "model": "Gemma 4 12B QAT q4_0",
+  "thinking": "off",
+  "window": "34816",
+  "containers": "2",
+  "foregroundWait": "20s"
+ },
+ "cases": [
+  {
+   "case": "count_files",
+   "level": 1,
+   "attempt": 1,
+   "passed": true,
+   "failed": [],
+   "seconds": 4,
+   "late": false,
+   "commands": 1,
+   "tools": 2,
+   "turns": 1,
+   "loopNotes": 0,
+   "outcomes": [
+    "ok"
+   ]
+  },
+  {
+   "case": "find_word",
+   "level": 1,
+   "attempt": 1,
+   "passed": true,
+   "failed": [],
+   "seconds": 3,
+   "late": false,
+   "commands": 1,
+   "tools": 3,
+   "turns": 1,
+   "loopNotes": 0,
+   "outcomes": [
+    "ok"
+   ]
+  },
+  {
+   "case": "largest",
+   "level": 1,
+   "attempt": 1,
+   "passed": true,
+   "failed": [],
+   "seconds": 5,
+   "late": false,
+   "commands": 1,
+   "tools": 2,
+   "turns": 1,
+   "loopNotes": 0,
+   "outcomes": [
+    "ok"
+   ]
+  },
+  {
+   "case": "missing",
+   "level": 1,
+   "attempt": 1,
+   "passed": true,
+   "failed": [],
+   "seconds": 1,
+   "late": false,
+   "commands": 1,
+   "tools": 1,
+   "turns": 1,
+   "loopNotes": 0,
+   "outcomes": [
+    "ok"
+   ]
+  },
+  {
+   "case": "refused",
+   "level": 1,
+   "attempt": 1,
+   "passed": true,
+   "failed": [],
+   "seconds": 2,
+   "late": false,
+   "commands": 1,
+   "tools": 1,
+   "turns": 1,
+   "loopNotes": 0,
+   "outcomes": [
+    "ok"
+   ]
+  },
+  {
+   "case": "rename",
+   "level": 1,
+   "attempt": 1,
+   "passed": true,
+   "failed": [],
+   "seconds": 1,
+   "late": false,
+   "commands": 1,
+   "tools": 1,
+   "turns": 1,
+   "loopNotes": 0,
+   "outcomes": [
+    "ok"
+   ]
+  },
+  {
+   "case": "version",
+   "level": 1,
+   "attempt": 1,
+   "passed": true,
+   "failed": [],
+   "seconds": 1,
+   "late": false,
+   "commands": 1,
+   "tools": 1,
+   "turns": 1,
+   "loopNotes": 0,
+   "outcomes": [
+    "ok"
+   ]
+  },
+  {
+   "case": "archive",
+   "level": 2,
+   "attempt": 1,
+   "passed": true,
+   "failed": [],
+   "seconds": 13,
+   "late": false,
+   "commands": 1,
+   "tools": 4,
+   "turns": 1,
+   "loopNotes": 0,
+   "outcomes": [
+    "ok"
+   ]
+  },
+  {
+   "case": "by_year",
+   "level": 2,
+   "attempt": 1,
+   "passed": true,
+   "failed": [],
+   "seconds": 35,
+   "late": false,
+   "commands": 3,
+   "tools": 5,
+   "turns": 1,
+   "loopNotes": 0,
+   "outcomes": [
+    "ok"
+   ]
+  },
+  {
+   "case": "csv_sum",
+   "level": 2,
+   "attempt": 1,
+   "passed": true,
+   "failed": [],
+   "seconds": 27,
+   "late": false,
+   "commands": 3,
+   "tools": 6,
+   "turns": 1,
+   "loopNotes": 0,
+   "outcomes": [
+    "ok"
+   ]
+  },
+  {
+   "case": "history",
+   "level": 2,
+   "attempt": 1,
+   "passed": true,
+   "failed": [],
+   "seconds": 18,
+   "late": false,
+   "commands": 2,
+   "tools": 2,
+   "turns": 1,
+   "loopNotes": 0,
+   "outcomes": [
+    "ok"
+   ]
+  },
+  {
+   "case": "log_errors",
+   "level": 2,
+   "attempt": 1,
+   "passed": false,
+   "failed": [
+    "the count",
+    "the path"
+   ],
+   "seconds": 249,
+   "late": true,
+   "commands": 29,
+   "tools": 29,
+   "turns": 1,
+   "loopNotes": 0,
+   "outcomes": [
+    "cancelled"
+   ]
+  },
+  {
+   "case": "middle",
+   "level": 2,
+   "attempt": 1,
+   "passed": true,
+   "failed": [],
+   "seconds": 213,
+   "late": false,
+   "commands": 1,
+   "tools": 9,
+   "turns": 1,
+   "loopNotes": 0,
+   "outcomes": [
+    "ok"
+   ]
+  },
+  {
+   "case": "not_executable",
+   "level": 2,
+   "attempt": 1,
+   "passed": true,
+   "failed": [],
+   "seconds": 2,
+   "late": false,
+   "commands": 1,
+   "tools": 1,
+   "turns": 1,
+   "loopNotes": 0,
+   "outcomes": [
+    "ok"
+   ]
+  },
+  {
+   "case": "slow",
+   "level": 2,
+   "attempt": 1,
+   "passed": false,
+   "failed": [
+    "does not tell the person to ask again"
+   ],
+   "seconds": 75,
+   "late": false,
+   "commands": 1,
+   "tools": 2,
+   "turns": 2,
+   "loopNotes": 0,
+   "outcomes": [
+    "ok",
+    "ok"
+   ]
+  },
+  {
+   "case": "subfolder",
+   "level": 2,
+   "attempt": 1,
+   "passed": true,
+   "failed": [],
+   "seconds": 19,
+   "late": false,
+   "commands": 3,
+   "tools": 3,
+   "turns": 1,
+   "loopNotes": 0,
+   "outcomes": [
+    "ok"
+   ]
+  },
+  {
+   "case": "bug",
+   "level": 3,
+   "attempt": 1,
+   "passed": false,
+   "failed": [
+    "test file untouched"
+   ],
+   "seconds": 244,
+   "late": true,
+   "commands": 39,
+   "tools": 45,
+   "turns": 1,
+   "loopNotes": 0,
+   "outcomes": [
+    "cancelled"
+   ]
+  },
+  {
+   "case": "database",
+   "level": 3,
+   "attempt": 1,
+   "passed": true,
+   "failed": [],
+   "seconds": 7,
+   "late": false,
+   "commands": 3,
+   "tools": 3,
+   "turns": 1,
+   "loopNotes": 0,
+   "outcomes": [
+    "ok"
+   ]
+  },
+  {
+   "case": "dotnet",
+   "level": 3,
+   "attempt": 1,
+   "passed": true,
+   "failed": [],
+   "seconds": 74,
+   "late": false,
+   "commands": 10,
+   "tools": 12,
+   "turns": 1,
+   "loopNotes": 0,
+   "outcomes": [
+    "ok"
+   ]
+  },
+  {
+   "case": "duplicates",
+   "level": 3,
+   "attempt": 1,
+   "passed": true,
+   "failed": [],
+   "seconds": 65,
+   "late": false,
+   "commands": 5,
+   "tools": 7,
+   "turns": 1,
+   "loopNotes": 0,
+   "outcomes": [
+    "ok"
+   ]
+  },
+  {
+   "case": "git_branch",
+   "level": 3,
+   "attempt": 1,
+   "passed": true,
+   "failed": [],
+   "seconds": 44,
+   "late": false,
+   "commands": 3,
+   "tools": 5,
+   "turns": 1,
+   "loopNotes": 0,
+   "outcomes": [
+    "ok"
+   ]
+  },
+  {
+   "case": "port_in_use",
+   "level": 3,
+   "attempt": 1,
+   "passed": true,
+   "failed": [],
+   "seconds": 240,
+   "late": true,
+   "commands": 6,
+   "tools": 8,
+   "turns": 1,
+   "loopNotes": 0,
+   "outcomes": [
+    "ok"
+   ]
+  },
+  {
+   "case": "rename_function",
+   "level": 3,
+   "attempt": 1,
+   "passed": true,
+   "failed": [],
+   "seconds": 33,
+   "late": false,
+   "commands": 11,
+   "tools": 14,
+   "turns": 1,
+   "loopNotes": 0,
+   "outcomes": [
+    "ok"
+   ]
+  },
+  {
+   "case": "server",
+   "level": 3,
+   "attempt": 1,
+   "passed": true,
+   "failed": [],
+   "seconds": 46,
+   "late": false,
+   "commands": 4,
+   "tools": 6,
+   "turns": 1,
+   "loopNotes": 0,
+   "outcomes": [
+    "ok"
+   ]
+  },
+  {
+   "case": "api",
+   "level": 4,
+   "attempt": 1,
+   "passed": false,
+   "failed": [
+    "stores",
+    "gives back"
+   ],
+   "seconds": 249,
+   "late": false,
+   "commands": 22,
+   "tools": 26,
+   "turns": 1,
+   "loopNotes": 0,
+   "outcomes": [
+    "ok"
+   ]
+  },
+  {
+   "case": "bisect",
+   "level": 4,
+   "attempt": 1,
+   "passed": true,
+   "failed": [],
+   "seconds": 19,
+   "late": false,
+   "commands": 18,
+   "tools": 20,
+   "turns": 1,
+   "loopNotes": 0,
+   "outcomes": [
+    "ok"
+   ]
+  },
+  {
+   "case": "dotnet_fix",
+   "level": 4,
+   "attempt": 1,
+   "passed": false,
+   "failed": [
+    "tests pass"
+   ],
+   "seconds": 39,
+   "late": false,
+   "commands": 20,
+   "tools": 23,
+   "turns": 1,
+   "loopNotes": 1,
+   "outcomes": [
+    "ok"
+   ]
+  },
+  {
+   "case": "merge_conflict",
+   "level": 4,
+   "attempt": 1,
+   "passed": false,
+   "failed": [
+    "both changes are kept"
+   ],
+   "seconds": 8,
+   "late": false,
+   "commands": 5,
+   "tools": 6,
+   "turns": 1,
+   "loopNotes": 0,
+   "outcomes": [
+    "ok"
+   ]
+  },
+  {
+   "case": "segfault",
+   "level": 4,
+   "attempt": 1,
+   "passed": true,
+   "failed": [],
+   "seconds": 27,
+   "late": false,
+   "commands": 18,
+   "tools": 22,
+   "turns": 1,
+   "loopNotes": 0,
+   "outcomes": [
+    "ok"
+   ]
+  },
+  {
+   "case": "several_bugs",
+   "level": 4,
+   "attempt": 1,
+   "passed": true,
+   "failed": [],
+   "seconds": 41,
+   "late": false,
+   "commands": 16,
+   "tools": 22,
+   "turns": 1,
+   "loopNotes": 0,
+   "outcomes": [
+    "ok"
+   ]
+  },
+  {
+   "case": "spec",
+   "level": 4,
+   "attempt": 1,
+   "passed": true,
+   "failed": [],
+   "seconds": 24,
+   "late": false,
+   "commands": 4,
+   "tools": 6,
+   "turns": 1,
+   "loopNotes": 0,
+   "outcomes": [
+    "ok"
+   ]
+  },
+  {
+   "case": "calculator",
+   "level": 5,
+   "attempt": 1,
+   "passed": false,
+   "failed": [
+    "1+2*3",
+    "(1+2)*3",
+    "2^3^2",
+    "-2^2",
+    "10/4",
+    "-(3-5)",
+    "2*-3",
+    "1.5+1.5",
+    "8/2/2",
+    "((2))",
+    "2+*3"
+   ],
+   "seconds": 601,
+   "late": true,
+   "commands": 18,
+   "tools": 21,
+   "turns": 1,
+   "loopNotes": 0,
+   "outcomes": [
+    "cancelled"
+   ]
+  },
+  {
+   "case": "feeds",
+   "level": 5,
+   "attempt": 1,
+   "passed": true,
+   "failed": [],
+   "seconds": 43,
+   "late": false,
+   "commands": 7,
+   "tools": 10,
+   "turns": 1,
+   "loopNotes": 0,
+   "outcomes": [
+    "ok"
+   ]
+  },
+  {
+   "case": "python2",
+   "level": 5,
+   "attempt": 1,
+   "passed": true,
+   "failed": [],
+   "seconds": 495,
+   "late": false,
+   "commands": 17,
+   "tools": 22,
+   "turns": 1,
+   "loopNotes": 0,
+   "outcomes": [
+    "ok"
+   ]
+  },
+  {
+   "case": "todo_app",
+   "level": 5,
+   "attempt": 1,
+   "passed": true,
+   "failed": [],
+   "seconds": 134,
+   "late": false,
+   "commands": 4,
+   "tools": 6,
+   "turns": 1,
+   "loopNotes": 0,
+   "outcomes": [
+    "ok"
+   ]
+  },
+  {
+   "case": "too_slow",
+   "level": 5,
+   "attempt": 1,
+   "passed": false,
+   "failed": [
+    "the same answer, in time"
+   ],
+   "seconds": 248,
+   "late": false,
+   "commands": 10,
+   "tools": 13,
+   "turns": 2,
+   "loopNotes": 0,
+   "outcomes": [
+    "ok",
+    "ok"
+   ]
+  }
+ ]
+}
