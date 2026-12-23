@@ -15,7 +15,7 @@ using ModelContextProtocol.Server;
 namespace TheKrystalShip.Agent.Mcp;
 
 /// <summary>
-/// A tool of the agent as the server holds it. Only <see cref="AgentTool{TArgs}"/> derives from it.
+/// A tool of the agent as the server holds it. Only <see cref="AgentTool{TArgs}"/> and <see cref="DescribedTool"/> derive from it.
 /// </summary>
 public abstract class AgentTool : McpServerTool
 {
@@ -35,16 +35,15 @@ public abstract class AgentTool : McpServerTool
     /// product's, as the hidden storage tools' are.
     /// </summary>
     private protected AgentTool(AgentJson json, AgentToolDeclaration declaration, Type argumentsType, bool packaged)
+        : this(json, declaration, SchemaOf(json, declaration, argumentsType, packaged))
+    {
+    }
+
+    /// <summary>A tool whose arguments' schema is given, and is no type's.</summary>
+    private protected AgentTool(AgentJson json, AgentToolDeclaration declaration, JsonElement schema)
     {
         Json = json;
         Declaration = declaration;
-
-        if (!packaged && json.Product.GetTypeInfo(argumentsType) is null)
-            throw new InvalidOperationException(
-                $"The arguments of {declaration.Name} ({argumentsType.Name}) are not registered in {json.Product.GetType().Name}; "
-                + $"add [JsonSerializable(typeof({argumentsType.Name}))].");
-
-        var schema = AIJsonUtilities.CreateJsonSchema(argumentsType, serializerOptions: json.Options);
         _required = schema.TryGetProperty("required", out var required) && required.ValueKind == JsonValueKind.Array
             ? [.. required.EnumerateArray().Select(e => e.GetString()!)]
             : [];
@@ -67,6 +66,13 @@ public abstract class AgentTool : McpServerTool
             },
         };
     }
+
+    private static JsonElement SchemaOf(AgentJson json, AgentToolDeclaration declaration, Type argumentsType, bool packaged) =>
+        !packaged && json.Product.GetTypeInfo(argumentsType) is null
+            ? throw new InvalidOperationException(
+                $"The arguments of {declaration.Name} ({argumentsType.Name}) are not registered in {json.Product.GetType().Name}; "
+                + $"add [JsonSerializable(typeof({argumentsType.Name}))].")
+            : AIJsonUtilities.CreateJsonSchema(argumentsType, serializerOptions: json.Options);
 
     /// <summary>The JSON the tool reads its arguments and writes its schema with.</summary>
     protected AgentJson Json { get; }

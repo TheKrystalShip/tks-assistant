@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- A stdio MCP server made of Agent.Mcp.Core alone: one tool declared through the generator, answered to the local
+  <!-- A stdio MCP server made of Agent.Mcp.Core alone: tools declared through the generator and one made from values, answered to the local
        owner. It publishes Native AOT, which is the check that Core and its generated tools are free of reflection. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>

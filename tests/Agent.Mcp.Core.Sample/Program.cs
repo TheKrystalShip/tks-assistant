@@ -7,7 +7,8 @@ using ModelContextProtocol.Server;
 using TheKrystalShip.Agent.Mcp;
 
 var host = new LocalToolHost(
-    new AgentToolSet { Json = ClockJson.Default }.AddGeneratedTools(), new LocalOwner(Environment.UserName));
+    // A tool whose arguments are values, as one made from a catalogue the server loads has.
+    ((AgentToolSet)new AgentToolSet { Json = ClockJson.Default }.AddGeneratedTools()).AddTool(json => new CountTool(json)), new LocalOwner(Environment.UserName));
 
 var services = new ServiceProvider(host);
 var options = new McpServerOptions { ToolCollection = [.. host.Tools] };
@@ -47,6 +48,15 @@ internal sealed partial class ShowPictureTool : AgentTool<ShowPictureArgs>
         var mime = Path.GetExtension(args.Path).ToLowerInvariant() is ".jpg" or ".jpeg" ? "image/jpeg" : "image/png";
         return ToolOutcome.Text($"The picture at {args.Path}.").WithPicture(bytes, mime);
     }
+}
+
+internal sealed class CountTool(AgentJson json) : DescribedTool(
+    json,
+    new AgentToolDeclaration { Name = "count_to", Description = "Counts to a number.", Class = ToolClass.Read },
+    [new ToolArgument { Name = "number", Description = "How far.", Kind = ToolArgumentKind.Number, Required = true }])
+{
+    protected override ValueTask<ToolOutcome> RunAsync(SentArguments args, ToolContext context) =>
+        ValueTask.FromResult(ToolOutcome.Text(string.Join(' ', Enumerable.Range(1, (int)Math.Clamp(args.Number("number")!.Value, 0, 100)))));
 }
 
 // The server's services are the one host: a stdio server has nothing else to resolve.

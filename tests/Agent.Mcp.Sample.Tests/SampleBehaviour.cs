@@ -126,6 +126,26 @@ public sealed class SampleBehaviour
         Assert.Contains("knowledge.documents is 30", refused.Message);
     }
 
+    private sealed class Described(AgentJson json, string name) : DescribedTool(json, new AgentToolDeclaration { Name = name, Description = "Does it." }, [])
+    {
+        protected override ValueTask<ToolOutcome> RunAsync(SentArguments args, ToolContext context) => ValueTask.FromResult(ToolOutcome.Text("Done."));
+    }
+
+    [Fact]
+    public void A_described_tool_with_the_name_of_another_stops_the_start()
+    {
+        var refused = Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddAgentMcp(o =>
+        {
+            o.Json = SampleJsonContext.Default;
+            o.Application = "sample";
+            o.Instructions = "You help.";
+            o.AddTool(json => new Described(json, "do_it"));
+            o.AddTool(json => new Described(json, "do_it"));
+        }));
+
+        Assert.Contains("'do_it' is declared twice", refused.Message);
+    }
+
     [Fact]
     public async Task The_protected_resource_names_the_issuer()
     {

@@ -3,6 +3,15 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Agent.Mcp.Core 1.6.0, Agent.Mcp 3.8.0: a tool whose arguments are values
+
+- **`DescribedTool`**, for a server whose tools are known only when it starts, because they are made from a catalogue it loads: a declaration, a list of
+  `ToolArgument` (a text with or without choices, a number, yes or no, a list of texts), and one method that is given what a call sent. It is added with
+  `AddTool` beside the generated tools.
+- **It is held to what the build holds a declared tool to**, and a server with one that fails does not start: its name, its words, a name the harness keeps, the
+  arguments its title fills, and a name two tools share.
+- A call is read as leniently as a generated tool's, and a value that cannot be read is answered with what the argument takes.
+
 ## TheKrystalShip.Harness 19.8.0, Harness.Native 14.7.0, Llm 37.0.0, Agent.Contracts 14.2.0, Agent.Mcp.Core 1.5.0, Agent.Mcp 3.7.0, Agent.Mcp.Testing 1.3.0: work a tool began wakes the assistant
 
 - **A tool may answer that its work goes on** (`ToolOutcome.WithWork`, `ToolContext.Work`). The harness follows it with the work's
