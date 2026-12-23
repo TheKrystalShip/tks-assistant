@@ -68,7 +68,7 @@ is being answered, and for `Llm__Lending__IdleAfter` (10 minutes) after a turn e
   one unit, `start` and `stop` alone. Run it after setting or clearing the key. The harness's package ships the rule
   for its own account and `tks-model-server.service`.
 - **To keep the model server stopped by hand**, stop the harness first: a harness that starts, or that needs the model,
-  starts the unit. A harness that is stopped during a loan leaves the model server stopped until it is started again.
+  starts the unit. The same goes for a long measurement against the server. A harness that is stopped during a loan leaves the model server stopped until it is started again.
 - `systemctl is-active tks-model-server` says `inactive` during a loan; `GET /status` says `backend.away`, and
   `tks-gpu status` says `lent`.
 
