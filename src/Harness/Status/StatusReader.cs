@@ -18,7 +18,8 @@ internal sealed class StatusReader(
     ProfileRegistry profiles,
     ModelIdentity model,
     UsageLedger usage,
-    SpeechService speech)
+    SpeechService speech,
+    IBackendPresence presence)
 {
     public HarnessStatus Read()
     {
@@ -38,6 +39,7 @@ internal sealed class StatusReader(
                 SlotWindow = readAt is null ? null : window.Current,
                 ReadAt = readAt,
                 LastRestartSeen = restarted,
+                Away = presence.Present ? null : true,
                 Profile = Of(model.Report),
             },
             Scheduler = new StatusScheduler

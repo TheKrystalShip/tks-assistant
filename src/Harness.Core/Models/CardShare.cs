@@ -25,8 +25,15 @@ public sealed record CardState(int? CapacityMiB, int HeadroomMiB, IReadOnlyList<
     /// <summary>The policy of a model that holds its share always.</summary>
     public const string Resident = "resident";
 
-    /// <summary>What the models that hold the card always keep of it.</summary>
-    public int ResidentMiB => Tenants.Where(t => t.Policy == Resident).Sum(t => t.BudgetMiB);
+    /// <summary>The policy of a model that holds its share unless it is lent while nobody uses the assistant.</summary>
+    public const string Lending = "lending";
+
+    /// <summary>
+    /// What the models that hold the card keep of it while the assistant is used. A lending model's share is among it: a job
+    /// a person asks the assistant for comes while the model answers them, and one that waited for the model to be lent would
+    /// wait on the very turn that asked.
+    /// </summary>
+    public int ResidentMiB => Tenants.Where(t => t.Policy is Resident or Lending).Sum(t => t.BudgetMiB);
 
     /// <summary>The room a job that holds the card only while it works has, beside the resident models; null when unknown.</summary>
     public int? RoomMiB => CapacityMiB is { } capacity ? capacity - HeadroomMiB - ResidentMiB : null;

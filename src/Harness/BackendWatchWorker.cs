@@ -13,7 +13,7 @@ namespace TheKrystalShip.Harness;
 /// which a backend that probes does again only when it serves another model.
 /// </summary>
 internal sealed class BackendWatchWorker(
-    IBackendScheduler scheduler, ModelIdentity model, IOptions<HarnessOptions> options, ILogger<BackendWatchWorker> logger)
+    IBackendScheduler scheduler, ModelIdentity model, IOptions<HarnessOptions> options, IBackendPresence presence, ILogger<BackendWatchWorker> logger)
     : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -37,6 +37,11 @@ internal sealed class BackendWatchWorker(
     // False when the host is stopping.
     private async Task<bool> CheckAsync(CancellationToken stoppingToken)
     {
+        // A backend that is away is not asked, and its return is no restart.
+        using var present = presence.TryEnter();
+        if (present is null)
+            return true;
+
         try
         {
             await scheduler.CheckBackendAsync(stoppingToken);

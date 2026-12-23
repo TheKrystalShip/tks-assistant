@@ -18,7 +18,7 @@
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
     <InvariantGlobalization>true</InvariantGlobalization>
 
-    <Version>19.6.1</Version>
+    <Version>19.7.0</Version>
     <Authors>Heisenberg</Authors>
     <NeutralLanguage>en</NeutralLanguage>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
@@ -38,7 +38,7 @@
     <PackageReference Include="ModelContextProtocol.Extensions.Skills" Version="2.4.0" />
     <PackageReference Include="TheKrystalShip.Voice" Version="2.3.0" />
     <PackageReference Include="TheKrystalShip.Vision" Version="1.0.0-dev.1" />
-    <PackageReference Include="TheKrystalShip.Gpu.Client" Version="1.0.0-dev.2" />
+    <PackageReference Include="TheKrystalShip.Gpu.Client" Version="1.0.0-dev.3" />
     <PackageReference Include="TheKrystalShip.Embedding.LlamaCpp" Version="0.1.0" />
   </ItemGroup>
 

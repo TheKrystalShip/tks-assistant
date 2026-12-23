@@ -109,6 +109,25 @@ public static class HarnessHost
                 ? new BrokerCardShare(card, provider.GetRequiredService<TimeProvider>())
                 : new NoCardShare());
 
+        // The language model lends the card while nobody uses the assistant, on a host that names the unit to stop. The first
+        // hosted service, so the others find out at their start whether the model is there.
+        var lending = builder.Configuration.GetSection(ModelLendingOptions.Section).Get<ModelLendingOptions>() ?? new ModelLendingOptions();
+        if (!string.IsNullOrWhiteSpace(lending.Unit))
+        {
+            if (lending.Problem is { } problem)
+                throw new InvalidOperationException(problem + ".");
+            services.AddSingleton<LlamaCppSlots>();
+            services.AddSingleton<IGpuLender>(provider => new GpuLender(
+                new GpuClientOptions { SocketPath = lending.SocketPath, Tenant = lending.Tenant }, provider.GetRequiredService<ILogger<GpuLender>>()));
+            services.AddSingleton<IModelUnit>(provider => new SystemdUnit(lending.Unit, provider.GetRequiredService<ILogger<SystemdUnit>>()));
+            services.AddSingleton(provider => new ModelLending(
+                lending, provider.GetRequiredService<IGpuLender>(), provider.GetRequiredService<IModelUnit>(),
+                provider.GetRequiredService<LlamaCppSlots>().BusyAsync, provider.GetRequiredService<Voice.VoiceSessions>(),
+                provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<ILogger<ModelLending>>()));
+            services.AddSingleton<IBackendPresence>(provider => provider.GetRequiredService<ModelLending>());
+            services.AddHostedService(provider => provider.GetRequiredService<ModelLending>());
+        }
+
         services.AddHarnessCore(builder.Configuration);
 
         services.AddAssistant(builder.Configuration);

@@ -47,7 +47,7 @@ after, no sudo); `deploy/README.md` indexes them.
   `127.0.0.1:8083` behind nginx at its public name, its settings file and its state directory.
 - **The model server**, `tks-model-server` (`deploy/model-server/`, `packaging/model-server/`):
   llama.cpp holding the chat model the harness answers every assistant turn with, on loopback with one
-  key per client, loaded at boot and never unloaded, one slot per assistant's prompt family. `deploy/model-server/README.md` holds its flags, the
+  key per client, loaded at boot and stopped only while the harness lends the card, one slot per assistant's prompt family. `deploy/model-server/README.md` holds its flags, the
   slot and context rules an assistant is configured by, and what it costs on the card.
 
 ## `TheKrystalShip.Llm`

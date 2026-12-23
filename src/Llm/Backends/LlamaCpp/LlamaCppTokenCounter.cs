@@ -102,7 +102,7 @@ public sealed class LlamaCppTokenCounter : ILlmTokenCounter, IDisposable
 
     public async Task<TokenCount?> CountAsync(TokenCountRequest request, CancellationToken cancellationToken = default)
     {
-        if (request.Messages.Count == 0)
+        if (request.Messages.Count == 0 || !_window.Present)
             return null;
 
         try

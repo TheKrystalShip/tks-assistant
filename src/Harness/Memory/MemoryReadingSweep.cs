@@ -17,7 +17,7 @@ namespace TheKrystalShip.Harness.Memory;
 /// </summary>
 internal sealed class MemoryReadingSweep(
     IMemoryStore memories, LocalHarness harness, IBackendScheduler scheduler, ProfileRegistry registry, ProfileWarmer warmer,
-    IOptions<HarnessOptions> options, TimeProvider clock, ILogger<MemoryReadingSweep> logger) : BackgroundService
+    IOptions<HarnessOptions> options, IBackendPresence presence, TimeProvider clock, ILogger<MemoryReadingSweep> logger) : BackgroundService
 {
     /// <summary>How long a reading that failed waits before it is tried again.</summary>
     internal static readonly TimeSpan Retry = TimeSpan.FromHours(1);
@@ -44,8 +44,8 @@ internal sealed class MemoryReadingSweep(
         }
     }
 
-    /// <summary>Whether the language model has nothing running or waiting on any slot.</summary>
-    internal bool Idle => scheduler.State.Slots.All(s => s.Active == 0 && s.Queued == 0);
+    /// <summary>Whether the language model is there with nothing running or waiting on any slot. One that is away is left so.</summary>
+    internal bool Idle => presence.Present && scheduler.State.Slots.All(s => s.Active == 0 && s.Queued == 0);
 
     /// <summary>One pass: answers how many entries it read.</summary>
     internal async Task<int> SweepAsync(CancellationToken cancellationToken)

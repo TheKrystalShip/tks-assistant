@@ -85,6 +85,8 @@ public sealed class LlamaCppImageInput : ILlmImageInput, IDisposable
         var epoch = _window.Epoch;
         if (epoch == Interlocked.Read(ref _measuredEpoch) && _current.Accepted)
             return _current;
+        if (!_window.Present)
+            return _current;
 
         await _measuring.WaitAsync(cancellationToken).ConfigureAwait(false);
         try

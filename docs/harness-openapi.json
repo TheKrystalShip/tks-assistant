@@ -180,6 +180,9 @@
                       "$ref": "#/components/schemas/TurnGatedFrame"
                     },
                     {
+                      "$ref": "#/components/schemas/TurnPreparingFrame"
+                    },
+                    {
                       "$ref": "#/components/schemas/TurnResumedFrame"
                     },
                     {
@@ -373,6 +376,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/TurnGatedFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TurnPreparingFrame"
                     },
                     {
                       "$ref": "#/components/schemas/TurnResumedFrame"
@@ -1262,6 +1268,9 @@
                       "$ref": "#/components/schemas/TurnGatedFrame"
                     },
                     {
+                      "$ref": "#/components/schemas/TurnPreparingFrame"
+                    },
+                    {
                       "$ref": "#/components/schemas/TurnResumedFrame"
                     },
                     {
@@ -1571,6 +1580,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/TurnGatedFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TurnPreparingFrame"
                     },
                     {
                       "$ref": "#/components/schemas/TurnResumedFrame"
@@ -9312,16 +9324,16 @@
           },
           "policy": {
             "type": "string",
-            "description": "\u0060resident\u0060, always held, or \u0060queued\u0060, held while it works."
+            "description": "\u0060resident\u0060, always held; \u0060lending\u0060, held unless it is lent while nobody uses it; or \u0060queued\u0060, held while it works."
           },
           "budgetMiB": {
             "type": "integer",
-            "description": "What it needs: a resident\u0027s reservation, a queued model\u0027s peak of one job.",
+            "description": "What it needs: the reservation of a resident or lending model, a queued model\u0027s peak of one job.",
             "format": "int32"
           },
           "heldMiB": {
             "type": "integer",
-            "description": "What it holds now.",
+            "description": "What it holds now; 0 for a lending model whose memory is lent.",
             "format": "int32"
           }
         },
@@ -11109,8 +11121,13 @@
           },
           "lastRestartSeen": {
             "type": "string",
-            "description": "When the backend was last seen to restart; absent until it has been.",
+            "description": "When the backend was last seen to restart, or came back from having been away; absent until it has.",
             "format": "date-time",
+            "nullable": true
+          },
+          "away": {
+            "type": "boolean",
+            "description": "True while the backend is away: its host stopped it because nobody uses the assistant, and the next turn brings it back. Absent while it is there.",
             "nullable": true
           },
           "profile": {
@@ -12515,6 +12532,23 @@
           }
         },
         "description": "The person a turn is for, as the plugin has verified them."
+      },
+      "TurnPreparingFrame": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "turn.preparing"
+            ],
+            "type": "string"
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
+            "format": "int64"
+          }
+        },
+        "description": "\u0060turn.preparing\u0060 \u2014 the language model is being brought back, because the graphics card was lent to other work while nobody used the assistant; it can take some seconds. The next frame of any other kind ends the wait. A turn that finds the model there has none."
       },
       "TurnRequest": {
         "type": "object",

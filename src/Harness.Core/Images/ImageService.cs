@@ -111,10 +111,10 @@ internal sealed class ImageService(
     public async Task<ImagePresets> DescribeAsync(CancellationToken cancellationToken)
     {
         var presets = await PresetsAsync(cancellationToken);
-        var fits = (await card.ReadAsync(cancellationToken))?.Fits(options.Value.BrokerTenant);
+        var fits = await FitsAsync(cancellationToken);
         return new ImagePresets
         {
-            Available = presets is not null && fits != false,
+            Available = presets is not null && fits,
             Presets = presets?.Select(PresetOf).ToList() ?? [],
             UndecidedDays = (int)options.Value.UndecidedRetention.TotalDays,
             Limits = new ImageLimits
@@ -132,6 +132,10 @@ internal sealed class ImageService(
             },
         };
     }
+
+    // Whether a job has room beside the models that hold the card while the assistant is used; true when the card is not known.
+    private async Task<bool> FitsAsync(CancellationToken cancellationToken) =>
+        (await card.ReadAsync(cancellationToken))?.Fits(options.Value.BrokerTenant) != false;
 
     private static ImagePreset PresetOf(PresetInfo preset) => new()
     {
@@ -156,7 +160,9 @@ internal sealed class ImageService(
     public async Task<(ResolvedJob? Job, ImageRefusal? Refusal)> PrepareAsync(ImageJobBody body, CancellationToken cancellationToken)
     {
         var presets = await PresetsAsync(cancellationToken);
-        if (presets is null)
+        // A job that has no room beside the language model is refused here: the broker would let it wait until the assistant
+        // is no longer used, and the turn that asked for it is a use.
+        if (presets is null || !await FitsAsync(cancellationToken))
             return (null, new ImageRefusal(ImageFailures.Unavailable, "This host cannot draw pictures right now."));
 
         var wanted = string.IsNullOrWhiteSpace(body.Preset) ? presets[0].Id : body.Preset.Trim();

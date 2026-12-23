@@ -24,11 +24,19 @@ The binary is llama.cpp's own `/usr/bin/llama-server`, from the package manager:
 `ggml-cuda` on a host with an NVIDIA card (`ggml-vulkan` and `ggml-hip` on others). Neither is a hard
 dependency of the package, which names them as optional.
 
-## Always loaded
+## Loaded by default
 
-The unit is enabled and holds the model for as long as the host is up. Nothing unloads it when idle:
-an assistant's turn never waits on a load, and the memory it holds is the card's, which nothing else is
-meant to have. It answers `/health` with 200 only once the model is loaded, and the unit counts as
+The unit is enabled and holds the model from boot. It does not unload when idle. Where the harness lends the card
+(`Llm__Lending__Unit`, [`../README.md`](../README.md)), it stops this unit while nobody uses the assistant and other work needs the
+memory, and starts it again after. A local client of the server finds it refusing connections meanwhile, and waits or
+does without; a request in progress keeps it up.
+
+**llama.cpp's own unloading does not serve for that.** With `--sleep-idle-seconds` the server frees the memory on its own
+clock and not when asked, keeps 116 MiB of it, and loads the model again for any request, whoever sends it, one that
+only counts tokens included. In router mode `POST /models/unload` returns all of it when asked, but any client that
+holds a key can load the model again with a query parameter, and every client then has to name the model on every route.
+
+The server answers `/health` with 200 only once the model is loaded, and the unit counts as
 started only from then.
 
 ## Who may ask

@@ -39,7 +39,7 @@ PROJECT="tks-model-server"
 # primary service (the thing deploy.sh bounces and health-checks).
 UNITS=("${PROJECT}.service")
 
-# Started at boot: the chat model loaded and never unloaded.
+# Started at boot, with the chat model loaded.
 ENABLE_UNITS=("${PROJECT}.service")
 
 # What deploy.sh writes: the models. The server itself is llama.cpp's own binary, from the

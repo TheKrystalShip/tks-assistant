@@ -86,8 +86,33 @@ health_probe() {
 # Anything else one-shot and privileged this project needs provisioned. setup.sh calls it once
 # the units are live; deploy.sh never does. Keep it idempotent — setup.sh is re-runnable. Use
 # "$SUDO" for privileged steps.
+#
+# Here: the grant the harness lends the graphics card with, to stop and start the one unit the env file names
+# (Llm__Lending__Unit). A host that names none has no such grant, and loses one it had.
+MODEL_RULE_DST="/etc/polkit-1/rules.d/49-tks-assistant-model.rules"
 setup_project_extras() {
-    :
+    local unit rendered
+    unit="$(env_value Llm__Lending__Unit "")"
+    if [[ -z "$unit" ]]; then
+        if $SUDO test -e "$MODEL_RULE_DST"; then
+            log "Llm__Lending__Unit is not set: removing ${MODEL_RULE_DST}"
+            $SUDO rm -f "$MODEL_RULE_DST"
+        fi
+        return 0
+    fi
+    if [[ ! "$unit" =~ ^[A-Za-z0-9@._-]+\.service$ ]]; then
+        err "Llm__Lending__Unit is '${unit}', which is no service unit's name."
+        return 1
+    fi
+
+    rendered="$(mktemp)"
+    sed "s/@SERVICE_USER@/${DEPLOY_USER}/g; s/@MODEL_UNIT@/${unit}/g" \
+        "${DEPLOY_DIR}/polkit/49-tks-assistant-model.rules.in" > "$rendered"
+    if ! $SUDO cmp -s "$rendered" "$MODEL_RULE_DST" 2>/dev/null; then
+        log "installing the grant to stop and start ${unit} → ${MODEL_RULE_DST}"
+        $SUDO install -D -m 0644 "$rendered" "$MODEL_RULE_DST"
+    fi
+    rm -f "$rendered"
 }
 # ── END PROJECT BLOCK ─────────────────────────────────────────────────────────
 

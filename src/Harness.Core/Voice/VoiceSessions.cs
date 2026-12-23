@@ -80,6 +80,18 @@ internal sealed class VoiceSessions(IOptions<HarnessOptions> options, TimeProvid
 
     private readonly record struct Told(string Plugin, string Subject, HarnessFrame Frame, LiveVoice? Over = null);
 
+    /// <summary>Whether anyone has a session open.</summary>
+    public bool AnyOpen
+    {
+        get
+        {
+            var gone = options.Value.VoiceGone;
+            var now = clock.GetUtcNow();
+            lock (_gate)
+                return _open.Values.Any(live => gone <= TimeSpan.Zero || now - live.Touched < gone);
+        }
+    }
+
     /// <summary>Opens a session for the person, ending the one it moves with <see cref="VoiceCloseReasons.Moved"/>.</summary>
     public VoiceSession Open(
         string plugin, string subject, VoiceOpen body, IReadOnlyList<VoiceCommand> commands, VoiceEndpointingSettings? endpointing = null)

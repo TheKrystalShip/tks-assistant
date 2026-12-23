@@ -62,6 +62,30 @@ public class LlamaCppContextWindowTests
     }
 
     [Fact]
+    public async Task AServerThatIsAway_IsNotAsked_AndItsReturnIsNoRestart()
+    {
+        var server = new Server();
+        var clock = new Clock();
+        var presence = new FakePresence();
+        using var window = new LlamaCppContextWindow(
+            Options.Create(new LlmBackendOptions { Endpoint = "http://model.test:8081", ContextWindow = Configured }),
+            Options.Create(new LlamaCppOptions()), NullLogger<LlamaCppContextWindow>.Instance, server, clock, presence);
+        await window.GetAsync();
+        var epoch = window.Epoch;
+
+        presence.Present = false;
+        clock.Now += TimeSpan.FromHours(1);
+        (await window.GetAsync()).Should().Be(16384, "what it last said stands");
+        await window.RefreshAsync(force: true);
+        server.Asked.Should().HaveCount(1);
+
+        presence.Present = true;
+        await window.RefreshAsync(force: true);
+        server.Asked.Should().HaveCount(2);
+        window.Epoch.Should().Be(epoch);
+    }
+
+    [Fact]
     public async Task BeforeTheServerHasAnswered_TheConfiguredWindowStands()
     {
         var server = new Server { Answer = () => throw new HttpRequestException("refused") };

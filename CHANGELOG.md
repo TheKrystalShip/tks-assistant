@@ -3,6 +3,23 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 19.7.0, Harness.Native 14.6.2, Llm 36.1.0, Agent.Contracts 14.1.0, Assistant.Front 4.2.1: the language model lends the graphics card
+
+- **The model server is stopped while nobody uses the assistant and other work needs the card**, and started again for the
+  next turn, a voice session or any other request, or once nobody has needed the card for a while. The harness is the
+  card's lending tenant at tks-gpu. In use means a turn running, a voice session open, a request being answered, another
+  program's included, or a turn that ended within the last 10 minutes.
+- **Off unless `Llm:Lending:Unit` names the unit.** `Llm:Lending:IdleAfter`, `ReturnTimeout` and `WarmAfter` are the times. `deploy/harness/setup.sh`
+  installs the grant to stop and start that one unit, and nothing more.
+- **`turn.preparing`**: the turn waits for the model to come back. The next frame of another kind ends the wait.
+- `GET /status` says `backend.away` while the model is lent.
+- **Background work leaves a model that is away alone**: the sweeps that read pictures, the look at the backend and the
+  warm-ups wait. After a return the slots are warmed 30 seconds after the turn that waited for it,
+  so a prompt being read never holds up the person's next message.
+- **A picture that has no room beside the language model is refused before it is queued.** The broker lets such a job wait
+  for a loan, and the turn that asked for it would keep the loan from being made.
+- Llm: `IBackendPresence`, which a host registers to stop its server and bring it back; `LlamaCppSlots`.
+
 ## TheKrystalShip.Harness 19.6.1, Harness.Native 14.6.1, Llm 36.0.1: a call a hook stopped is told as a refusal
 
 - **The reason comes first, and the person's confirmation is ruled out.** Where a tool asks before it acts, the model took a call that "was stopped before it ran"

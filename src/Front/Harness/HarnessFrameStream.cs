@@ -52,6 +52,7 @@ internal sealed class HarnessFrameStream : IAsyncDisposable
             return name switch
             {
                 FrameTypes.TurnAdmitted => JsonSerializer.Deserialize(data, context.TurnAdmittedFrame),
+                FrameTypes.TurnPreparing => JsonSerializer.Deserialize(data, context.TurnPreparingFrame),
                 FrameTypes.InputHeld => JsonSerializer.Deserialize(data, context.InputHeldFrame),
                 FrameTypes.InputDelivered => JsonSerializer.Deserialize(data, context.InputDeliveredFrame),
                 FrameTypes.TurnGated => JsonSerializer.Deserialize(data, context.TurnGatedFrame),

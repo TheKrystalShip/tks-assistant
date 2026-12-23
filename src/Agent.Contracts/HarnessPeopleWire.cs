@@ -865,8 +865,14 @@ public sealed record StatusBackend
     /// <summary>When the backend last answered the harness's look at it; absent until it has.</summary>
     public DateTimeOffset? ReadAt { get; set; }
 
-    /// <summary>When the backend was last seen to restart; absent until it has been.</summary>
+    /// <summary>When the backend was last seen to restart, or came back from having been away; absent until it has.</summary>
     public DateTimeOffset? LastRestartSeen { get; set; }
+
+    /// <summary>
+    /// True while the backend is away: its host stopped it because nobody uses the assistant, and the next turn brings it
+    /// back. Absent while it is there.
+    /// </summary>
+    public bool? Away { get; set; }
 
     /// <summary>The model profile the harness runs, and how it stands against the served model.</summary>
     public StatusModelProfile Profile { get; set; } = new();

@@ -92,12 +92,15 @@ public sealed record ModelCardTenant
     /// <summary>The broker's name for it: <c>model-server</c>, <c>voice</c>, <c>vision</c>, <c>embedding</c>.</summary>
     public string Id { get; set; } = "";
 
-    /// <summary><c>resident</c>, always held, or <c>queued</c>, held while it works.</summary>
+    /// <summary>
+    /// <c>resident</c>, always held; <c>lending</c>, held unless it is lent while nobody uses it; or <c>queued</c>, held
+    /// while it works.
+    /// </summary>
     public string Policy { get; set; } = "";
 
-    /// <summary>What it needs: a resident's reservation, a queued model's peak of one job.</summary>
+    /// <summary>What it needs: the reservation of a resident or lending model, a queued model's peak of one job.</summary>
     public int BudgetMiB { get; set; }
 
-    /// <summary>What it holds now.</summary>
+    /// <summary>What it holds now; 0 for a lending model whose memory is lent.</summary>
     public int HeldMiB { get; set; }
 }

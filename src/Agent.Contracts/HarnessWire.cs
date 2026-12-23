@@ -656,6 +656,7 @@ public sealed record TurnUsage
 public static class FrameTypes
 {
     public const string TurnAdmitted = "turn.admitted";
+    public const string TurnPreparing = "turn.preparing";
     public const string InputHeld = "input.held";
     public const string InputDelivered = "input.delivered";
     public const string TurnGated = "turn.gated";
@@ -757,6 +758,16 @@ public sealed record TurnAdmittedFrame : HarnessFrame
 
     /// <summary>What started the turn when it was not the person: a monitor's wake. Absent on a person's message.</summary>
     public InputSource? Source { get; set; }
+}
+
+/// <summary>
+/// <c>turn.preparing</c> — the language model is being brought back, because the graphics card was lent to other work while
+/// nobody used the assistant; it can take some seconds. The next frame of any other kind ends the wait. A turn that finds
+/// the model there has none.
+/// </summary>
+public sealed record TurnPreparingFrame : HarnessFrame
+{
+    public override string Type => FrameTypes.TurnPreparing;
 }
 
 /// <summary>

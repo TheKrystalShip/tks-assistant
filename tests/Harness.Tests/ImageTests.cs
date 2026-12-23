@@ -306,11 +306,27 @@ public sealed class ImageTests
     }
 
     /// <summary>A card whose broker gives a drawing job <paramref name="roomMiB"/> beside the resident models.</summary>
-    private sealed class FakeCard(int roomMiB) : ICardShare
+    private sealed class FakeCard(int roomMiB, string policy = CardState.Resident) : ICardShare
     {
         public Task<CardState?> ReadAsync(CancellationToken cancellationToken) => Task.FromResult<CardState?>(new CardState(
             10000 + 128 + roomMiB, 128,
-            [new CardTenant("model-server", CardState.Resident, 10000, 10000), new CardTenant("vision", "queued", 2114, 0)]));
+            [new CardTenant("model-server", policy, 10000, 10000), new CardTenant("vision", "queued", 2114, 0)]));
+    }
+
+    [Fact]
+    public async Task A_picture_that_fits_only_while_the_language_model_is_lent_is_refused_at_once_and_never_waits_on_its_own_turn()
+    {
+        var backend = new FakeImageBackend();
+        await using var fx = Fixture(backend, card: new FakeCard(1696, CardState.Lending));
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        fx.Scheduler.Enqueue(Steps.Call(("generate_image", """{"prompt":"a kettle"}""")), Steps.Say("I cannot draw here."));
+
+        await using var stream = await DrawAsync(fx, hash);
+        var frames = await stream.ReadToEndAsync();
+
+        frames.Single(f => f.Type == "tool.failed").Str("text").Should().Contain("cannot draw pictures right now");
+        backend.Jobs.Should().BeEmpty();
+        (await SubmitAsync(fx, Roll())).StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
     }
 
     [Fact]

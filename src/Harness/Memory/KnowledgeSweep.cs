@@ -16,7 +16,7 @@ namespace TheKrystalShip.Harness.Memory;
 /// </summary>
 internal sealed class KnowledgeSweep(
     LocalHarness harness, AgentKnowledge knowledge, IBackendScheduler scheduler, ProfileRegistry registry, ProfileWarmer warmer,
-    IOptions<HarnessOptions> options, ILogger<KnowledgeSweep> logger) : BackgroundService
+    IOptions<HarnessOptions> options, IBackendPresence presence, ILogger<KnowledgeSweep> logger) : BackgroundService
 {
     /// <summary>The most pictures one pass describes.</summary>
     private const int PicturesPerPass = 20;
@@ -44,8 +44,8 @@ internal sealed class KnowledgeSweep(
         }
     }
 
-    /// <summary>Whether the language model has nothing running or waiting on any slot.</summary>
-    internal bool Idle => scheduler.State.Slots.All(s => s.Active == 0 && s.Queued == 0);
+    /// <summary>Whether the language model is there with nothing running or waiting on any slot. One that is away is left so.</summary>
+    internal bool Idle => presence.Present && scheduler.State.Slots.All(s => s.Active == 0 && s.Queued == 0);
 
     /// <summary>One pass over every agent's knowledge.</summary>
     internal async Task<KnowledgePass> SweepAsync(CancellationToken cancellationToken)

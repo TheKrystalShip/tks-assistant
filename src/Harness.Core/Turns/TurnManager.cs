@@ -102,6 +102,7 @@ internal sealed class TurnManager : IDisposable
     private readonly IAttachmentStore? _attachments;
     private readonly MemoryReview? _review;
     private readonly Hooks.HookBook? _hooks;
+    private readonly IBackendPresence _presence;
 
     private readonly Lock _admit = new();
     private readonly ConcurrentDictionary<string, HarnessTurn> _byId = new(StringComparer.Ordinal);
@@ -143,8 +144,10 @@ internal sealed class TurnManager : IDisposable
         MemoryReview? review = null,
         IAttachmentStore? attachments = null,
         Profiles.ProfileRegistry? profiles = null,
-        Hooks.HookBook? hooks = null)
+        Hooks.HookBook? hooks = null,
+        IBackendPresence? presence = null)
     {
+        _presence = presence ?? AlwaysPresent.Instance;
         _hooks = hooks;
         _profiles = profiles;
         _attachments = attachments;
@@ -853,11 +856,19 @@ internal sealed class TurnManager : IDisposable
             await lane.Gate.WaitAsync(turn.Token);
             holdsLane = true;
             turn.Running = true;
+            // The model is brought back, if it is away, before the turn reads or writes anything: what follows counts tokens
+            // and measures the window. It stays for the turn, and for a while after it.
+            using var attended = await _presence.AttendAsync(() => turn.Publish(new TurnPreparingFrame()), turn.Token);
             await ExecuteAsync(turn);
         }
         catch (OperationCanceledException) when (turn.Token.IsCancellationRequested)
         {
             turn.Publish(new TurnErrorFrame { Code = "cancelled", Message = "The turn was cancelled." });
+        }
+        catch (BackendAwayException away)
+        {
+            _logger.LogWarning("Turn {Turn} of {Plugin} found the model away, and it could not be brought back", turn.Id, turn.Plugin);
+            turn.Publish(new TurnErrorFrame { Code = "assistant_failed", Message = away.Message });
         }
         catch (Exception ex)
         {

@@ -31,6 +31,11 @@ namespace TheKrystalShip.Llm.Backends.Scheduling;
 /// stopped answering and answers again, or its slot count or window changed), and the scheduler then
 /// sends every remembered warm-up again, least recently used family first.
 /// </para>
+/// <para>
+/// <b>A backend that is away.</b> A request brings it back (<see cref="IBackendPresence"/>); a warm-up does not. It comes
+/// back with every cache empty, and the families that hold a slot are warmed again once no turn runs, except those a
+/// request has used since: the person who waited for the backend is answered before anything is warmed.
+/// </para>
 /// </remarks>
 public sealed class BackendScheduler : IBackendScheduler, IDisposable
 {
@@ -39,6 +44,7 @@ public sealed class BackendScheduler : IBackendScheduler, IDisposable
     private readonly SchedulerOptions _options;
     private readonly ILogger<BackendScheduler> _logger;
     private readonly TimeProvider _clock;
+    private readonly IBackendPresence _presence;
     private readonly CancellationTokenSource _shutdown = new();
 
     private readonly object _gate = new();
@@ -60,8 +66,11 @@ public sealed class BackendScheduler : IBackendScheduler, IDisposable
         IBackendTopology topology,
         IOptions<SchedulerOptions> options,
         ILogger<BackendScheduler> logger,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        IBackendPresence? presence = null)
     {
+        _presence = presence ?? AlwaysPresent.Instance;
+        _presence.Quiet += WarmAfterReturn;
         _clock = clock ?? TimeProvider.System;
         _client = client;
         _topology = topology;
@@ -90,7 +99,7 @@ public sealed class BackendScheduler : IBackendScheduler, IDisposable
                     .Where(l => l.Family is not null && l.Slot is not null)
                     .ToDictionary(l => l.Family!, l => l.Slot!.Value, StringComparer.Ordinal);
                 return new SchedulerState(
-                    slots, families, _known.Count, _evictions, _rejected, _lastRestart,
+                    slots, families, _known.Count, _evictions, _rejected, LastEmptied,
                     new Dictionary<string, DateTimeOffset>(_warmedAt, StringComparer.Ordinal));
             }
         }
@@ -103,6 +112,17 @@ public sealed class BackendScheduler : IBackendScheduler, IDisposable
         LlmRequestOptions? options = null,
         CancellationToken cancellationToken = default)
     {
+        IDisposable here;
+        try
+        {
+            here = await _presence.EnterAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (BackendAwayException away)
+        {
+            return Result.Failure<LlmResponse>(away.Message);
+        }
+
+        using var present = here;
         Lease lease;
         try
         {
@@ -132,6 +152,7 @@ public sealed class BackendScheduler : IBackendScheduler, IDisposable
         LlmRequestOptions? options = null,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
+        using var present = await _presence.EnterAsync(cancellationToken).ConfigureAwait(false);
         await CheckRestartAsync(force: false, awaitRewarm: false, cancellationToken).ConfigureAwait(false);
         using var lease = await AcquireAsync(Normalize(family), cancellationToken).ConfigureAwait(false);
 
@@ -184,6 +205,10 @@ public sealed class BackendScheduler : IBackendScheduler, IDisposable
         LlmRequestOptions? options = null,
         CancellationToken cancellationToken = default)
     {
+        using var present = _presence.TryEnter();
+        if (present is null)
+            return Result.Success(false);
+
         family = Normalize(family);
         Task<Lease> admitted;
         lock (_gate)
@@ -233,6 +258,7 @@ public sealed class BackendScheduler : IBackendScheduler, IDisposable
 
     public void Dispose()
     {
+        _presence.Quiet -= WarmAfterReturn;
         _shutdown.Cancel();
         _shutdown.Dispose();
     }
@@ -245,8 +271,40 @@ public sealed class BackendScheduler : IBackendScheduler, IDisposable
 
     // ---- warm-up and restart ----------------------------------------------------------------
 
+    // When the caches were last emptied, by a restart or by the server having been away.
+    private DateTimeOffset? LastEmptied =>
+        _presence.CameBackAt is { } back && (_lastRestart is not { } restart || back > restart) ? back : _lastRestart;
+
+    // The server came back with empty slots and nobody is being answered: each family that holds a slot is read into it
+    // again, unless a request has been there since.
+    private void WarmAfterReturn()
+    {
+        lock (_gate)
+        {
+            if (_shutdown.IsCancellationRequested)
+                return;
+
+            var back = _presence.CameBackAt ?? DateTimeOffset.MinValue;
+            var payloads = _lanes
+                .Where(l => l.Family is not null && l.Active == 0 && l.Queue.Count == 0)
+                .Where(l => _families.TryGetValue(l.Family!, out var info) && info.UsedAt < back)
+                .Select(l => _warm.GetValueOrDefault(l.Family!))
+                .OfType<WarmPayload>()
+                .ToList();
+            if (payloads.Count == 0)
+                return;
+
+            _logger.LogInformation("The model server is back; warming {Count} of its slots", payloads.Count);
+            _rewarm = RewarmAsync(payloads, _shutdown.Token);
+        }
+    }
+
     private async Task<Result<bool>> SendWarmupAsync(WarmPayload payload, CancellationToken cancellationToken)
     {
+        using var present = _presence.TryEnter();
+        if (present is null)
+            return Result.Success(false);
+
         Lease lease;
         try
         {
@@ -356,6 +414,7 @@ public sealed class BackendScheduler : IBackendScheduler, IDisposable
     {
         public Lane? Lane { get; set; }
         public long LastUsed { get; set; }
+        public DateTimeOffset UsedAt { get; set; }
     }
 
     private sealed class Waiter(Lane lane, bool standby = false)
@@ -455,6 +514,7 @@ public sealed class BackendScheduler : IBackendScheduler, IDisposable
         if (_families.TryGetValue(family, out var info) && info.Lane is { } held)
         {
             info.LastUsed = _tick;
+            info.UsedAt = _clock.GetUtcNow();
             return held;
         }
 
@@ -481,6 +541,7 @@ public sealed class BackendScheduler : IBackendScheduler, IDisposable
             _families[family] = info = new FamilyInfo();
         info.Lane = lane;
         info.LastUsed = _tick;
+        info.UsedAt = _clock.GetUtcNow();
         return lane;
     }
 

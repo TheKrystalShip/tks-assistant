@@ -759,6 +759,7 @@ line and its in-band `type`, which are equal.
 | Frame | Fields | Meaning |
 |---|---|---|
 | `turn.admitted` | `turnId`, `conversationId`, `queuedBehind?`, `ahead`, `unattended?`, `source?` | the first frame; `turnId` addresses the turn's other routes. `queuedBehind` is the turn directly ahead in the conversation and `ahead` how many turns are ahead (0 when it runs at once); a waiting turn's stream shows this frame and nothing more until that turn ends (§9.2). `unattended` is true on a turn nobody started (§6.2), and `source` says what started it (§5.8) |
+| `turn.preparing` | none | the language model is being brought back, because the card was lent while nobody used the assistant. Sent before the turn does anything; the next frame of another kind ends the wait, and a turn that finds the model there has none. A model that cannot be brought back ends the turn with `turn.error` |
 | `input.held` | `inputId`, `delivery`, `conversationId`, `turnId` | the only frame of a message the conversation's inbox holds, for the turn `turnId` or a turn of its own after it (§5.7) |
 | `input.delivered` | `inputId`, `text`, `messageId?` | a message the person steered into the turn reached it, before its next model call (§5.7) |
 | `turn.gated` | `gate`, `open` | a stop gate sent the reply back and the turn goes on: `gate` is `todo` (the todo list still had items open, their text in `open`). The reply written so far stands as the start of the turn's reply |
@@ -2275,7 +2276,9 @@ as it clears any picture and the model asks again.
   `lastRestartSeen`. The harness looks at the backend once when it starts and then on a timer. `model`,
   `slots` and `slotWindow` are the backend's own figures as of `readAt`, and are absent (with `readAt`)
   until the backend has answered a look; a configured fallback is never reported in their place. A
-  backend that later stops answering keeps its last figures and their `readAt`.
+  backend that later stops answering keeps its last figures and their `readAt`. `away` is true while the host has
+  stopped the backend because nobody uses the assistant (`Llm:Lending`); the next turn brings it back, and
+  `lastRestartSeen` is then when it did.
 - `scheduler`: `slots` (each `{ slot?, family?, active, queued }`), `familySlots`, `knownFamilies`,
   `oversubscribed`, `evictions`, `rejected`.
 - `profiles`: each registered profile as `{ plugin, hash, tools, skills, warm }`, `plugin` being the agent's id. `warm` is true when a
@@ -2301,7 +2304,7 @@ voice; `none` for a job nothing fills, whose feature is off. `model` is the mode
 language model's, the embedder's, the voice's). `available` is whether the job can be done now, as last measured, and
 absent until it has been: the language model and the image reader once the backend has answered a look, speech once
 `GET /speech` has read the daemon; the image generator's daemon starts when asked, so it is never asked here, and it is
-`false` when the card's broker says its job cannot fit beside the models that hold the card always, with `reason` giving
+`false` when the card's broker says its job cannot fit beside the models that hold the card while the assistant is used, a lending one among them, with `reason` giving
 the two figures ("Needs 2,114 MiB; the card has 1,696 beside the models it always holds."). The picture presets then say
 `available: false` too, so a surface offers no drawing. A job whose plugin is `none` is `false`. The embedding job's
 `pictures` says whether its model also embeds pictures: `true` or `false` once the host has an embedder, absent on
@@ -2309,7 +2312,7 @@ every other job.
 
 `card` is how the card's broker (tks-gpu, at `Card:SocketPath`) divides it, absent where there is none:
 `{ capacityMiB?, headroomMiB, tenants }`, each tenant `{ id, policy, budgetMiB, heldMiB }`, `policy` being `resident`
-(held always) or `queued` (held while it works). It is read at most every ten seconds.
+(held always), `lending` (held unless lent while nobody uses the assistant) or `queued` (held while it works). It is read at most every ten seconds.
 
 An operator may name a job's plugin as `Models:<job>:Plugin`. Each job has one plugin in this harness: naming it is
 accepted, and naming another stops the harness from starting, with the job and the plugin it has in the error.

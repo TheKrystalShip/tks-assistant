@@ -104,6 +104,9 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton<ModelProfileSource>();
         services.TryAddSingleton<ModelIdentity>();
 
+        // The server is always there, unless the host registers what stops it and brings it back.
+        services.TryAddSingleton<IBackendPresence>(AlwaysPresent.Instance);
+
         // The loop and the compactor reach the model through the scheduler, which owns which slot a
         // request runs on and when.
         services.AddSingleton<IBackendScheduler, BackendScheduler>();

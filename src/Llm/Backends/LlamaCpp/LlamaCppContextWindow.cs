@@ -32,6 +32,10 @@ namespace TheKrystalShip.Llm.Backends.LlamaCpp;
 /// window or slot count than before. A restart that finishes between two looks and changes neither is
 /// not seen by a poll alone; the failed request that it caused is what prompts the look that would.
 /// </para>
+/// <para>
+/// A server its host has stopped for a while (<see cref="IBackendPresence"/>) is not asked, and its return is no restart:
+/// it is the same server with the same model, so what was measured of it stands.
+/// </para>
 /// </remarks>
 public sealed class LlamaCppContextWindow : ILlmContextWindow, IBackendTopology, IDisposable
 {
@@ -44,6 +48,7 @@ public sealed class LlamaCppContextWindow : ILlmContextWindow, IBackendTopology,
     private readonly HttpClient _httpClient;
     private readonly int _configured;
     private readonly TimeProvider _time;
+    private readonly IBackendPresence _presence;
     private readonly ILogger<LlamaCppContextWindow> _logger;
     private readonly SemaphoreSlim _asking = new(1, 1);
 
@@ -60,8 +65,9 @@ public sealed class LlamaCppContextWindow : ILlmContextWindow, IBackendTopology,
     public LlamaCppContextWindow(
         IOptions<LlmBackendOptions> options,
         IOptions<LlamaCppOptions> llamaCppOptions,
-        ILogger<LlamaCppContextWindow> logger)
-        : this(options, llamaCppOptions, logger, new HttpClientHandler(), TimeProvider.System)
+        ILogger<LlamaCppContextWindow> logger,
+        IBackendPresence? presence = null)
+        : this(options, llamaCppOptions, logger, new HttpClientHandler(), TimeProvider.System, presence)
     {
     }
 
@@ -70,8 +76,10 @@ public sealed class LlamaCppContextWindow : ILlmContextWindow, IBackendTopology,
         IOptions<LlamaCppOptions> llamaCppOptions,
         ILogger<LlamaCppContextWindow> logger,
         HttpMessageHandler handler,
-        TimeProvider time)
+        TimeProvider time,
+        IBackendPresence? presence = null)
     {
+        _presence = presence ?? AlwaysPresent.Instance;
         _configured = options.Value.ContextWindow;
         _time = time;
         _logger = logger;
@@ -110,8 +118,13 @@ public sealed class LlamaCppContextWindow : ILlmContextWindow, IBackendTopology,
 
     public void ReportUnreachable() => _askNow = true;
 
+    /// <summary>Whether the server is there to be asked.</summary>
+    internal bool Present => _presence.Present;
+
     public async Task RefreshAsync(bool force, CancellationToken cancellationToken = default)
     {
+        if (!Present)
+            return;
         if (!force && !_askNow && _time.GetUtcNow() < _askAgainAt)
             return;
 
@@ -125,6 +138,9 @@ public sealed class LlamaCppContextWindow : ILlmContextWindow, IBackendTopology,
             _askNow = false;
 
             var answer = await AskAsync(cancellationToken).ConfigureAwait(false);
+            // Stopped while it was being asked: its silence says nothing.
+            if (answer is null && !Present)
+                return;
             if (answer is { } props)
             {
                 Accept(props, now);

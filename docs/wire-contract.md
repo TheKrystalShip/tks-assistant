@@ -136,7 +136,7 @@ The turn's stream carries the harness's frames as they are, from `turn.admitted`
 surface draws are `turn.admitted`, `text.delta`, `text.reset`, `audio.delta`, `thinking.delta`,
 `context.compacting`, `step.ended`, `tool.started`, `tool.progress`, `tool.success`, `tool.failed`,
 `tool.confirmation`, `permission.asked`, `permission.replied`, `question`, `input.delivered`, `turn.gated`,
-`turn.resumed`, the `image.*` frames and `log.gap`. A surface ignores a frame it does not draw.
+`turn.resumed`, `turn.preparing` (the model is on its way back: "Getting ready"), the `image.*` frames and `log.gap`. A surface ignores a frame it does not draw.
 
 A turn ends with exactly one `turn.final` or one `turn.error`; no frame follows it. If the front loses its
 connection to the harness mid-turn the stream ends with a `turn.error` whose `code` is `assistant_failed`.

@@ -23,7 +23,7 @@
     </PackageReference>
     <PackageReference Include="FluentAssertions" Version="6.12.0" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.0.0" />
-    <PackageReference Include="TheKrystalShip.Gpu.Client.Testing" Version="1.0.0-dev.2" />
+    <PackageReference Include="TheKrystalShip.Gpu.Client.Testing" Version="1.0.0-dev.3" />
     <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="10.0.5" />
     <!-- Generates the harness's OpenAPI document from its endpoint metadata and the contract types. The
          generator lives in the tests, not in the binary: the document is a build artifact, and the

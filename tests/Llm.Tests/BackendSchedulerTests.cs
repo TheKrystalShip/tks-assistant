@@ -230,6 +230,61 @@ public class BackendSchedulerTests
         await c;
     }
 
+    // ---- a backend that is away -------------------------------------------------------------
+
+    [Fact]
+    public async Task ARequest_BringsABackendThatIsAwayBack_AndKeepsItWhileItRuns()
+    {
+        var presence = new FakePresence { Present = false };
+        _client.Hold = true;
+        using var scheduler = new BackendScheduler(_client, _topology, Options.Create(new SchedulerOptions()), _log, presence: presence);
+
+        var chat = scheduler.ChatAsync("a", Prompt("1"));
+        await Eventually.Holds(() => _client.Snapshot().Length == 1);
+
+        presence.Returns.Should().Be(1);
+        presence.Held.Should().Be(1);
+        _client.Snapshot()[0].Finish.SetResult();
+        await chat;
+        presence.Held.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task AWarmUp_DoesNotBringABackendBack_AndIsRememberedForItsReturn()
+    {
+        var presence = new FakePresence();
+        using var scheduler = new BackendScheduler(_client, _topology, Options.Create(new SchedulerOptions()), _log, presence: presence);
+        await scheduler.WarmAsync("a", "old");
+        presence.Present = false;
+
+        (await scheduler.WarmAsync("a", "new")).Value.Should().BeFalse();
+        (await scheduler.WarmConversationAsync("a", Prompt("1"))).Value.Should().BeFalse();
+        presence.Returns.Should().Be(0);
+
+        presence.ComeBack(DateTimeOffset.MaxValue);
+        await scheduler.PendingRewarm;
+
+        _client.Snapshot().Select(c => c.Messages[0].Content).Should().Equal("old", "new");
+        scheduler.State.LastRestartSeen.Should().Be(DateTimeOffset.MaxValue, "the slots were emptied");
+    }
+
+    [Fact]
+    public async Task AFamilyARequestHasUsedSinceTheReturn_IsNotWarmedAgain()
+    {
+        var presence = new FakePresence();
+        using var scheduler = new BackendScheduler(_client, _topology, Options.Create(new SchedulerOptions()), _log, presence: presence);
+        await scheduler.WarmAsync("a", "A");
+        await scheduler.WarmAsync("b", "B");
+        var back = DateTimeOffset.UtcNow;
+        await Eventually.Holds(() => DateTimeOffset.UtcNow > back);
+        await scheduler.ChatAsync("a", Prompt("1"));
+
+        presence.ComeBack(back);
+        await scheduler.PendingRewarm;
+
+        _client.Snapshot().Skip(3).Select(c => c.Messages[0].Content).Should().Equal("B");
+    }
+
     // ---- admission --------------------------------------------------------------------------
 
     [Fact]

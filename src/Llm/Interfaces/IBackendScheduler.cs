@@ -44,7 +44,8 @@ public interface IBackendScheduler
     /// <summary>
     /// Has the family's slot compute the prefix <paramref name="systemPrompt"/> and
     /// <paramref name="tools"/> make, so the family's first real request finds it cached. The payload is
-    /// remembered and sent again for every known family after the backend restarts.
+    /// remembered and sent again for every known family after the backend restarts. While the backend is away it is only
+    /// remembered, and the answer is false.
     /// </summary>
     Task<Result<bool>> WarmAsync(
         string family,
@@ -58,7 +59,8 @@ public interface IBackendScheduler
     /// so the message finds everything before it cached. It never stands ahead of a request: it waits for a busy slot only
     /// while no request waits there, a request's arrival drops it from the queue (answering false), and it answers false
     /// at once when a request already waits. A request for the family that arrives while it runs waits for it and goes on
-    /// from what it read. It is not remembered for a restart.
+    /// from what it read. It is not remembered for a restart. It does not bring back a backend that is away
+    /// (<see cref="IBackendPresence"/>), and answers false.
     /// </summary>
     Task<Result<bool>> WarmConversationAsync(
         string family,

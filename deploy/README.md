@@ -50,9 +50,27 @@ restart.
 | `Llm__Endpoint` | The model server, `http://127.0.0.1:8081` by default. |
 | `Llm__LlamaCpp__ApiKey` | The key the model server holds for this harness. |
 
+| `Llm__Lending__Unit` | The model server's unit, `tks-model-server.service`, on a host that lends the graphics card while nobody uses the assistant (below). Unset, the model stays loaded. |
+
 The unit names the daemons' sockets (`Speech__SocketPath`, `Images__SocketPath`, `Card__SocketPath`), with which the
 harness hears and speaks, draws and reads the card's division; without one it runs without that daemon. The
 conversation store is one SQLite file, `/var/lib/tks-assistant/assistant.db`, in the unit's state directory. Conversations, memories and the usage ledger are the record and are not written by a deploy.
+
+## Lending the graphics card
+
+With `Llm__Lending__Unit` set, the harness is `tks-gpu`'s lending tenant: when other work needs the card's memory and
+nobody uses the assistant, it stops the model server's unit, since only a process that ends returns its video memory,
+and starts it again for the next turn, or once nobody has needed the card for a while
+(`kgsm-docs/systems/assistant/gpu.md`). The assistant is in use while a turn runs, a voice session is open, any request
+is being answered, and for `Llm__Lending__IdleAfter` (10 minutes) after a turn ends.
+
+- **The grant.** `setup.sh` renders `harness/polkit/49-tks-assistant-model.rules.in` for the harness's account and that
+  one unit, `start` and `stop` alone. Run it after setting or clearing the key. The harness's package ships the rule
+  for its own account and `tks-model-server.service`.
+- **To keep the model server stopped by hand**, stop the harness first: a harness that starts, or that needs the model,
+  starts the unit. A harness that is stopped during a loan leaves the model server stopped until it is started again.
+- `systemctl is-active tks-model-server` says `inactive` during a loan; `GET /status` says `backend.away`, and
+  `tks-gpu status` says `lent`.
 
 ## Keys
 
