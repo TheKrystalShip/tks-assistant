@@ -311,6 +311,8 @@ public sealed class MonitorBook
         }
         else if (tool is not null)
         {
+            if (tool == BaseTools.Shell || tool.StartsWith("sh_", StringComparison.Ordinal))
+                return new AgentCallResult { Text = Shell.ShellTool.NeedsNoMonitor, Outcome = "not needed" };
             if (scope.Profile.Tools.FirstOrDefault(p => p.Name == tool) is not { } found)
                 return AgentCallResult.Failure(
                     (BaseTools.ReservedNames.Contains(tool)

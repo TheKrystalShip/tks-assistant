@@ -179,6 +179,8 @@ internal sealed class AgentToolDispatcher(
         try
         {
             List<IFileMount> mounts = [.. files?.Harness() ?? [], results];
+            if (shell is not null && shellScope is not null && shell.OutputMount(shellScope) is { } printed)
+                mounts.Add(printed);
             AgentFilesMount? agentMount = null;
             if (turn.Profile.Profile.Mount is { } mount)
             {

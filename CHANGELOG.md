@@ -3,6 +3,25 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 19.3.0, Harness.Native 14.3.0, Llm 33.0.0: the shell says where it is, in plainer words
+
+- **An agent with a shell is told where its commands run** (`<environment>` in the system prompt: the working directory, whether it is in a git
+  repository, the system), **and a `cd` lasts** for the conversation's later commands. The result says the new folder, and the reminder after it.
+- **Every text of the tool is written anew**: that a background command wakes the model by itself, that a stopped command ran, how a path
+  `read` cannot open is opened.
+- **An exit code that misleads is explained**: no matches, command not found, and a failure hidden by the pipe after it.
+- **`read` and `grep` open the file a long output is in**, for its own conversation.
+- **A background command is stopped with the command `stop <id>`**; the argument `stop` is gone.
+- A command ends on a closed pipe as in a terminal: under a service, `... | head -1` ended in an error.
+- **A promise to report back stands while a background command runs.** The follow-up check knew monitors alone and corrected it with
+  "nothing is set up to follow up on this". A monitor of a command is answered that none is needed.
+- **`pkill -f app.py` no longer ends its own command:** a command is read from a file and stands in no process's arguments, which also
+  lifts the limit on its length. `stop <id>` works within a longer command, and an `&` after a background command is left out.
+- **The loop guard counts what brings nothing new**, other commands with an answer already seen included, and after twelve in a row runs none.
+- **Breaking, Llm:** `FileTools.ExecuteAsync` takes `elsewhere` as a function of the tool and the path.
+- `tools/shell-trial` holds 36 cases in five levels, shares them between containers (`--jobs`), repeats them (`--repeat`) and proves them
+  without a model (`--check`).
+
 ## TheKrystalShip.Harness 19.2.0, Harness.Native 14.2.0, Llm 32.2.0, Agent.Contracts 12.1.0: a shell, off unless the host has one
 
 - **`shell` runs a bash command on the harness's machine** (`Harness:Shell`), after OpenCode's: its output and exit code, the start and

@@ -728,5 +728,5 @@ sends a message and shows the answer, then stops what it started and checks that
 
 `tools/shell-trial/run.sh` has the live model use the `shell` tool in a container that holds the harness, ordinary
 development tools and nothing of the host's; of the host it reaches the model server alone. Each case sets up a folder, asks in a
-person's words and is judged by what is left behind: a bug to fix, a program to write, an error in the middle of a long
-output, a missing command, a long test run, a server to start and stop, a question about a repository, and a refusal.
+person's words and is judged by what is left behind and what the reply says. The cases stand in five levels, from a single command to a
+longer piece of work, and `--check` proves them with no model: each fails untouched and passes with a solution.

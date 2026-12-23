@@ -84,8 +84,9 @@ internal static class ToolKinds
 /// </para>
 /// <para>
 /// A tool that stands for every action, a shell, is mutating whatever it runs, so none of the counts above sees it going round
-/// in circles. Its calls are held to one of their own: how many in a row were each made before in the turn with the
-/// same result, times printed in it aside. A call or a result not seen yet, and a change by another tool, start it over.
+/// in circles. Its calls are held to one of their own: how many in a row brought nothing new, each answering what the turn had seen
+/// before, times printed in it aside. A short answer, which a change gives as often as a look, is nothing new only for a call
+/// made before. A new answer, and a change by another tool, start it over.
 /// </para>
 /// <para>
 /// Hard stops are off for a turn a person follows, as for one a person attends in Hermes; warnings never stop a call.
@@ -99,6 +100,7 @@ internal sealed partial class ToolLoopGuard
     private const int MaxCyclePeriod = 4;
     private const int CycleHistory = 64;
     internal const int StubMinChars = 512;
+    private const int NewsMinChars = 80;
     private const int ArgsPreviewChars = 120;
 
     private readonly ToolLoopOptions _options;
@@ -111,6 +113,7 @@ internal sealed partial class ToolLoopGuard
     private readonly Dictionary<string, (string Hash, int Count)> _noProgress = new(StringComparer.Ordinal);
 
     private readonly Dictionary<string, HashSet<string>> _seen = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _answers = new(StringComparer.Ordinal);
     private int _nothingNew;
 
     private string? _streakSignature;
@@ -141,9 +144,10 @@ internal sealed partial class ToolLoopGuard
         var signature = Signature(call);
         var exact = _progressSinceFailure.GetValueOrDefault(signature) ? 0 : _exactFailures.GetValueOrDefault(signature);
 
-        if (_nothingNew >= _options.NothingNewBlockAfter && _seen.ContainsKey(signature))
+        if ((_nothingNew >= _options.NothingNewBlockAfter && _seen.ContainsKey(signature))
+            || (_nothingNew >= _options.NothingNewEndAfter && _traits(tool).General))
             return Decide(HardStop ? LoopAction.Block : LoopAction.Close, "nothing_new_close", tool, _nothingNew,
-                $"{tool} was not run again: the last {_nothingNew} calls were all made before, with the same results. "
+                $"{tool} was not run: the last {_nothingNew} calls brought nothing new. "
                 + "Answer the person now: what you found, what you tried, and what is still not done.");
 
         // Without hard stops a repeat that can only come out the same is still not run: the model answers instead.
@@ -233,11 +237,16 @@ internal sealed partial class ToolLoopGuard
         {
             if (!_seen.TryGetValue(signature, out var results))
                 _seen[signature] = results = new HashSet<string>(StringComparer.Ordinal);
-            _nothingNew = results.Add(Hash(Duration().Replace(result, ""))) ? 0 : _nothingNew + 1;
+            var told = Duration().Replace(result, "");
+            var hashed = Hash(told);
+            var known = !results.Add(hashed);
+            known |= !_answers.Add(hashed) && told.Length >= NewsMinChars;
+            _nothingNew = known ? _nothingNew + 1 : 0;
             if (_options.WarningsEnabled && _nothingNew >= _options.NothingNewWarnAfter)
                 return Decide(LoopAction.Warn, "nothing_new_warning", tool, _nothingNew,
-                    $"The last {_nothingNew} calls of {tool} were all made before and returned the same. Running them again changes nothing. "
-                    + "If you know what to change, change it now; otherwise try something you have not run, or tell the person where you are stuck.");
+                    $"The last {_nothingNew} calls of {tool} brought nothing new: each returned what you had already seen. More variations will not help. "
+                    + "Read those results again. If you know what to change, change it now; otherwise use a different program or approach, "
+                    + "or tell the person where you are stuck.");
         }
         else if (traits.Mutating)
         {

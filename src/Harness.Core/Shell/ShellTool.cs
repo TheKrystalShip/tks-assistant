@@ -17,8 +17,20 @@ public static class ShellTool
     /// <summary>How a conversation offers to allow every command.</summary>
     public const string RuleTitle = "Run commands";
 
-    /// <summary>What a file tool adds when it is given a path it does not reach: the shell does.</summary>
-    public const string Elsewhere = "These are this tool's own folders: a path of the machine is read, searched and changed with shell (ls, cat, grep, sed).";
+    /// <summary>What a file tool says of a path it does not reach: the command that does the same.</summary>
+    public static string Elsewhere(string tool, string path) => $"{tool} cannot open {path}. Use {Name}: " + tool switch
+    {
+        "read" => Directory.Exists(path) ? $"ls {path}" : $"cat {path}",
+        "grep" => $"grep -rn PATTERN {path}",
+        "glob" => $"find {path} -name PATTERN",
+        "edit" => $"change {path} with sed or a short script",
+        _ => $"write {path} with cat > {path} <<'EOF'",
+    };
+
+    /// <summary>What a monitor of the shell is answered: a command needs none.</summary>
+    public const string NeedsNoMonitor =
+        "No monitor is needed, so none was made: you are woken with a background command's result when it ends. "
+        + "Tell the person you will report back, and end your reply.";
 
     /// <summary>Whether the harness runs <paramref name="tool"/> as the shell.</summary>
     public static bool Handles(Tool tool) => tool.Name == Name;
@@ -28,23 +40,22 @@ public static class ShellTool
         new Tool(Name),
         string.Join(
             '\n',
-            $"Runs a bash command on this Linux machine, in {options.WorkingDirectory}, and returns what it printed and its exit code.",
-            "- Every call is a new shell in that folder: a cd or a variable does not last. Join steps with &&.",
-            "- It has no input to type into: pass flags such as -y to a command that asks.",
-            "- To read, search or change files that read, grep and edit reach, use those tools.",
-            "- Long output is shown by its start and its end; the result names the file that holds all of it.",
-            $"- A command still running after {Length(options.ForegroundWait)} goes on in the background. You are told when it ends, "
-            + "with its output: never poll, sleep or start it again.",
-            "- What a command leaves running ends with it: start a server with background."),
+            "Runs a bash command on this computer and returns its output and exit code.",
+            "- It runs in the working directory. cd changes that for later commands too; variables are not kept.",
+            "- Nobody can type into a command. Use flags such as -y.",
+            "- Long output is cut in the middle. The result names the file with all of it.",
+            $"- After {Words(options.ForegroundWait)} a command continues in the background. For a server, set background to true; do not use &.",
+            "- When a background command ends, you are woken with its result. Do not wait for it or check on it.",
+            "- To stop a background command, run: stop <id>"),
         $$"""
         {
           "type": "object",
           "properties": {
-            "command": { "type": "string", "description": "The command line to run." },
-            "background": { "type": "boolean", "description": "true answers at once and leaves the command running: a server, or long work beside other work. Default false." },
-            "timeout": { "type": "integer", "description": "Seconds after which the command is stopped. Default and most: {{(int)options.MaxTimeout.TotalSeconds}}." },
-            "stop": { "type": "string", "description": "The id of a background command to stop, such as sh_1a2b3c4d, given without command." }
-          }
+            "command": { "type": "string", "description": "The bash command to run." },
+            "background": { "type": "boolean", "description": "Start it in the background and return at once. For servers and long jobs." },
+            "timeout": { "type": "integer", "description": "Stop the command after this many seconds. Default and maximum: {{(int)options.MaxTimeout.TotalSeconds}}." }
+          },
+          "required": ["command"]
         }
         """)
         with { Title = "{command}", Kind = ToolClasses.Write, General = true, ResultLimit = options.ResultChars + 4000 };
@@ -54,11 +65,34 @@ public static class ShellTool
         string.Join(
             '\n',
             waited is { } time
-                ? $"The command is still running after {Length(time)} and goes on in the background (id: {id})."
-                : $"The command runs in the background (id: {id}).",
-            $"You will receive a <background-result kind=\"shell\"> message when it ends. What it prints goes to {output}.",
-            "DO NOT sleep, poll or start it again. Work on something else, or tell the user what is running and end your response.",
-            $"To stop it, call {Name} with {{\"stop\": \"{id}\"}} and no command.");
+                ? $"Still running after {Words(time)}, so it continues in the background as {id}."
+                : $"Running in the background as {id}.",
+            "You will be woken with its result when it ends; the person does not need to ask.",
+            "Do not wait, check on it or run it again. Do other work, or tell the person you will report back and end your reply.",
+            $"Output so far: {output}",
+            $"To stop it, run: stop {id}");
+
+    /// <summary>What opens a report, before the output.</summary>
+    public static string Ended(string id) =>
+        $"The background command {id} has ended. Tell the person the result, or continue the work it was for.";
+
+    /// <summary>What opens the report of a command the harness's own end took with it.</summary>
+    public static string CutOff(string id) =>
+        $"The background command {id} did not finish: the assistant's service restarted and the command was stopped. "
+        + "Run it again if its result is still needed, or tell the person.";
+
+    /// <summary>
+    /// What the model is told of the machine before the conversation: where its commands run. The working directory of the
+    /// moment, once a command changed it, is in that command's result and in the reminder.
+    /// </summary>
+    public static string EnvironmentBlock(ShellOptions options)
+    {
+        var directory = options.WorkingDirectory;
+        var git = false;
+        for (var at = new DirectoryInfo(directory); at is not null && !git; at = at.Parent)
+            git = Path.Exists(Path.Combine(at.FullName, ".git"));
+        return $"<environment>\nWorking directory: {directory}\nGit repository: {(git ? "yes" : "no")}\nSystem: Linux, bash\n</environment>";
+    }
 
     /// <summary>The report of a background command, in the form a sub-agent's has.</summary>
     public static string Report(string id, string state, string command, string body) =>
@@ -71,7 +105,15 @@ public static class ShellTool
         return line.Length <= 120 ? line : line[..117] + "...";
     }
 
-    /// <summary>A length of time in words: <c>45 s</c>, <c>2 min</c>, <c>1 h</c>.</summary>
+    /// <summary>A length of time as the model reads it: <c>12.3 seconds</c>, <c>2 minutes</c>, <c>1 hour</c>.</summary>
+    public static string Words(TimeSpan time)
+    {
+        var (value, unit) = time.TotalSeconds < 60 ? (time.TotalSeconds, "second") : time.TotalMinutes < 60 ? (time.TotalMinutes, "minute") : (time.TotalHours, "hour");
+        var number = value.ToString("0.#", CultureInfo.InvariantCulture);
+        return $"{number} {unit}{(number == "1" ? "" : "s")}";
+    }
+
+    /// <summary>A length of time as a surface shows it: <c>45 s</c>, <c>2 min</c>, <c>1 h</c>.</summary>
     public static string Length(TimeSpan time) =>
         time.TotalSeconds < 60 ? time.TotalSeconds.ToString("0.#", CultureInfo.InvariantCulture) + " s"
         : time.TotalMinutes < 60 ? time.TotalMinutes.ToString("0.#", CultureInfo.InvariantCulture) + " min"
@@ -84,7 +126,6 @@ internal sealed record ShellArgs
     public string? Command { get; init; }
     public bool? Background { get; init; }
     public int? Timeout { get; init; }
-    public string? Stop { get; init; }
 }
 
 /// <summary>

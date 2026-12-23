@@ -1162,6 +1162,8 @@ internal sealed class TurnManager : IDisposable
         var scope = new SubagentScope(
             turn.Plugin, request.Person.Subject, request.Person.DisplayName, request.ConversationId, registered.Hash, zone.Id,
             turn.Attended, Subagents is not null && await Subagents.IsSubagentAsync(turn.Plugin, conversation, token));
+        if (prompt.Tools.Any(t => t.Name == BaseTools.Shell) && Shell?.ChangedDirectory(scope) is { } directory)
+            reminder = reminder.Replace("</system-reminder>", $"Working directory: {directory}\n</system-reminder>", StringComparison.Ordinal);
         var baseTools = new BaseToolHost(
             turn.Plugin, registered.Profile, request.Person.Subject, request.ConversationId, _memories, _memoryOptions,
             _personStore, _person, _personLimits, _fetcher, _search, skills, deferred, _options,
@@ -1248,7 +1250,8 @@ internal sealed class TurnManager : IDisposable
                 turn.Id, turn.Plugin, check.Name, fault.Detail ?? "a fault", resolution),
             _options.DeferredLookCheck,
             Monitors is { } monitors && prompt.Tools.Any(t => t.Name == TheKrystalShip.Harness.Monitors.MonitorTool.Name)
-                ? () => monitors.Standing(turn.Plugin, request.Person.Subject, request.ConversationId)
+                // A command in the background brings the assistant back as a monitor does, so a promise to report is backed by it.
+                ? () => monitors.Standing(turn.Plugin, request.Person.Subject, request.ConversationId) || Shell?.WillReport(scope) == true
                 : null);
 
         // The ledger the figures check reads is opened here, in the flow the loop runs on.

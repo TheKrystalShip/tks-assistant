@@ -527,6 +527,26 @@ public class LoopGuardTests
     }
 
     [Fact]
+    public void Ever_other_commands_with_the_answer_already_seen_bring_nothing_new_and_are_ended()
+    {
+        var guard = Guard();
+        var answer = new string('-', 90) + " Ran 0 tests";
+        var actions = Enumerable.Range(0, 13).Select(i => guard.AfterCall(Run($"variation {i}"), answer, failed: false).Action).ToList();
+
+        actions[3].Should().Be(LoopAction.Allow);
+        actions[4].Should().Be(LoopAction.Warn);
+        guard.BeforeCall(Run("variation 14")).Action.Should().Be(LoopAction.Close);
+    }
+
+    [Fact]
+    public void Changes_that_say_nothing_are_each_new()
+    {
+        var guard = Guard();
+        for (var i = 0; i < 20; i++)
+            guard.AfterCall(Run($"sed {i}"), "(no output) Exit code: 0", failed: false).Action.Should().Be(LoopAction.Allow);
+    }
+
+    [Fact]
     public void How_long_a_run_took_is_nothing_new()
     {
         var guard = Guard();

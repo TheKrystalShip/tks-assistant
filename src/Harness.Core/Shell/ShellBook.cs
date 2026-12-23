@@ -17,7 +17,8 @@ namespace TheKrystalShip.Harness.Shell;
 /// <summary>
 /// Runs the <c>shell</c> tool's commands. A command its call waits for ends with the turn; one in the background belongs to
 /// its conversation and, when it ends, puts a report in that conversation's inbox, which wakes it when no turn runs. What a
-/// command prints is a file in the state directory's <c>shell</c> folder.
+/// command prints is a file in the conversation's folder under the state directory's <c>shell</c>, which the file tools read, and
+/// beside it stands the folder the conversation's next command starts in.
 /// </summary>
 internal sealed partial class ShellBook : IDisposable
 {
@@ -61,13 +62,12 @@ internal sealed partial class ShellBook : IDisposable
         if (!_options.Offered || !Directory.Exists(_folder))
             return;
 
-        foreach (var path in Directory.EnumerateFiles(_folder, "*.json"))
+        foreach (var path in Directory.EnumerateFiles(_folder, "*.json", SearchOption.AllDirectories))
         {
             try
             {
                 if (JsonSerializer.Deserialize(File.ReadAllText(path), ShellJson.Default.ShellRecord) is { } record)
-                    Tell(record, "cut-off", "The assistant's service stopped while this command ran, and the command with it. What it had printed:\n"
-                        + Shown(OutputOf(record.Id)));
+                    Tell(record, "cut-off", ShellTool.CutOff(record.Id) + "\n" + Shown(Path.ChangeExtension(path, ".log")));
                 File.Delete(path);
             }
             catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
@@ -77,7 +77,7 @@ internal sealed partial class ShellBook : IDisposable
         }
 
         var before = DateTime.UtcNow - _options.KeepOutput;
-        foreach (var old in new DirectoryInfo(_folder).EnumerateFiles("*.log").Where(f => f.LastWriteTimeUtc < before))
+        foreach (var old in new DirectoryInfo(_folder).EnumerateFiles("*.log", SearchOption.AllDirectories).Where(f => f.LastWriteTimeUtc < before))
             old.Delete();
     }
 
@@ -96,14 +96,12 @@ internal sealed partial class ShellBook : IDisposable
         }
 
         var command = args?.Command?.Trim() ?? "";
-        var stop = args?.Stop?.Trim() ?? "";
-        // An id is never a program's, so stopping one written as a command is the stop it means.
-        if (StopAsCommand().Match(command) is { Success: true } written)
-            (command, stop) = ("", written.Groups[1].Value);
         if (command.Length == 0)
-            return stop.Length > 0 ? await StopAsync(stop, scope) : Failed("command is required: the command line to run.");
+            return Failed("command is missing: give the bash command to run.");
+        if (StopCommand().Match(command) is { Success: true } stop)
+            return await StopAsync(stop.Groups[1].Value, scope);
         if (args!.Timeout is <= 0)
-            return Failed("timeout is a number of seconds, 1 or more.");
+            return Failed("timeout must be a number of seconds, 1 or more.");
 
         if (_options.Ask && await session.AskAsync(AskFor(command), cancellationToken) == PermissionReplies.Reject)
             return Failed("The person did not allow it, so nothing was run.");
@@ -111,7 +109,11 @@ internal sealed partial class ShellBook : IDisposable
 
         var timeout = args.Timeout is { } seconds && seconds < _options.MaxTimeout.TotalSeconds ? TimeSpan.FromSeconds(seconds) : _options.MaxTimeout;
         var background = args.Background == true;
+        // A command in the background that puts itself in the background ends at once, and what it started with it.
+        if (background)
+            command = TrailingAmpersand().Replace(command, "");
         var id = "sh_" + Guid.NewGuid().ToString("N")[..8];
+        var directory = DirectoryOf(scope, out var gone);
         Running running;
         lock (_admit)
         {
@@ -121,16 +123,16 @@ internal sealed partial class ShellBook : IDisposable
                 return Failed(full);
             try
             {
-                Directory.CreateDirectory(_folder);
+                Directory.CreateDirectory(FolderOf(scope));
                 running = new Running(
                     new ShellRecord(
                         id, scope.Plugin, scope.Subject, scope.DisplayName, scope.ConversationId, scope.ProfileHash, scope.Zone, scope.Attended,
                         command, _clock.GetUtcNow()),
-                    ShellProcess.Start(id, command, _options.WorkingDirectory, OutputOf(id), timeout, _options.MaxOutputBytes));
+                    ShellProcess.Start(id, command, directory, Path.Combine(FolderOf(scope), id + ".log"), timeout, _options.MaxOutputBytes));
             }
             catch (Exception ex)
             {
-                return Failed($"The command could not be started: {ex.Message}");
+                return Failed($"The command could not start: {ex.Message}");
             }
             _running[id] = running;
         }
@@ -173,8 +175,64 @@ internal sealed partial class ShellBook : IDisposable
 
         _running.TryRemove(id, out _);
         var (end, code) = await ended;
-        return ResultOf(running, end, code);
+        var state = running.Process.TakeState();
+        var result = ResultOf(running, end, code, state?.Pipe);
+        var now = state?.Directory ?? directory;
+        if (now != directory || gone is not null)
+        {
+            await File.WriteAllTextAsync(Path.Combine(FolderOf(scope), "directory"), now, CancellationToken.None);
+            result = result with { Text = $"{result.Text}\n{(gone is null ? "" : $"{gone} no longer exists. ")}Working directory: {now}" };
+        }
+        return result;
     }
+
+    /// <summary>The folder the conversation's next command starts in, when a command changed it; null while it is the host's.</summary>
+    public string? ChangedDirectory(SubagentScope scope) =>
+        DirectoryOf(scope, out _) is var directory && directory != _options.WorkingDirectory ? directory : null;
+
+    /// <summary>What the conversation's commands printed, as the file tools read it; null while none has.</summary>
+    public IFileMount? OutputMount(SubagentScope scope)
+    {
+        var folder = FolderOf(scope);
+        return !Directory.Exists(folder)
+            ? null
+            : new TextMount(folder, "all that this conversation's commands printed, a file for each", async cancellationToken =>
+            {
+                var files = new List<TextFile>();
+                foreach (var file in new DirectoryInfo(folder).EnumerateFiles("*.log").OrderByDescending(f => f.LastWriteTimeUtc))
+                    files.Add(file.Length > ReadableBytes
+                        ? new TextFile(file.Name, null, file.Length, NotText: $"larger than read opens ({FileShape.Bytes(file.Length)}): use tail, sed -n or grep in {ShellTool.Name}")
+                        : new TextFile(file.Name, await ShellOutput.WholeAsync(file.FullName, cancellationToken), file.Length));
+                return files;
+            });
+    }
+
+    private const long ReadableBytes = 8 * 1024 * 1024;
+
+    // A conversation's own folder, so one conversation's file tools never list another's.
+    private string FolderOf(SubagentScope scope) => Path.Combine(
+        _folder, Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes($"{scope.Plugin}\n{scope.Subject}\n{scope.ConversationId}")))[..12]);
+
+    // Where the conversation's commands start: where the last one left it, or the host's folder when that is gone.
+    private string DirectoryOf(SubagentScope scope, out string? gone)
+    {
+        gone = null;
+        var path = Path.Combine(FolderOf(scope), "directory");
+        if (!File.Exists(path))
+            return _options.WorkingDirectory;
+        var directory = File.ReadAllText(path);
+        if (Directory.Exists(directory))
+            return directory;
+        gone = directory;
+        return _options.WorkingDirectory;
+    }
+
+    /// <summary>Whether a background command of the conversation will wake it when it ends.</summary>
+    public bool WillReport(SubagentScope scope) => BackgroundOf(scope).Any(r => !r.Quiet);
+
+    /// <summary>Whether any command runs or waits to be reported.</summary>
+    internal bool Busy => !_running.IsEmpty;
 
     /// <summary>Stops every command of <paramref name="plugin"/>, or of one of its conversations, telling nobody.</summary>
     public void StopAll(string plugin, string? subject = null, string? conversationId = null)
@@ -196,9 +254,7 @@ internal sealed partial class ShellBook : IDisposable
             running.Process.Kill();
     }
 
-    private string OutputOf(string id) => Path.Combine(_folder, id + ".log");
-
-    private string RecordOf(string id) => Path.Combine(_folder, id + ".json");
+    private static string RecordOf(Running running) => Path.ChangeExtension(running.Process.Output, ".json");
 
     private static PermissionAskPost AskFor(string command) => new()
     {
@@ -218,7 +274,7 @@ internal sealed partial class ShellBook : IDisposable
         var mine = BackgroundOf(scope).ToList();
         return mine.Count < _options.MaxBackground
             ? null
-            : $"{mine.Count} commands already run in the background, which is the most. Stop one first:\n" + Listed(mine);
+            : $"{mine.Count} background commands are already running, which is the maximum. Stop one first:\n" + Listed(mine);
     }
 
     private static string Listed(IEnumerable<Running> commands) =>
@@ -228,7 +284,7 @@ internal sealed partial class ShellBook : IDisposable
     private void LeaveRunning(Running running)
     {
         running.Background = true;
-        File.WriteAllText(RecordOf(running.Record.Id), JsonSerializer.Serialize(running.Record, ShellJson.Default.ShellRecord));
+        File.WriteAllText(RecordOf(running), JsonSerializer.Serialize(running.Record, ShellJson.Default.ShellRecord));
         _ = ReportAsync(running);
     }
 
@@ -239,12 +295,13 @@ internal sealed partial class ShellBook : IDisposable
             var (end, code) = await running.Process.Ended;
             if (_disposed)
                 return;
-            if (!running.Quiet)
+            if (!running.Quiet && !running.Process.StoppedByCommand)
             {
-                var result = ResultOf(running, end, code);
-                Tell(running.Record, end == ShellEnd.Exited ? "completed" : "stopped", result.Text);
+                var result = ResultOf(running, end, code, running.Process.TakeState()?.Pipe);
+                Tell(running.Record, end == ShellEnd.Exited ? "completed" : "stopped", $"{ShellTool.Ended(running.Record.Id)}\n{result.Text}");
             }
-            File.Delete(RecordOf(running.Record.Id));
+            File.Delete(RecordOf(running));
+            File.Delete(Path.ChangeExtension(running.Process.Output, ".stopped"));
         }
         catch (Exception ex)
         {
@@ -268,15 +325,15 @@ internal sealed partial class ShellBook : IDisposable
         var mine = BackgroundOf(scope).ToList();
         if (mine.FirstOrDefault(r => r.Record.Id == id) is not { } running)
             return Failed(mine.Count == 0
-                ? $"No command {id} runs in the background: it has ended, and its report says how."
-                : $"No command {id} runs in the background. These do:\n" + Listed(mine));
+                ? $"{id} is not running. Its result was already sent to you."
+                : $"{id} is not running. These are:\n" + Listed(mine));
 
         running.Quiet = true;
         running.Process.Stop();
         await running.Process.Ended;
         return new ToolResultPost
         {
-            Text = $"Stopped {id}. What it had printed:\n{Shown(running.Process.Output)}",
+            Text = $"Stopped {id}. Its output:\n{Shown(running.Process.Output)}",
             Outcome = "stopped",
         };
     }
@@ -287,22 +344,22 @@ internal sealed partial class ShellBook : IDisposable
         Outcome = "running in the background",
     };
 
-    // A command that failed is an answer and no failure of the tool: what it changed before it failed stands.
-    private ToolResultPost ResultOf(Running running, ShellEnd end, int code)
+    // A command that failed or was stopped is an answer and no failure of the tool: it ran, and what it changed stands.
+    private ToolResultPost ResultOf(Running running, ShellEnd end, int code, IReadOnlyList<int>? pipe)
     {
         var ran = ShellTool.Length(running.Process.Elapsed);
+        var time = ShellTool.Words(running.Process.Elapsed);
         var how = end switch
         {
-            ShellEnd.TimedOut => $"Stopped: its time ran out after {ran}. What it had done by then stands.",
-            ShellEnd.TooMuchOutput => $"Stopped after {ran}: it printed more than a command may ({_options.MaxOutputBytes / (1024 * 1024)} MB).",
-            ShellEnd.Stopped => $"Stopped after {ran}.",
-            _ => $"Exit code: {code}",
+            ShellEnd.TimedOut => $"Stopped after {time}, its time limit. Anything it did before that remains.",
+            ShellEnd.TooMuchOutput => $"Stopped after {time}: it printed more than {_options.MaxOutputBytes / (1024 * 1024)} MB. Anything it did before that remains.",
+            ShellEnd.Stopped => $"Stopped after {time}. Anything it did before that remains.",
+            _ => ShellExit.Line(running.Record.Command, code, pipe),
         };
         return new ToolResultPost
         {
             Text = $"{Shown(running.Process.Output)}\n{how}",
             Outcome = end == ShellEnd.Exited ? $"exit {code}, {ran}" : $"stopped after {ran}",
-            IsError = end != ShellEnd.Exited,
         };
     }
 
@@ -313,7 +370,10 @@ internal sealed partial class ShellBook : IDisposable
     }
 
     [GeneratedRegex(@"^(?:stop|kill)\s+(sh_[0-9a-f]{8})$")]
-    private static partial Regex StopAsCommand();
+    private static partial Regex StopCommand();
 
-    private static ToolResultPost Failed(string message) => new() { Text = "Error: " + message, IsError = true };
+    [GeneratedRegex(@"(?<![&>])\s*&\s*$")]
+    private static partial Regex TrailingAmpersand();
+
+    private static ToolResultPost Failed(string message) => new() { Text = message, IsError = true };
 }

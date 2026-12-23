@@ -62,24 +62,77 @@ internal sealed partial class ShellProcess
 
     private readonly byte[] _mark;
 
+    // Runs the command where it can change the shell's own folder, and writes that folder and how each command of the last pipe
+    // ended beside the output. On one line, so bash counts the command's own lines from 1.
+    private const string Wrapper =
+        "__tks_command=$(<\"$1\") __tks_base=$2 __tks_state=$2.state; rm -f -- \"$1\"; set --; echo $$ >\"$__tks_base.pid\"; "
+        // "stop <id>" within a longer command: the harness reads the mark and reports nothing of what the model stopped itself.
+        + "stop() { case $1 in sh_*) local b=${__tks_base%/*}/$1; if [ -e \"$b.pid\" ]; then : >\"$b.stopped\"; "
+        + "kill -TERM -- -$(<\"$b.pid\") 2>/dev/null; echo \"Stopped $1.\"; else echo \"$1 is not running.\"; fi;; *) command stop \"$@\";; esac; }; "
+        + "trap '__tks_last=$?; { pwd; echo \"${__tks_pipe[*]}\"; } 2>/dev/null >\"$__tks_state\"; exit $__tks_last' EXIT; "
+        + "eval \"$__tks_command\"$'\\n__tks_code=$? __tks_pipe=(\"${PIPESTATUS[@]}\")'; exit ${__tks_code:-$?}";
+
+    private static string StateOf(string output) => Path.ChangeExtension(output, ".state");
+
+    private static string CommandOf(string output) => Path.ChangeExtension(output, ".sh");
+
+    /// <summary>Whether another command of the conversation stopped this one with <c>stop</c>.</summary>
+    public bool StoppedByCommand => File.Exists(Path.ChangeExtension(Output, ".stopped"));
+
+    // What stood beside the output while the command ran.
+    private void Tidy()
+    {
+        foreach (var extension in new[] { ".pid", ".sh" })
+            File.Delete(Path.ChangeExtension(Output, extension));
+    }
+
+    /// <summary>
+    /// The folder the command ended in and how each command of its last pipe ended; null when it ended without saying, as one
+    /// that was stopped does. Read once.
+    /// </summary>
+    public (string Directory, IReadOnlyList<int> Pipe)? TakeState()
+    {
+        var path = StateOf(Output);
+        try
+        {
+            var lines = File.ReadAllLines(path);
+            File.Delete(path);
+            return lines.Length < 2
+                ? null
+                : (lines[0], [.. lines[1].Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(n => int.Parse(n, System.Globalization.CultureInfo.InvariantCulture))]);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Starts <paramref name="command"/> in <paramref name="directory"/>.</summary>
     /// <exception cref="Exception">The process could not be started.</exception>
     public static ShellProcess Start(string id, string command, string directory, string output, TimeSpan timeout, long maxBytes)
     {
-        var start = new ProcessStartInfo("setsid")
+        var start = new ProcessStartInfo("env")
         {
             WorkingDirectory = directory,
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
             UseShellExecute = false,
         };
+        // A service ignores SIGPIPE and its children with it, and bash cannot take that back: "seq 9 | head -1" would then end in
+        // an error of seq's.
+        start.ArgumentList.Add("--default-signal=PIPE");
+        start.ArgumentList.Add("setsid");
         start.ArgumentList.Add("bash");
         start.ArgumentList.Add("-c");
         // One pipe for both streams keeps their order. The command is a bash of its own, so that what bash says of a command
         // it cannot parse is in the output too.
-        start.ArgumentList.Add("exec bash -c \"$1\" 2>&1");
+        start.ArgumentList.Add("exec bash -c \"$1\" bash \"$2\" \"$3\" 2>&1");
         start.ArgumentList.Add("bash");
-        start.ArgumentList.Add(command);
+        start.ArgumentList.Add(Wrapper);
+        // The command is read from a file and is in no process's arguments: "pkill -f app.py" would find itself there.
+        File.WriteAllText(CommandOf(output), command);
+        start.ArgumentList.Add(CommandOf(output));
+        start.ArgumentList.Add(Path.ChangeExtension(output, null));
 
         // The harness's own settings, its model server's key among them, are named Section__Key and stay with it.
         foreach (var name in start.Environment.Keys.Where(k => k.Contains("__", StringComparison.Ordinal)).ToList())
@@ -87,6 +140,8 @@ internal sealed partial class ShellProcess
         // Nobody is at a terminal: no colours, no pager, no prompt.
         start.Environment["TERM"] = "dumb";
         start.Environment[Mark] = id;
+        // The folder by the name it was given: bash keeps a link's own path only when told it.
+        start.Environment["PWD"] = directory;
         start.Environment["NO_COLOR"] = "1";
         start.Environment["PAGER"] = "cat";
         start.Environment["GIT_PAGER"] = "cat";
@@ -132,6 +187,7 @@ internal sealed partial class ShellProcess
         await _process.WaitForExitAsync(CancellationToken.None);
         // A process of another account may hold the pipe open for good, so the wait is bounded.
         await Task.WhenAny(pump, Task.Delay(Grace));
+        Tidy();
         var code = _process.ExitCode;
         _process.Dispose();
         await Task.WhenAny(pump, Task.Delay(Grace));

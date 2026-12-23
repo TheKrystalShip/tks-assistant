@@ -160,11 +160,14 @@ public class ToolLoopOptions
     public int NoProgressBlockAfter { get; set; } = 5;
 
     /// <summary>
-    /// This many calls in a row of a tool that stands for every action (<see cref="Models.LlmToolDefinition.General"/>), each made
-    /// before with the same result, draw a note.
+    /// This many calls in a row of a tool that stands for every action (<see cref="Models.LlmToolDefinition.General"/>), each answering
+    /// what the turn had seen before, draw a note.
     /// </summary>
     public int NothingNewWarnAfter { get; set; } = 4;
 
-    /// <summary>After this many such calls in a row another of them is not run, and the model answers with what it has.</summary>
+    /// <summary>After this many such calls in a row one made before is not run, and the model answers with what it has.</summary>
     public int NothingNewBlockAfter { get; set; } = 8;
+
+    /// <summary>After this many in a row no call of the tool is run, made before or not.</summary>
+    public int NothingNewEndAfter { get; set; } = 12;
 }

@@ -31,6 +31,14 @@ internal static partial class ShellOutput
         return Join(head, tail, CountLines(file), limit, path);
     }
 
+    /// <summary>All of the output in <paramref name="path"/>, terminal codes left out.</summary>
+    public static async Task<string> WholeAsync(string path, CancellationToken cancellationToken)
+    {
+        await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        using var reader = new StreamReader(file, Encoding.UTF8);
+        return Clean(await reader.ReadToEndAsync(cancellationToken));
+    }
+
     /// <summary>The last line with anything on it in a piece of output, short enough for a progress line.</summary>
     public static string LastLineOf(ReadOnlySpan<byte> piece)
     {
@@ -52,7 +60,7 @@ internal static partial class ShellOutput
 
         var left = lines - Lines(head) - Lines(tail);
         var between = left > 0 ? $"{left} of {lines} lines left out" : "the middle left out";
-        return $"{head}\n\n[... {between}; all of it is in {path}: use tail, sed -n or grep on that file ...]\n\n{tail}";
+        return $"{head}\n\n[... {between}. All of it is in {path}: open it with read, or search it with grep ...]\n\n{tail}";
     }
 
     private static string ReadAt(FileStream file, long offset, int count)

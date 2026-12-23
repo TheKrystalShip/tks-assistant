@@ -38,7 +38,7 @@ public sealed class ShellOptions
 
     /// <summary>The folder commands start in, whole.</summary>
     public string WorkingDirectory =>
-        Path.GetFullPath(string.IsNullOrWhiteSpace(Directory) ? Environment.CurrentDirectory : Directory);
+        Path.TrimEndingDirectorySeparator(Path.GetFullPath(string.IsNullOrWhiteSpace(Directory) ? Environment.CurrentDirectory : Directory));
 
     /// <summary>Whether the tool is offered: switched on, on a system it knows how to end a command's processes on.</summary>
     public bool Offered => Enabled && OperatingSystem.IsLinux();

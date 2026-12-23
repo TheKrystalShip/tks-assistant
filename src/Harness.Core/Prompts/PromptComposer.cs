@@ -45,7 +45,7 @@ public sealed record PromptParts(int Base, int Product, int Skills);
 /// </summary>
 /// <remarks>
 /// <para>
-/// The system prompt is the model profile's base prompt, then the plugin's appendix wrapped in
+/// The system prompt is the model profile's base prompt, then the environment of an agent with a shell, then the plugin's appendix wrapped in
 /// <c>&lt;plugin name="..."&gt;</c>, then the skills catalog of the profile's skills and the harness's, separated by
 /// blank lines. Nothing that varies
 /// by turn is in it: the clock, a voice style and a plugin's live blocks travel on the user message
@@ -132,6 +132,9 @@ public sealed class PromptComposer
         if (!memory && spans == 0)
             _logger.LogWarning("The base prompt {File} marks no wording about the memory, so {Agent} without memory reads all of it", file, profile.Id);
         var prompt = new StringBuilder(basePrompt).Append("\n\n").Append(SteerMarker.Note);
+        // An agent with a shell is told where its commands run, as the open harnesses tell theirs.
+        if (_baseTools.For(profile).Any(t => t.Name == BaseTools.Shell))
+            prompt.Append("\n\n").Append(Shell.ShellTool.EnvironmentBlock(_options.Shell));
 
         var baseLength = prompt.Length;
         var appendix = profile.PromptAppendix.Trim();

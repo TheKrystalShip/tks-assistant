@@ -153,11 +153,13 @@ public static class FileTools
     /// <param name="call">The call.</param>
     /// <param name="mounts">The mounts the tools reach.</param>
     /// <param name="cancellationToken">Ends the call.</param>
-    /// <param name="elsewhere">How the model reaches a path outside every mount, said when it names one; null when it cannot.</param>
+    /// <param name="elsewhere">
+    /// What is said of a path outside every mount, from the tool and the path, where another tool reaches it; null where none does.
+    /// </param>
     public static async Task<ToolOutput> ExecuteAsync(
-        LlmToolCall call, IReadOnlyList<IFileMount> mounts, CancellationToken cancellationToken, string? elsewhere = null)
+        LlmToolCall call, IReadOnlyList<IFileMount> mounts, CancellationToken cancellationToken, Func<string, string, string>? elsewhere = null)
     {
-        var space = new Space(mounts, elsewhere);
+        var space = new Space(mounts, elsewhere is null ? null : path => elsewhere(call.Name.Name, path));
         try
         {
             return call.Name.Name switch
@@ -537,7 +539,7 @@ public static class FileTools
         : value;
 
     /// <summary>The mounts of a call, and where a path stands among them.</summary>
-    private sealed class Space(IReadOnlyList<IFileMount> mounts, string? elsewhere = null)
+    private sealed class Space(IReadOnlyList<IFileMount> mounts, Func<string, string>? elsewhere = null)
     {
         public IReadOnlyList<IFileMount> Mounts { get; } = [.. mounts.OrderBy(m => m.Path, StringComparer.Ordinal)];
 
@@ -565,9 +567,10 @@ public static class FileTools
             "/\n" + string.Join('\n', Mounts.Select(m => $"{m.Path}/  {m.About}{(m.Writable ? "" : " (read-only)")}"));
 
         public string Outside(string path) =>
-            $"{(string.IsNullOrWhiteSpace(path) ? "That path" : path.Trim())} is outside every mount. "
-            + $"The files are under {Join(Mounts.Select(m => m.Path).ToList())}; read / lists them."
-            + (elsewhere is null ? "" : " " + elsewhere);
+            elsewhere is not null && !string.IsNullOrWhiteSpace(path)
+                ? elsewhere(path.Trim())
+                : $"{(string.IsNullOrWhiteSpace(path) ? "That path" : path.Trim())} is outside every mount. "
+                  + $"The files are under {Join(Mounts.Select(m => m.Path).ToList())}; read / lists them.";
 
         /// <summary><paramref name="raw"/> as an absolute path with <c>.</c> and <c>..</c> resolved; null when it climbs above <c>/</c>.</summary>
         private static string? Normalize(string raw)
