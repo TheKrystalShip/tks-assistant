@@ -9432,7 +9432,7 @@
           },
           "source": {
             "type": "string",
-            "description": "\u0060clock\u0060, \u0060poll\u0060 (a read tool\u0027s result) or \u0060event\u0060."
+            "description": "\u0060clock\u0060, \u0060poll\u0060 (a read tool\u0027s result), \u0060event\u0060, or \u0060work\u0060 (work a tool began, which the harness follows unasked)."
           },
           "watches": {
             "type": "string",
@@ -9586,7 +9586,7 @@
                 },
                 "source": {
                   "type": "string",
-                  "description": "\u0060clock\u0060, \u0060poll\u0060 (a read tool\u0027s result) or \u0060event\u0060."
+                  "description": "\u0060clock\u0060, \u0060poll\u0060 (a read tool\u0027s result), \u0060event\u0060, or \u0060work\u0060 (work a tool began, which the harness follows unasked)."
                 },
                 "watches": {
                   "type": "string",

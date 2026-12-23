@@ -62,7 +62,8 @@ With `Llm__Lending__Unit` set, the harness is `tks-gpu`'s lending tenant: when o
 nobody uses the assistant, it stops the model server's unit, since only a process that ends returns its video memory,
 and starts it again for the next turn, or once nobody has needed the card for a while
 (`kgsm-docs/systems/assistant/gpu.md`). The assistant is in use while a turn runs, a voice session is open, any request
-is being answered, and for `Llm__Lending__IdleAfter` (10 minutes) after a turn ends.
+is being answered, and for `Llm__Lending__IdleAfter` (1 minute) after a turn a person started ends. A wake nobody started waits for the model
+to come back.
 
 - **The grant.** `setup.sh` renders `harness/polkit/49-tks-assistant-model.rules.in` for the harness's account and that
   one unit, `start` and `stop` alone. Run it after setting or clearing the key. The harness's package ships the rule

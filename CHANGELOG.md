@@ -3,6 +3,24 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 19.8.0, Harness.Native 14.7.0, Llm 37.0.0, Agent.Contracts 14.2.0, Agent.Mcp.Core 1.5.0, Agent.Mcp 3.7.0, Agent.Mcp.Testing 1.3.0: work a tool began wakes the assistant
+
+- **A tool may answer that its work goes on** (`ToolOutcome.WithWork`, `ToolContext.Work`). The harness follows it with the work's
+  own hidden read, as the person, with no model call and no ask, and wakes the conversation as parts end, fail or need the
+  person. The model makes no monitor and never checks.
+- **One wake for everything that ended**, its text read as its turn starts: the whole work as it stands. A wake with nothing left to
+  tell, because the person was told or stopped the work, starts no turn.
+- **How the work stands is beside each message of the person**, so "is it ready?" needs no tool.
+- **A wake for a part that went well may be answered with silence**; an end, a failure or a need of the person may not. No
+  notification is sent for these turns, and a call in one asks the person as in the turn they asked in.
+- **What nobody started does not hold the graphics card.** Only a turn a person started counts toward `Llm:Lending:IdleAfter`,
+  whose default is 1 minute, and a wake waits in the inbox while the model is lent, a monitor's too.
+- `Harness:Monitor:MaxWorkPerPerson` (20). The refusals `nothing-to-tell` and `model-away`. The input source and monitor source `work`.
+- A sub-agent's wake answered with silence is no report to its parent.
+- The conformance kit: `Work`, a case for a server whose tools begin work that goes on; none when it is not given.
+- The suite's runner runs the wakes of followed work in a step of time, and lets the turn before the step end first.
+- **Breaking, Llm:** `IBackendPresence.AttendAsync` takes whether the turn is use of the assistant, and `Returned` says the model is back.
+
 ## TheKrystalShip.Harness 19.7.0, Harness.Native 14.6.2, Llm 36.1.0, Agent.Contracts 14.1.0, Assistant.Front 4.2.1: the language model lends the graphics card
 
 - **The model server is stopped while nobody uses the assistant and other work needs the card**, and started again for the

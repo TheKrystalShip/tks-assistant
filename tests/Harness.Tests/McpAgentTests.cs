@@ -49,6 +49,7 @@ public class McpAgentTests
             ("delete_recipe", ToolClasses.Write),
             ("rename_recipe", ToolClasses.Reversible),
             ("pick_cuisine", ToolClasses.Read),
+            ("import_recipes", ToolClasses.Write),
         ]);
         profile.Tools.Single(t => t.Name == "list_recipes").Title.Should().Be("Recipes about {query}");
         profile.Tools.Select(t => t.Name).Should().NotContain("undo_rename_recipe", "a hidden tool is never offered to the model");

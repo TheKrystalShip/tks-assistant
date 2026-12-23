@@ -13,6 +13,12 @@ public static class MonitorSources
 
     /// <summary>An event type the agent's server offers.</summary>
     public const string Event = "event";
+
+    /// <summary>
+    /// Work one of the agent's tools began, which the harness follows without being asked: <see cref="MonitorRecord.Target"/>
+    /// and <see cref="MonitorRecord.Arguments"/> are the call that reads how it stands, from what the conversation was last told.
+    /// </summary>
+    public const string Work = "work";
 }
 
 /// <summary>When a polled tool's result wakes the conversation, as <see cref="MonitorRecord.On"/> names it.</summary>
@@ -52,6 +58,17 @@ public static class MonitorOutcomes
 /// <param name="Outcome">One of <see cref="MonitorOutcomes"/>.</param>
 /// <param name="Detail">What a person reads of it.</param>
 public sealed record MonitorRun(DateTimeOffset At, string Outcome, string? Detail);
+
+/// <summary>
+/// News of followed work in front of the model in a turn that has not ended yet. When the turn ends the news is told, and the
+/// work is read from <see cref="Tool"/> and <see cref="Arguments"/> on.
+/// </summary>
+/// <param name="MessageId">The message whose turn shows it.</param>
+/// <param name="Tool">The read that goes on after what is shown.</param>
+/// <param name="Arguments">That read's arguments.</param>
+/// <param name="Tell">Whether it is news the person is to hear.</param>
+/// <param name="Over">Whether the work has ended with it.</param>
+public sealed record WorkShown(string MessageId, string Tool, JsonElement Arguments, bool Tell, bool Over);
 
 /// <summary>
 /// A monitor of a conversation, as the harness keeps it: what it watches (a time, a read tool's result or an event type),
@@ -139,6 +156,15 @@ public sealed record MonitorRecord
 
     /// <summary>How many wakes it has put in its conversation's inbox; <see cref="Runs"/> keeps the latest alone.</summary>
     public int Wakes { get; init; }
+
+    /// <summary>The message id of the latest wake held for followed work.</summary>
+    public string? WakeId { get; init; }
+
+    /// <summary>The news of followed work a turn is telling now; null when none is.</summary>
+    public WorkShown? Shown { get; init; }
+
+    /// <summary>How many turns in a row failed while telling the news that stands.</summary>
+    public int Untold { get; init; }
 
     /// <summary>The event server's cursor after the last read.</summary>
     public string? Cursor { get; init; }

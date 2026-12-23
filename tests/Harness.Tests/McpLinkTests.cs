@@ -160,6 +160,7 @@ public class McpLinkTests
             ("delete_recipe", ToolClasses.Write, false),
             ("rename_recipe", ToolClasses.Reversible, false),
             ("pick_cuisine", ToolClasses.Read, false),
+            ("import_recipes", ToolClasses.Write, false),
         ]);
         tools.Single(t => t.Name == "list_recipes").Description.Should().Contain("recipe book");
         tools.Single(t => t.Name == "list_recipes").Parameters.GetProperty("properties").TryGetProperty("query", out _).Should().BeTrue();

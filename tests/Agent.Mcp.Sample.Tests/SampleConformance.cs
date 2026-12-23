@@ -51,6 +51,14 @@ public class SampleConformance : AgentMcpConformance<Program>
         services => services.GetRequiredService<SampleWorld>().Add(new Recipe("crepes-" + Guid.NewGuid().ToString("N")[..6], "Crepes", "french")),
         OutsiderActions: []);
 
+    protected override WorkCase? Work => new(
+        "import_recipes",
+        ToolArguments.Of(("import", "i1"), ("book", "soups")),
+        services => services.GetRequiredService<SampleWorld>().EndBook("i1", "soups"),
+        services => services.GetRequiredService<SampleWorld>().EndBook("i1", "breads"),
+        services => services.GetRequiredService<SampleWorld>().ImportOf("i1")!.Stopped = true,
+        ToolArguments.Of(("import", "i1"), ("book", "breads")));
+
     protected override ChangeCase Change => new(
         "rename_recipe",
         ToolArguments.Of(("id", "ramen"), ("title", "Shoyu Ramen")),

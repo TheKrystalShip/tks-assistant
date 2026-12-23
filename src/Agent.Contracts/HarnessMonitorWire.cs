@@ -18,7 +18,7 @@ public sealed record MonitorInfo
     /// <summary>What the assistant meant to do once it happened; empty when it gave nothing.</summary>
     public string Prompt { get; set; } = "";
 
-    /// <summary><c>clock</c>, <c>poll</c> (a read tool's result) or <c>event</c>.</summary>
+    /// <summary><c>clock</c>, <c>poll</c> (a read tool's result), <c>event</c>, or <c>work</c> (work a tool began, which the harness follows unasked).</summary>
     public string Source { get; set; } = "";
 
     /// <summary>What it watches, in the words the assistant's reminder uses.</summary>

@@ -410,6 +410,12 @@ public static class HarnessErrors
     /// <summary>A queued input's turn was asked for, and the inbox no longer holds the input.</summary>
     public const string InputUnknown = "input-unknown";
 
+    /// <summary>The queued input was a wake for followed work, and nothing of it is left to tell: it was told meanwhile, or stopped.</summary>
+    public const string NothingToTell = "nothing-to-tell";
+
+    /// <summary>The queued input was put there by nobody, and waits for the model, which has lent the graphics card.</summary>
+    public const string ModelAway = "model-away";
+
     /// <summary>A resume asked for a conversation a turn is running or waiting on.</summary>
     public const string TurnRunning = "turn-running";
 

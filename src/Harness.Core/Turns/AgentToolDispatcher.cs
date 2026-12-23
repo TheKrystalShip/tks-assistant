@@ -433,7 +433,7 @@ internal sealed class AgentToolDispatcher(
     private Task RunAsync(IAgentTools agents, ToolCall pending, ToolResume? delivers, CancellationToken cancellationToken) =>
         RunAsync(
             pending,
-            session => agents.CallAsync(
+            session => FollowedAsync(agents.CallAsync(
                 new AgentCall
                 {
                     Agent = turn.Plugin,
@@ -449,8 +449,18 @@ internal sealed class AgentToolDispatcher(
                     Resume = delivers is null ? null : new AgentResume(delivers.Payload, delivers.Answers),
                 },
                 session,
-                cancellationToken),
+                cancellationToken), cancellationToken),
             cancellationToken);
+
+    // Work the call began is followed before its result is read, so what the turn does next finds it followed.
+    private async Task<AgentCallResult> FollowedAsync(Task<AgentCallResult> call, CancellationToken cancellationToken)
+    {
+        var result = await call;
+        if (result.Work is not { } work || result.IsError || monitors is null || monitorScope is null
+            || await monitors.FollowAsync(work, monitorScope, cancellationToken) is not { } line)
+            return result;
+        return result with { Text = result.Text.Length == 0 ? line : result.Text.TrimEnd('\n') + "\n" + line };
+    }
 
     private Task RunAsync(ToolCall pending, Func<IAgentCallSession, Task<AgentCallResult>> run, CancellationToken cancellationToken) =>
         RunAsync(pending, async (IAgentCallSession session) =>

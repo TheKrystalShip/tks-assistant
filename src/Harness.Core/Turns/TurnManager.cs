@@ -283,6 +283,8 @@ internal sealed class TurnManager : IDisposable
                 Ahead = lane.Order.Count,
                 Source = source,
                 Attended = source is null || source.Attended == true,
+                FromWork = source?.Kind == InputSources.Work,
+                AnswersMessage = request.MessageId,
                 Provisional = provisional,
             };
             lane.Order.Add(turn.Id);
@@ -456,6 +458,16 @@ internal sealed class TurnManager : IDisposable
         WorkChanged?.Invoke(plugin);
     }
 
+    /// <summary>Whether the conversation's inbox holds a wake for followed work already.</summary>
+    internal bool HoldsWorkWake(string plugin, string subject, string conversationId) =>
+        _inbox.Of(plugin, ConversationKeys.Of(subject, conversationId)).Any(r => r.Source?.Kind == InputSources.Work);
+
+    /// <summary>
+    /// Whether an input waits for the model to come back: nobody started it, and the model has lent the graphics card. What a
+    /// person started brings the model back at once.
+    /// </summary>
+    internal bool WaitsForModel(InboxRow row) => row.Source is { Attended: not true } && !_presence.Present;
+
     /// <summary>Removes every input a conversation's inbox holds, delivered to nobody.</summary>
     internal void ClearInbox(string plugin, string subject, string conversationId)
     {
@@ -502,14 +514,20 @@ internal sealed class TurnManager : IDisposable
     /// <summary>Cancels an input of a person's conversation; false when the inbox no longer holds it.</summary>
     public bool CancelInput(string plugin, string subject, string conversationId, string inputId)
     {
+        InboxRow cancelled;
         lock (_admit)
         {
             if (_inbox.Get(plugin, inputId) is not { } row || row.Subject != subject || row.ConversationId != conversationId
                 || !_inbox.Remove(plugin, inputId))
                 return false;
             InboxChanged(plugin, subject, conversationId, row.ConversationKey);
-            return true;
+            cancelled = row;
         }
+
+        // What the wake would have told, the person does not want to hear: told again, it would wake again.
+        if (cancelled.Source?.Kind == InputSources.Work && Monitors is { } monitors)
+            Track(monitors.CancelWakeAsync(plugin, subject, conversationId, cancelled.MessageId, CancellationToken.None));
+        return true;
     }
 
     /// <summary>The queued input <paramref name="inputId"/> of the plugin, with the request it came with.</summary>
@@ -529,7 +547,9 @@ internal sealed class TurnManager : IDisposable
 
     /// <summary>
     /// The plugin's queued inputs whose turn is due: the oldest of each conversation that no turn takes input on, and that
-    /// is not <paramref name="skip"/> (a conversation with an unfinished turn to resume first).
+    /// is not <paramref name="skip"/> (a conversation with an unfinished turn to resume first). An input that waits for the
+    /// model (<see cref="WaitsForModel"/>) holds up none behind it, and a wake for followed work waits until the turn before it
+    /// has ended whole, with what it told.
     /// </summary>
     public IReadOnlyList<InboxRow> Due(string plugin, IReadOnlySet<string> skip)
     {
@@ -539,7 +559,8 @@ internal sealed class TurnManager : IDisposable
             {
                 if (skip.Contains(conversation.Key) || TakingInput(plugin, conversation.Key) is not null)
                     continue;
-                if (conversation.FirstOrDefault(r => r.Delivery == InputDeliveries.Queue) is { } next)
+                if (conversation.FirstOrDefault(r => r.Delivery == InputDeliveries.Queue && !WaitsForModel(r)) is { } next
+                    && !(next.Source?.Kind == InputSources.Work && _lanes.ContainsKey($"{plugin}\n{conversation.Key}")))
                     due.Add(next);
             }
 
@@ -858,7 +879,7 @@ internal sealed class TurnManager : IDisposable
             turn.Running = true;
             // The model is brought back, if it is away, before the turn reads or writes anything: what follows counts tokens
             // and measures the window. It stays for the turn, and for a while after it.
-            using var attended = await _presence.AttendAsync(() => turn.Publish(new TurnPreparingFrame()), turn.Token);
+            using var attended = await _presence.AttendAsync(turn.Attended, () => turn.Publish(new TurnPreparingFrame()), turn.Token);
             await ExecuteAsync(turn);
         }
         catch (OperationCanceledException) when (turn.Token.IsCancellationRequested)
@@ -891,10 +912,14 @@ internal sealed class TurnManager : IDisposable
                 });
             }
 
+            // What the turn showed of followed work is told, before anything behind it reads what is news.
+            if (Monitors is { } following)
+                await SettleWorkAsync(turn, following);
+
             // The end is told before the turn behind this one is let in, so a follower reads them in order.
             var (silent, notifyAfter) = await ReachOfAsync(turn);
             var ended = turn.Outcome ?? TurnEndOutcomes.Error;
-            if (!silent && ended != TurnEndOutcomes.Cancelled && (!turn.Attended || !_events.Followed(turn.Plugin, turn.Request.Person.Subject)))
+            if (!silent && !turn.FromWork && ended != TurnEndOutcomes.Cancelled && (!turn.Attended || !_events.Followed(turn.Plugin, turn.Request.Person.Subject)))
                 _notices.TurnEnded(turn.Plugin, turn.Request.Person.Subject, turn.Request.ConversationId, turn.Id, ended, notifyAfter);
             _events.Publish(turn.Plugin, turn.Request.Person.Subject, new TurnEndedEvent
             {
@@ -925,6 +950,20 @@ internal sealed class TurnManager : IDisposable
         }
     }
 
+    private async Task SettleWorkAsync(HarnessTurn turn, Monitors.MonitorBook monitors)
+    {
+        try
+        {
+            await monitors.SettleAsync(
+                turn.Plugin, turn.Request.Person.Subject, turn.Request.ConversationId, turn.AnswersMessage,
+                failed: turn.Outcome is null or TurnEndOutcomes.Error, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "What turn {Turn} told of the work it follows could not be kept", turn.Id);
+        }
+    }
+
     // What the conversation (<paramref name="key"/>, its store key) made after <paramref name="since"/> that still stands in the
     // world and that taking the conversation back does not undo: its monitors that stand, and the
     // sub-agents it started that have not been stopped. Every one when <paramref name="since"/> is null.
@@ -936,7 +975,9 @@ internal sealed class TurnManager : IDisposable
         if (Monitors is { } monitors)
             foreach (var monitor in await monitors.OfAsync(plugin, subject, ConversationKeys.IdOf(subject, key), token))
                 if ((since is null || monitor.CreatedAt > since) && monitor.EndedAt is null)
-                    lines.Add($"Your monitor: {monitor.Description} ({monitor.Id}). It stands.");
+                    lines.Add(monitor.Source == MonitorSources.Work
+                        ? $"Work you started: {monitor.Description}. It goes on."
+                        : $"Your monitor: {monitor.Description} ({monitor.Id}). It stands.");
 
         if (Subagents is { } subagents)
             foreach (var child in await subagents.InfosAsync(plugin, key, token))
@@ -1077,7 +1118,11 @@ internal sealed class TurnManager : IDisposable
             if (resumed.Entry.Turn?.Unattended == true)
                 turn.Attended = false;
             if (resumed.Entry.Turn is { } first)
+            {
                 turn.BeganAt = first.StartedAt;
+                turn.AnswersMessage = first.MessageId ?? turn.AnswersMessage;
+                turn.FromWork = first.Source?.Kind == InputSources.Work;
+            }
         }
         else if (request.Continue)
         {
@@ -1158,11 +1203,18 @@ internal sealed class TurnManager : IDisposable
         // something to tell; only a wake on any change of a result may have nothing yet.
         var awaited = turn.Source is { Kind: InputSources.Monitor } woke && Monitors is not null
             && await Monitors.AwaitedAsync(turn.Plugin, request.Person.Subject, woke.Id, token);
+        // News of followed work the person is to hear is told; a part that ended well may be left unsaid.
+        awaited |= turn.FromWork && Monitors is { } followed
+            && await followed.TellsAsync(turn.Plugin, request.Person.Subject, request.ConversationId, turn.AnswersMessage, token);
         if (!turn.Attended && turn.Source?.Kind != InputSources.Subagent && !awaited)
             reminder = reminder.Replace("</system-reminder>", SilentReply.Note + "\n</system-reminder>", StringComparison.Ordinal);
         if (Monitors is not null
             && await Monitors.ReminderAsync(turn.Plugin, request.Person.Subject, request.ConversationId, zone, token) is { } watching)
             reminder = reminder.Replace("</system-reminder>", watching + "\n</system-reminder>", StringComparison.Ordinal);
+        // A person's message has how the conversation's work stands beside it; a wake's own text says it.
+        if (Monitors is not null && turn.Source is null && !request.Resume && !request.Continue
+            && await Monitors.BesideMessageAsync(turn.Plugin, request.Person.Subject, request.ConversationId, turn.AnswersMessage, token) is { } work)
+            reminder = reminder.Replace("</system-reminder>", work + "\n</system-reminder>", StringComparison.Ordinal);
         // The prefix on the window the model has now: its deferred tools are declared, or bridged past the window's share.
         var prompt = await registered.Prompts.CurrentAsync(token);
         var deferred = new DeferredTools(

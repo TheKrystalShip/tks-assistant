@@ -59,6 +59,12 @@ public abstract class AgentMcpConformance<TEntryPoint> : IAsyncLifetime
     /// </summary>
     protected virtual EventCase? Events => null;
 
+    /// <summary>
+    /// A call whose work goes on after it, followed by the work cases; null when the server has none, which leaves those cases
+    /// out.
+    /// </summary>
+    protected virtual WorkCase? Work => null;
+
     /// <summary>The person the calls run as.</summary>
     protected virtual string Subject => "person-1";
 
@@ -434,6 +440,112 @@ public abstract class AgentMcpConformance<TEntryPoint> : IAsyncLifetime
 
         Assert.NotEqual(true, undone.IsError);
         Assert.False(Change.Changed(Services), "The undo reverses the change.");
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // Work that goes on after its call: named in the result, read by a hidden tool, whole at every read.
+
+    [Fact]
+    public async Task Work_that_goes_on_is_read_whole_and_each_end_is_news_until_the_read_moves_on()
+    {
+        if (Work is not { } work)
+            return;
+
+        await using var person = await Host.ConnectPersonAsync();
+        var begun = await BeginAsync(person, work);
+        var tool = (await person.ListToolsAsync()).SingleOrDefault(t => t.Name == begun.Read.Tool);
+        Assert.True(tool is not null, $"The server has no tool {begun.Read.Tool}, which its work is read with.");
+        Assert.True(HarnessClient.SettingsOf(tool!)!.Hidden, "The read is the harness's: it is hidden from the model.");
+        Assert.True(tool!.Annotations!.ReadOnlyHint, "Reading how work stands changes nothing.");
+
+        var (_, quiet) = await StandingAsync(person, begun);
+        Assert.Null(quiet.News);
+        Assert.NotEqual(true, quiet.Over);
+
+        work.EndPart(Services);
+        var (told, first) = await StandingAsync(person, begun);
+        Assert.Equal(WorkNews.Step, first.News);
+        Assert.NotEqual(true, first.Over);
+        Assert.Equal(begun.Id, first.Id);
+        var (again, same) = await StandingAsync(person, begun);
+        Assert.Equal((told, first.News), (again, same.News));
+
+        var (_, after) = await StandingAsync(person, first);
+        Assert.Null(after.News);
+
+        work.Finish(Services);
+        var (_, over) = await StandingAsync(person, first);
+        Assert.Equal(WorkNews.Tell, over.News);
+        Assert.True(over.Over);
+    }
+
+    [Fact]
+    public async Task Work_the_person_stopped_is_over_with_no_news()
+    {
+        if (Work is not { } work)
+            return;
+
+        await using var person = await Host.ConnectPersonAsync();
+        var begun = await BeginAsync(person, work);
+        work.EndPart(Services);
+        work.Stop(Services);
+
+        var result = await person.CallAsync(begun.Read.Tool, begun.Read.Arguments);
+
+        // Deleted work may be refused instead: the server no longer has it.
+        if (result.IsError == true)
+        {
+            Assert.True(HarnessClient.ResultMetaOf(result)?.Refused, "Work that is gone is refused, not failed.");
+            return;
+        }
+
+        var stands = HarnessClient.ResultMetaOf(result)?.Work;
+        Assert.True(stands?.Over);
+        Assert.Null(stands!.News);
+    }
+
+    [Fact]
+    public async Task Another_persons_work_is_not_read()
+    {
+        if (Work is not { } work)
+            return;
+
+        await using var person = await Host.ConnectPersonAsync();
+        var begun = await BeginAsync(person, work);
+        await using var other = await HarnessClient.ConnectAsync(Http(), PersonToken("someone-else"));
+
+        var refused = await other.CallAsync(begun.Read.Tool, begun.Read.Arguments);
+
+        Assert.True(refused.IsError, "How a person's work stands is theirs to read.");
+        Assert.Null(HarnessClient.ResultMetaOf(refused)?.Work);
+    }
+
+    private static async Task<OngoingWork> BeginAsync(HarnessClient person, WorkCase work)
+    {
+        var result = await person.CallAsync(work.Tool, work.Arguments);
+        Assert.NotEqual(true, result.IsError);
+        var begun = HarnessClient.ResultMetaOf(result)?.Work;
+        Assert.True(begun is not null, $"The result of {work.Tool} names no work in {McpKeys.Result}.");
+        Assert.False(string.IsNullOrWhiteSpace(begun!.Id));
+        Assert.False(string.IsNullOrWhiteSpace(begun.Title), "Work carries the title a wake is shown under.");
+        if (work.More is { } more)
+        {
+            var added = HarnessClient.ResultMetaOf(await person.CallAsync(work.Tool, more))?.Work;
+            Assert.Equal(begun.Id, added?.Id);
+        }
+
+        return begun;
+    }
+
+    private static async Task<(string Text, OngoingWork Work)> StandingAsync(HarnessClient person, OngoingWork work)
+    {
+        var result = await person.CallAsync(work.Read.Tool, work.Read.Arguments);
+        Assert.NotEqual(true, result.IsError);
+        var text = string.Join('\n', result.Content.OfType<TextContentBlock>().Select(c => c.Text));
+        Assert.False(string.IsNullOrWhiteSpace(text), "A read says how the work stands in its text.");
+        var stands = HarnessClient.ResultMetaOf(result)?.Work;
+        Assert.True(stands is not null, "A read answers with the work it read.");
+        return (text, stands!);
     }
 
     // ---------------------------------------------------------------------------------------------------------

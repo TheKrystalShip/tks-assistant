@@ -17,6 +17,8 @@ builder.Services.AddAgentMcp(o =>
     {
         Steps = 12,
         BudgetWarningRatio = 0.75,
+        // Nothing is deleted for good in a run nobody started.
+        Unattended = [new TheKrystalShip.Agent.Contracts.PermissionRule { Permission = "delete_recipe", Pattern = "*", Action = TheKrystalShip.Agent.Contracts.PermissionActions.Deny }],
         Knowledge = new TheKrystalShip.Agent.Contracts.ProfileKnowledge
         {
             Documents = 5,

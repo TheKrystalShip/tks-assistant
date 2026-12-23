@@ -4,13 +4,14 @@ using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Tools;
+using TheKrystalShip.Llm.Interfaces;
 
 namespace TheKrystalShip.Harness.Assistant;
 
 /// <summary>
 /// Starts the work an agent's conversations hold, itself, as the person: a queued message whose turn is due, a
-/// monitor's wake, and a turn the harness left unfinished. It looks when asked to, and every
-/// <see cref="AssistantOptions.WorkInterval"/>.
+/// monitor's wake, and a turn the harness left unfinished. It looks when asked to, when the model is back after it lent the
+/// graphics card, and every <see cref="AssistantOptions.WorkInterval"/>.
 /// </summary>
 /// <remarks>
 /// A person the agent's header source refuses with a lasting refusal has nothing started for them: what waits for them
@@ -19,7 +20,7 @@ namespace TheKrystalShip.Harness.Assistant;
 /// </remarks>
 internal sealed class WorkDriver(
     LocalHarness harness, IAgentTools tools, AgentHeaders headers, IOptions<AssistantOptions> options, TimeProvider clock,
-    ILogger<WorkDriver> logger) : BackgroundService
+    ILogger<WorkDriver> logger, IBackendPresence presence) : BackgroundService
 {
     private readonly SemaphoreSlim _asked = new(0);
     private readonly SemaphoreSlim _pass = new(1, 1);
@@ -31,9 +32,11 @@ internal sealed class WorkDriver(
 
         void Ask(string _) => _asked.Release();
         void AskPerson(string _) => _asked.Release();
+        void AskBack() => _asked.Release();
         harness.WorkChanged += Ask;
         harness.RecoverCommands();
         headers.Resumed += AskPerson;
+        presence.Returned += AskBack;
         try
         {
             while (!stoppingToken.IsCancellationRequested)
@@ -53,6 +56,7 @@ internal sealed class WorkDriver(
         {
             harness.WorkChanged -= Ask;
             headers.Resumed -= AskPerson;
+            presence.Returned -= AskBack;
         }
     }
 
@@ -99,7 +103,8 @@ internal sealed class WorkDriver(
                     InputId = queued.InputId,
                 },
                 cancellationToken);
-            if (started.Refusal is { } refusal)
+            // A wake with nothing left to tell is gone, and one that waits for the model is still in the inbox.
+            if (started.Refusal is { Error: not (HarnessErrors.NothingToTell or HarnessErrors.ModelAway) } refusal)
                 logger.LogWarning(
                     "Starting the queued input of conversation {Conversation} of {Agent} was refused: {Error}",
                     queued.ConversationId, agent, refusal.Error);

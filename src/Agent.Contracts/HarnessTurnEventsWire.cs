@@ -244,6 +244,13 @@ public static class InputSources
     /// the command's id and <see cref="InputSource.Title"/> the command on one line.
     /// </summary>
     public const string Shell = "shell";
+
+    /// <summary>
+    /// Work a tool of the conversation began went on after its call, and something came of it: a part of it ended, failed or
+    /// needs the person. <see cref="InputSource.Id"/> is the monitor that follows it and <see cref="InputSource.Title"/> the
+    /// work's name.
+    /// </summary>
+    public const string Work = "work";
 }
 
 /// <summary>What a call the app made for a monitor's poll answered, as the harness weighs it.</summary>

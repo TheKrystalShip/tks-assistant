@@ -142,6 +142,14 @@ public sealed class SuiteHarness : IAsyncDisposable
         return client;
     }
 
+    /// <summary>Whether the conversation holds a turn that answered <paramref name="messageId"/>, ended or running.</summary>
+    public async Task<bool> AnsweredAsync(string subject, string conversationId, string messageId, CancellationToken cancellationToken)
+    {
+        var history = await _app.Services.GetRequiredService<LocalHarness>()
+            .ReadConversationAsync(Setup.Agent, subject, conversationId, DateTimeOffset.UtcNow, cancellationToken);
+        return history.Value?.Entries.Any(e => e.Turn?.MessageId == messageId) == true;
+    }
+
     /// <summary>What the conversation's latest turn was given: the message, or the text of the wake that started it.</summary>
     public async Task<string?> LatestPromptAsync(string subject, string conversationId, CancellationToken cancellationToken)
     {
@@ -168,12 +176,15 @@ public sealed class SuiteHarness : IAsyncDisposable
     public async Task<IReadOnlyList<(string MessageId, string? InputId)>> RunMonitorsAsync(
         string subject, string conversationId, DateTimeOffset at, Dictionary<string, int> known, CancellationToken cancellationToken)
     {
+        // The step's time passes after the turn before it, whose last frame is read a moment before the turn is over: followed work
+        // is left alone while a turn runs.
+        await _app.Services.GetRequiredService<LocalHarness>().TurnsIdleAsync();
         await _app.Services.GetRequiredService<TheKrystalShip.Harness.Assistant.MonitorDriver>().PassAsync(at, cancellationToken);
         var monitors = await _app.Services.GetRequiredService<TheKrystalShip.Harness.Monitors.MonitorBook>()
             .OfAsync(Setup.Agent, subject, conversationId, cancellationToken);
         var inbox = _app.Services.GetRequiredService<LocalHarness>().InboxOf(Setup.Agent, subject, conversationId).Inputs;
         var wakes = new List<(DateTimeOffset At, string MessageId, string? InputId)>();
-        foreach (var monitor in monitors)
+        foreach (var monitor in monitors.Where(m => m.Source != MonitorSources.Work))
         {
             var held = monitor.Runs.Count(r => r.Outcome is MonitorOutcomes.Woke or MonitorOutcomes.Expired);
             var answered = known.GetValueOrDefault(monitor.Id);
@@ -185,6 +196,14 @@ public sealed class SuiteHarness : IAsyncDisposable
             }
 
             known[monitor.Id] = held;
+        }
+
+        // Followed work holds one wake for the conversation, whatever it is of; the harness's own driver may have started it already.
+        foreach (var wake in (await _app.Services.GetRequiredService<TheKrystalShip.Llm.Interfaces.IMonitorStore>().ListAsync(Setup.Agent, subject, cancellationToken))
+            .Where(m => m.Source == MonitorSources.Work && m.ConversationId == conversationId).Select(m => m.WakeId).OfType<string>())
+        {
+            if (known.TryAdd(wake, 1))
+                wakes.Add((at, wake, inbox.FirstOrDefault(i => i.MessageId == wake)?.InputId));
         }
 
         return [.. wakes.OrderBy(w => w.At).Select(w => (w.MessageId, w.InputId))];

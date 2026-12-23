@@ -363,6 +363,13 @@ internal sealed class McpAgentTools(
             Outcome = meta?.Outcome,
             Terminate = meta?.Terminate == true,
             OverWithin = meta?.OverWithin is > 0 and var over && result.IsError != true ? TimeSpan.FromSeconds(over) : null,
+            Work = meta?.Work is { Id.Length: > 0, Read.Tool.Length: > 0 } work && result.IsError != true
+                ? new AgentWork(
+                    work.Id, work.Title, work.Read.Tool,
+                    JsonSerializer.SerializeToElement(work.Read.Arguments, AgentMcpJsonContext.Default.DictionaryStringJsonElement),
+                    News: !string.IsNullOrEmpty(work.News), Tell: !string.IsNullOrEmpty(work.News) && work.News != WorkNews.Step,
+                    Over: work.Over == true, Next: work.NextSeconds is > 0 and var next ? TimeSpan.FromSeconds(next) : null)
+                : null,
             Knowledge = meta?.Knowledge is { Subject.Length: > 0 } knowledge && result.IsError != true
                 ? new AgentKnowledgeReference(knowledge.Subject, knowledge.About, knowledge.Replace, knowledge.Missing)
                 : null,

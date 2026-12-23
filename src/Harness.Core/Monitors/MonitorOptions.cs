@@ -32,4 +32,10 @@ public sealed class MonitorOptions
 
     /// <summary>The most monitors one person keeps standing at once under one agent.</summary>
     public int MaxPerPerson { get; set; } = 20;
+
+    /// <summary>
+    /// The most pieces of work, begun by the agent's tools, followed for one person at once under one agent. They count toward no
+    /// limit of the monitors.
+    /// </summary>
+    public int MaxWorkPerPerson { get; set; } = 20;
 }

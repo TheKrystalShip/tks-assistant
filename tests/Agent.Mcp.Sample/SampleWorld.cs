@@ -78,6 +78,46 @@ public sealed class SampleWorld(AgentEventHub events)
     /// <summary>The notebook's files that are not text (a photo of a dish, a scanned menu), by path: kind, media type and bytes.</summary>
     public Dictionary<string, (string Kind, string MimeType, byte[] Bytes)> Media { get; } = new(StringComparer.Ordinal);
 
+    private readonly Dictionary<string, RecipeImport> _imports = new(StringComparer.Ordinal);
+
+    /// <summary>Begins an import, or adds <paramref name="book"/> to the one named <paramref name="id"/> while it stands.</summary>
+    public RecipeImport Import(string id, string book, string owner = "")
+    {
+        lock (_gate)
+        {
+            if (!_imports.TryGetValue(id, out var import) || import.Stopped)
+                _imports[id] = import = new RecipeImport(id, owner);
+            import.Books.Add(new ImportedBook(book));
+            return import;
+        }
+    }
+
+    /// <summary>An import as it stands; null when there is none of that id.</summary>
+    public RecipeImport? ImportOf(string id)
+    {
+        lock (_gate)
+            return _imports.GetValueOrDefault(id);
+    }
+
+    /// <summary>The import is deleted: nobody reads how it stood.</summary>
+    public void DeleteImport(string id)
+    {
+        lock (_gate)
+            _imports.Remove(id);
+    }
+
+    /// <summary>A book of an import ends: read, or failed.</summary>
+    public void EndBook(string id, string book, bool failed = false)
+    {
+        lock (_gate)
+        {
+            var import = _imports[id];
+            var ended = import.Books.Last(b => b.Name == book);
+            ended.State = failed ? "failed: the file is damaged" : "read";
+            ended.EndedAt = ++import.Ends;
+        }
+    }
+
     /// <summary>Whether undoing a rename asks the person first.</summary>
     public bool UndoAsks { get; set; }
 
@@ -143,6 +183,28 @@ public sealed class SampleWorld(AgentEventHub events)
             return recipe.Title;
         }
     }
+}
+
+/// <summary>Recipe books read into the sample's book one after another, which goes on after the call that began it.</summary>
+public sealed class RecipeImport(string id, string owner)
+{
+    /// <summary>Whose import it is: nobody else reads how it stands.</summary>
+    public string Owner { get; } = owner;
+    public string Id { get; } = id;
+    public List<ImportedBook> Books { get; } = [];
+
+    /// <summary>How many of its books have ended, which numbers each end.</summary>
+    public int Ends { get; set; }
+
+    /// <summary>Whether the person stopped it.</summary>
+    public bool Stopped { get; set; }
+}
+
+public sealed class ImportedBook(string name)
+{
+    public string Name { get; } = name;
+    public string State { get; set; } = "being read";
+    public int? EndedAt { get; set; }
 }
 
 public sealed record Recipe(string Id, string Title, string Cuisine);

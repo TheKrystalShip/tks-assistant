@@ -775,14 +775,16 @@ allows goes on. A recorded call the conversation's rules allowed carries `permis
 the last day; `GET /conversations/{id}/monitors` a conversation's, ended ones included; `DELETE /monitors/{monitorId}`
 stops one (`204`; `404` for none standing). A monitor is `{ id, conversationId, description, prompt, source, watches,
 target?, arguments?, until?, on?, when?, once, endsAt?, nextAt?, createdAt, endedAt?, endedBecause?, checks,
-lastCheck?, runs }` (`harness-protocol.md` §5.8): `source` is `clock`, `poll` or `event`; `target` the read tool or
+lastCheck?, runs }` (`harness-protocol.md` §5.8): `source` is `clock`, `poll`, `event` or `work`
+(work a tool began, which the harness follows unasked: it has no `target` and no `arguments`, and its `watches` names it); `target` the read tool or
 event type and `arguments` its argument values as text; `until` the text it waits for, absent when any change wakes it;
-`when` a time's words; `endedBecause` is `woke`, `expired` or `stopped by the person`, `the assistant` or `the server`;
+`when` a time's words; `endedBecause` is `woke`, `expired`, `over` (the work ended) or `stopped by the person`, `the assistant` or `the server`;
 `lastCheck` `{ at, saw, failed }`. Each change arrives as `monitors.updated`.
 
 A monitor's wake is a turn nobody started: its `turn.admitted`, `turn.started` and history turn carry `unattended: true`
 and `source: { kind: "monitor", id, title }`, `title` being the monitor's description, and an inbox row it waits as carries
-the same `source`. `monitor`'s result carries the monitor as its `card`, a monitor as `GET /monitors` lists it. A stored
+the same `source`. A wake for followed work carries `source: { kind: "work", id, title }`, and its text quotes how each work
+stands as `<quoted source="title">`. `monitor`'s result carries the monitor as its `card`, a monitor as `GET /monitors` lists it. A stored
 turn may carry a `source` of a kind this contract does not name, which a surface draws by its `kind` and `title`.
 
 ### 7.2 A change: `POST /confirm`

@@ -24,8 +24,8 @@ public sealed class ModelLendingOptions
     /// <summary>The broker's name for the language model, declared there with the policy <c>Lending</c>.</summary>
     public string Tenant { get; set; } = "model-server";
 
-    /// <summary>How long after a turn ends the assistant still counts as in use.</summary>
-    public TimeSpan IdleAfter { get; set; } = TimeSpan.FromMinutes(10);
+    /// <summary>How long after a turn a person started ends the assistant still counts as in use.</summary>
+    public TimeSpan IdleAfter { get; set; } = TimeSpan.FromMinutes(1);
 
     /// <summary>
     /// How long a turn waits for the model to come back before it ends with an error: the work in progress on the card, and
@@ -54,9 +54,10 @@ public sealed class ModelLendingOptions
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>In use</b> means a turn running, a voice session open, a turn that ended within
-/// <see cref="ModelLendingOptions.IdleAfter"/>, or any request being answered, another program's included. A turn counts
-/// from before it waits for the model, so the broker is refused from that moment.
+/// <b>In use</b> means a turn running, a voice session open, a turn a person started that ended
+/// within <see cref="ModelLendingOptions.IdleAfter"/>, or any request being answered, another program's included. A turn
+/// counts from before it waits for the model, so the broker is refused from that moment. A turn nobody started counts while it
+/// runs and no longer.
 /// </para>
 /// <para>
 /// <b>One lock decides.</b> Whether the server is there, how many hold it and whether it may go are read and changed
@@ -122,6 +123,8 @@ internal sealed class ModelLending : IBackendPresence, IHostedService, IAsyncDis
 
     public event Action? Quiet;
 
+    public event Action? Returned;
+
     // ---- the service ---------------------------------------------------------------------------
 
     public async Task StartAsync(CancellationToken cancellationToken)
@@ -172,7 +175,7 @@ internal sealed class ModelLending : IBackendPresence, IHostedService, IAsyncDis
             if (_place != Place.Here)
                 return null;
             _requests++;
-            return new Held(this, turn: false);
+            return new Held(this, turn: false, used: false);
         }
     }
 
@@ -186,7 +189,7 @@ internal sealed class ModelLending : IBackendPresence, IHostedService, IAsyncDis
         }
     }
 
-    public async Task<IDisposable> AttendAsync(Action? preparing = null, CancellationToken cancellationToken = default)
+    public async Task<IDisposable> AttendAsync(bool used, Action? preparing = null, CancellationToken cancellationToken = default)
     {
         bool here;
         lock (_gate)
@@ -195,7 +198,7 @@ internal sealed class ModelLending : IBackendPresence, IHostedService, IAsyncDis
             here = _place == Place.Here;
         }
 
-        var held = new Held(this, turn: true);
+        var held = new Held(this, turn: true, used);
         if (here)
             return held;
 
@@ -230,25 +233,26 @@ internal sealed class ModelLending : IBackendPresence, IHostedService, IAsyncDis
             throw new BackendAwayException("The assistant could not get ready: its model did not start. Try again in a moment.");
     }
 
-    private sealed class Held(ModelLending owner, bool turn) : IDisposable
+    private sealed class Held(ModelLending owner, bool turn, bool used) : IDisposable
     {
         private int _over;
 
         public void Dispose()
         {
             if (Interlocked.Exchange(ref _over, 1) == 0)
-                owner.Leave(turn);
+                owner.Leave(turn, used);
         }
     }
 
-    private void Leave(bool turn)
+    private void Leave(bool turn, bool used)
     {
         lock (_gate)
         {
             if (turn)
             {
                 _turns--;
-                _lastUsed = _clock.GetUtcNow();
+                if (used)
+                    _lastUsed = _clock.GetUtcNow();
             }
             else
             {
@@ -398,6 +402,8 @@ internal sealed class ModelLending : IBackendPresence, IHostedService, IAsyncDis
             }
         }
 
+        if (back)
+            Returned?.Invoke();
         SayQuiet(TimeSpan.Zero);
     }
 }

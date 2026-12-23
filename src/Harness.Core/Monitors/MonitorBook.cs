@@ -58,9 +58,10 @@ public sealed record MonitorRound(IReadOnlyList<MonitorPoll> Polls, DateTimeOffs
 /// monitor watches a time, one of the agent's read tools, or an event type of the agent's server; when what it watches
 /// meets its condition it puts a wake in its conversation's inbox, and the wake's turn runs unattended. A round
 /// (<see cref="RoundAsync"/>) fires the clocks and the ends that are due, reads the events, and hands out the polls that
-/// are due; the host calls each poll's tool as the person and gives the answer back (<see cref="AnswerAsync"/>).
+/// are due; the host calls each poll's tool as the person and gives the answer back (<see cref="AnswerAsync"/>). Work a tool
+/// began is followed here too, by a monitor nobody asked for (<see cref="FollowAsync"/>).
 /// </summary>
-public sealed class MonitorBook
+public sealed partial class MonitorBook
 {
     /// <summary>The oldest occurrence of an event a poll after a long silence replays.</summary>
     private static readonly TimeSpan MaxReplayAge = TimeSpan.FromDays(1);
@@ -80,12 +81,15 @@ public sealed class MonitorBook
     private readonly IAgentAccess? _access;
     private readonly IAgentEvents? _events;
     private readonly PersonEvents? _people;
+    private readonly IAgentTools? _agents;
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _gates = new(StringComparer.Ordinal);
 
     internal MonitorBook(
         IMonitorStore store, TurnManager turns, ProfileRegistry registry, TimeProvider clock, IOptions<HarnessOptions> options,
-        ILogger<MonitorBook> logger, IAgentAccess? access = null, IAgentEvents? events = null, PersonEvents? people = null)
+        ILogger<MonitorBook> logger, IAgentAccess? access = null, IAgentEvents? events = null, PersonEvents? people = null,
+        IAgentTools? agents = null)
     {
+        _agents = agents;
         _store = store;
         _people = people;
         _turns = turns;
@@ -261,7 +265,7 @@ public sealed class MonitorBook
         }
         var forSpan = Span(args.For, "for")?.Value;
 
-        var standing = (await _store.ListAsync(scope.Plugin, scope.Subject, cancellationToken)).Where(m => m.EndedAt is null).ToList();
+        var standing = (await _store.ListAsync(scope.Plugin, scope.Subject, cancellationToken)).Where(m => m.EndedAt is null && m.Source != MonitorSources.Work).ToList();
         if (standing.Count(m => m.ConversationId == scope.ConversationId) >= _options.MaxPerConversation)
             return AgentCallResult.Failure($"This conversation has {_options.MaxPerConversation} monitors standing; stop one first.");
         if (standing.Count >= _options.MaxPerPerson)
@@ -684,10 +688,10 @@ public sealed class MonitorBook
         Changed?.Invoke();
     }
 
-    /// <summary>Whether a monitor stands in the conversation now.</summary>
+    /// <summary>Whether a monitor stands in the conversation now, or work is followed there that has more to report.</summary>
     internal bool Standing(string plugin, string subject, string conversationId) =>
         _store.ListAsync(plugin, subject).GetAwaiter().GetResult()
-            .Any(m => m.EndedAt is null && m.ConversationId == conversationId);
+            .Any(m => m is { EndedAt: null, Shown: not { Over: true } } && m.ConversationId == conversationId);
 
     /// <summary>A conversation's monitors, ended ones included, oldest first.</summary>
     public async Task<IReadOnlyList<MonitorInfo>> OfAsync(string plugin, string subject, string conversationId, CancellationToken cancellationToken) =>
@@ -719,7 +723,7 @@ public sealed class MonitorBook
     internal async Task<string?> ReminderAsync(string plugin, string subject, string conversationId, TimeZoneInfo zone, CancellationToken cancellationToken)
     {
         var standing = (await _store.ListAsync(plugin, subject, cancellationToken))
-            .Where(m => m.EndedAt is null).OrderBy(m => m.ConversationId == conversationId ? 0 : 1).ToList();
+            .Where(m => m.EndedAt is null && m.Source != MonitorSources.Work).OrderBy(m => m.ConversationId == conversationId ? 0 : 1).ToList();
         if (standing.Count == 0)
             return null;
         var text = new StringBuilder("Monitors standing (monitor with stop and an id ends one):");
@@ -743,8 +747,8 @@ public sealed class MonitorBook
             Prompt = m.Prompt,
             Source = m.Source,
             Watches = Watches(m, zone),
-            Target = m.Source == MonitorSources.Clock ? null : m.Target,
-            Arguments = ArgumentValues(m.Arguments),
+            Target = m.Source is MonitorSources.Clock or MonitorSources.Work ? null : m.Target,
+            Arguments = m.Source == MonitorSources.Work ? null : ArgumentValues(m.Arguments),
             Until = m.Source == MonitorSources.Clock ? null : m.Matches,
             On = m.Source == MonitorSources.Poll ? m.On : null,
             When = m.Source == MonitorSources.Clock ? ClockTimes.Words(ClockOf(m)) : null,
@@ -786,6 +790,8 @@ public sealed class MonitorBook
         {
             case MonitorSources.Clock:
                 return "the time: " + ClockTimes.Words(ClockOf(m));
+            case MonitorSources.Work:
+                return "work that goes on: " + m.Description;
             case MonitorSources.Poll:
                 var condition = m.On switch
                 {
@@ -842,6 +848,12 @@ public sealed class MonitorBook
                 using var held = await GateAsync(listed.Plugin, listed.Id, cancellationToken);
                 if (await _store.GetAsync(listed.Plugin, listed.Id, cancellationToken) is not { EndedAt: null } m)
                     continue;
+
+                if (m.Source == MonitorSources.Work)
+                {
+                    Soonest(m.NextAt is { } look && look > now ? look : (await LookAtWorkAsync(m, now, cancellationToken)).NextAt);
+                    continue;
+                }
 
                 // What falls due by the end still runs before the monitor ends.
                 if (m.EndsAt is { } ends && ends <= now && !(m.Source == MonitorSources.Clock && m.NextAt is { } next0 && next0 <= ends))

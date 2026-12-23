@@ -205,6 +205,23 @@ public sealed class LocalHarness
                 Delivery = null,
                 InputId = null,
             };
+
+            // What nobody started does not take the card back from whoever has it: it stays in the inbox.
+            if (_turns.WaitsForModel(queued))
+                return Answer<Admittance>.Refused(HarnessErrors.ModelAway);
+            // A wake for followed work says how it stands as its turn starts, and is none when nothing is left to tell.
+            if (queued.Source?.Kind == InputSources.Work)
+            {
+                if (_turns.Monitors is not { } monitors
+                    || await monitors.TellAsync(plugin, queued.Subject, queued.ConversationId, queued.MessageId, cancellationToken) is not { } telling)
+                {
+                    _turns.Delivered(plugin, queued);
+                    return Answer<Admittance>.Refused(HarnessErrors.NothingToTell);
+                }
+
+                request = request with { Prompt = telling.Text };
+                queued = queued with { Source = telling.Source };
+            }
         }
 
         var started = await StartAsync(plugin, request, profile, queued is null, cancellationToken, queued?.Source, provisional);
@@ -580,6 +597,8 @@ public sealed class LocalHarness
             return Error(HarnessErrors.BadRequest, "The person's subject is required.");
         await _conversations.SoftDeleteAsync(plugin, ConversationKeys.Of(subject, id), cancellationToken);
         _shell?.StopAll(plugin, subject, id);
+        if (_turns.Monitors is { } monitors)
+            await monitors.StopWorkAsync(plugin, subject, id, cancellationToken);
         _events.Publish(plugin, subject, new ConversationDeletedEvent { ConversationId = id });
         return null;
     }

@@ -18,12 +18,15 @@ internal sealed class FakePresence : IBackendPresence
 
     public event Action? Quiet;
 
+    public event Action? Returned;
+
     /// <summary>It is back, since <paramref name="at"/>, and nobody is being answered.</summary>
     public void ComeBack(DateTimeOffset at)
     {
         Present = true;
         CameBackAt = at;
         Quiet?.Invoke();
+        Returned?.Invoke();
     }
 
     public Task<IDisposable> EnterAsync(CancellationToken cancellationToken = default)
@@ -45,7 +48,7 @@ internal sealed class FakePresence : IBackendPresence
         return new Hold(this);
     }
 
-    public Task<IDisposable> AttendAsync(Action? preparing = null, CancellationToken cancellationToken = default) => EnterAsync(cancellationToken);
+    public Task<IDisposable> AttendAsync(bool used, Action? preparing = null, CancellationToken cancellationToken = default) => EnterAsync(cancellationToken);
 
     private sealed class Hold(FakePresence owner) : IDisposable
     {

@@ -119,6 +119,37 @@ public sealed partial class UndoRenameRecipeTool : AgentTool<UndoRenameArgs>
     }
 }
 
+[AgentTool("import_recipes", ToolClass.Write, Title = "Import {book}")]
+[Description("Starts reading a recipe book into the person's book, in the import named. It goes on after the call.")]
+public sealed partial class ImportRecipesTool : AgentTool<ImportRecipesArgs>
+{
+    protected override ValueTask<ToolOutcome> RunAsync(ImportRecipesArgs args, ToolContext context)
+    {
+        var import = context.Services.GetRequiredService<SampleWorld>().Import(args.Import, args.Book, context.Caller.Subject);
+        return ValueTask.FromResult(ToolOutcome.Text($"Reading {args.Book} into the book.").WithWork(
+            context.Work(import.Id, $"Import {import.Id}", "import_standing", new ImportStandingArgs(import.Id, import.Ends))));
+    }
+}
+
+[AgentTool("import_standing", ToolClass.Read, Hidden = true)]
+[Description("How an import stands. Called by the harness, never by the model.")]
+public sealed partial class ImportStandingTool : AgentTool<ImportStandingArgs>
+{
+    protected override ValueTask<ToolOutcome> RunAsync(ImportStandingArgs args, ToolContext context)
+    {
+        if (context.Services.GetRequiredService<SampleWorld>().ImportOf(args.Import) is not { } import || import.Owner != context.Caller.Subject)
+            return ValueTask.FromResult(ToolOutcome.Refusal($"There is no import {args.Import}."));
+
+        var fresh = import.Books.Where(b => b.EndedAt > args.Since).ToList();
+        var over = import.Stopped || import.Books.All(b => b.EndedAt is not null);
+        var news = import.Stopped || fresh.Count == 0 ? null
+            : over || fresh.Any(b => b.State != "read") ? WorkNews.Tell : WorkNews.Step;
+        var text = string.Join('\n', import.Books.Select(b => $"- {b.Name}: {b.State}{(fresh.Contains(b) ? " (just ended)" : "")}"));
+        return ValueTask.FromResult(ToolOutcome.Text(text).WithWork(
+            context.Work(import.Id, $"Import {import.Id}", "import_standing", new ImportStandingArgs(import.Id, import.Ends), news, over)));
+    }
+}
+
 [AgentTool("pick_cuisine", ToolClass.Read, Title = "Pick a cuisine")]
 [Description("Asks the person which cuisine they feel like and lists its recipes.")]
 public sealed partial class PickCuisineTool : AgentTool<PickCuisineArgs>

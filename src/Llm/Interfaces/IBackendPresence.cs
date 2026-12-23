@@ -21,6 +21,9 @@ public interface IBackendPresence
     /// </summary>
     event Action? Quiet;
 
+    /// <summary>Raised when the server is back, so that what waited for it can start.</summary>
+    event Action? Returned;
+
     /// <summary>
     /// Brings the server back when it is away and keeps it until the answer is disposed. Throws
     /// <see cref="BackendAwayException"/> when it cannot be brought back.
@@ -31,10 +34,11 @@ public interface IBackendPresence
     IDisposable? TryEnter();
 
     /// <summary>
-    /// <see cref="EnterAsync"/> for a whole turn: the assistant counts as in use until the answer is disposed and for a
-    /// while after it. <paramref name="preparing"/> runs once, before the wait, when the server has to be brought back.
+    /// <see cref="EnterAsync"/> for a whole turn: the assistant counts as in use until the answer is disposed and, when
+    /// <paramref name="used"/>, for a while after it. A turn a person started is use; one nobody started keeps the server no
+    /// longer than it runs. <paramref name="preparing"/> runs once, before the wait, when the server has to be brought back.
     /// </summary>
-    Task<IDisposable> AttendAsync(Action? preparing = null, CancellationToken cancellationToken = default);
+    Task<IDisposable> AttendAsync(bool used, Action? preparing = null, CancellationToken cancellationToken = default);
 }
 
 /// <summary>A model server that is never stopped.</summary>
@@ -55,13 +59,16 @@ public sealed class AlwaysPresent : IBackendPresence
     public event Action? Quiet { add { } remove { } }
 
     /// <inheritdoc/>
+    public event Action? Returned { add { } remove { } }
+
+    /// <inheritdoc/>
     public Task<IDisposable> EnterAsync(CancellationToken cancellationToken = default) => Task.FromResult(Nothing);
 
     /// <inheritdoc/>
     public IDisposable? TryEnter() => Nothing;
 
     /// <inheritdoc/>
-    public Task<IDisposable> AttendAsync(Action? preparing = null, CancellationToken cancellationToken = default) => Task.FromResult(Nothing);
+    public Task<IDisposable> AttendAsync(bool used, Action? preparing = null, CancellationToken cancellationToken = default) => Task.FromResult(Nothing);
 
     private sealed class Held : IDisposable
     {

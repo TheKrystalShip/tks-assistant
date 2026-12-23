@@ -313,6 +313,16 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
     public InputSource? Source { get; init; }
 
     /// <summary>
+    /// Whether the turn tells what came of work a tool of the conversation began. It is unattended, but it goes on with what the
+    /// person asked for: the profile's unattended set does not bind it, and its end is told to nobody away, since the product
+    /// that did the work tells the person itself.
+    /// </summary>
+    public bool FromWork { get; set; }
+
+    /// <summary>The message the turn answers, by which what it tells of followed work is known: a turn picked up again answers its first.</summary>
+    public string AnswersMessage { get; set; } = "";
+
+    /// <summary>
     /// Set when a voice session opened the turn on a verdict the person may still go on from: the turn's calls to tools that
     /// change something wait on it. Null for every other turn.
     /// </summary>
@@ -791,13 +801,14 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
     }
 
     // The sets an ask of this turn is evaluated against, in order: the profile's defaults, the person's saved
-    // approvals, the unattended set on a turn nobody started, and the conversation's own rules.
+    // approvals, the unattended set on a turn nobody started, and the conversation's own rules. A wake for followed work goes on
+    // with what the person asked for, so it runs under the rules of the turn they asked in.
     private PermissionVerdict Evaluate(
         string permission, IReadOnlyList<string> patterns, IReadOnlyList<PermissionRule> approvals,
         IReadOnlyList<PermissionRule>? here = null) =>
         PermissionRules.Evaluate(
             permission, patterns,
-            Profile.Profile.Permissions, approvals, Attended ? null : Profile.Profile.Unattended, here);
+            Profile.Profile.Permissions, approvals, Attended || FromWork ? null : Profile.Profile.Unattended, here);
 
     private static Llm.Models.ToolPermission Recorded(PermissionRequest request, string reply, string? message, string? source, DateTimeOffset? repliedAt) =>
         new(request.RequestId, request.Permission, request.Patterns, request.Title, request.Summary,

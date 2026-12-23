@@ -71,7 +71,8 @@ argument, an unreadable case, no key, or a world server that does not answer).
 A turn with `wake` lets time pass instead of carrying a message: the turn's `before` is applied, the harness's monitors
 run once (`MonitorDriver.PassAsync`) as of the harness's clock plus every length the case's steps have let pass, and
 each wake they held is followed as a turn: by its inbox input while it waits there, or by its message id once the
-harness's own driver has started it.
+harness's own driver has started it. The step begins once the turn before it is over. A wake for work a tool began is one
+input for the conversation, and one with nothing left to tell is counted as silent.
 
 The tools a run offers are the harness's, under the host's defaults of the operators' switches: `--tool <name>=on|off`
 sets one (`Harness:Tools:Defaults:<name>`), and a product's `suite.sh` passes the switches its agent has live, so a run

@@ -82,6 +82,15 @@ public sealed record ToolOutcome
     /// </summary>
     public ToolOutcome UnderWayFor(TimeSpan time) => this with { OverWithin = time };
 
+    /// <summary>The work that goes on after the call.</summary>
+    public OngoingWork? Work { get; private init; }
+
+    /// <summary>
+    /// A result of a call whose work goes on: the harness follows it and wakes the conversation as it ends, fails or needs the
+    /// person. The answer of the work's own read carries it as well, as it stands then (<see cref="ToolContext.Work"/>).
+    /// </summary>
+    public ToolOutcome WithWork(OngoingWork work) => this with { Work = work };
+
     /// <summary>A result after whose round the turn ends.</summary>
     public ToolOutcome Terminating() => this with { Terminate = true };
 
@@ -90,12 +99,13 @@ public sealed record ToolOutcome
     internal ToolOutcome WithChange(Change change) => this with { Change = change };
 
     internal ResultMeta? ToMeta() =>
-        Card is null && Outcome is null && !Terminate && Change is null && Knowledge is null && !Refused && OverWithin is null
+        Card is null && Outcome is null && !Terminate && Change is null && Knowledge is null && !Refused && OverWithin is null && Work is null
             ? null
             : new ResultMeta
             {
                 Card = Card, Outcome = Outcome, Terminate = Terminate ? true : null, Change = Change, Knowledge = Knowledge,
                 Refused = Refused ? true : null, OverWithin = OverWithin is { } over ? (int)over.TotalSeconds : null,
+                Work = Work,
             };
 }
 

@@ -86,7 +86,7 @@ public sealed class ModelLendingTests
         /// <summary>Nobody has used the assistant for as long as it takes, and the broker asked for the card.</summary>
         public async Task LendAsync()
         {
-            Clock.Advance(TimeSpan.FromMinutes(10));
+            Clock.Advance(TimeSpan.FromMinutes(1));
             (await Lender.YieldAsync()).Should().BeTrue();
         }
 
@@ -96,15 +96,15 @@ public sealed class ModelLendingTests
     // ---- lending ------------------------------------------------------------------------------
 
     [Fact]
-    public async Task The_model_is_lent_once_nobody_has_used_the_assistant_for_ten_minutes()
+    public async Task The_model_is_lent_once_nobody_has_used_the_assistant_for_a_minute()
     {
         await using var world = new World();
 
-        world.Clock.Advance(TimeSpan.FromMinutes(9.9));
+        world.Clock.Advance(TimeSpan.FromSeconds(59));
         (await world.Lender.YieldAsync()).Should().BeFalse("the harness has just started, and when the last turn ended is not known");
         world.Unit.Stops.Should().Be(0);
 
-        world.Clock.Advance(TimeSpan.FromMinutes(0.1));
+        world.Clock.Advance(TimeSpan.FromSeconds(1));
         (await world.Lender.YieldAsync()).Should().BeTrue();
 
         world.Unit.Runs.Should().BeFalse();
@@ -126,11 +126,37 @@ public sealed class ModelLendingTests
 
         gate.SetResult();
         (await stream.ReadToEndAsync()).Select(f => f.Type).Should().NotContain(FrameTypes.TurnPreparing, "the model was there");
-        world.Clock.Advance(TimeSpan.FromMinutes(9));
-        (await world.Lender.YieldAsync()).Should().BeFalse("the turn ended nine minutes ago");
+        world.Clock.Advance(TimeSpan.FromSeconds(50));
+        (await world.Lender.YieldAsync()).Should().BeFalse("the turn ended fifty seconds ago");
 
         world.Clock.Advance(TimeSpan.FromMinutes(1));
         (await world.Lender.YieldAsync()).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task A_turn_nobody_started_keeps_the_model_while_it_runs_and_no_longer()
+    {
+        await using var world = new World();
+        world.Clock.Advance(TimeSpan.FromMinutes(1));
+
+        var turn = await world.Lending.AttendAsync(used: false);
+        (await world.Lender.YieldAsync()).Should().BeFalse("the turn runs");
+
+        turn.Dispose();
+        (await world.Lender.YieldAsync()).Should().BeTrue("it was no use of the assistant");
+    }
+
+    [Fact]
+    public async Task The_model_says_that_it_is_back()
+    {
+        await using var world = new World();
+        await world.LendAsync();
+        var back = new TaskCompletionSource<bool>();
+        world.Lending.Returned += () => back.TrySetResult(world.Lending.Present);
+
+        await world.Lender.GiveBack();
+
+        (await back.Task).Should().BeTrue();
     }
 
     [Fact]
@@ -326,7 +352,7 @@ public sealed class ModelLendingTests
         var quiet = 0;
         world.Lending.Quiet += () => Interlocked.Increment(ref quiet);
 
-        var turn = await world.Lending.AttendAsync();
+        var turn = await world.Lending.AttendAsync(used: true);
         Volatile.Read(ref quiet).Should().Be(0);
         world.Lending.CameBackAt.Should().NotBeNull();
         turn.Dispose();
@@ -334,7 +360,7 @@ public sealed class ModelLendingTests
         await Eventually.Holds(() => Volatile.Read(ref quiet) == 1, "the slots may be warmed");
 
         // Once per return: a turn that ends later warms nothing.
-        (await world.Lending.AttendAsync()).Dispose();
+        (await world.Lending.AttendAsync(used: true)).Dispose();
         world.Clock.Advance(TimeSpan.FromSeconds(30));
         await world.LendAsync();
         await world.Lender.GiveBack();

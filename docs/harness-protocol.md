@@ -81,6 +81,8 @@ The front acts on `error`; `message` and `problems` are for a log.
 | `conflict` | 409 | what was to be written new already stands: a document, a folder or an upload (§10.4) named a path that is taken |
 | `queue-full` | 409 | the conversation's inbox holds as many messages as it may (§5.7) |
 | `input-unknown` | 409 | a queued message's turn (§5.7) named an input the inbox no longer holds; `404` on the inbox's own routes, and the front's answer to the person is `404` in both |
+| `nothing-to-tell` | 409 | a queued wake for followed work (§5.8) has nothing left to tell: it was told beside a message, or the work was stopped. The inbox holds it no longer |
+| `model-away` | 409 | a queued input nobody started was asked for while the model has lent the graphics card. The inbox still holds it |
 | `nothing-to-resume` | 409 | a resume (§5.6) asked for a conversation with no unfinished turn, or whose unfinished turn is followed by another |
 | `nothing-to-continue` | 409 | a continuation (§5.6) asked for a conversation whose last turn is not interrupted |
 | `turn-running` | 409 | a resume or continuation (§5.6) asked for a conversation a turn is running or waiting on |
@@ -1032,6 +1034,8 @@ and the person's time zone, so the product's own journal records them. A result 
   count as a failure of the tool. A server sets it by refusing with `ToolRefusal`.
 - **`overWithin`**, in seconds, says that the result shows something under way that is over, or has gone wrong, by then: a
   server that is starting. A monitor of the call that was given no length ends then and tells the person so (§5.8).
+- **`work`**, `{ id, title, read: { tool, arguments }, news?, over?, nextSeconds? }`, names work the call began that goes on: the
+  harness follows it (§5.8, "Followed work") and ends the result's text with a line that says so.
 - **`terminate`** ends the turn after the round the call belongs to, once every result of the round sets
   it. A round with one result that does not keeps the turn going. A turn ended this way finishes with
   `turn.final` carrying whatever reply text was written, which may be empty.
@@ -1097,8 +1101,8 @@ permission `monitor`, its pattern the source (`clock`, `poll`, `event`), with `a
 - **The reminder** of every turn lists the person's standing monitors with their ids, the conversation's first and the others marked; `stop` takes any of them.
 - **A host** runs the monitors in a driver of its own; an app runs a round in `clock.tick` and takes the polls due
   from `work` (`docs/native-interface.md`).
-- The reply check `unbacked-follow-up` sends back a reply that promises to come back later while no monitor stands in
-  the conversation.
+- The reply check `unbacked-follow-up` sends back a reply that promises to come back later while no monitor stands and
+  no work is followed in the conversation.
 - **The person's routes**: `GET /people/{subject}/monitors` answers `{ monitors }`, every standing monitor of theirs
   under the agent, soonest first, then those that ended in the last day, latest first; `GET
   /people/{subject}/conversations/{id}/monitors` a conversation's, ended ones included; `DELETE
@@ -1108,6 +1112,26 @@ permission `monitor`, its pattern the source (`clock`, `poll`, `event`), with `a
   at, saw, failed }`, the first line of what the tool last answered or of why the call failed. `monitor`'s result
   carries it as its `card`. Every change of a monitor (made, handed out, looked, woke, ended, stopped) is told on the
   person's event stream as `monitors.updated` (`conversationId`, `monitors`).
+
+**Followed work.** A result that names `work` (§6) makes a monitor of source `work`, asking nobody, one for each work id of a
+conversation; a later call with the same id goes on with the same one.
+
+- **A look** calls `read.tool` with `read.arguments` as the person, `attended: false`, when `nextSeconds` has passed, held between
+  `Harness:Monitor:MinimumPoll` and `Harness:Monitor:MaximumPoll`. A look that fails is made again after a minute; one the
+  server refuses (`refused`) ends it. No look is made while a turn of the conversation runs or a wake for its work waits.
+- **A wake** is one queued input for the conversation with `source: { kind: "work", id, title }`: `id` the monitor's, `title` the
+  works' names. Opening its turn reads every followed work of the conversation again and makes the prompt from those with news,
+  each in `<quoted source="title">`. With none it is refused as `nothing-to-tell` and leaves the inbox.
+- **The turn** is unattended, reads the silence note only when all the news is `step`, is not bound by the profile's
+  `unattended` rules, and leaves no `turn-ended` notice (§9.7).
+- **A person's message** has the same read in its reminder, with work that ended in the last day read again; what the server no
+  longer has is left out. News in it is told by that turn.
+- **The cursor** moves to the answer's `read` when the turn that showed it ends, unless it ended in an error; after three such
+  turns it moves all the same.
+- **Ended** as `over`, `stopped by the server` or `stopped by the person`, who stops it as any monitor. Cancelling its queued wake
+  counts the news as told and follows on.
+  `MonitorInfo` of one names no `target` and no `arguments`.
+- `Harness:Monitor:MaxWorkPerPerson` bounds them for a person under one agent.
 
 ### 5.9 Events from outside
 
@@ -1413,6 +1437,8 @@ a conversation's work changes, when a person's access is back (§3.3), and every
   holds no unfinished turn to resume first. The harness opens its turn as the person, with `inputId`; one turn per
   queued message, in the order they came.
 - **A monitor's wake** (§5.8) is a queued input that carries `source`, and its turn is opened the same way, unattended.
+- **An input nobody started** (`source` without `attended: true`) waits while the model is lent, and the harness looks again when
+  it is back. A person's message queued behind it does not wait.
 - **An unfinished turn** (§5.6): a conversation whose newest turn is an unfinished one, that
   nothing runs on and is not hidden, oldest first. The harness resumes it with
   `resume: true`, as the person.

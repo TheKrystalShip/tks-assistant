@@ -18,6 +18,10 @@ public sealed record RenameRecipeArgs(string Id, string Title);
 // Note has no default: an undo call carries it as null, and the server takes that as present.
 public sealed record UndoRenameArgs(string Id, string Title, string? Note);
 
+public sealed record ImportRecipesArgs(string Import, string Book);
+
+public sealed record ImportStandingArgs(string Import, int Since);
+
 public sealed record PickCuisineArgs(string? Hint = null);
 
 /// <summary>The arguments of <c>recipe.added</c>: only the recipes of one cuisine, when it is named.</summary>
@@ -44,6 +48,8 @@ public sealed record RecipeCooked(string Recipe, string Cook);
 [JsonSerializable(typeof(RenameRecipeArgs))]
 [JsonSerializable(typeof(UndoRenameArgs))]
 [JsonSerializable(typeof(PickCuisineArgs))]
+[JsonSerializable(typeof(ImportRecipesArgs))]
+[JsonSerializable(typeof(ImportStandingArgs))]
 [JsonSerializable(typeof(RecipeAddedArgs))]
 [JsonSerializable(typeof(RecipeAdded))]
 [JsonSerializable(typeof(RecipeDeletedArgs))]

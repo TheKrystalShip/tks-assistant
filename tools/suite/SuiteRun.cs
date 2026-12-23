@@ -136,6 +136,13 @@ public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeHeaderSource
                 Prompt = inputId is null ? "(monitor wake)" : "",
             };
             var woken = await TurnClient.RunAsync(client, request, allow, setup.TurnTimeout, order + step.Calls.Count, cancellationToken);
+            // A wake for followed work with nothing left to tell starts no turn: the person stopped it, or was told already.
+            if (woken.Error?.Contains(HarnessErrors.NothingToTell, StringComparison.Ordinal) == true)
+            {
+                silent++;
+                continue;
+            }
+
             // The harness's own driver took the input first: the turn it started answers to the message id.
             if (woken.Error is { } refused && refused.Contains("inbox held", StringComparison.Ordinal) && inputId is not null)
                 woken = await TurnClient.RunAsync(client, request with { InputId = null, Prompt = "(monitor wake)" }, allow, setup.TurnTimeout, order + step.Calls.Count, cancellationToken);

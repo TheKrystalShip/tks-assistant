@@ -103,6 +103,64 @@ public sealed record ResultMeta
     /// that was given no length watches so long.
     /// </summary>
     public int? OverWithin { get; init; }
+
+    /// <summary>
+    /// Work the call began that goes on after it, which the harness follows and reports to the conversation. On the answer of
+    /// the work's own read, how it stands.
+    /// </summary>
+    public OngoingWork? Work { get; init; }
+}
+
+/// <summary>
+/// Work that goes on after the call that began it: a run of steps, an import, a server that starts. The harness makes
+/// <see cref="Read"/> again and again, as the person and without the model, until the work is over, and wakes the conversation
+/// with the answer's text when it brings news.
+/// </summary>
+public sealed record OngoingWork
+{
+    /// <summary>The work's own id. Calls of one conversation that name the same id are followed as one piece of work.</summary>
+    public string Id { get; init; } = "";
+
+    /// <summary>What a person reads of it.</summary>
+    public string Title { get; init; } = "";
+
+    /// <summary>
+    /// The call that answers how the work stands, whole, as the text of its result, with what ended since this read was given
+    /// marked in it. The answer carries the work again, its read moved on past what it told.
+    /// </summary>
+    public WorkRead Read { get; init; } = new();
+
+    /// <summary>What happened since this read was given: one of <see cref="WorkNews"/>; absent when nothing did.</summary>
+    public string? News { get; init; }
+
+    /// <summary>
+    /// Whether the work has ended and is read no more. Over with no <see cref="News"/> is work the person stopped or deleted,
+    /// which wakes nobody.
+    /// </summary>
+    public bool? Over { get; init; }
+
+    /// <summary>In how many seconds reading it again is worth it; absent: the harness's own pace.</summary>
+    public int? NextSeconds { get; init; }
+}
+
+/// <summary>The call that reads how work stands: a hidden read tool and its flat arguments.</summary>
+public sealed record WorkRead
+{
+    /// <summary>The tool's name.</summary>
+    public string Tool { get; init; } = "";
+
+    /// <summary>The tool's arguments: which work, and from where on what ended is news.</summary>
+    public Dictionary<string, JsonElement> Arguments { get; init; } = [];
+}
+
+/// <summary>What a read of <see cref="OngoingWork"/> found new.</summary>
+public static class WorkNews
+{
+    /// <summary>A part of it ended well, the rest goes on by itself, and nothing is needed of anyone.</summary>
+    public const string Step = "step";
+
+    /// <summary>Something the person is to hear: it finished, a part of it failed, or it needs them.</summary>
+    public const string Tell = "tell";
 }
 
 /// <summary>

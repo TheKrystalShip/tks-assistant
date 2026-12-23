@@ -65,6 +65,17 @@ public sealed record QuestionCase(
 /// <param name="Changed">Whether the call's change is in place, read from the running server's services.</param>
 public sealed record ChangeCase(string Tool, Dictionary<string, JsonElement> Arguments, Func<IServiceProvider, bool> Changed);
 
+/// <summary>A call whose work goes on after it, which the harness follows with the work's own read.</summary>
+/// <param name="Tool">The tool's name.</param>
+/// <param name="Arguments">Arguments of a call that begins work of two parts or more, or of its first part when <paramref name="More"/> adds one.</param>
+/// <param name="EndPart">Makes one part of the work end well while another goes on, through the running server's services.</param>
+/// <param name="Finish">Makes all that is left of the work end.</param>
+/// <param name="Stop">Stops the work as the person does on the product's own surface.</param>
+/// <param name="More">Arguments of a second call that adds to the same work; null when the first call begins every part.</param>
+public sealed record WorkCase(
+    string Tool, Dictionary<string, JsonElement> Arguments, Action<IServiceProvider> EndPart, Action<IServiceProvider> Finish,
+    Action<IServiceProvider> Stop, Dictionary<string, JsonElement>? More = null);
+
 /// <summary>An event type a server offers, and the means to make it happen.</summary>
 /// <param name="Name">The event type's name.</param>
 /// <param name="Arguments">Subscription arguments that match what <paramref name="Publish"/> makes happen.</param>

@@ -163,13 +163,34 @@ public sealed class ToolContext
 
     /// <summary>The undo call for a change: the hidden tool <paramref name="tool"/> and its arguments, through the product's context.</summary>
     public UndoCall Undo<TArgs>(string tool, TArgs arguments)
+        where TArgs : class => new() { Tool = tool, Arguments = Flat(arguments) };
+
+    /// <summary>
+    /// Work that goes on after this call (<see cref="ToolOutcome.WithWork"/>): the hidden read tool <paramref name="readTool"/>
+    /// answers how it stands, called with <paramref name="arguments"/>, which name the work and from where on what ended is news.
+    /// The read's own answer gives the work again with what it found: <paramref name="news"/> (one of <see cref="WorkNews"/>),
+    /// whether it is <paramref name="over"/>, and when to look <paramref name="next"/>.
+    /// </summary>
+    public OngoingWork Work<TArgs>(
+        string id, string title, string readTool, TArgs arguments, string? news = null, bool over = false, TimeSpan? next = null)
+        where TArgs : class => new()
+        {
+            Id = id,
+            Title = title,
+            Read = new WorkRead { Tool = readTool, Arguments = Flat(arguments) },
+            News = news,
+            Over = over ? true : null,
+            NextSeconds = next is { } wait ? Math.Max(1, (int)wait.TotalSeconds) : null,
+        };
+
+    private Dictionary<string, JsonElement> Flat<TArgs>(TArgs arguments)
         where TArgs : class
     {
         var element = JsonSerializer.SerializeToElement(arguments, _host.Json.Of<TArgs>());
         var flat = new Dictionary<string, JsonElement>();
         foreach (var property in element.EnumerateObject())
             flat[property.Name] = property.Value.Clone();
-        return new UndoCall { Tool = tool, Arguments = flat };
+        return flat;
     }
 
     /// <summary>

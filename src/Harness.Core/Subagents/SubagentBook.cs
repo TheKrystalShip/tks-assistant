@@ -300,8 +300,8 @@ internal sealed class SubagentBook
             if (await LinkAsync(turn.Plugin, turn.ConversationKey, CancellationToken.None) is not { } link)
                 return;
 
-            // A turn that follows has its own end; the report is for the last of them.
-            if (_turns.Occupied(turn.Plugin, turn.ConversationKey))
+            // A turn that follows has its own end; the report is for the last of them. A wake it had nothing to say to is no report.
+            if (_turns.Occupied(turn.Plugin, turn.ConversationKey) || (!turn.Attended && turn.Source?.Kind != InputSources.Subagent && SilentReply.Is(turn.FinalText)))
             {
                 await PublishAsync(turn.Plugin, link.Spec.Subject, link.ParentKey, CancellationToken.None);
                 return;

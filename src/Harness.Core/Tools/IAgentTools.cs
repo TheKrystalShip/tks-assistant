@@ -131,6 +131,9 @@ public sealed record AgentCallResult
     /// <summary>How soon what the result shows under way is over, or has gone wrong; null when nothing is, or the server does not say.</summary>
     public TimeSpan? OverWithin { get; init; }
 
+    /// <summary>Work the call began that goes on after it; on the answer of that work's own read, how it stands.</summary>
+    public AgentWork? Work { get; init; }
+
     /// <summary>A question the tool put to the person in place of a result.</summary>
     public ToolAsk? Question { get; init; }
 
@@ -151,6 +154,18 @@ public sealed record AgentCallResult
     /// <summary>The call refused as the person; the model reads the refusal's text.</summary>
     public static AgentCallResult AccessRefused(AgentRefusal refusal) => new() { Text = refusal.Text, IsError = true, Refusal = refusal };
 }
+
+/// <summary>Work that goes on after the call that began it, as the agent's server names it and as its read last found it.</summary>
+/// <param name="Id">The work's id at its server.</param>
+/// <param name="Title">What a person reads of it.</param>
+/// <param name="Tool">The hidden read tool that answers how it stands.</param>
+/// <param name="Arguments">That tool's arguments: the work, and from where on what ended is news.</param>
+/// <param name="News">Whether anything ended, failed or came to need the person since the read was given.</param>
+/// <param name="Tell">Whether that news is for the person: the work finished, a part of it failed, or it needs them.</param>
+/// <param name="Over">Whether the work has ended; with no news, the person stopped or deleted it.</param>
+/// <param name="Next">When its server would be asked again; null leaves it to the harness.</param>
+public sealed record AgentWork(
+    string Id, string Title, string Tool, JsonElement Arguments, bool News = false, bool Tell = false, bool Over = false, TimeSpan? Next = null);
 
 /// <summary>A subject of the agent's reference notes a result names, which the harness reads and puts after the result's text.</summary>
 public sealed record AgentKnowledgeReference(
