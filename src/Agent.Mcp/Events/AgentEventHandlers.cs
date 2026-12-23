@@ -108,24 +108,28 @@ internal static class AgentEventHandlers
             var next = first;
             while (true)
             {
+                // The token's end is seen between messages, never within one: a message cut in the middle takes the stream's own
+                // answer with it.
+                lifetime.Token.ThrowIfCancellationRequested();
                 if (!confirmed)
                 {
                     await Send(request, EventProtocol.NotifyActive, JsonSerializer.SerializeToNode(
                         new EventActive { Cursor = cursor, Truncated = next.Truncated, HeartbeatMs = (long)heartbeat.TotalMilliseconds, Meta = Meta(subscription) },
-                        AgentMcpJsonContext.Default.EventActive), lifetime.Token);
+                        AgentMcpJsonContext.Default.EventActive), cancellationToken);
                     confirmed = true;
                 }
 
                 foreach (var held in next.Events)
                 {
+                    lifetime.Token.ThrowIfCancellationRequested();
                     if (!type.Permits(person, arguments))
                     {
-                        await Terminate(request, subscription, lifetime.Token);
+                        await Terminate(request, subscription, cancellationToken);
                         return Done(subscription);
                     }
 
                     await Send(request, EventProtocol.NotifyEvent, JsonSerializer.SerializeToNode(
-                        Occurrence(type, held, hub.CursorOf(held)) with { Meta = Meta(subscription) }, AgentMcpJsonContext.Default.EventOccurrence), lifetime.Token);
+                        Occurrence(type, held, hub.CursorOf(held)) with { Meta = Meta(subscription) }, AgentMcpJsonContext.Default.EventOccurrence), cancellationToken);
                 }
 
                 cursor = next.Cursor;
@@ -145,7 +149,7 @@ internal static class AgentEventHandlers
                 {
                     if (!type.Permits(person, arguments))
                     {
-                        await Terminate(request, subscription, lifetime.Token);
+                        await Terminate(request, subscription, cancellationToken);
                         return Done(subscription);
                     }
 
@@ -153,7 +157,7 @@ internal static class AgentEventHandlers
                     next = hub.Read(type.Name, cursor, null, MostEvents, held => Wanted(held));
                     cursor = next.Cursor;
                     await Send(request, EventProtocol.NotifyHeartbeat, JsonSerializer.SerializeToNode(
-                        new EventHeartbeat { Cursor = cursor, Meta = Meta(subscription) }, AgentMcpJsonContext.Default.EventHeartbeat), lifetime.Token);
+                        new EventHeartbeat { Cursor = cursor, Meta = Meta(subscription) }, AgentMcpJsonContext.Default.EventHeartbeat), cancellationToken);
                 }
                 else
                 {
