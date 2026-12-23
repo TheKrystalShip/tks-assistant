@@ -66,8 +66,8 @@ public sealed class HookScriptTests
         var stopped = frames.Single(f => f.Type == FrameTypes.ToolFailed).Data.GetProperty("hook");
         (stopped.GetProperty("title").GetString(), stopped.GetProperty("answer").GetString()).Should().Be(("Ketchup stays", "refused"));
         fx.Scheduler.Requests.Last().Messages.Last(m => m.Role == LlmRole.Tool).Content.Should().Be(
-            "Error: Nothing was done: this call of remove_server was stopped before it ran.\nKetchup is never removed.\n"
-            + "The same call would be stopped again. A call without this problem can run.");
+            "Error: Refused: Ketchup is never removed.\nremove_server did not run and nothing was changed. "
+            + "This is a rule of this host, not a question for the person: their confirmation does not change it.");
         var turn = (await fx.Client().GetFromJsonAsync(HarnessRoutes.Conversation("user-1", "c1"), Json.ConversationHistory))!.Entries.Single().Turn!;
         turn.Hooks.Should().ContainSingle().Which.Should().Match<HistoryHook>(h => h.Hook == written.Name && h.Answer == "refused");
         turn.Tools.Should().ContainSingle().Which.Hook!.Title.Should().Be("Ketchup stays", "the history says which call was stopped");

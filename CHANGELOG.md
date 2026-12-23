@@ -3,6 +3,11 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 19.6.1, Harness.Native 14.6.1, Llm 36.0.1: a call a hook stopped is told as a refusal
+
+- **The reason comes first, and the person's confirmation is ruled out.** Where a tool asks before it acts, the model took a call that "was stopped before it ran"
+  for one waiting for a yes, and said the removal was under way. With KGSM's agent and Gemma 4 12B: one answer in nine told it right before, eight of eight after.
+
 ## TheKrystalShip.Harness 19.6.0, Harness.Native 14.6.0, Llm 36.0.0, Agent.Contracts 14.0.0: a hook is a moment, a tool and a script
 
 - **An added hook is a script alone.** Holding, refusing and noting by words are gone: a tool is refused whole by its switch, and the model passed over what

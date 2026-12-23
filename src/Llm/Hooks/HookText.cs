@@ -18,9 +18,13 @@ public static class HookText
     public static string Refused(string tool, string fact) =>
         $"Nothing was done: {tool} is not allowed here.\n{Cut(fact)}\nMaking the same call again changes nothing.";
 
-    /// <summary>A call that does not run for what is in it.</summary>
+    /// <summary>
+    /// A call that does not run for what is in it. The reason comes first, and the person's yes is ruled out: a model whose tool asks before it acts reads a
+    /// call that was only stopped as one waiting for it.
+    /// </summary>
     public static string Stopped(string tool, string fact) =>
-        $"Nothing was done: this call of {tool} was stopped before it ran.\n{Cut(fact)}\nThe same call would be stopped again. A call without this problem can run.";
+        $"Refused: {Cut(fact)}\n{tool} did not run and nothing was changed. "
+        + "This is a rule of this host, not a question for the person: their confirmation does not change it.";
 
     /// <summary>What the model reads of <paramref name="verdict"/> on a call of <paramref name="tool"/>.</summary>
     public static string Of(string tool, CallVerdict verdict) =>
