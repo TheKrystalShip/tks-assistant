@@ -3,6 +3,28 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 19.5.0, Harness.Native 14.5.0, Llm 35.0.0, Agent 12.3.0, Agent.Contracts 13.0.0, Assistant.Front 4.2.0: a hook may be a script
+
+- **An operator writes a script as a hook** (`does: "script"`), before a call, after it or before the turn ends. It reads what happened as JSON on its
+  standard input and answers with its exit code: 0 lets things go on, 2 stops them with the reason it wrote, anything else is a broken hook, which stops the
+  turn. The fields and answers are Claude Code's.
+- **Only on a host with `Harness:Hooks:Scripts`.** The scripts are files in the state directory, `hooks/<agent>/`, and run there, or in
+  `Harness:Hooks:Directory`.
+- **`POST /hooks/try`** asks a hook about a call or an answer that never happened, before it is saved.
+- `HookList` says whether the host runs scripts and which tools a hook may be for, each with sample arguments.
+- **A call a script stops is told so in words of its own**: another call of the tool may run (`HookText.Stopped`).
+- **A surface is told which check took an answer back, and which hook stopped a call** (`hook` on `text.reset` and `tool.failed`, and in the history, where a reply
+  check stands under its own name).
+- **Why a hook broke is told to the operators alone**: `turn.error` and the history name the hook, and `GET /hooks` holds the reason, which may be a script's own words.
+- A hook written again, or a script that runs again, is no longer shown broken.
+- **Breaking, Agent.Contracts:** `HistoryHook.Reason` is gone, and `HookBreak.Reason` may be absent.
+- **Breaking, Llm:** `WrittenHook` carries `Point` and `TimeoutSeconds`.
+
+## TheKrystalShip.Agent.Mcp 3.6.1: a stream that ends with the person's token answers
+
+- **A stream whose token ran out while a message was being sent closed without its own answer**, which its client reads as a failure. The token's end is seen
+  between messages.
+
 ## TheKrystalShip.Harness 19.4.0, Harness.Native 14.4.0, Llm 34.0.0, Agent 12.2.0, Agent.Contracts 12.2.0, Assistant.Front 4.1.0: hooks
 
 - **Hooks run at three points of every turn**: before a call (hold it once, refuse it), after it (add a note) and before the turn ends (send it on,

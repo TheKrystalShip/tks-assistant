@@ -14,8 +14,10 @@ namespace TheKrystalShip.Llm.Models;
 /// <param name="DurationMs">How long it took.</param>
 /// <param name="At">When it answered.</param>
 /// <param name="Reason">On one that broke, what went wrong.</param>
+/// <param name="After">At the turn's end, how many of its calls had answered.</param>
 public sealed record HookRun(
-    string Hook, string Title, string Point, string Answer, string? Tool, string? CallId, long DurationMs, DateTimeOffset At, string? Reason = null);
+    string Hook, string Title, string Point, string Answer, string? Tool, string? CallId, long DurationMs, DateTimeOffset At, string? Reason = null,
+    int? After = null);
 
 /// <summary>The names of the points a hook runs at, as they are recorded and sent.</summary>
 public static class HookPoints

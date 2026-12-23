@@ -116,9 +116,12 @@ public sealed record AgentEvent(
     /// <summary>On <see cref="AgentEventKind.Interrupted"/>, the hook that broke and stopped the turn; null for any other cause.</summary>
     public Hooks.HookFault? Hook { get; init; }
 
+    /// <summary>The hook that stopped the call or took the reply back, as it is recorded; null when none did.</summary>
+    public HookRun? StoppedBy { get; init; }
+
     public static AgentEvent StepEnded(LlmUsage usage) => new(AgentEventKind.StepEnded, Usage: usage);
     public static AgentEvent Token(string delta) => new(AgentEventKind.Token, Text: delta);
-    public static AgentEvent TextReset() => new(AgentEventKind.TextReset);
+    public static AgentEvent TextReset(HookRun? by = null) => new(AgentEventKind.TextReset) { StoppedBy = by };
 
     public static AgentEvent Steered(SteerInput steer) => new(AgentEventKind.Steered, Text: steer.Text, ToolCallId: steer.Id);
     public static AgentEvent Thinking(string delta) => new(AgentEventKind.Thinking, Text: delta);

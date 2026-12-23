@@ -457,7 +457,7 @@ public class LlmAgent : ILlmAgent
                         yield return AgentEvent.ToolResult(
                             calls[i].Name, outputs[i].Output, calls[i].Id, outputs[i].Data, outputs[i].IsError,
                             outputs[i].DurationMs, outputs[i].Pending, outputs[i].Outcome, calls[i].Arguments,
-                            outputs[i].Permission?.Reply == ToolPermission.Here);
+                            outputs[i].Permission?.Reply == ToolPermission.Here) with { StoppedBy = outputs[i].StoppedBy };
                     }
 
                     // A call that got no answer on a profile that interrupts (ToolOutput.Interrupts) ends the turn: the model
@@ -608,13 +608,13 @@ public class LlmAgent : ILlmAgent
                 {
                     _logger.LogInformation(
                         "Conversation {Conversation} was sent on by the hook {Hook}: {Count} item(s) open",
-                        turn.ConversationId, verdict.Hook, goesOn.Open.Count);
+                        turn.ConversationId, verdict.Run!.Hook, goesOn.Open.Count);
                     gated.Clear().Append(text).Append(GatedBreak);
                     continued.Clear();
                     streamed.Append(GatedBreak);
                     yield return AgentEvent.Token(GatedBreak);
-                    log.Gates.Add(new TurnGate(verdict.Hook!, goesOn.Open, trajectory.Count, _clock.GetUtcNow()));
-                    yield return AgentEvent.Gated(verdict.Hook!, goesOn.Open);
+                    log.Gates.Add(new TurnGate(verdict.Run!.Hook, goesOn.Open, trajectory.Count, _clock.GetUtcNow()));
+                    yield return AgentEvent.Gated(verdict.Run!.Hook, goesOn.Open);
                     working.Add(LlmMessage.Assistant(content.ToString().Trim()));
                     working.Add(LlmMessage.User(goesOn.Note!));
                     continue;
@@ -623,14 +623,14 @@ public class LlmAgent : ILlmAgent
                 if (verdict.SendBack is { } again)
                 {
                     _logger.LogWarning(
-                        "Reply taken back by the hook {Hook}; re-prompting for conversation {Conversation}", verdict.Hook, turn.ConversationId);
+                        "Reply taken back by the hook {Hook}; re-prompting for conversation {Conversation}", verdict.Run!.Hook, turn.ConversationId);
                     // The rejected attempt is taken back: a surface that honours the reset clears it now,
                     // and the final text and the record hold only what the next attempt writes, so a
                     // claim a hook found false is never the answer a person is left with.
                     streamed.Clear();
                     continued.Clear();
                     gated.Clear();
-                    yield return AgentEvent.TextReset();
+                    yield return AgentEvent.TextReset(verdict.Run);
                     working.Add(LlmMessage.Assistant(content.ToString().Trim()));
                     working.Add(LlmMessage.User(again.Note!));
                     continue;
@@ -1099,7 +1099,7 @@ public class LlmAgent : ILlmAgent
             if (await hooks.BeforeCallAsync(new HookCall(call, prepared.Tool), round, cancellationToken) is { } stopped)
             {
                 turn.CallStopped?.Invoke(call.Name.Name, stopped.Held);
-                return new ToolExecution(ToolOutput.Failure(stopped.Text).Summary, 0, IsError: true, Refused: true, Stopped: true);
+                return new ToolExecution(ToolOutput.Failure(stopped.Text).Summary, 0, IsError: true, Refused: true, Stopped: true, StoppedBy: stopped.Run);
             }
 
             // The loop keeps the todo list, so it answers todowrite itself.
@@ -1490,7 +1490,7 @@ public class LlmAgent : ILlmAgent
         PendingConfirmation? Pending = null, bool EndsTurn = false, string? Outcome = null,
         ToolQuestion? Question = null, IReadOnlyList<LlmImage>? Images = null, ToolPermission? Permission = null,
         bool Repeat = false, bool Interrupts = false, bool Closes = false, bool Refused = false, LoadedSkill? Skill = null,
-        bool Stopped = false);
+        bool Stopped = false, HookRun? StoppedBy = null);
 
     /// <summary>The most rounds of nothing but repeats (<see cref="ToolOutput.Repeat"/>) a turn does not count against its step limit.</summary>
     private const int MaxFreeRounds = 2;

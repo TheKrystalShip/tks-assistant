@@ -139,6 +139,9 @@ public static class HarnessRoutes
     /// <summary><c>PUT</c>: writes an operator's hook again (<see cref="HookWrite"/>, answered with <see cref="HookList"/>).</summary>
     public static string HookTextOf(string name) => $"{HookOf(name)}/text";
 
+    /// <summary><c>POST</c>: tries a hook as it stands in a form (<see cref="HookTry"/>, answered with <see cref="HookTried"/>); nothing is kept.</summary>
+    public const string HookTrial = "/hooks/try";
+
     /// <summary><c>GET</c>: the agent's skills without their instructions, the same for every person.</summary>
     public const string Skills = "/skills";
 
@@ -836,6 +839,9 @@ public sealed record TextDeltaFrame : HarnessFrame
 public sealed record TextResetFrame : HarnessFrame
 {
     public override string Type => FrameTypes.TextReset;
+
+    /// <summary>The check that took the reply back.</summary>
+    public HistoryHook? Hook { get; set; }
 }
 
 /// <summary>
@@ -971,6 +977,10 @@ public sealed record ToolSuccessFrame : HarnessFrame
 public sealed record ToolFailedFrame : HarnessFrame
 {
     public override string Type => FrameTypes.ToolFailed;
+
+    /// <summary>The hook that stopped the call, which never ran; absent on any other failure.</summary>
+    public HistoryHook? Hook { get; set; }
+
     public string CallId { get; set; } = "";
     public string Tool { get; set; } = "";
     public string Text { get; set; } = "";

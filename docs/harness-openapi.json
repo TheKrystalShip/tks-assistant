@@ -5174,6 +5174,66 @@
         }
       }
     },
+    "/hooks/try": {
+      "post": {
+        "tags": [
+          "agents"
+        ],
+        "operationId": "tryHook",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HookTry"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HookTried"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/hooks/{name}": {
       "put": {
         "tags": [
@@ -6861,9 +6921,10 @@
             "type": "string",
             "nullable": true
           },
-          "reason": {
-            "type": "string",
-            "description": "On \u0060broke\u0060, what went wrong.",
+          "after": {
+            "type": "integer",
+            "description": "At the turn\u0027s end, how many of its calls had answered: where it stands among them.",
+            "format": "int32",
             "nullable": true
           },
           "at": {
@@ -6955,6 +7016,15 @@
       "HistoryTool": {
         "type": "object",
         "properties": {
+          "hook": {
+            "type": "object",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HistoryHook"
+              }
+            ],
+            "nullable": true
+          },
           "tool": {
             "type": "string"
           },
@@ -7157,7 +7227,8 @@
           },
           "reason": {
             "type": "string",
-            "description": "What went wrong."
+            "description": "What went wrong; in the operators\u0027 list alone, and absent on \u0060turn.error\u0060, which everyone reads.",
+            "nullable": true
           },
           "at": {
             "type": "string",
@@ -7219,7 +7290,18 @@
           },
           "text": {
             "type": "string",
-            "description": "On an operator\u0027s hook, what the model is told, before the harness\u0027s words around it.",
+            "description": "On an operator\u0027s hook without a script, what the model is told, before the harness\u0027s words around it.",
+            "nullable": true
+          },
+          "script": {
+            "type": "string",
+            "description": "On an operator\u0027s script, its text as it stands in its file; absent when the file is not there.",
+            "nullable": true
+          },
+          "timeoutSeconds": {
+            "type": "integer",
+            "description": "On an operator\u0027s script, how long one run may take before the hook counts as broken.",
+            "format": "int32",
             "nullable": true
           },
           "broken": {
@@ -7242,6 +7324,17 @@
             "items": {
               "$ref": "#/components/schemas/HookInfo"
             }
+          },
+          "scripts": {
+            "type": "boolean",
+            "description": "Whether this host runs scripts, so that an operator may write one."
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HookTool"
+            },
+            "description": "The tools a written hook may be for."
           }
         },
         "description": "The answer to every hook route: the agent\u0027s hooks, the harness\u0027s in the order they run and then the operators\u0027."
@@ -7255,6 +7348,68 @@
           }
         },
         "description": "The body of \u0060PUT /hooks/{name}\u0060."
+      },
+      "HookTool": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The name the model calls."
+          },
+          "sample": {
+            "type": "string",
+            "description": "Arguments of the shape the tool takes, as JSON: what a script is given to read, and a start for trying one."
+          }
+        },
+        "description": "A tool a written hook may be for."
+      },
+      "HookTried": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "description": "passed, spoke or broke."
+          },
+          "reads": {
+            "type": "string",
+            "description": "On spoke, what the model reads, whole.",
+            "nullable": true
+          },
+          "reason": {
+            "type": "string",
+            "description": "On broke, what went wrong.",
+            "nullable": true
+          },
+          "durationMs": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "description": "What trying a hook came to."
+      },
+      "HookTry": {
+        "type": "object",
+        "properties": {
+          "hook": {
+            "$ref": "#/components/schemas/HookWrite"
+          },
+          "tool": {
+            "type": "string",
+            "description": "The tool of the call; absent at the turn\u0027s end.",
+            "nullable": true
+          },
+          "arguments": {
+            "type": "string",
+            "description": "The call\u0027s arguments, a JSON object as text.",
+            "nullable": true
+          },
+          "text": {
+            "type": "string",
+            "description": "What the call answered, after a call, or the assistant\u0027s answer, before the end.",
+            "nullable": true
+          }
+        },
+        "description": "A hook tried on a call or an answer that never happened: the body of \u0060POST /hooks/try\u0060. A script does run."
       },
       "HookWrite": {
         "type": "object",
@@ -7272,11 +7427,27 @@
             "items": {
               "type": "string"
             },
-            "description": "The tools it is for, by the names the model calls."
+            "description": "The tools it is for, by the names the model calls; none on a script that runs before the end."
           },
           "text": {
             "type": "string",
-            "description": "What the model is told."
+            "description": "What the model is told; not on a script."
+          },
+          "point": {
+            "type": "string",
+            "description": "On a script, where it runs: \u0060before-call\u0060, \u0060after-call\u0060 or \u0060before-end\u0060.",
+            "nullable": true
+          },
+          "script": {
+            "type": "string",
+            "description": "On a script, its text: bash, or what its \u0060#!\u0060 line names.",
+            "nullable": true
+          },
+          "timeoutSeconds": {
+            "type": "integer",
+            "description": "On a script, how long one run may take, in seconds; absent is defaultTimeoutSeconds.",
+            "format": "int32",
+            "nullable": true
           }
         },
         "description": "A hook as an operator writes it: the body of \u0060POST /hooks\u0060 and \u0060PUT /hooks/{name}/text\u0060."
@@ -11576,6 +11747,44 @@
             ],
             "type": "string"
           },
+          "hook": {
+            "type": "object",
+            "properties": {
+              "hook": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "point": {
+                "type": "string",
+                "description": "\u0060before-call\u0060, \u0060after-call\u0060 or \u0060before-end\u0060."
+              },
+              "answer": {
+                "type": "string",
+                "description": "\u0060held\u0060, \u0060refused\u0060, \u0060noted\u0060, \u0060continued\u0060, \u0060taken-back\u0060, \u0060amended\u0060 or \u0060broke\u0060."
+              },
+              "tool": {
+                "type": "string",
+                "nullable": true
+              },
+              "callId": {
+                "type": "string",
+                "nullable": true
+              },
+              "after": {
+                "type": "integer",
+                "description": "At the turn\u0027s end, how many of its calls had answered: where it stands among them.",
+                "format": "int32",
+                "nullable": true
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "description": "One time a hook of a recorded turn had something to say."
+          },
           "seq": {
             "type": "integer",
             "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
@@ -11780,6 +11989,44 @@
               "tool.failed"
             ],
             "type": "string"
+          },
+          "hook": {
+            "type": "object",
+            "properties": {
+              "hook": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "point": {
+                "type": "string",
+                "description": "\u0060before-call\u0060, \u0060after-call\u0060 or \u0060before-end\u0060."
+              },
+              "answer": {
+                "type": "string",
+                "description": "\u0060held\u0060, \u0060refused\u0060, \u0060noted\u0060, \u0060continued\u0060, \u0060taken-back\u0060, \u0060amended\u0060 or \u0060broke\u0060."
+              },
+              "tool": {
+                "type": "string",
+                "nullable": true
+              },
+              "callId": {
+                "type": "string",
+                "nullable": true
+              },
+              "after": {
+                "type": "integer",
+                "description": "At the turn\u0027s end, how many of its calls had answered: where it stands among them.",
+                "format": "int32",
+                "nullable": true
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "description": "One time a hook of a recorded turn had something to say."
           },
           "callId": {
             "type": "string"
@@ -12164,7 +12411,8 @@
               },
               "reason": {
                 "type": "string",
-                "description": "What went wrong."
+                "description": "What went wrong; in the operators\u0027 list alone, and absent on \u0060turn.error\u0060, which everyone reads.",
+                "nullable": true
               },
               "at": {
                 "type": "string",

@@ -79,7 +79,8 @@ public static class HarnessCoreServices
         services.AddSingleton<ProfileWarmer>();
         services.AddSingleton(sp => new Hooks.HookBook(
             sp.GetRequiredService<ProfileRegistry>(), sp.GetRequiredService<BaseToolCatalog>(), sp.GetRequiredService<IOptions<HarnessOptions>>(),
-            sp.GetRequiredService<TimeProvider>(), sp.GetService<IHookStore>()));
+            sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<Hooks.HookScripts>(), sp.GetService<IHookStore>()));
+        services.AddSingleton<Hooks.HookScripts>();
         services.AddSingleton<PageFetcher>();
         services.Configure<WebSearchOptions>(configuration.GetSection(WebSearchOptions.Section));
         services.AddSingleton<HarnessState>();

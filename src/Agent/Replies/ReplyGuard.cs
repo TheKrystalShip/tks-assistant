@@ -65,11 +65,11 @@ public static class ReplyGuard
                 {
                     retried[check.Name] = spent + 1;
                     observed?.Invoke(check, fault, ReplyResolution.RePrompted);
-                    return ReplyReview.Retry(fault.Nudge, fault.RetryNotice);
+                    return ReplyReview.Retry(fault.Nudge, fault.RetryNotice) with { Check = check.Name };
                 }
 
                 observed?.Invoke(check, fault, ReplyResolution.Corrected);
-                return ReplyReview.Amend(fault.Correction);
+                return ReplyReview.Amend(fault.Correction) with { Check = check.Name };
             }
 
             return ReplyReview.Accept;

@@ -247,14 +247,15 @@ public class RelayTests
 
         await operators.GetAsync("/hooks");
         await operators.PostAsync("/hooks", Json("""{"title":"t"}"""));
+        await operators.PostAsync("/hooks/try", Json("""{"tool":"t"}"""));
         await operators.PutAsync("/hooks/todo", Json("""{"on":false}"""));
         await operators.PutAsync("/hooks/own-1/text", Json("""{"title":"t"}"""));
         await operators.DeleteAsync("/hooks/own-1");
 
         fx.Harness.Calls.Where(c => c.PathOnly.StartsWith("/hooks")).Select(c => (c.Method, c.Path, c.Agent, c.Operator)).Should().Equal(
-            ("GET", "/hooks", "galley", "rae"), ("POST", "/hooks", "galley", "rae"), ("PUT", "/hooks/todo", "galley", "rae"),
+            ("GET", "/hooks", "galley", "rae"), ("POST", "/hooks", "galley", "rae"), ("POST", "/hooks/try", "galley", "rae"), ("PUT", "/hooks/todo", "galley", "rae"),
             ("PUT", "/hooks/own-1/text", "galley", "rae"), ("DELETE", "/hooks/own-1", "galley", "rae"));
-        fx.Logs.Lines.Where(l => l.Contains(" changed ")).Should().HaveCount(4, "a read changes nothing");
+        fx.Logs.Lines.Where(l => l.Contains(" changed ")).Should().HaveCount(5, "a read changes nothing, and trying a script runs it");
     }
 
     [Fact]

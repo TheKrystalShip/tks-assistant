@@ -325,6 +325,9 @@ public sealed record HistorySteer
 /// <summary>One tool call of a recorded turn, with the field names of the live tool frames.</summary>
 public sealed record HistoryTool
 {
+    /// <summary>The hook that stopped the call, which never ran; absent on every other call.</summary>
+    public HistoryHook? Hook { get; set; }
+
     public string Tool { get; set; } = "";
 
     public JsonElement Arguments { get; set; }

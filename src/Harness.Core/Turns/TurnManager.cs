@@ -1310,7 +1310,7 @@ internal sealed class TurnManager : IDisposable
             Tools = prompt.Tools,
             Bridge = bridge,
             TodoGate = _hooks?.IsOn(turn.Plugin, TurnGates.Todo) ?? true,
-            Hooks = [new ReplyReviewHook(review), .. _hooks?.WrittenFor(turn.Plugin) ?? []],
+            Hooks = [new ReplyReviewHook(review, check => _hooks?.TitleOf(turn.Plugin, check) ?? check), .. _hooks?.WrittenFor(turn.Plugin, request.ConversationId) ?? []],
             // The dispatcher, which keeps what was changed, never sees a call a hook stopped.
             CallStopped = (tool, held) =>
             {
@@ -1359,8 +1359,9 @@ internal sealed class TurnManager : IDisposable
             var frame = FrameOf(agentEvent);
             if (frame is TurnErrorFrame stoppedBy && agentEvent.Hook is { } fault)
             {
-                stoppedBy.Hook = _hooks?.Broke(turn.Plugin, fault);
-                stoppedBy.Message = HookText.Broken(fault with { Title = stoppedBy.Hook?.Title ?? fault.Title });
+                // The reason stands in the operators' list alone (HookBook.List).
+                stoppedBy.Hook = _hooks?.Broke(turn.Plugin, fault) is { } broken ? broken with { Reason = null } : null;
+                stoppedBy.Message = HookText.BrokenFor(fault with { Title = stoppedBy.Hook?.Title ?? fault.Title });
             }
             else if (frame is TurnFinalFrame)
                 _hooks?.Worked(turn.Plugin);
@@ -1421,7 +1422,7 @@ internal sealed class TurnManager : IDisposable
     private static HarnessFrame? FrameOf(AgentEvent agentEvent) => agentEvent.Kind switch
     {
         AgentEventKind.Token => new TextDeltaFrame { Text = agentEvent.Text ?? "" },
-        AgentEventKind.TextReset => new TextResetFrame(),
+        AgentEventKind.TextReset => new TextResetFrame { Hook = agentEvent.StoppedBy is { } check ? ConversationShapes.HookOf(check) : null },
         AgentEventKind.Thinking => new ThinkingDeltaFrame { Text = agentEvent.Text ?? "" },
         AgentEventKind.Compacting => new CompactingFrame { Stage = agentEvent.Text ?? "" },
         AgentEventKind.StepEnded when agentEvent.Usage is not null => new StepEndedFrame
@@ -1438,6 +1439,7 @@ internal sealed class TurnManager : IDisposable
         },
         AgentEventKind.ToolResult when agentEvent.ToolIsError => new ToolFailedFrame
         {
+            Hook = agentEvent.StoppedBy is { } hook ? ConversationShapes.HookOf(hook) : null,
             CallId = agentEvent.ToolCallId ?? "",
             Tool = agentEvent.ToolName?.Name ?? "",
             Text = agentEvent.ToolSummary ?? "",

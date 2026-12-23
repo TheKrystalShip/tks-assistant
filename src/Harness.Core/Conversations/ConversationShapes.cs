@@ -10,6 +10,12 @@ namespace TheKrystalShip.Harness.Conversations;
 /// </summary>
 internal static class ConversationShapes
 {
+    /// <summary>What a hook answered, as a surface reads it.</summary>
+    internal static HistoryHook HookOf(HookRun run) => new()
+    {
+        Hook = run.Hook, Title = run.Title, Point = run.Point, Answer = run.Answer, Tool = run.Tool, CallId = run.CallId, After = run.After, At = run.At,
+    };
+
     internal static CompactionResult ResultOf(CompactionOutcome outcome) => new()
     {
         Compacted = outcome.Compacted,
@@ -74,6 +80,8 @@ internal static class ConversationShapes
         [
             .. turn.Tools.Select(call => new HistoryTool
             {
+                Hook = turn.Hooks?.FirstOrDefault(h => h.CallId is not null && h.CallId == call.CallId && h.Answer is (HookAnswers.Held or HookAnswers.Refused)) is { } stopped
+                    ? HookOf(stopped) : null,
                 Tool = call.Name.Name,
                 Arguments = call.Arguments,
                 Title = call.Title,
@@ -106,10 +114,7 @@ internal static class ConversationShapes
             ? [.. gates.Select(g => new HistoryGate { Gate = g.Gate, Open = g.Open, After = g.After, At = g.At })]
             : [],
         Hooks = turn.Hooks is { } hooks
-            ? [.. hooks.Select(h => new HistoryHook
-            {
-                Hook = h.Hook, Title = h.Title, Point = h.Point, Answer = h.Answer, Tool = h.Tool, CallId = h.CallId, Reason = h.Reason, At = h.At,
-            })]
+            ? [.. hooks.Select(HookOf)]
             : [],
         Resumes = turn.Resumes is { } resumes
             ? [.. resumes.Select(r => new HistoryResume { After = r.After, At = r.At })]

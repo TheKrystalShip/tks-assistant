@@ -1,9 +1,13 @@
+using System.Text;
+using System.Text.Json;
+
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Agent.Profiles;
 using TheKrystalShip.Agent.Replies;
 using TheKrystalShip.Harness.Monitors;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Llm.Agent;
+using TheKrystalShip.Llm.Backends;
 using TheKrystalShip.Llm.Hooks;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
@@ -46,15 +50,18 @@ public sealed class HookBook
     private readonly BaseToolCatalog _baseTools;
     private readonly HarnessOptions _options;
     private readonly IHookStore? _store;
+    private readonly HookScripts _scripts;
     private readonly TimeProvider _clock;
 
     public HookBook(
-        ProfileRegistry registry, BaseToolCatalog baseTools, IOptions<HarnessOptions> options, TimeProvider clock, IHookStore? store = null)
+        ProfileRegistry registry, BaseToolCatalog baseTools, IOptions<HarnessOptions> options, TimeProvider clock, HookScripts scripts,
+        IHookStore? store = null)
     {
         _registry = registry;
         _baseTools = baseTools;
         _options = options.Value;
         _clock = clock;
+        _scripts = scripts;
         _store = store;
         foreach (var kept in store?.Switches() ?? [])
             _switches[(kept.Plugin, kept.Hook)] = kept;
@@ -78,11 +85,21 @@ public sealed class HookBook
             return _switches.TryGetValue((plugin, hook), out var set) ? set.On : hook != ReplyChecks.DeferredLookName || _options.DeferredLookCheck;
     }
 
-    /// <summary>The hooks the operators wrote for <paramref name="plugin"/> that are on, ready for a turn.</summary>
-    internal IReadOnlyList<ITurnHook> WrittenFor(string plugin)
+    /// <summary>The hooks the operators wrote for <paramref name="plugin"/> that are on, ready for a turn of <paramref name="conversation"/>.</summary>
+    internal IReadOnlyList<ITurnHook> WrittenFor(string plugin, string conversation)
     {
         lock (_gate)
-            return [.. Mine(plugin).Where(w => w.On).Select(w => new OperatorHook(w))];
+            return [.. Mine(plugin).Where(w => w.On).Select(w => HookOf(w, conversation, () => _scripts.Read(w.Plugin, w.Name), () => Mended(w.Plugin, w.Name)))];
+    }
+
+    private ITurnHook HookOf(WrittenHook written, string conversation, Func<string> script, Action worked) =>
+        written.Does == HookActions.Script ? new ScriptHook(written, conversation, _scripts, script, worked) : new OperatorHook(written);
+
+    // A hook that runs again is not broken.
+    private void Mended(string plugin, string name)
+    {
+        lock (_gate)
+            _broken.Remove((plugin, name));
     }
 
     /// <summary>Every hook of <paramref name="plugin"/> that applies to it; null when it has registered no profile.</summary>
@@ -113,10 +130,12 @@ public sealed class HookBook
 
             hooks.AddRange(Mine(plugin).Select(w => new HookInfo
             {
-                Name = w.Name, Title = w.Title, Source = HookSources.Operator, Point = PointOf(w.Does), On = w.On, By = w.By, At = w.At,
-                Does = w.Does, Tools = w.Tools, Text = w.Text, Broken = _broken.GetValueOrDefault((plugin, w.Name)),
+                Name = w.Name, Title = w.Title, Source = HookSources.Operator, Point = w.Point, On = w.On, By = w.By, At = w.At,
+                Does = w.Does, Tools = w.Tools, Text = IsScript(w.Does) ? null : w.Text,
+                Script = IsScript(w.Does) ? _scripts.Find(w.Plugin, w.Name) : null, TimeoutSeconds = IsScript(w.Does) ? w.TimeoutSeconds : null,
+                Broken = _broken.GetValueOrDefault((plugin, w.Name)),
             }));
-            return new HookList { Hooks = hooks };
+            return new HookList { Hooks = hooks, Scripts = _scripts.Offered, Tools = ToolsOf(given) };
         }
     }
 
@@ -163,9 +182,15 @@ public sealed class HookBook
             if (standing is null && Mine(plugin).Count >= MaxWritten)
                 return new HookRefusal($"The assistant has {MaxWritten} written hooks already; remove one first.");
 
-            Keep(new WrittenHook(
-                plugin, standing?.Name ?? "own-" + Guid.NewGuid().ToString("N")[..12], hook.Title.Trim(), hook.Does,
-                [.. hook.Tools.Distinct(StringComparer.Ordinal)], hook.Text.Trim(), standing?.On ?? true, by, now, standing?.CreatedAt ?? now));
+            var kept = Written(plugin, standing?.Name ?? "own-" + Guid.NewGuid().ToString("N")[..12], hook, standing?.On ?? true, by, now, standing?.CreatedAt ?? now);
+            // The file first: a hook that is on finds its script.
+            if (IsScript(hook.Does))
+                _scripts.Save(plugin, kept.Name, hook.Script!);
+            Keep(kept);
+            if (standing is not null && IsScript(standing.Does) && !IsScript(hook.Does))
+                _scripts.Remove(plugin, kept.Name);
+            // Written again, it is not the hook that broke.
+            _broken.Remove((plugin, kept.Name));
             return null;
         }
     }
@@ -175,12 +200,79 @@ public sealed class HookBook
     {
         lock (_gate)
         {
-            if (!_written.Remove((plugin, name)))
+            // One of a kind this host does not run is not on its list either.
+            if (Mine(plugin).All(w => w.Name != name) || !_written.Remove((plugin, name), out var gone))
                 return Own.Any(o => o.Name == name) ? new HookRefusal("The assistant's own hooks are switched off, not removed.") : NoHook(name);
             _store?.Remove(plugin, name);
+            if (IsScript(gone.Does))
+                _scripts.Remove(plugin, name);
             _broken.Remove((plugin, name));
             return null;
         }
+    }
+
+    /// <summary>
+    /// Asks <paramref name="trial"/>'s hook about a call or an answer that never happened, and says what a turn would make of it. A script
+    /// runs as in a turn, with whatever it does; nothing of the hook is kept.
+    /// </summary>
+    public async Task<(HookTried? Tried, HookRefusal? Refused)> TryAsync(string plugin, HookTry trial, CancellationToken cancellationToken)
+    {
+        if (_registry.Given(plugin) is not { } given)
+            return (null, new HookRefusal("The agent's definition has not been read.", Unknown: true));
+        // A name is not needed to try what the hook does.
+        var hook = trial.Hook with { Title = string.IsNullOrWhiteSpace(trial.Hook.Title) ? "This hook" : trial.Hook.Title };
+        if (Wrong(given, hook) is { } wrong)
+            return (null, new HookRefusal(wrong));
+        if (hook.Tools.Count > 0 && !hook.Tools.Contains(trial.Tool ?? "", StringComparer.Ordinal))
+            return (null, new HookRefusal("Name one of the hook's tools to try it on."));
+        JsonElement arguments;
+        try
+        {
+            arguments = ToolSchema.ParseSchema(string.IsNullOrWhiteSpace(trial.Arguments) ? "{}" : trial.Arguments);
+        }
+        catch (ArgumentException)
+        {
+            return (null, new HookRefusal("The arguments are not a JSON object."));
+        }
+
+        var written = Written(plugin, "own-trial", hook, true, "", _clock.GetUtcNow(), _clock.GetUtcNow());
+        var asked = HookOf(written, "trial", () => hook.Script!, () => { });
+        var started = _clock.GetTimestamp();
+        string? reads = null, broke = null;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        try
+        {
+            var call = new HookCall(new LlmToolCall(new Tool(trial.Tool ?? ""), arguments, "trial"), null);
+            var run = written.Point switch
+            {
+                HookPoints.BeforeCall => Before(),
+                HookPoints.AfterCall => After(),
+                _ => End(),
+            };
+            reads = await run.WaitAsync(asked.Timeout, _clock, cancellationToken);
+
+            async Task<string?> Before() => await asked.BeforeCallAsync(call, limit.Token) is { } verdict ? HookText.Of(call.Call.Name.Name, verdict) : null;
+            async Task<string?> After() => await asked.AfterCallAsync(call, new HookResult(trial.Text ?? "", false), limit.Token) is { } note ? HookText.Note(note) : null;
+            async Task<string?> End() => (await asked.BeforeEndAsync(new HookReply { Text = trial.Text ?? "", Calls = [] }, limit.Token))?.Note;
+        }
+        catch (TimeoutException)
+        {
+            broke = HookText.TooLong(asked.Timeout);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            broke = ex.Message;
+        }
+        finally
+        {
+            await limit.CancelAsync();
+        }
+
+        return (new HookTried
+        {
+            Outcome = broke is not null ? HookTried.Broke : reads is not null ? HookTried.Spoke : HookTried.Passed, Reads = reads, Reason = broke,
+            DurationMs = (long)_clock.GetElapsedTime(started).TotalMilliseconds,
+        }, null);
     }
 
     /// <summary>Notes the hook that broke and stopped a turn of <paramref name="plugin"/>, and answers how it is told.</summary>
@@ -210,46 +302,77 @@ public sealed class HookBook
         if (hook.Title.Trim().Length is 0 or > HookWrite.MaxTitle)
             return $"The hook needs a title of at most {HookWrite.MaxTitle} characters.";
         if (!HookActions.All.Contains(hook.Does))
-            return "The hook needs what it does: hold, refuse or note.";
-        if (hook.Text.Trim().Length is 0 or > HookWrite.MaxText)
+            return "The hook needs what it does: hold, refuse, note or script.";
+        if (IsScript(hook.Does))
+        {
+            if (!_scripts.Offered)
+                return "This host runs no scripts (Harness:Hooks:Scripts).";
+            if (hook.Point is not (HookPoints.BeforeCall or HookPoints.AfterCall or HookPoints.BeforeEnd))
+                return "The script needs where it runs: before-call, after-call or before-end.";
+            if ((hook.Script?.Trim().Length ?? 0) is 0 or > HookWrite.MaxScript)
+                return $"The hook needs its script, at most {HookWrite.MaxScript} characters.";
+            if (hook.TimeoutSeconds is < 1 or > HookWrite.MaxTimeoutSeconds)
+                return $"A script is given 1 to {HookWrite.MaxTimeoutSeconds} seconds.";
+            if (hook.Point == HookPoints.BeforeEnd)
+                return hook.Tools.Count == 0 ? null : "A script that runs before the end is for no tool.";
+        }
+        else if (hook.Text.Trim().Length is 0 or > HookWrite.MaxText)
             return $"The hook needs what the assistant is told, at most {HookWrite.MaxText} characters.";
         if (hook.Tools.Count is 0 or > HookWrite.MaxTools)
             return $"The hook needs the tools it is for, at most {HookWrite.MaxTools}.";
-        var known = _baseTools.For(given).Select(t => t.Name).Concat(given.Tools.Select(t => t.Name)).ToHashSet(StringComparer.Ordinal);
-        return hook.Tools.FirstOrDefault(t => !known.Contains(t) || ToolSwitches.Fixed.Contains(t)) is { } odd
+        var known = ToolsOf(given).Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
+        return hook.Tools.FirstOrDefault(t => !known.Contains(t)) is { } odd
             ? $"A hook cannot be for the tool {odd}."
             : null;
     }
 
     private static HookRefusal NoHook(string name) => new($"The assistant has no hook {name}.", Unknown: true);
 
-    private static string PointOf(string does) => does == HookActions.Note ? HookPoints.AfterCall : HookPoints.BeforeCall;
+    // The tools a hook may be for, each with arguments of the shape it takes.
+    private IReadOnlyList<HookTool> ToolsOf(PluginProfile given) =>
+        [.. _baseTools.For(given).Select(t => (t.Name, Schema: t.ParametersSchema)).Concat(given.Tools.Select(t => (t.Name, Schema: t.Parameters)))
+            .Where(t => !ToolSwitches.Fixed.Contains(t.Name))
+            .DistinctBy(t => t.Name)
+            .Select(t => new HookTool { Name = t.Name, Sample = SampleOf(t.Schema) })];
 
+    private static string SampleOf(JsonElement schema)
+    {
+        using var buffer = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Indented = true }))
+        {
+            writer.WriteStartObject();
+            foreach (var parameter in ToolSchema.ReadParameters(schema))
+            {
+                writer.WritePropertyName(parameter.Name);
+                switch (parameter.Type)
+                {
+                    case "integer" or "number": writer.WriteNumberValue(1); break;
+                    case "boolean": writer.WriteBooleanValue(true); break;
+                    case "array": writer.WriteStartArray(); writer.WriteEndArray(); break;
+                    case "object": writer.WriteStartObject(); writer.WriteEndObject(); break;
+                    default: writer.WriteStringValue(parameter.AllowedValues is [{ } first, ..] ? first : "example"); break;
+                }
+            }
+            writer.WriteEndObject();
+        }
+        return Encoding.UTF8.GetString(buffer.ToArray());
+    }
+
+    private static bool IsScript(string does) => does == HookActions.Script;
+
+    private static WrittenHook Written(string plugin, string name, HookWrite hook, bool on, string by, DateTimeOffset at, DateTimeOffset created) =>
+        new(plugin, name, hook.Title.Trim(), hook.Does,
+            IsScript(hook.Does) ? hook.Point! : hook.Does == HookActions.Note ? HookPoints.AfterCall : HookPoints.BeforeCall,
+            [.. hook.Tools.Distinct(StringComparer.Ordinal)], IsScript(hook.Does) ? "" : hook.Text.Trim(),
+            IsScript(hook.Does) ? hook.TimeoutSeconds ?? HookWrite.DefaultTimeoutSeconds : 0, on, by, at, created);
+
+    // A host that runs no scripts has none on its list, whatever was written while it did.
     private List<WrittenHook> Mine(string plugin) =>
-        [.. _written.Values.Where(w => w.Plugin == plugin).OrderBy(w => w.CreatedAt).ThenBy(w => w.Name, StringComparer.Ordinal)];
+        [.. _written.Values.Where(w => w.Plugin == plugin && (_scripts.Offered || !IsScript(w.Does))).OrderBy(w => w.CreatedAt).ThenBy(w => w.Name, StringComparer.Ordinal)];
 
     private void Keep(WrittenHook hook)
     {
         _store?.Save(hook);
         _written[(hook.Plugin, hook.Name)] = hook;
     }
-}
-
-/// <summary>A hook an operator wrote, as it runs: its words, for the tools it is for.</summary>
-internal sealed class OperatorHook(WrittenHook written) : ITurnHook
-{
-    public string Name => written.Name;
-
-    public string Title => written.Title;
-
-    public bool Sees(HookPoint point, string? tool) =>
-        point == (written.Does == HookActions.Note ? HookPoint.AfterCall : HookPoint.BeforeCall)
-        && tool is not null && written.Tools.Contains(tool, StringComparer.Ordinal);
-
-    public ValueTask<CallVerdict?> BeforeCallAsync(HookCall call, CancellationToken cancellationToken) =>
-        new(written.Does == HookActions.Refuse ? CallVerdict.Refuse(written.Text) : CallVerdict.Hold(written.Text));
-
-    // A call that failed has its own words to be read; the note is about what the tool did.
-    public ValueTask<string?> AfterCallAsync(HookCall call, HookResult result, CancellationToken cancellationToken) =>
-        new(result.IsError ? null : written.Text);
 }

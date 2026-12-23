@@ -88,15 +88,19 @@ public sealed record HookReply
 /// <summary>What a hook makes of a call: the fact that speaks against it. The words around the fact are the harness's (<see cref="HookText"/>).</summary>
 public sealed record CallVerdict
 {
-    private CallVerdict(bool refuses, string fact)
+    private CallVerdict(bool refuses, string fact, bool judged = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(fact);
         Refuses = refuses;
+        Judged = judged;
         Fact = fact;
     }
 
     /// <summary>Whether the call never runs; otherwise it is held back once, and a later call of the tool goes through.</summary>
     public bool Refuses { get; }
+
+    /// <summary>Whether it was this call that was refused, for what is in it, rather than the tool: another call of it may run.</summary>
+    public bool Judged { get; }
 
     /// <summary>What the model is told.</summary>
     public string Fact { get; }
@@ -109,6 +113,9 @@ public sealed record CallVerdict
 
     /// <summary>The call is not run, and neither is it when made again.</summary>
     public static CallVerdict Refuse(string fact) => new(true, fact);
+
+    /// <summary>The call is not run for what is in it; one that differs is judged anew.</summary>
+    public static CallVerdict Stop(string fact) => new(true, fact, judged: true);
 }
 
 /// <summary>What a hook makes of a reply.</summary>
@@ -126,6 +133,9 @@ public sealed record EndVerdict
 
     /// <summary>Whether the reply is taken back, so that the next one is the turn's first; otherwise it stands as the start.</summary>
     public bool TakesBack { get; private init; }
+
+    /// <summary>The name and title of the check that spoke, on a hook that runs several; null records the hook's own.</summary>
+    public (string Name, string Title)? Check { get; init; }
 
     /// <summary>What the hook found still open, for the record and a surface.</summary>
     public IReadOnlyList<string> Open { get; private init; } = [];

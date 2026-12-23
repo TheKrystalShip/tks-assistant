@@ -70,7 +70,16 @@ public sealed class HookRouteTests
         using var operators = fx.OperatorClient(subject: "rae");
         fx.Scheduler.Enqueue(Steps.Say("I have just removed the server."), Steps.Say("I did not remove it."));
         await using (var turn = await fx.OpenTurnAsync(hash: ""))
-            (await turn.ReadToEndAsync())[^1].Str("text").Should().Be("I did not remove it.", "the check sent the claim back");
+        {
+            var frames = await turn.ReadToEndAsync();
+            frames[^1].Str("text").Should().Be("I did not remove it.", "the check sent the claim back");
+            frames.Single(f => f.Type == FrameTypes.TextReset).Data.GetProperty("hook").GetProperty("title").GetString()
+                .Should().Be("A change that wasn't made", "a person is told which check asked");
+        }
+
+        var kept = (await fx.Client().GetFromJsonAsync(HarnessRoutes.Conversation("user-1", "c1"), Json.ConversationHistory))!.Entries.Single().Turn!;
+        kept.Hooks.Should().ContainSingle().Which.Should().Match<HistoryHook>(h =>
+            h.Hook == "unmade-change" && h.Title == "A change that wasn't made" && h.Answer == "taken-back" && h.After == 0);
 
         var hooks = await ReadAsync(await operators.PutAsJsonAsync(HarnessRoutes.HookOf("unmade-change"), new HookSet { On = false }, Json.HookSet));
 
@@ -149,7 +158,7 @@ public sealed class HookRouteTests
         }
 
         (await RefusedAsync(Backup() with { Title = " " })).Should().Contain("title");
-        (await RefusedAsync(Backup("explode"))).Should().Contain("hold, refuse or note");
+        (await RefusedAsync(Backup("explode"))).Should().Contain("hold, refuse, note or script");
         (await RefusedAsync(Backup() with { Text = "" })).Should().Contain("told");
         (await RefusedAsync(Backup() with { Tools = [] })).Should().Contain("tools");
         (await RefusedAsync(Backup() with { Tools = ["launch_rocket"] })).Should().Contain("launch_rocket");
@@ -187,7 +196,7 @@ public sealed class HookRouteTests
             frames.Should().NotContain(f => f.Type == FrameTypes.ToolCalled, "the call was not run");
             frames[^1].Type.Should().Be(FrameTypes.TurnError);
             frames[^1].Str("code").Should().Be("interrupted");
-            frames[^1].Str("message").Should().StartWith("The hook \"Backup first\" broke before remove_server ran, so it was not run:");
+            frames[^1].Str("message").Should().StartWith("The hook \"Backup first\" broke before remove_server ran, so it was not run.");
             frames[^1].Data.GetProperty("hook").GetProperty("hook").GetString().Should().Be("own-lost");
         }
 
@@ -207,7 +216,7 @@ public sealed class HookRouteTests
         public IReadOnlyList<HookSwitchRecord> Switches() => [];
 
         public IReadOnlyList<WrittenHook> Written() =>
-            [new("kgsm", "own-lost", "Backup first", HookActions.Hold, ["remove_server"], "", true, "rae", default, default)];
+            [new("kgsm", "own-lost", "Backup first", HookActions.Hold, "before-call", ["remove_server"], "", 0, true, "rae", default, default)];
 
         public void Save(HookSwitchRecord hookSwitch)
         {

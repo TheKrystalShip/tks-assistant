@@ -150,6 +150,7 @@ internal static class RelayRoutes
         new("PUT", "/tools/switches/{tool}", "/tools/switches/{tool}", Gate.Models),
         new("GET", "/hooks", "/hooks", Gate.Models),
         new("POST", "/hooks", "/hooks", Gate.Models),
+        new("POST", "/hooks/try", "/hooks/try", Gate.Models),
         new("PUT", "/hooks/{name}", "/hooks/{name}", Gate.Models),
         new("PUT", "/hooks/{name}/text", "/hooks/{name}/text", Gate.Models),
         new("DELETE", "/hooks/{name}", "/hooks/{name}", Gate.Models),

@@ -173,6 +173,8 @@ namespace TheKrystalShip.Agent.Contracts;
 [JsonSerializable(typeof(HookList))]
 [JsonSerializable(typeof(HookSet))]
 [JsonSerializable(typeof(HookWrite))]
+[JsonSerializable(typeof(HookTry))]
+[JsonSerializable(typeof(HookTried))]
 [JsonSerializable(typeof(SkillList))]
 [JsonSerializable(typeof(AgentInfo))]
 [JsonSerializable(typeof(AgentHeadersRequest))]

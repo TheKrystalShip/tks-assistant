@@ -190,6 +190,9 @@ public sealed class HarnessOptions
     /// <summary>The shell: whether the harness has one, where its commands run and what bounds them.</summary>
     public Shell.ShellOptions Shell { get; set; } = new();
 
+    /// <summary>The hooks: whether operators may write scripts, and where those run.</summary>
+    public Hooks.HookOptions Hooks { get; set; } = new();
+
     /// <summary>
     /// How long a voice session may go with no call from its client before it ends as gone (a page closed without saying so).
     /// Zero never ends one: an app's process is its session's life.

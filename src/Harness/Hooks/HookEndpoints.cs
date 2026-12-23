@@ -29,6 +29,11 @@ internal static class HookEndpoints
             .Produces<HarnessError>(StatusCodes.Status503ServiceUnavailable);
         hooks.MapPost("", (HttpContext http, [FromServices] HookBook book, [FromServices] ILogger<HookBook> logger) => WriteAsync(null, http, book, logger))
             .WithName("writeHook").WithTags(Tag).Accepts<HookWrite>("application/json").Changes();
+        hooks.MapPost("/try", TryAsync).WithName("tryHook").WithTags(Tag).Accepts<HookTry>("application/json")
+            .Produces<HookTried>()
+            .Produces<HarnessError>(StatusCodes.Status400BadRequest)
+            .Produces<HarnessError>(StatusCodes.Status403Forbidden)
+            .Produces<HarnessError>(StatusCodes.Status503ServiceUnavailable);
         hooks.MapPut("/{name}", SetAsync).WithName("switchHook").WithTags(Tag).Accepts<HookSet>("application/json").Changes();
         hooks.MapPut("/{name}/text", (string name, HttpContext http, [FromServices] HookBook book, [FromServices] ILogger<HookBook> logger) => WriteAsync(name, http, book, logger))
             .WithName("rewriteHook").WithTags(Tag).Accepts<HookWrite>("application/json").Changes();
@@ -60,7 +65,22 @@ internal static class HookEndpoints
     private static async Task<IResult> WriteAsync(string? name, HttpContext http, HookBook book, ILogger<HookBook> logger) =>
         await HarnessEndpoints.ReadAsync(http, AgentContractsJsonContext.Default.HookWrite) is { } body
             ? Answer(http, book, logger, name ?? body.Title, "wrote", (agent, by) => book.Write(agent, name, body, by))
-            : HarnessEndpoints.Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body needs title, does, tools and text.");
+            : HarnessEndpoints.Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body needs title, does and tools, and text or a script.");
+
+    // A script runs here as it would in a turn, so who tried one is in the journal as well.
+    private static async Task<IResult> TryAsync(HttpContext http, [FromServices] HookBook book, [FromServices] ILogger<HookBook> logger)
+    {
+        var agent = AgentScope.AgentOf(http);
+        if (book.List(agent) is null)
+            return List(http, book);
+        if (await HarnessEndpoints.ReadAsync(http, AgentContractsJsonContext.Default.HookTry) is not { } body)
+            return HarnessEndpoints.Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body needs the hook, and a call or a text to try it on.");
+        logger.LogInformation("{Subject} tried a hook of {Agent}", KnowledgeEndpoints.OperatorOf(http), agent);
+        var (tried, refused) = await book.TryAsync(agent, body, http.RequestAborted);
+        return tried is null
+            ? HarnessEndpoints.Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, refused!.Refusal)
+            : Results.Json(tried, AgentContractsJsonContext.Default.HookTried);
+    }
 
     private static IResult Remove(string name, HttpContext http, [FromServices] HookBook book, [FromServices] ILogger<HookBook> logger) =>
         Answer(http, book, logger, name, "removed", (agent, _) => book.Remove(agent, name));

@@ -343,7 +343,7 @@ turn was given. A reply that fails is written again, at most twice a turn:
 
 - the rejected attempt's `text.delta` frames have been sent, followed by a line in italics that says it is
   being checked again (`*(Correction — that reply named something no tool returned. Checking again.)*`),
-  then a `text.reset` frame. A client clears the reply it has drawn, and the next attempt's text follows,
+  then a `text.reset` frame, whose `hook` names the check that asked (`title` is for the person). A client clears the reply it has drawn, and the next attempt's text follows,
   often after tool frames of its own. `turn.final`'s `text` and the conversation's record hold only the last attempt,
   so a client that does not know `text.reset` still ends on it when it draws `turn.final`'s `text`;
 - when the second attempt has the same fault the reply ends with a bold `**Correction — ...**` paragraph
@@ -701,8 +701,8 @@ and are `403 forbidden` without it, so a client reads the list to learn whether 
 the front's journal with who made it.
 
 `GET /hooks` answers the agent's hooks, and `PUT /hooks/{name}`, `POST /hooks`, `PUT /hooks/{name}/text` and `DELETE /hooks/{name}`
-switch, write, rewrite and remove one, each answering the list as it stands after (`harness-protocol.md` §3.0). They take the same
-action and are journaled alike.
+switch, write, rewrite and remove one, each answering the list as it stands after (`harness-protocol.md` §3.0). `POST /hooks/try` asks a
+hook as it stands in a form about a call or an answer that never happened, and keeps nothing. They take the same action and are journaled alike.
 
 ---
 

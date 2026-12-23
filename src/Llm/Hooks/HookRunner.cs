@@ -9,10 +9,11 @@ namespace TheKrystalShip.Llm.Hooks;
 /// <summary>What the hooks made of a call that does not run.</summary>
 /// <param name="Text">What the model reads as its result.</param>
 /// <param name="Held">Whether it was held back once, rather than refused.</param>
-internal sealed record StoppedCall(string Text, bool Held);
+/// <param name="Run">What stopped it, as it is recorded; null on a call not run because a hook broke.</param>
+internal sealed record StoppedCall(string Text, bool Held, HookRun? Run = null);
 
 /// <summary>What the hooks made of a reply: what is appended to it, and the verdict that sends the turn back, if one does.</summary>
-internal sealed record EndOutcome(string? Amendment, EndVerdict? SendBack, string? Hook);
+internal sealed record EndOutcome(string? Amendment, EndVerdict? SendBack, HookRun? Run);
 
 /// <summary>
 /// Runs one turn's hooks at each point, in the order given, and keeps what they answered. The first that stops a call or
@@ -52,15 +53,13 @@ internal sealed class HookRunner(IReadOnlyList<ITurnHook> hooks, TimeProvider cl
 
             if (verdict.Refuses)
             {
-                Keep(hook, HookPoint.BeforeCall, HookAnswers.Refused, call.Call, started);
-                return new StoppedCall(HookText.Refused(tool, verdict.Fact), Held: false);
+                return new StoppedCall(HookText.Of(tool, verdict), Held: false, Keep(hook, HookPoint.BeforeCall, HookAnswers.Refused, call.Call, started));
             }
 
             // Held once: a call of a later round was made with the note read. The calls of the round it was held in were not.
             if (_heldIn.GetOrAdd((hook, tool), round) < round)
                 continue;
-            Keep(hook, HookPoint.BeforeCall, HookAnswers.Held, call.Call, started);
-            return new StoppedCall(HookText.Held(tool, verdict.Fact), Held: true);
+            return new StoppedCall(HookText.Of(tool, verdict), Held: true, Keep(hook, HookPoint.BeforeCall, HookAnswers.Held, call.Call, started));
         }
 
         return null;
@@ -112,14 +111,14 @@ internal sealed class HookRunner(IReadOnlyList<ITurnHook> hooks, TimeProvider cl
                     continue;
                 _sentBack[hook] = spent + 1;
                 _sendBacks++;
-                Keep(hook, HookPoint.BeforeEnd, verdict.TakesBack ? HookAnswers.TakenBack : HookAnswers.Continued, null, started);
-                return new EndOutcome(Join(amended, verdict.Amendment), verdict, hook.Name);
+                var run = KeepEnd(hook, verdict, verdict.TakesBack ? HookAnswers.TakenBack : HookAnswers.Continued, reply, started);
+                return new EndOutcome(Join(amended, verdict.Amendment), verdict, run);
             }
 
             if (string.IsNullOrEmpty(verdict.Amendment))
                 continue;
             amended = Join(amended, verdict.Amendment);
-            Keep(hook, HookPoint.BeforeEnd, HookAnswers.Amended, null, started);
+            KeepEnd(hook, verdict, HookAnswers.Amended, reply, started);
         }
 
         return new EndOutcome(amended, null, null);
@@ -128,13 +127,21 @@ internal sealed class HookRunner(IReadOnlyList<ITurnHook> hooks, TimeProvider cl
     private static string? Join(string? first, string? second) =>
         string.IsNullOrEmpty(first) ? (string.IsNullOrEmpty(second) ? null : second) : first + second;
 
-    private void Keep(ITurnHook hook, HookPoint point, string answer, LlmToolCall? call, long started) =>
+    private HookRun KeepEnd(ITurnHook hook, EndVerdict verdict, string answer, HookReply reply, long started) =>
+        Keep(verdict.Check?.Name ?? hook.Name, verdict.Check?.Title ?? hook.Title, HookPoint.BeforeEnd, answer, null, started, after: reply.Calls.Count);
+
+    private HookRun Keep(ITurnHook hook, HookPoint point, string answer, LlmToolCall? call, long started) =>
         Keep(hook.Name, hook.Title, point, answer, call, started);
 
-    private void Keep(string name, string title, HookPoint point, string answer, LlmToolCall? call, long started, string? reason = null) =>
-        _runs.Enqueue(new HookRun(
+    private HookRun Keep(
+        string name, string title, HookPoint point, string answer, LlmToolCall? call, long started, string? reason = null, int? after = null)
+    {
+        var run = new HookRun(
             name, title, HookPoints.NameOf(point), answer, call?.Name.Name, call?.Id,
-            (long)clock.GetElapsedTime(started).TotalMilliseconds, clock.GetUtcNow(), reason));
+            (long)clock.GetElapsedTime(started).TotalMilliseconds, clock.GetUtcNow(), reason, after);
+        _runs.Enqueue(run);
+        return run;
+    }
 
     // One run of one hook. A hook that ignores its token is left behind when its time is up.
     private async Task<(T? Answer, bool Broke)> RunAsync<T>(
@@ -161,7 +168,7 @@ internal sealed class HookRunner(IReadOnlyList<ITurnHook> hooks, TimeProvider cl
         }
         catch (TimeoutException)
         {
-            reason = $"it did not answer within {hook.Timeout.TotalSeconds:0} seconds.";
+            reason = HookText.TooLong(hook.Timeout);
             logger.LogError("Hook {Hook} did not answer within {Seconds} s at {Point} {Tool}", hook.Name, hook.Timeout.TotalSeconds, point, call?.Name.Name);
         }
         catch (Exception ex)

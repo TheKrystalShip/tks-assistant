@@ -283,7 +283,8 @@ Both are the operators': the front marks the caller with `X-Assistant-Operator`,
 **The hooks** run at fixed points of every turn: before a call, after it, and before the turn ends. The model is never told of one, so a
 change registers no profile and holds from each conversation's next turn. They are the operators' as the switches are, with the same refusals.
 Every route is answered with `HookList` as it stands after:
-`{ hooks: [{ name, title, description, source, point, on, by?, at?, does?, tools?, text?, broken? }] }`. `source` is `assistant` for the
+`{ hooks: [{ name, title, description, source, point, on, by?, at?, does?, tools?, text?, script?, timeoutSeconds?, broken? }], scripts, tools: [{ name, sample }] }`.
+`scripts` says whether this host runs scripts, and `tools` what a written hook may be for, `sample` being arguments of the shape the tool takes, as JSON text. `source` is `assistant` for the
 harness's own, listed in the order they run and only when they apply to the agent, and `operator` for a written one. `point` is
 `before-call`, `after-call` or `before-end`. `broken` is `{ hook, title, point, tool?, reason, at }`, there until the hook works again or is switched.
 
@@ -291,9 +292,25 @@ harness's own, listed in the order they run and only when they apply to the agen
 |---|---|
 | `GET /hooks` | the agent's hooks |
 | `PUT /hooks/{name}` | `{ on }` switches one; `404` for no such hook |
-| `POST /hooks` | `{ title, does, tools, text }` writes one, on from the start. `does` is `hold` (the call is held back once in a turn for each tool), `refuse` or `note` (under the result of a call that worked). `text` is what the model is told, inside the harness's own words. `400` with the reason: a title over 80 characters, a text over 1,000, no tool or more than 20, a tool the model is not offered or the loop stands on, or 50 written already |
+| `POST /hooks` | `{ title, does, tools, text, point?, script?, timeoutSeconds? }` writes one, on from the start. `does` is `hold` (the call is held back once in a turn for each tool), `refuse`, `note` (under the result of a call that worked) or `script`. `text` is what the model is told, inside the harness's own words. `400` with the reason: a title over 80 characters, a text over 1,000, no tool or more than 20, a tool the model is not offered or the loop stands on, or 50 written already |
 | `PUT /hooks/{name}/text` | the same body writes a written hook again; it stays on or off |
 | `DELETE /hooks/{name}` | removes a written hook; `400` for one of the harness's own |
+| `POST /hooks/try` | `{ hook, tool?, arguments?, text? }` → `{ outcome, reads?, reason?, durationMs }`: the hook as it stands in a form, asked about a call or an answer that never happened. `arguments` is a JSON object as text; `text` is the call's result, or the answer. `outcome` is `passed`, `spoke` (`reads` is what the model would read, whole) or `broke` (`reason`). Nothing of the hook is kept; **a script does run** |
+
+**A script** (`does: "script"`) names its `point`, its `tools` (none before the end), its text (`script`, at most 20,000 characters: bash, or what
+its `#!` line names) and `timeoutSeconds` (1 to 600, 10 when absent). Only a host with `Harness:Hooks:Scripts` on Linux takes, lists or runs one;
+elsewhere it is `400`. It is the file `<state>/hooks/<agent>/<name>`, read as each run begins, and it runs as the harness's account in
+`Harness:Hooks:Directory`, blank being that folder. Its words are Claude Code's:
+
+| | |
+|---|---|
+| standard input | `{ session_id, cwd, hook_event_name, tool_name?, tool_input?, tool_use_id?, tool_response?, last_assistant_message?, stop_hook_active? }`; `hook_event_name` is `PreToolUse`, `PostToolUse` or `Stop`, and `tool_response` the result as text |
+| exit 0 | nothing against it. Printed text is passed over, unless it is a JSON object: `decision: "block"` with `reason`, or `hookSpecificOutput` with `permissionDecision: "deny"` and `permissionDecisionReason`, is a stop, and `additionalContext` after a call is a note |
+| exit 2 | before a call, it does not run; after one, a note; before the end, the reply is taken back. The standard error is what the model reads, inside the harness's words |
+| any other exit, a decision other than these, `continue: false`, JSON that cannot be read, output past 1 MB, or its time | the hook is broken, and the turn stops |
+
+`updatedInput` is passed over: a hook changes no call. A script ended for its time or by the person's stop is ended with everything it started. The
+harness's own settings are not in its environment.
 
 An agent with neither a `Url` nor a `Command` has no server: an app that embeds the harness registers its profile in process
 (`profiles.register`, `docs/native-interface.md`) and runs the tools itself (§6).
@@ -748,7 +765,7 @@ line and its in-band `type`, which are equal.
 | `turn.resumed` | `after` | the turn picks up where a restart of the harness left it, `after` of its calls answered (§5.6) |
 | `memory.used` | `entries` | the saved entries the harness put beside the person's message for the model to answer from (§10), best match first, each `{ key, summary, match }`, `match` being `words`, `meaning` or `both` (how it was found). Sent once, before the answer, on a turn whose message any entry bears on; the history keeps them as the turn's `memories` |
 | `text.delta` | `text` | one slice of the reply |
-| `text.reset` | — | the reply text sent so far is taken back, because it failed its review and is being written again; the `text.delta` frames that follow are the reply, and `turn.final`'s text holds only them |
+| `text.reset` | `hook?` | the reply text sent so far is taken back, because it failed its review and is being written again; the `text.delta` frames that follow are the reply, and `turn.final`'s text holds only them. `hook` is the check that asked, `{ hook, title, point, answer, tool?, callId?, after?, at }` as the history lists it |
 | `audio.delta` | `mime`, `data` | one spoken sentence of a turn that set `speak`: base64 audio of `mime`, one frame per sentence in the order the sentences were written (§12). The last precedes `turn.final` |
 | `thinking.delta` | `text` | one slice of the model's reasoning, when thinking is on |
 | `context.compacting` | `stage` | the context is being reduced to fit the window: `clearing`, or `summarizing` (a model call, announced before it runs) |
@@ -757,7 +774,7 @@ line and its in-band `type`, which are equal.
 | `tool.called` | `callId`, `tool`, `arguments`, `answers?`, `resume?` | the host is to run one of its own tools and post the result (§6). Follows the call's `tool.started`; only on a turn of an agent with no server (an app that embeds the harness). A surface of the front never sees it |
 | `tool.progress` | `callId`, `tool`, `text` | a running tool reported a step |
 | `tool.success` | `callId`, `tool`, `text`, `card?`, `outcome?`, `durationMs`, `allowedHere` | a tool finished. For every tool, the harness's own included. `text` is what the model was given; `outcome` is the tool's one line for a surface on what came of it; `allowedHere` says the conversation's own rules let it run without asking (§6.2) |
-| `tool.failed` | `callId`, `tool`, `text`, `card?`, `outcome?`, `durationMs`, `allowedHere` | a tool failed, was refused, or was not answered in time |
+| `tool.failed` | `callId`, `tool`, `text`, `card?`, `outcome?`, `durationMs`, `allowedHere`, `hook?` (the hook that stopped the call, which never ran) | a tool failed, was refused, or was not answered in time |
 | `tool.confirmation` | `callId`, `tool`, `confirmation` | the call made a change the person may undo (§6.1). Follows that call's `tool.success`; `confirmation` is the descriptor the server sent |
 | `permission.asked` | `request` | a running call asks the person (§6.2): `request` is `{ requestId, callId, tool, permission, patterns, always, title, summary?, edits?, notification }`. The call waits, its timeout stopped |
 | `permission.replied` | `requestId`, `callId`, `reply`, `message?` | the ask was answered `once`, `always` or `reject`, or ended with its turn; on the turn's stream it is what the waiting call goes on from |
@@ -767,7 +784,7 @@ line and its in-band `type`, which are equal.
 | `image.ready` | `imageId`, `conversationId`, `image` | the picture is drawn and kept, undecided; `image` is a `ConversationImage`. Precedes the `tool.success` of its call |
 | `image.failed` | `imageId`, `conversationId`, `reason`, `message` | the job produced no picture; `reason` is `invalid-job`, `unknown-preset`, `busy`, `unavailable`, `failed` or `cancelled` |
 | `turn.final` | `text`, `usage?`, `recordId`, `outcome` | terminal success. `usage` is the closing request's, as in `step.ended`; `recordId` is the id the turn was recorded under, `0` when it could not be recorded; `outcome` is the record's: `ok`, `capHit` (the turn stopped itself: the loop guard or its step limit ended it, and the reply says why) or `empty` |
-| `turn.error` | `code`, `message` | terminal failure. `code` is `assistant_failed`, `cancelled` or `interrupted` (a tool did not answer on an interrupting profile, §5.6, or a hook broke, which `hook` then names: `{ hook, title, point, tool?, reason, at }`) |
+| `turn.error` | `code`, `message` | terminal failure. `code` is `assistant_failed`, `cancelled` or `interrupted` (a tool did not answer on an interrupting profile, §5.6, or a hook broke, which `hook` then names: `{ hook, title, point, tool?, at }`; why it broke is in the operators' `GET /hooks` alone) |
 | `heartbeat` | | nothing happened for `Harness:Heartbeat` (10 s by default). Carries the latest `seq`, has no `id:`, and is not in the log |
 | `log.gap` | `firstSeq` | a reattach asked for frames the log no longer holds (§5.3) |
 
@@ -1442,7 +1459,7 @@ own, `title` is the first prompt with words in it, shortened (`New chat` while t
 next turn would use. A history entry is `{ kind: "turn"|"checkpoint"|"review"|"rule", createdAt, startedAt?, recordId,
 conversationId?, turn?, edited?, checkpointSummary?, review?, rule?, feedback? }`, where `edited` is true on the first turn after a rewind that took back turns and differs from the first of them (§9.6), and absent otherwise, a `review` being what a memory review of the conversation remembered and forgot (§10.2), `{ remembered: [{ key, text, from? }], forgotten: [{ key, text, from? }] }`, with `recordId` 0 and `createdAt` the end of the review, where `recordId` is what `turn.final` reported and what feedback
 names; a turn is `{ prompt, attachments: [AttachmentInfo], final?, think, thinking?, tools: [{ tool,
-arguments, summary, card?, isError, durationMs, confirmation?, permission?, questions? }], usage?, outcome, unattended?, source?, silent?, continues?, messageId?, steers, gates, hooks, resumes }`, where `steers` lists what the person steered into the turn (§5.7), `gates` the times a stop gate sent the reply back (`gate`, `open`, `after`, `at`, as `turn.gated` says them) and `resumes` the times it picked up after a restart (`after`, `at`) and `messageId` is the message id the turn was started with (§5; a resumed turn carries the id of the request that started it, and a turn no plugin request started has none), and `continues` the key of the turn a continuation carries on from (§5.6). `outcome` is `ok`, `error`, `capHit`, `cancelled`, `empty`, `interrupted` (cut off after it wrote steps, and ended by a message that could not be steered into it) or `unfinished` (steps and no end, §5.6; no `final`, and `recordId` 0). `confirmation` is the descriptor of
+arguments, summary, card?, isError, durationMs, hook?, confirmation?, permission?, questions? }], usage?, outcome, unattended?, source?, silent?, continues?, messageId?, steers, gates, hooks, resumes }`, where `steers` lists what the person steered into the turn (§5.7), `gates` the times a stop gate sent the reply back (`gate`, `open`, `after`, `at`, as `turn.gated` says them) and `resumes` the times it picked up after a restart (`after`, `at`) and `messageId` is the message id the turn was started with (§5; a resumed turn carries the id of the request that started it, and a turn no plugin request started has none), and `continues` the key of the turn a continuation carries on from (§5.6). `outcome` is `ok`, `error`, `capHit`, `cancelled`, `empty`, `interrupted` (cut off after it wrote steps, and ended by a message that could not be steered into it) or `unfinished` (steps and no end, §5.6; no `final`, and `recordId` 0). `confirmation` is the descriptor of
 the change the call made, with its `resolution` once it ended (§6.1); `permission` is what the call asked the
 person and how they answered, `{ request, reply, message?, source?, repliedAt? }` (§6.2), and `questions` is what an MCP tool put to the person in place of a result, `[{ question, header?, options: [{ label, description? }], multiple, custom }]` as its `question` frame carried it (§5.5), so a reloaded conversation draws the question card again. A record may hold a `confirmation` of a
 kind this contract does not name, which a reader shows as ended.

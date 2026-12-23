@@ -18,6 +18,9 @@ namespace TheKrystalShip.Llm.Models;
 /// </param>
 public sealed record ReplyReview(string? Nudge = null, string? Amendment = null)
 {
+    /// <summary>The name of the check that spoke; null when the host names none.</summary>
+    public string? Check { get; init; }
+
     /// <summary>The reply stands as written.</summary>
     public static ReplyReview Accept { get; } = new();
 

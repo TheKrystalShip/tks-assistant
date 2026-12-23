@@ -51,8 +51,10 @@ public sealed class SqliteHookStore : IHookStore
                 name        TEXT NOT NULL,
                 title       TEXT NOT NULL,
                 does        TEXT NOT NULL,
+                point       TEXT NOT NULL,
                 tools       TEXT NOT NULL,
                 text        TEXT NOT NULL,
+                timeout_s   INTEGER NOT NULL,
                 is_on       INTEGER NOT NULL,
                 by          TEXT NOT NULL,
                 at          TEXT NOT NULL,
@@ -68,11 +70,11 @@ public sealed class SqliteHookStore : IHookStore
         r => new HookSwitchRecord(r.GetString(0), r.GetString(1), r.GetInt64(2) != 0, r.GetString(3), Time(r, 4)));
 
     public IReadOnlyList<WrittenHook> Written() => Read(
-        "SELECT plugin, name, title, does, tools, text, is_on, by, at, created_at FROM written_hooks ORDER BY created_at, name;",
+        "SELECT plugin, name, title, does, point, tools, text, timeout_s, is_on, by, at, created_at FROM written_hooks ORDER BY created_at, name;",
         r => new WrittenHook(
-            r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3),
-            r.GetString(4).Split(Between, StringSplitOptions.RemoveEmptyEntries), r.GetString(5), r.GetInt64(6) != 0, r.GetString(7),
-            Time(r, 8), Time(r, 9)));
+            r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4),
+            r.GetString(5).Split(Between, StringSplitOptions.RemoveEmptyEntries), r.GetString(6), r.GetInt32(7), r.GetInt64(8) != 0, r.GetString(9),
+            Time(r, 10), Time(r, 11)));
 
     public void Save(HookSwitchRecord hookSwitch) => Write(
         """
@@ -83,12 +85,12 @@ public sealed class SqliteHookStore : IHookStore
 
     public void Save(WrittenHook hook) => Write(
         """
-        INSERT INTO written_hooks (plugin, name, title, does, tools, text, is_on, by, at, created_at)
-        VALUES ($plugin, $name, $title, $does, $tools, $text, $on, $by, $at, $created)
-        ON CONFLICT (plugin, name) DO UPDATE SET title = excluded.title, does = excluded.does, tools = excluded.tools,
-            text = excluded.text, is_on = excluded.is_on, by = excluded.by, at = excluded.at;
+        INSERT INTO written_hooks (plugin, name, title, does, point, tools, text, timeout_s, is_on, by, at, created_at)
+        VALUES ($plugin, $name, $title, $does, $point, $tools, $text, $timeout, $on, $by, $at, $created)
+        ON CONFLICT (plugin, name) DO UPDATE SET title = excluded.title, does = excluded.does, point = excluded.point,
+            tools = excluded.tools, text = excluded.text, timeout_s = excluded.timeout_s, is_on = excluded.is_on, by = excluded.by, at = excluded.at;
         """,
-        ("$plugin", hook.Plugin), ("$name", hook.Name), ("$title", hook.Title), ("$does", hook.Does),
+        ("$plugin", hook.Plugin), ("$name", hook.Name), ("$title", hook.Title), ("$does", hook.Does), ("$point", hook.Point), ("$timeout", hook.TimeoutSeconds),
         ("$tools", string.Join(Between, hook.Tools)), ("$text", hook.Text), ("$on", hook.On ? 1 : 0), ("$by", hook.By),
         ("$at", Text(hook.At)), ("$created", Text(hook.CreatedAt)));
 

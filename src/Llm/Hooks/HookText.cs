@@ -1,3 +1,5 @@
+using TheKrystalShip.Llm.Models;
+
 namespace TheKrystalShip.Llm.Hooks;
 
 /// <summary>
@@ -16,18 +18,38 @@ public static class HookText
     public static string Refused(string tool, string fact) =>
         $"Nothing was done: {tool} is not allowed here.\n{Cut(fact)}\nMaking the same call again changes nothing.";
 
+    /// <summary>A call that does not run for what is in it.</summary>
+    public static string Stopped(string tool, string fact) =>
+        $"Nothing was done: this call of {tool} was stopped before it ran.\n{Cut(fact)}\nThe same call would be stopped again. A call without this problem can run.";
+
+    /// <summary>What the model reads of <paramref name="verdict"/> on a call of <paramref name="tool"/>.</summary>
+    public static string Of(string tool, CallVerdict verdict) =>
+        !verdict.Refuses ? Held(tool, verdict.Fact) : verdict.Judged ? Stopped(tool, verdict.Fact) : Refused(tool, verdict.Fact);
+
+    /// <summary>Why a hook past its time is broken.</summary>
+    public static string TooLong(TimeSpan timeout) => $"it did not answer within {timeout.TotalSeconds:0} seconds.";
+
+    /// <summary>A reply taken back by what a hook found in it.</summary>
+    public static string TakenBack(string fact) => ReplyReview.Retry(Cut(fact)).FramedNudge;
+
     /// <summary>What a hook adds under a result.</summary>
     public static string Note(string fact) => $"[Note: {Cut(fact)}]";
 
     /// <summary>What stands as the result of a call that did not run because a hook broke before it.</summary>
     public const string NotRun = "This call was not run: the turn stopped before it. Nothing was changed by it.";
 
-    /// <summary>What the person reads when a broken hook stops the turn.</summary>
-    public static string Broken(HookFault fault) => fault.Point switch
+    /// <summary>What a broken hook that stops the turn is recorded as, with its reason.</summary>
+    public static string Broken(HookFault fault) => $"{BrokenFor(fault).TrimEnd('.')}: {fault.Reason}";
+
+    /// <summary>
+    /// What the person reads when a broken hook stops the turn. The reason is not in it: a script's own words may name what is only for
+    /// whoever mends it.
+    /// </summary>
+    public static string BrokenFor(HookFault fault) => fault.Point switch
     {
-        HookPoint.BeforeCall => $"The hook \"{fault.Title}\" broke before {fault.Tool} ran, so it was not run: {fault.Reason}",
-        HookPoint.AfterCall => $"The hook \"{fault.Title}\" broke after {fault.Tool} ran: {fault.Reason}",
-        _ => $"The hook \"{fault.Title}\" broke while it checked the answer, so the answer is not checked: {fault.Reason}",
+        HookPoint.BeforeCall => $"The hook \"{fault.Title}\" broke before {fault.Tool} ran, so it was not run.",
+        HookPoint.AfterCall => $"The hook \"{fault.Title}\" broke after {fault.Tool} ran.",
+        _ => $"The hook \"{fault.Title}\" broke while it checked the answer, so the answer is not checked.",
     };
 
     private static string Cut(string fact)
