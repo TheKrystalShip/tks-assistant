@@ -283,24 +283,24 @@ Both are the operators': the front marks the caller with `X-Assistant-Operator`,
 **The hooks** run at fixed points of every turn: before a call, after it, and before the turn ends. The model is never told of one, so a
 change registers no profile and holds from each conversation's next turn. They are the operators' as the switches are, with the same refusals.
 Every route is answered with `HookList` as it stands after:
-`{ hooks: [{ name, title, description, source, point, on, by?, at?, does?, tools?, text?, script?, timeoutSeconds?, broken? }], scripts, tools: [{ name, sample }] }`.
-`scripts` says whether this host runs scripts, and `tools` what a written hook may be for, `sample` being arguments of the shape the tool takes, as JSON text. `source` is `assistant` for the
-harness's own, listed in the order they run and only when they apply to the agent, and `operator` for a written one. `point` is
-`before-call`, `after-call` or `before-end`. `broken` is `{ hook, title, point, tool?, reason, at }`, there until the hook works again or is switched.
+`{ hooks: [{ name, title, description, source, point, on, by?, at?, tool?, script?, broken? }], scripts, tools: [{ name, description, parameters }], starts: [{ point, script }] }`.
+`source` is `assistant` for the harness's own, listed in the order they run and only when they apply to the agent, and `operator` for one an operator added.
+`point` is `before-call`, `after-call` or `before-end`. `broken` is `{ hook, title, point, tool?, reason, at }`, there until the hook works again, is written
+again or is switched. `scripts` says whether hooks may be added on this host, `tools` which a hook may be for, `parameters` being the JSON Schema of its
+arguments as the model is given it, and `starts` what a new script begins as at each point.
 
 | Route | |
 |---|---|
 | `GET /hooks` | the agent's hooks |
 | `PUT /hooks/{name}` | `{ on }` switches one; `404` for no such hook |
-| `POST /hooks` | `{ title, does, tools, text, point?, script?, timeoutSeconds? }` writes one, on from the start. `does` is `hold` (the call is held back once in a turn for each tool), `refuse`, `note` (under the result of a call that worked) or `script`. `text` is what the model is told, inside the harness's own words. `400` with the reason: a title over 80 characters, a text over 1,000, no tool or more than 20, a tool the model is not offered or the loop stands on, or 50 written already |
+| `POST /hooks` | `{ title, point, tool?, script }` adds one, on from the start. `400` with the reason: a title over 80 characters, no script or one over 20,000, no tool at a call or one before the end, a tool the model is not offered or the loop stands on, 50 added already, or a host without `Harness:Hooks:Scripts` |
 | `PUT /hooks/{name}/text` | the same body writes a written hook again; it stays on or off |
 | `DELETE /hooks/{name}` | removes a written hook; `400` for one of the harness's own |
-| `POST /hooks/try` | `{ hook, tool?, arguments?, text? }` → `{ outcome, reads?, reason?, durationMs }`: the hook as it stands in a form, asked about a call or an answer that never happened. `arguments` is a JSON object as text; `text` is the call's result, or the answer. `outcome` is `passed`, `spoke` (`reads` is what the model would read, whole) or `broke` (`reason`). Nothing of the hook is kept; **a script does run** |
+| `POST /hooks/try` | `{ hook, arguments?, text? }` → `{ outcome, said?, reason?, durationMs }`: the hook as it stands in a form, asked about a call or an answer that never happened. `arguments` is a JSON object as text; `text` is the call's result, or the answer. `outcome` is `passed`, `spoke` (`said` is what the script said against it) or `broke` (`reason`). Nothing of the hook is kept; **a script does run** |
 
-**A script** (`does: "script"`) names its `point`, its `tools` (none before the end), its text (`script`, at most 20,000 characters: bash, or what
-its `#!` line names) and `timeoutSeconds` (1 to 600, 10 when absent). Only a host with `Harness:Hooks:Scripts` on Linux takes, lists or runs one;
-elsewhere it is `400`. It is the file `<state>/hooks/<agent>/<name>`, read as each run begins, and it runs as the harness's account in
-`Harness:Hooks:Directory`, blank being that folder. Its words are Claude Code's:
+**A hook is a script** (bash, or what its `#!` line names) that runs at its `point`, for the calls of its `tool`. Only a host with `Harness:Hooks:Scripts` on
+Linux takes, lists or runs one; elsewhere it is `400`. It is the file `<state>/hooks/<agent>/<name>`, read as each run begins, and it runs as the harness's account in
+`Harness:Hooks:Directory`, blank being that folder, for `Harness:Hooks:Timeout` at most (10 seconds). Its words are Claude Code's:
 
 | | |
 |---|---|

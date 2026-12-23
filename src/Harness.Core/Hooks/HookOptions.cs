@@ -6,7 +6,7 @@ namespace TheKrystalShip.Harness.Hooks;
 /// </summary>
 public sealed class HookOptions
 {
-    /// <summary>Whether operators may write scripts. Off, no list shows one, none runs and none is taken.</summary>
+    /// <summary>Whether operators may add hooks. Off, no list shows one, none runs and none is taken.</summary>
     public bool Scripts { get; set; }
 
     /// <summary>
@@ -14,6 +14,9 @@ public sealed class HookOptions
     /// coding agent's host names the folder it was started in (<c>.</c>).
     /// </summary>
     public string? Directory { get; set; }
+
+    /// <summary>How long a script may take before its hook counts as broken.</summary>
+    public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(10);
 
     /// <summary>Whether scripts run: switched on, on a system whose processes the harness knows how to end.</summary>
     public bool Offered => Scripts && OperatingSystem.IsLinux();

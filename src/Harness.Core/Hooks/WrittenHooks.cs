@@ -7,24 +7,6 @@ using TheKrystalShip.Llm.Models;
 
 namespace TheKrystalShip.Harness.Hooks;
 
-/// <summary>A hook an operator wrote without a script, as it runs: its words, for the tools it is for.</summary>
-internal sealed class OperatorHook(WrittenHook written) : ITurnHook
-{
-    public string Name => written.Name;
-
-    public string Title => written.Title;
-
-    public bool Sees(HookPoint point, string? tool) =>
-        HookPoints.NameOf(point) == written.Point && tool is not null && written.Tools.Contains(tool, StringComparer.Ordinal);
-
-    public ValueTask<CallVerdict?> BeforeCallAsync(HookCall call, CancellationToken cancellationToken) =>
-        new(written.Does == HookActions.Refuse ? CallVerdict.Refuse(written.Text) : CallVerdict.Hold(written.Text));
-
-    // A call that failed has its own words to be read; the note is about what the tool did.
-    public ValueTask<string?> AfterCallAsync(HookCall call, HookResult result, CancellationToken cancellationToken) =>
-        new(result.IsError ? null : written.Text);
-}
-
 /// <summary>
 /// A script an operator wrote, as it runs. It reads what happened as JSON on its standard input, in Claude Code's words, and answers
 /// with its exit code: 0 lets things go on, 2 speaks against them with what it wrote to its standard error, and any other is a script
@@ -34,17 +16,29 @@ internal sealed class OperatorHook(WrittenHook written) : ITurnHook
 /// <param name="worked">Told of each run that ended as a hook's does.</param>
 internal sealed class ScriptHook(WrittenHook written, string conversation, HookScripts scripts, Func<string> script, Action worked) : ITurnHook
 {
+    /// <summary>What a new script begins as at each point.</summary>
+    public static IReadOnlyList<HookStart> Starts { get; } =
+    [
+        Start(HookPoints.BeforeCall, "The call's arguments are in .tool_input.", "the call runs", "it doesn't; stderr says why", "call"),
+        Start(HookPoints.AfterCall, "The call's arguments are in .tool_input, its result in .tool_response.", "nothing is added", "stderr is added to the result", "call"),
+        Start(HookPoints.BeforeEnd, "The answer is in .last_assistant_message.", "the answer stands", "it is written again; stderr says why", "turn"),
+    ];
+
+    private static HookStart Start(string point, string reads, string passes, string speaks, string holds) => new()
+    {
+        Point = point, Script = $"#!/bin/bash\n# {reads}\n# exit 0  {passes}\n# exit 2  {speaks}\n{holds}=$(cat)\n\n",
+    };
+
     private int _sentBack;
 
     public string Name => written.Name;
 
     public string Title => written.Title;
 
-    public TimeSpan Timeout => TimeSpan.FromSeconds(written.TimeoutSeconds);
+    public TimeSpan Timeout => scripts.TimeLimit;
 
     public bool Sees(HookPoint point, string? tool) =>
-        HookPoints.NameOf(point) == written.Point
-        && (point == HookPoint.BeforeEnd || (tool is not null && written.Tools.Contains(tool, StringComparer.Ordinal)));
+        HookPoints.NameOf(point) == written.Point && tool == written.Tool;
 
     public async ValueTask<CallVerdict?> BeforeCallAsync(HookCall call, CancellationToken cancellationToken) =>
         await AskAsync(OfCall("PreToolUse", call), cancellationToken) is { } said ? CallVerdict.Stop(said) : null;
@@ -58,14 +52,27 @@ internal sealed class ScriptHook(WrittenHook written, string conversation, HookS
         // Nothing can be written again once the turn's steps are spent.
         if (reply.Closing || reply.Text.Length == 0)
             return null;
-        var said = await AskAsync(
-            new HookInput { SessionId = conversation, Cwd = scripts.DirectoryOf(written.Plugin), HookEventName = "Stop", LastAssistantMessage = reply.Text, StopHookActive = _sentBack > 0 },
-            cancellationToken);
+        var said = await AskAsync(OfReply(reply.Text), cancellationToken);
         if (said is null)
             return null;
         _sentBack++;
         return EndVerdict.Rewrite(HookText.TakenBack(said));
     }
+
+    /// <summary>What the script says against a call, its result or an answer; null when nothing.</summary>
+    public Task<string?> TryAsync(HookCall call, string text, CancellationToken cancellationToken) => AskAsync(
+        written.Point switch
+        {
+            HookPoints.BeforeCall => OfCall("PreToolUse", call),
+            HookPoints.AfterCall => OfCall("PostToolUse", call) with { ToolResponse = text },
+            _ => OfReply(text),
+        },
+        cancellationToken);
+
+    private HookInput OfReply(string text) => new()
+    {
+        SessionId = conversation, Cwd = scripts.DirectoryOf(written.Plugin), HookEventName = "Stop", LastAssistantMessage = text, StopHookActive = _sentBack > 0,
+    };
 
     private HookInput OfCall(string happened, HookCall call) => new()
     {

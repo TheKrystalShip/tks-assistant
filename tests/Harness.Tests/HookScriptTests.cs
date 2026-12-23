@@ -21,7 +21,7 @@ public sealed class HookScriptTests
 
     private static HookWrite Script(string script, string point = "before-call") => new()
     {
-        Title = "Ketchup stays", Does = HookActions.Script, Point = point, Tools = point == "before-end" ? [] : ["remove_server"], Script = script,
+        Title = "Ketchup stays", Point = point, Tool = point == "before-end" ? null : "remove_server", Script = script,
     };
 
     private static async Task<HarnessFixture> StartAsync(Dictionary<string, string?>? settings = null)
@@ -43,7 +43,7 @@ public sealed class HookScriptTests
     private static async Task<HookTried> TryAsync(HttpClient operators, HookWrite hook, string? arguments = null, string? text = null)
     {
         var answer = await operators.PostAsJsonAsync(
-            HarnessRoutes.HookTrial, new HookTry { Hook = hook, Tool = hook.Tools.FirstOrDefault(), Arguments = arguments, Text = text }, Json.HookTry);
+            HarnessRoutes.HookTrial, new HookTry { Hook = hook, Arguments = arguments, Text = text }, Json.HookTry);
         answer.StatusCode.Should().Be(HttpStatusCode.OK, await answer.Content.ReadAsStringAsync());
         return (await answer.Content.ReadFromJsonAsync(Json.HookTried))!;
     }
@@ -130,7 +130,7 @@ public sealed class HookScriptTests
 
         tried.Outcome.Should().Be(outcome, tried.Reason);
         if (says is not null)
-            (tried.Reads ?? tried.Reason).Should().Contain(says);
+            (tried.Said ?? tried.Reason).Should().Contain(says);
     }
 
     [Fact]
@@ -142,7 +142,7 @@ public sealed class HookScriptTests
         var tried = await TryAsync(
             operators, Script("grep -q '\"hook_event_name\":\"PostToolUse\".*\"tool_response\":\"3 players\"' && echo 'Tell them.' >&2 && exit 2", "after-call"), "{}", "3 players");
 
-        tried.Reads.Should().Be("[Note: Tell them.]");
+        tried.Said.Should().Be("Tell them.");
     }
 
     [Fact]
@@ -157,11 +157,11 @@ public sealed class HookScriptTests
     [Fact]
     public async Task A_script_past_its_time_is_ended_with_what_it_started()
     {
-        await using var fx = await StartAsync();
+        await using var fx = await StartAsync(new(WithScripts) { ["Harness:Hooks:Timeout"] = "00:00:01" });
         using var operators = fx.OperatorClient();
         var pid = Path.Combine(fx.Root, "pid");
 
-        var tried = await TryAsync(operators, Script($"sleep 600 & echo $! > '{pid}'; wait") with { TimeoutSeconds = 1 });
+        var tried = await TryAsync(operators, Script($"sleep 600 & echo $! > '{pid}'; wait"));
 
         tried.Reason.Should().Be("it did not answer within 1 seconds.");
         var child = (await File.ReadAllTextAsync(pid)).Trim();
@@ -179,7 +179,7 @@ public sealed class HookScriptTests
         var file = Path.Combine(folder, written.Name);
 
         (await File.ReadAllTextAsync(file)).Should().Be("pwd >&2; exit 2\n");
-        (await TryAsync(operators, Script("pwd >&2; exit 2"))).Reads.Should().Contain(folder);
+        (await TryAsync(operators, Script("pwd >&2; exit 2"))).Said.Should().Contain(folder);
         await File.WriteAllTextAsync(file, "exit 0\n");
         (await ReadAsync(await operators.GetAsync(HarnessRoutes.Hooks))).Hooks[^1].Script.Should().Be("exit 0\n");
 
@@ -195,7 +195,7 @@ public sealed class HookScriptTests
         await using var fx = await StartAsync(new(WithScripts) { ["Harness:Hooks:Directory"] = folder });
         using var operators = fx.OperatorClient();
 
-        (await TryAsync(operators, Script("pwd >&2; exit 2"))).Reads.Should().Contain(folder);
+        (await TryAsync(operators, Script("pwd >&2; exit 2"))).Said.Should().Contain(folder);
         Directory.Delete(folder);
     }
 
@@ -216,7 +216,7 @@ public sealed class HookScriptTests
 
         (await ReadAsync(await operators.GetAsync(HarnessRoutes.Hooks))).Scripts.Should().BeFalse();
         (await operators.PostAsJsonAsync(HarnessRoutes.Hooks, Script("exit 0"), Json.HookWrite)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await operators.PostAsJsonAsync(HarnessRoutes.HookTrial, new HookTry { Hook = Script("exit 0"), Tool = "remove_server" }, Json.HookTry))
+        (await operators.PostAsJsonAsync(HarnessRoutes.HookTrial, new HookTry { Hook = Script("exit 0") }, Json.HookTry))
             .StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
@@ -231,7 +231,7 @@ public sealed class HookScriptTests
         var list = await ReadAsync(await operators.GetAsync(HarnessRoutes.Hooks));
         list.Scripts.Should().BeTrue();
         list.Tools.Select(t => t.Name).Should().Contain("remove_server").And.NotContain("question");
-        list.Tools.Should().OnlyContain(t => t.Sample.StartsWith('{'));
+        list.Tools.Should().OnlyContain(t => t.Description != "" && t.Parameters.GetProperty("type").GetString() == "object");
     }
 
     [Fact]
@@ -246,21 +246,29 @@ public sealed class HookScriptTests
             return (await answer.Content.ReadFromJsonAsync(Json.HarnessError))!.Message!;
         }
 
+        (await RefusedAsync(Script("exit 0") with { Title = " " })).Should().Contain("title");
         (await RefusedAsync(Script(" "))).Should().Contain("its script");
-        (await RefusedAsync(Script("exit 0", "sometimes"))).Should().Contain("where it runs");
-        (await RefusedAsync(Script("exit 0") with { Tools = [] })).Should().Contain("tools");
-        (await RefusedAsync(Script("exit 0", "before-end") with { Tools = ["remove_server"] })).Should().Contain("no tool");
-        (await RefusedAsync(Script("exit 0") with { TimeoutSeconds = 601 })).Should().Contain("600 seconds");
+        (await RefusedAsync(Script("exit 0", "sometimes"))).Should().Contain("when it runs");
+        (await RefusedAsync(Script("exit 0") with { Tool = null })).Should().Contain("the tool");
+        (await RefusedAsync(Script("exit 0") with { Tool = "launch_rocket" })).Should().Contain("launch_rocket");
+        (await RefusedAsync(Script("exit 0") with { Tool = "question" })).Should().Contain("question", "the loop stands on it");
+        (await RefusedAsync(Script("exit 0", "before-end") with { Tool = "remove_server" })).Should().Contain("no tool");
     }
 
-    [Fact]
-    public async Task A_written_hook_without_a_script_shows_what_the_model_would_read()
+    [Theory]
+    [InlineData("before-call")]
+    [InlineData("after-call")]
+    [InlineData("before-end")]
+    public async Task What_a_new_script_begins_as_runs_and_reads_what_its_words_name(string point)
     {
-        await using var fx = await StartAsync([]);
+        await using var fx = await StartAsync();
         using var operators = fx.OperatorClient();
-        var hold = new HookWrite { Title = "Backup", Does = HookActions.Hold, Tools = ["remove_server"], Text = "Make a backup first." };
+        var start = (await ReadAsync(await operators.GetAsync(HarnessRoutes.Hooks))).Starts.Single(s => s.Point == point).Script;
+        (await TryAsync(operators, Script(start, point), """{"name":"ketchup"}""", "words")).Outcome.Should().Be(HookTried.Passed);
 
-        (await TryAsync(operators, hold)).Reads.Should().StartWith("Nothing was done yet: remove_server was held back").And.Contain("Make a backup first.");
-        (await ReadAsync(await operators.GetAsync(HarnessRoutes.Hooks))).Hooks.Should().NotContain(h => h.Title == "Backup", "nothing is kept");
+        var held = point == "before-end" ? "turn" : "call";
+        foreach (var field in System.Text.RegularExpressions.Regex.Matches(start.Split('\n')[1], @"\.([a-z_]+[a-z])").Select(m => m.Groups[1].Value))
+            (await TryAsync(operators, Script($"{start}jq -e 'has(\"{field}\")' <<< \"${held}\" >/dev/null && {{ echo yes >&2; exit 2; }}\nexit 3", point), "{}", "words"))
+                .Said.Should().Be("yes", field);
     }
 }

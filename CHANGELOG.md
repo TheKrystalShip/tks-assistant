@@ -3,6 +3,14 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 19.6.0, Harness.Native 14.6.0, Llm 36.0.0, Agent.Contracts 14.0.0: a hook is a moment, a tool and a script
+
+- **An added hook is a script alone.** Holding, refusing and noting by words are gone: a tool is refused whole by its switch, and the model passed over what
+  it was only told. `HookWrite` is `{ title, point, tool?, script }`, for one tool.
+- `HookList` carries each tool's `description` and `parameters`, the JSON Schema as the model is given it, and what a new script begins as (`starts`).
+- `HookTried.Said` is the script's own words. The time a script may take is the host's (`Harness:Hooks:Timeout`).
+- **Breaking, Llm:** `WrittenHook` holds one `Tool` and neither words nor a time limit.
+
 ## TheKrystalShip.Harness 19.5.0, Harness.Native 14.5.0, Llm 35.0.0, Agent 12.3.0, Agent.Contracts 13.0.0, Assistant.Front 4.2.0: a hook may be a script
 
 - **An operator writes a script as a hook** (`does: "script"`), before a call, after it or before the turn ends. It reads what happened as JSON on its

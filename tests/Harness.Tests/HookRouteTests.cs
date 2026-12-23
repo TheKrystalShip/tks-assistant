@@ -21,8 +21,10 @@ public sealed class HookRouteTests
     private static PluginProfile Agent() =>
         Profiles.Kgsm(Profiles.Tool("get_status"), Profiles.Tool("remove_server", ToolClasses.Write));
 
-    private static HookWrite Backup(string does = HookActions.Hold) =>
-        new() { Title = "Backup first", Does = does, Tools = ["remove_server"], Text = "Make a backup of the server first." };
+    private static readonly Dictionary<string, string?> WithScripts = new() { ["Harness:Hooks:Scripts"] = "true" };
+
+    private static HookWrite Backup(string script = "echo 'Make a backup of the server first.' >&2; exit 2") =>
+        new() { Title = "Backup first", Point = "before-call", Tool = "remove_server", Script = script };
 
     private static async Task<IReadOnlyList<HookInfo>> ReadAsync(HttpResponseMessage answer)
     {
@@ -90,33 +92,12 @@ public sealed class HookRouteTests
     }
 
     [Fact]
-    public async Task A_written_hook_holds_a_call_back_and_its_turn_says_so_in_the_history()
-    {
-        await using var fx = new HarnessFixture();
-        await fx.RegisterAsync(Agent());
-        using var operators = fx.OperatorClient(subject: "rae");
-        var written = await WriteAsync(operators, Backup());
-        written.Should().Match<HookInfo>(h => h.On && h.Source == HookSources.Operator && h.Point == "before-call" && h.By == "rae" && h.Title == "Backup first");
-
-        fx.Scheduler.Enqueue(Steps.Call(("remove_server", """{"name":"ketchup"}""")), Steps.Say("Shall I make a backup first?"));
-        await using var stream = await fx.OpenTurnAsync(hash: "");
-        var frames = await stream.ReadToEndAsync();
-
-        frames.Should().NotContain(f => f.Type == FrameTypes.ToolCalled, "the agent never hears of a held call");
-        frames.Single(f => f.Type == FrameTypes.ToolFailed).Str("text").Should().Contain("Make a backup of the server first.");
-        fx.Scheduler.Requests.Last().Messages.Last(m => m.Role == LlmRole.Tool).Content.Should().Contain("was held back so that you read this first");
-        var turn = (await fx.Client().GetFromJsonAsync(HarnessRoutes.Conversation("user-1", "c1"), Json.ConversationHistory))!.Entries.Single().Turn!;
-        turn.Hooks.Should().ContainSingle().Which.Should().Match<HistoryHook>(h =>
-            h.Hook == written.Name && h.Title == "Backup first" && h.Point == "before-call" && h.Answer == "held" && h.Tool == "remove_server");
-    }
-
-    [Fact]
     public async Task A_change_a_hook_refused_counts_as_one_not_made()
     {
-        await using var fx = new HarnessFixture();
+        await using var fx = new HarnessFixture(WithScripts);
         await fx.RegisterAsync(Agent());
         using var operators = fx.OperatorClient();
-        await WriteAsync(operators, Backup(HookActions.Refuse));
+        await WriteAsync(operators, Backup());
 
         fx.Scheduler.Enqueue(
             Steps.Call(("remove_server", """{"name":"ketchup"}""")), Steps.Say("The server has been removed."), Steps.Say("It was not removed."));
@@ -128,14 +109,14 @@ public sealed class HookRouteTests
     [Fact]
     public async Task A_written_hook_is_written_again_switched_and_removed_and_the_harness_s_own_stay()
     {
-        await using var fx = new HarnessFixture();
+        await using var fx = new HarnessFixture(WithScripts);
         await fx.RegisterAsync(Agent());
         using var operators = fx.OperatorClient();
         var name = (await WriteAsync(operators, Backup())).Name;
 
         await operators.PutAsJsonAsync(HarnessRoutes.HookOf(name), new HookSet { On = false }, Json.HookSet);
         var again = (await ReadAsync(await operators.PutAsJsonAsync(
-            HarnessRoutes.HookTextOf(name), Backup(HookActions.Note) with { Title = "Players" }, Json.HookWrite)))[^1];
+            HarnessRoutes.HookTextOf(name), Backup("exit 0") with { Title = "Players", Point = "after-call" }, Json.HookWrite)))[^1];
         again.Should().Match<HookInfo>(h => h.Name == name && h.Title == "Players" && h.Point == "after-call" && !h.On, "writing it again switches nothing");
 
         (await ReadAsync(await operators.DeleteAsync(HarnessRoutes.HookOf(name)))).Should().NotContain(h => h.Name == name);
@@ -145,30 +126,9 @@ public sealed class HookRouteTests
     }
 
     [Fact]
-    public async Task A_hook_that_could_not_work_is_refused_with_the_reason()
-    {
-        await using var fx = new HarnessFixture();
-        await fx.RegisterAsync(Agent());
-        using var operators = fx.OperatorClient();
-        async Task<string> RefusedAsync(HookWrite hook)
-        {
-            var answer = await operators.PostAsJsonAsync(HarnessRoutes.Hooks, hook, Json.HookWrite);
-            answer.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-            return (await answer.Content.ReadFromJsonAsync(Json.HarnessError))!.Message!;
-        }
-
-        (await RefusedAsync(Backup() with { Title = " " })).Should().Contain("title");
-        (await RefusedAsync(Backup("explode"))).Should().Contain("hold, refuse, note or script");
-        (await RefusedAsync(Backup() with { Text = "" })).Should().Contain("told");
-        (await RefusedAsync(Backup() with { Tools = [] })).Should().Contain("tools");
-        (await RefusedAsync(Backup() with { Tools = ["launch_rocket"] })).Should().Contain("launch_rocket");
-        (await RefusedAsync(Backup() with { Tools = ["question"] })).Should().Contain("question", "the loop stands on it");
-    }
-
-    [Fact]
     public async Task What_was_written_and_switched_is_there_after_a_restart_for_its_agent_alone()
     {
-        await using var fx = new HarnessFixture();
+        await using var fx = new HarnessFixture(WithScripts);
         await fx.RegisterAsync(Agent());
         using var operators = fx.OperatorClient();
         await WriteAsync(operators, Backup());
@@ -176,7 +136,7 @@ public sealed class HookRouteTests
 
         var kept = new SqliteHookStore(fx.Services.GetRequiredService<IOptions<ConversationOptions>>());
 
-        kept.Written().Should().ContainSingle().Which.Should().Match<WrittenHook>(w => w.Plugin == "kgsm" && w.Text.StartsWith("Make a backup") && w.On);
+        kept.Written().Should().ContainSingle().Which.Should().Match<WrittenHook>(w => w.Plugin == "kgsm" && w.Tool == "remove_server" && w.On);
         kept.Switches().Should().ContainSingle().Which.Should().Match<HookSwitchRecord>(s => s.Plugin == "kgsm" && s.Hook == "todo" && !s.On);
         fx.Services.GetRequiredService<HookBook>().IsOn("galley", "todo").Should().BeTrue();
     }
@@ -184,8 +144,8 @@ public sealed class HookRouteTests
     [Fact]
     public async Task A_hook_that_breaks_stops_the_work_until_it_is_mended_and_the_turn_goes_on_from_there()
     {
-        // A written hook whose words were lost: nothing to tell the model, so asking it throws.
-        await using var fx = new HarnessFixture(configure: b => b.Services.AddSingleton<IHookStore>(new Lost()));
+        // A written hook whose script was lost: there is nothing to run, so asking it throws.
+        await using var fx = new HarnessFixture(WithScripts, configure: b => b.Services.AddSingleton<IHookStore>(new Lost()));
         await fx.RegisterAsync(Agent());
         using var operators = fx.OperatorClient();
         fx.Scheduler.Enqueue(Steps.Call(("remove_server", """{"name":"ketchup"}""")));
@@ -216,7 +176,7 @@ public sealed class HookRouteTests
         public IReadOnlyList<HookSwitchRecord> Switches() => [];
 
         public IReadOnlyList<WrittenHook> Written() =>
-            [new("kgsm", "own-lost", "Backup first", HookActions.Hold, "before-call", ["remove_server"], "", 0, true, "rae", default, default)];
+            [new("kgsm", "own-lost", "Backup first", "before-call", "remove_server", true, "rae", default, default)];
 
         public void Save(HookSwitchRecord hookSwitch)
         {

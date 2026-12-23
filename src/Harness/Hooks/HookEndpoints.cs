@@ -65,7 +65,7 @@ internal static class HookEndpoints
     private static async Task<IResult> WriteAsync(string? name, HttpContext http, HookBook book, ILogger<HookBook> logger) =>
         await HarnessEndpoints.ReadAsync(http, AgentContractsJsonContext.Default.HookWrite) is { } body
             ? Answer(http, book, logger, name ?? body.Title, "wrote", (agent, by) => book.Write(agent, name, body, by))
-            : HarnessEndpoints.Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body needs title, does and tools, and text or a script.");
+            : HarnessEndpoints.Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body needs title, point, script, and the tool where it is for one.");
 
     // A script runs here as it would in a turn, so who tried one is in the journal as well.
     private static async Task<IResult> TryAsync(HttpContext http, [FromServices] HookBook book, [FromServices] ILogger<HookBook> logger)

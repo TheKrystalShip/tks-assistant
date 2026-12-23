@@ -30,6 +30,9 @@ public sealed class HookScripts(IOptions<HarnessOptions> options, HarnessState s
     /// <summary>Whether this host runs scripts.</summary>
     public bool Offered => _options.Offered;
 
+    /// <summary>How long one run may take.</summary>
+    public TimeSpan TimeLimit => _options.Timeout;
+
     /// <summary>Where the script of <paramref name="hook"/> of <paramref name="agent"/> is kept.</summary>
     public string PathOf(string agent, string hook) => Path.Combine(FolderOf(agent), hook);
 

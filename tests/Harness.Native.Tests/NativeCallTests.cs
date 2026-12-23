@@ -449,7 +449,7 @@ public sealed class NativeCallTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task TheAgentsHooks_AreListed_AndThePersonSwitchesWritesAndRemovesOne()
+    public async Task TheAgentsHooks_AreListed_AndThePersonSwitchesOne()
     {
         Task<string> ListAsync() => CallAsync("hooks.list", new HooksCall(Plugin), NativeJsonContext.Default.HooksCall);
         HooksReply Hooks(string json) => Read(json, NativeJsonContext.Default.HooksReply);
@@ -461,14 +461,12 @@ public sealed class NativeCallTests : IAsyncLifetime
         Hooks(await CallAsync("hooks.set", new SetHookCall(Plugin, "owner", "fabricated-figure", false), NativeJsonContext.Default.SetHookCall))
             .Hooks!.Hooks.Should().Contain(h => h.Name == "fabricated-figure" && !h.On && h.By == "owner");
 
-        var hook = new HookWrite { Title = "Ask first", Does = HookActions.Hold, Tools = ["current_time"], Text = "Ask the person first." };
-        var written = Hooks(await CallAsync("hooks.write", new WriteHookCall(Plugin, "owner", hook), NativeJsonContext.Default.WriteHookCall)).Hooks!.Hooks[^1];
-        written.Text.Should().Be("Ask the person first.");
-        Hooks(await CallAsync("hooks.write", new WriteHookCall(Plugin, "owner", hook with { Text = "" }, written.Name), NativeJsonContext.Default.WriteHookCall))
+        // An app's host runs no scripts, so none is written.
+        var hook = new HookWrite { Title = "Ask first", Point = "before-call", Tool = "current_time", Script = "exit 0" };
+        Hooks(await ListAsync()).Hooks!.Scripts.Should().BeFalse();
+        Hooks(await CallAsync("hooks.write", new WriteHookCall(Plugin, "owner", hook), NativeJsonContext.Default.WriteHookCall))
             .Error!.Error.Should().Be(HarnessErrors.BadRequest);
-        Hooks(await CallAsync("hooks.remove", new RemoveHookCall(Plugin, "owner", written.Name), NativeJsonContext.Default.RemoveHookCall))
-            .Hooks!.Hooks.Should().NotContain(h => h.Name == written.Name);
-        Hooks(await CallAsync("hooks.remove", new RemoveHookCall(Plugin, "owner", written.Name), NativeJsonContext.Default.RemoveHookCall))
+        Hooks(await CallAsync("hooks.remove", new RemoveHookCall(Plugin, "owner", "own-1"), NativeJsonContext.Default.RemoveHookCall))
             .Error!.Error.Should().Be(HarnessErrors.NotFound);
     }
 
