@@ -1,3 +1,4 @@
+using System.Net.Http.Json;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Knowledge;
 using TheKrystalShip.Assistant.Suite.Cases;
@@ -93,6 +94,7 @@ public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeHeaderSource
                 Prompt = turn.Say ?? "",
                 Answers = turn.Answers is { Count: > 0 } answers ? Answers(answers, outcome.Turns.LastOrDefault()) : null,
                 MayManageKnowledge = spec.ManagesKnowledge,
+                Attachments = turn.Attach.Count == 0 ? null : await AttachAsync(client, loaded.Subject, spec.Path, turn.Attach, cancellationToken),
             };
             var allow = turn.Expect?.Allow ?? spec.Expect.Allow ?? false;
             var result = await TurnClient.RunAsync(client, request, allow, setup.TurnTimeout, order, cancellationToken);
@@ -110,6 +112,22 @@ public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeHeaderSource
             outcome.Failures.Add($"{spec.Turns.Count - outcome.Turns.Count} turns did not run: an earlier turn did not complete");
         outcome.Failures.AddRange(await world.CheckAsync(spec.Path, outcome.Transcript(), cancellationToken));
         return outcome;
+    }
+
+    // As the chat's composer does: each file is uploaded first, and the message names what it was kept as.
+    private static async Task<IReadOnlyList<string>> AttachAsync(
+        HttpClient harness, string subject, string caseFile, IReadOnlyList<string> files, CancellationToken cancellationToken)
+    {
+        var ids = new List<string>();
+        foreach (var file in files)
+        {
+            using var body = new ByteArrayContent(await File.ReadAllBytesAsync(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(caseFile))!, file), cancellationToken));
+            using var response = await harness.PostAsync($"/people/{Uri.EscapeDataString(subject)}/attachments?name={Uri.EscapeDataString(file)}", body, cancellationToken);
+            response.EnsureSuccessStatusCode();
+            ids.Add((await response.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.AttachmentInfo, cancellationToken))!.Id);
+        }
+
+        return ids;
     }
 
     // A step of time: the monitors run once as of the harness's clock plus what has passed, and each wake they hold runs, as

@@ -42,6 +42,9 @@ public sealed class TurnSpec
     /// <summary>The answers to the questions the previous turn ended on.</summary>
     public List<AnswerSpec>? Answers { get; set; }
 
+    /// <summary>Files the person attaches to the message, beside the case file.</summary>
+    public List<string> Attach { get; set; } = [];
+
     /// <summary>
     /// Instead of a message, time passes: the turn's <c>before</c> changes the world, the conversation's monitors run once
     /// as of the time this many minutes, hours or days after the case began counting, and every wake they put in the
