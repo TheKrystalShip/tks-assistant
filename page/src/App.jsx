@@ -12,6 +12,9 @@ const clientFor = () => {
   return client;
 };
 
+// The address with `?talk` is a window opened in order to talk (`assistant.ps1 talk`).
+const TALK = new URLSearchParams(window.location.search).has("talk");
+
 /** The assistant on this computer: the chat, filling the page. */
 export function App() {
   return (
@@ -22,6 +25,7 @@ export function App() {
       clientFor={clientFor}
       authed
       assistantName="Assistant"
+      talkOnOpen={TALK}
       slots={{ start: <ChatGreeting icon="bot" greeting="What can I do on this computer?" unavailable="The assistant is not running." /> }} />
   );
 }

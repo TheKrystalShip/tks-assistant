@@ -1,6 +1,6 @@
 # Readies this folder to be started from the desktop: the scheduled task "TKS Assistant", which runs run.ps1 with no window
 # in the signed-in session of the account running this, never elevated and only when asked (it has no trigger), and the
-# desktop shortcut "TKS Assistant", which opens assistant.ps1's menu to start and stop it.
+# desktop shortcuts: "TKS Assistant", which opens assistant.ps1's menu, and "TKS Talk", which turns talking on and off.
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 # The account as Windows names it (MACHINE\user): over ssh, USERDOMAIN reads WORKGROUP, which names no account.
@@ -14,10 +14,14 @@ $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) 
 Unregister-ScheduledTask -TaskName 'TKS Assistant' -Confirm:$false -ErrorAction SilentlyContinue
 Register-ScheduledTask -TaskName 'TKS Assistant' -Action $action -Principal $principal -Settings $settings -Force | Out-Null
 
-$shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'TKS Assistant.lnk'))
-$shortcut.TargetPath = Join-Path $PSHOME 'powershell.exe'
-$shortcut.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "{0}"' -f (Join-Path $root 'assistant.ps1')
-$shortcut.WorkingDirectory = $root
-$shortcut.Description = 'Start and stop the assistant on this computer'
-$shortcut.Save()
-"Registered 'TKS Assistant' for $account, started only when asked, and put its shortcut on the desktop."
+function Add-Shortcut([string] $name, [string] $command, [string] $description) {
+    $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) "$name.lnk"))
+    $shortcut.TargetPath = Join-Path $PSHOME 'powershell.exe'
+    $shortcut.Arguments = ('-NoProfile -ExecutionPolicy Bypass -File "{0}" {1}' -f (Join-Path $root 'assistant.ps1'), $command).Trim()
+    $shortcut.WorkingDirectory = $root
+    $shortcut.Description = $description
+    $shortcut.Save()
+}
+Add-Shortcut 'TKS Assistant' '' 'Start and stop the assistant on this computer'
+Add-Shortcut 'TKS Talk' 'talk' 'Talk to the assistant, and stop talking to it'
+"Registered 'TKS Assistant' for $account, started only when asked, and put its shortcuts on the desktop."

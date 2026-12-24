@@ -127,19 +127,20 @@ One folder holds everything, the scripts of `windows/` beside it:
 | `models\` | the model files `settings.env` names |
 | `harness\`, `front\` | `dotnet publish -r win-x64` of `src/Harness` and `src/Front` |
 | `page\` | `page/dist`, the chat page the front serves at its own address |
-| `agents\` | the programs the harness starts as agents |
+| `agents\` | the programs the harness starts as agents: `desktop\` holds tks-desktop, published by its `scripts/publish-in-vm.sh` |
 | `voice\`, `voice-models\` | `dotnet publish -r win-x64` of tks-voice's daemon, and the models its settings name |
 | `settings.env` | from `settings.env.example`: `KEY=VALUE` lines every program reads from its environment |
 | `logs\` | each program's output, and `run.log`, what `run.ps1` started and restarted |
 
 The model server runs one slot: one person holds one conversation at a time. Whisper hears on the card beside it, with
-llama.cpp's cuBLAS; Kokoro speaks on the processor. The speech daemon stays loaded (`Speech__IdleMinutes=0`), since
+llama.cpp's cuBLAS; mesm-tts speaks on the processor. The speech daemon stays loaded (`Speech__IdleMinutes=0`), since
 nothing starts it on the first request as systemd's socket does.
 
 `install.ps1` registers the scheduled task "TKS Assistant", which runs `run.ps1` with no window in the signed-in session,
-never elevated and only when asked, and puts the shortcut "TKS Assistant" on the desktop. The shortcut opens
-`assistant.ps1`'s menu (start, stop, open the chat, status), which also takes `start`, `stop`, `status` and `open` as a
-command. `run.ps1` starts each program and starts it again when it exits; `stop.ps1` stops them all, and `uninstall.ps1`
+never elevated and only when asked, and puts two shortcuts on the desktop. "TKS Assistant" opens `assistant.ps1`'s menu (start,
+stop, open the chat, talk, status), which also takes `start`, `stop`, `status`, `open` and `talk` as a command. "TKS Talk" is
+`talk`: it starts the assistant if it is stopped and opens a window that listens and answers aloud, and closes that window when it
+is open. The window is Edge with a profile of its own (`talk-window\`), where the microphone is allowed once. `run.ps1` starts each program and starts it again when it exits; `stop.ps1` stops them all, and `uninstall.ps1`
 stops them and removes the task and the shortcut. `check.ps1` checks a running install. The chat is at
 `http://127.0.0.1:8083`, and the harness keeps its state in `%LOCALAPPDATA%\tks-assistant`.
 
