@@ -3,6 +3,10 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 19.8.1, Harness.Native 14.7.1: work goes by the name it has now
+
+- Work that a tool began goes by the title its last read gave, in what the assistant follows, in a wake, and beside a message of the person.
+
 ## TheKrystalShip.Agent.Mcp.Core 1.6.0, Agent.Mcp 3.8.0: a tool whose arguments are values
 
 - **`DescribedTool`**, for a server whose tools are known only when it starts, because they are made from a catalogue it loads: a declaration, a list of

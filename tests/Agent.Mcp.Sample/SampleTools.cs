@@ -127,7 +127,7 @@ public sealed partial class ImportRecipesTool : AgentTool<ImportRecipesArgs>
     {
         var import = context.Services.GetRequiredService<SampleWorld>().Import(args.Import, args.Book, context.Caller.Subject);
         return ValueTask.FromResult(ToolOutcome.Text($"Reading {args.Book} into the book.").WithWork(
-            context.Work(import.Id, $"Import {import.Id}", "import_standing", new ImportStandingArgs(import.Id, import.Ends))));
+            context.Work(import.Id, import.Title, "import_standing", new ImportStandingArgs(import.Id, import.Ends))));
     }
 }
 
@@ -146,7 +146,7 @@ public sealed partial class ImportStandingTool : AgentTool<ImportStandingArgs>
             : over || fresh.Any(b => b.State != "read") ? WorkNews.Tell : WorkNews.Step;
         var text = string.Join('\n', import.Books.Select(b => $"- {b.Name}: {b.State}{(fresh.Contains(b) ? " (just ended)" : "")}"));
         return ValueTask.FromResult(ToolOutcome.Text(text).WithWork(
-            context.Work(import.Id, $"Import {import.Id}", "import_standing", new ImportStandingArgs(import.Id, import.Ends), news, over)));
+            context.Work(import.Id, import.Title, "import_standing", new ImportStandingArgs(import.Id, import.Ends), news, over)));
     }
 }
 

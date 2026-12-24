@@ -99,6 +99,13 @@ public sealed class SampleWorld(AgentEventHub events)
             return _imports.GetValueOrDefault(id);
     }
 
+    /// <summary>The import goes by another title from now on.</summary>
+    public void NameImport(string id, string title)
+    {
+        lock (_gate)
+            _imports[id].Title = title;
+    }
+
     /// <summary>The import is deleted: nobody reads how it stood.</summary>
     public void DeleteImport(string id)
     {
@@ -191,6 +198,7 @@ public sealed class RecipeImport(string id, string owner)
     /// <summary>Whose import it is: nobody else reads how it stands.</summary>
     public string Owner { get; } = owner;
     public string Id { get; } = id;
+    public string Title { get; set; } = $"Import {id}";
     public List<ImportedBook> Books { get; } = [];
 
     /// <summary>How many of its books have ended, which numbers each end.</summary>

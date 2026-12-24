@@ -318,6 +318,23 @@ public class McpWorkTests
         (await FollowedAsync(again)).EndedBecause.Should().Be("over");
     }
 
+    [Fact]
+    public async Task Work_that_goes_by_another_name_now_is_told_under_it()
+    {
+        await using var world = new McpWorld();
+        var hash = await world.ReadyAsync();
+        await ImportAsync(world, hash, "soups", "breads");
+
+        world.Recipes.NameImport("i1", "Grandmother's books");
+        world.Recipes.EndBook("i1", "soups");
+        await LookAsync(world);
+        Inbox(world).Should().ContainSingle().Which.Source!.Title.Should().Be("Grandmother's books");
+
+        world.Recipes.NameImport("i1", "The family's books");
+        await SayAsync(world, hash, "is it ready?", "Not yet.", "m2");
+        LastUser(world).Should().Contain("The family's books").And.NotContain("Grandmother's books");
+    }
+
     // ---- the person ---------------------------------------------------------------------------
 
     [Fact]

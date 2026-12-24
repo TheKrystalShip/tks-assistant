@@ -124,7 +124,8 @@ public sealed partial class MonitorBook
             }, cancellationToken);
         }
 
-        var looked = m with { LastResult = Cut(read.Text, MonitorRecord.ResultChars), LastCheckAt = now, Checks = m.Checks + 1, NextAt = now + Pace(work.Next) };
+        // The work may be known by another name by now, such as that of the file it was begun for.
+        var looked = m with { Description = Name(work), LastResult = Cut(read.Text, MonitorRecord.ResultChars), LastCheckAt = now, Checks = m.Checks + 1, NextAt = now + Pace(work.Next) };
         // Over with nothing to tell is work the person stopped or deleted. A turn that is telling its last news ends it itself.
         if (work.Over && !work.News)
             return await SavedAsync(Ended(looked, now, "over"), cancellationToken);
@@ -227,8 +228,8 @@ public sealed partial class MonitorBook
             .Where(m => m is { EndedBecause: "over" } && m.EndedAt >= since && !going.Contains(m.Id))
             .OrderByDescending(m => m.EndedAt).Take(MostBeside - works.Count).ToList();
         foreach (var (m, read) in ended.Zip(await Task.WhenAll(ended.Select(m => ReadWorkAsync(m, cancellationToken)))))
-            if (read.Work is not null)
-                works.Add((m.Description, Cut(read.Text, MonitorRecord.ResultChars)));
+            if (read.Work is { } work)
+                works.Add((Name(work), Cut(read.Text, MonitorRecord.ResultChars)));
         return works.Count == 0 ? null : WorkText.Beside(works, shown.Any(s => s.News));
     }
 
@@ -322,7 +323,7 @@ public sealed partial class MonitorBook
             }
 
             var text = Cut(read.Text, MonitorRecord.ResultChars);
-            m = m with { LastResult = text, LastCheckAt = now, Checks = m.Checks + 1, NextAt = now + Pace(work.Next) };
+            m = m with { Description = Name(work), LastResult = text, LastCheckAt = now, Checks = m.Checks + 1, NextAt = now + Pace(work.Next) };
             if (work.Over && !work.News)
             {
                 await SaveAsync(Ended(m, now, "over"), cancellationToken);
