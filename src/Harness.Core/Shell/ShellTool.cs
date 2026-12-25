@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Llm.Models;
+using TheKrystalShip.Llm.Files;
 
 namespace TheKrystalShip.Harness.Shell;
 
@@ -105,7 +106,7 @@ public static class ShellTool
 
     /// <summary>The report of a background command, in the form a sub-agent's has.</summary>
     public static string Report(string id, string state, string command, string body) =>
-        $"<background-result kind=\"shell\" id=\"{id}\" state=\"{state}\" command=\"{Line(command).Replace('"', '\'')}\">\n{body}\n</background-result>";
+        $"<background-result kind=\"shell\" id=\"{id}\" state=\"{state}\" command=\"{Line(command).Replace('"', '\'')}\">\n{Enclosed.In("background-result", body)}\n</background-result>";
 
     /// <summary>A command on one short line.</summary>
     public static string Line(string command)

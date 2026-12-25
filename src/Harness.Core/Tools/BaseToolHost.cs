@@ -17,6 +17,7 @@ using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 
 using TheKrystalShip.Agent.Replies;
+using TheKrystalShip.Llm.Files;
 
 namespace TheKrystalShip.Harness.Tools;
 
@@ -261,7 +262,7 @@ internal sealed class BaseToolHost : IToolDispatcher
 
     /// <summary>One line, with a closing tag defused so a result cannot end the element it sits in.</summary>
     private static string Inline(string text) =>
-        text.ReplaceLineEndings(" ").Replace("</search_results", "<\\/search_results", StringComparison.OrdinalIgnoreCase);
+        Enclosed.In("search_results", text.ReplaceLineEndings(" "));
 
     private async Task<ToolOutput> FetchAsync(string? url, CancellationToken cancellationToken)
     {
@@ -278,9 +279,13 @@ internal sealed class BaseToolHost : IToolDispatcher
         var note = string.IsNullOrWhiteSpace(text) ? "[The page holds no readable text; it may be drawn by a script.]"
             : page.Capped || text.Length < page.Text.Length ? "\n[The page is longer than the harness reads; the end of it is not here.]"
             : "";
-        var title = page.Title is { } t ? $" title=\"{t.Replace("\"", "'", StringComparison.Ordinal)}\"" : "";
-        return new ToolOutput(
-            $"<fetched_page url=\"{page.Url}\"{title}>\n{text}{note}\n</fetched_page>",
-            Outcome: page.Title);
+        return new ToolOutput(Fetched(page.Url, page.Title, text, note), Outcome: page.Title);
+    }
+
+    /// <summary>The page as the model reads it: text from outside, which cannot end the element it stands in.</summary>
+    internal static string Fetched(string url, string? title, string text, string note)
+    {
+        var named = title is null ? "" : $" title=\"{Enclosed.In("fetched_page", title.ReplaceLineEndings(" ").Replace('"', '\''))}\"";
+        return $"<fetched_page url=\"{url}\"{named}>\n{Enclosed.In("fetched_page", text)}{note}\n</fetched_page>";
     }
 }

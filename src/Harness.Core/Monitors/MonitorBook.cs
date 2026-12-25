@@ -15,6 +15,7 @@ using TheKrystalShip.Harness.Tools;
 using TheKrystalShip.Harness.Turns;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
+using TheKrystalShip.Llm.Files;
 
 namespace TheKrystalShip.Harness.Monitors;
 
@@ -1304,7 +1305,7 @@ public sealed partial class MonitorBook
     }
 
     private static void Quote(StringBuilder text, string source, string quoted) =>
-        text.Append($"\n<quoted source=\"{source}\">\n").Append(quoted.Replace("</quoted", "<\\/quoted", StringComparison.OrdinalIgnoreCase)).Append("\n</quoted>");
+        text.Append($"\n<quoted source=\"{source}\">\n").Append(Enclosed.In("quoted", quoted)).Append("\n</quoted>");
 
     /// <summary>The most characters of the lines a wake sets apart from the whole result.</summary>
     private const int TellingChars = 1500;

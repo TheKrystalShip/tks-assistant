@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Llm.Files;
 using TheKrystalShip.Llm.Models;
 
 namespace TheKrystalShip.Harness.Subagents;
@@ -80,7 +81,7 @@ public static class SubagentTools
 
     /// <summary>The report the parent reads, in OpenCode's form.</summary>
     public static string Report(string sessionId, string state, string description, string body) =>
-        $"<background-result kind=\"subagent\" sessionID=\"{sessionId}\" state=\"{state}\" description=\"{Attribute(description)}\">\n{body}\n</background-result>";
+        $"<background-result kind=\"subagent\" sessionID=\"{sessionId}\" state=\"{state}\" description=\"{Attribute(description)}\">\n{Enclosed.In("background-result", body)}\n</background-result>";
 
     // A description sits inside a quoted attribute.
     private static string Attribute(string text) =>
