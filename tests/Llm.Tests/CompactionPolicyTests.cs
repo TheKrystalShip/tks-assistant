@@ -289,4 +289,43 @@ public sealed class CompactionPolicyTests
         _requests.Should().HaveCount(2);
         result.Value!.Summary.Should().NotBe("## Objective\nPrepared.");
     }
+
+    [Fact]
+    public async Task APreparedSummary_IsWrittenOnce_AndWhatWasSaidSince_ACorrectionToo_StandsWholeBehindIt()
+    {
+        await Turn("the exam is on 17 October", "Noted.");
+        await Turn("which room?", "Room 4.");
+        var compactor = Compactor();
+        _summaries.Enqueue("## Objective\nThe exam is on 17 October.");
+
+        string[] since = ["they moved the exam, it is on 7 November now", "thanks", "good night"];
+        (await compactor.PrepareAsync(TestTurns.Plugin, Conversation, Family, keepTailTokens: 0)).Value.Should().BeTrue();
+        foreach (var said in since)
+        {
+            await Turn(said, "Fine.");
+            (await compactor.PrepareAsync(TestTurns.Plugin, Conversation, Family, keepTailTokens: 0)).Value.Should().BeTrue("one is held");
+        }
+
+        await compactor.CompactAsync(TestTurns.Plugin, Conversation, Family, keepTailTokens: 0);
+
+        _requests.Should().ContainSingle("the summary that is held still fits");
+        var context = await ContextAsync();
+        context[0].Content.Should().Contain("17 October");
+        context.Skip(1).Where(m => m.Role == LlmRole.User).Select(m => m.Content).Should().Equal(since);
+    }
+
+    [Fact]
+    public async Task APreparedSummary_IsWrittenAgain_OnceTheTurnsSinceOutgrowTheirShare()
+    {
+        await Turn("a", "b");
+        await Turn("c", "d");
+        var compactor = Compactor();
+        await compactor.PrepareAsync(TestTurns.Plugin, Conversation, Family, keepTailTokens: 0);
+        await Turn("a long one", new string('x', 40_000));
+
+        await compactor.PrepareAsync(TestTurns.Plugin, Conversation, Family, keepTailTokens: 0);
+
+        _requests.Should().HaveCount(2);
+        _requests[1].Messages[1].Content.Should().Contain("a long one");
+    }
 }

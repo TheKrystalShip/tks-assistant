@@ -110,6 +110,13 @@ public sealed class ConversationCompactor : IConversationCompactor
         CancellationToken cancellationToken = default)
     {
         var replay = await _store.GetReplayAsync(plugin, conversationId, cancellationToken);
+
+        // A summary that is held and would still be swapped in is not written again: each one takes the conversation's place on the
+        // model server, and the next message waits until the conversation is read there again.
+        if (_prepared.TryGetValue((plugin, conversationId), out var held)
+            && await BehindAsync(family, replay, held, cancellationToken) is not null)
+            return Result.Success(true);
+
         var (summary, error) = await WriteAsync(replay, family, keepTailTokens, cancellationToken);
         if (error is not null)
             return Result.Failure<bool>(error);
@@ -131,25 +138,31 @@ public sealed class ConversationCompactor : IConversationCompactor
     private readonly ConcurrentDictionary<(string Plugin, string Conversation), WrittenSummary> _prepared = new();
 
     /// <summary>
-    /// The prepared summary as the conversation's checkpoint, when it was written from the checkpoint the
-    /// conversation still replays and the turns after it fit <see cref="ContextOptions.PreparedTailFraction"/> of
-    /// the window; null when it no longer applies and a summary is written afresh.
+    /// The turns that stand behind a prepared summary, every one since it was written among them, when it still applies: it was written
+    /// from the checkpoint the conversation still replays, and those turns fit <see cref="ContextOptions.PreparedTailFraction"/> of the
+    /// window. Null when a summary has to be written afresh.
     /// </summary>
+    private async Task<IReadOnlyList<ConversationEntry>?> BehindAsync(
+        string family, ConversationReplay replay, WrittenSummary held, CancellationToken cancellationToken)
+    {
+        var turns = replay.Turns;
+        if (turns.Count == 0 || held.Base != replay.Summary || turns[0].Id != held.FirstFolded || turns.All(t => t.Id != held.LastFolded))
+            return null;
+
+        var behind = turns.Where(t => t.Id > held.LastFolded).ToList();
+        var window = await _window.GetAsync(cancellationToken);
+        return behind.Sum(t => _calibration.Tokens(family, Characters(t))) <= window * _options.PreparedTailFraction ? behind : null;
+    }
+
+    /// <summary>The prepared summary as the conversation's checkpoint, or null when it no longer applies (<see cref="BehindAsync"/>).</summary>
     private async Task<CompactionOutcome?> SwapInAsync(
         string plugin, string conversationId, string family, ConversationReplay replay, WrittenSummary held,
         CancellationToken cancellationToken)
     {
-        var turns = replay.Turns;
-        if (held.Base != replay.Summary || turns[0].Id != held.FirstFolded || turns.All(t => t.Id != held.LastFolded))
+        if (await BehindAsync(family, replay, held, cancellationToken) is not { } tail)
             return null;
 
-        // Every turn after the folded ones stays verbatim, the ones since the summary was written included.
-        var tail = turns.Where(t => t.Id > held.LastFolded).ToList();
-        var window = await _window.GetAsync(cancellationToken);
-        if (tail.Sum(t => _calibration.Tokens(family, Characters(t))) > window * _options.PreparedTailFraction)
-            return null;
-
-        await CommitAsync(plugin, conversationId, held.Text, tail.FirstOrDefault()?.Id, cancellationToken);
+        await CommitAsync(plugin, conversationId, held.Text, tail.Count == 0 ? null : tail[0].Id, cancellationToken);
         _logger.LogDebug(
             "Swapped in the prepared summary of conversation {Conversation} of {Plugin}, keeping {Kept} turn(s)",
             conversationId, plugin, tail.Count);

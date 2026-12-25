@@ -45,7 +45,7 @@ By conversation and by kind, the held-out set folded once, three seeds together:
 - **A value the person corrected** comes back as the old one now and then: once in 36 answers folded once, never in 36 folded twice, and twice and never with OpenCode's words.
 - **A summary written over a summary** loses no more of the oldest part. The older half of what is folded is folded first, the conversation goes on, and then all of it is folded over that summary. Of the 66 answers that lie in the older half, 51 are right, against 55 folded
   once (36 against 32 with OpenCode's words). Each of the two has half as much to fold, which may make up for the detail that passes through both.
-- **What an assistant has done, and what it was refused, is not in these sets.** OpenCode's rules name it and the harness's words do not.
+- **What an assistant has done, and what it was refused, is not in these sets.** The harness's words name it in a line of their own, and these runs were made without that line.
 
 ## What a summary costs
 
@@ -72,8 +72,12 @@ second message to the fifth:
 - **The warm-up reads the conversation again as soon as the summary stands.** It needs no more than the setting. The two slower ones among those with it (2.7 and 5.6 s) came while it was still reading: a memory review had run before it.
 - **It does not help a person who answers at once.** The message comes before the warm-up, waits for the summary to end, and reads the conversation itself: 12 s. The 21 to 22 s are with a memory review in between, whose steps and the turn's take the place from each other.
 - **What it costs the card:** 8.5 to 9.4 s after each turn near the budget, beside the 7 to 8 s of the summary; the next message would have to read the same, if one comes. Far from the budget (7 thousand tokens) it reads 11 to 38 tokens, 0.04 s.
-- **The wait comes with every message near the budget, not once.** A summary is written ahead after every turn that ends within a fifth of the window of its budget. In these conversations it was each time the same one: the same 4,037 or 4,369 tokens read, and as many
-  written.
+- **These are with a summary written after every turn near the budget.** It was each time the same one: the same 4,037 or 4,369 tokens read, and as many written.
+- **Written once while it still fits, it makes one message wait.** One more try, the second conversation again, the warm-up off, 25 s between messages: 10.1 s for the message after the summary, 0.8 and 0.9 s for the two after it, where every one took about 10. A long
+  mail then passed the budget. Clearing old results made enough room, so the summary was not used; the message took 7.0 s, since the text above it had changed, and the three after it 0.8 to 1.0 s.
+- **A correction made after the summary was written is followed.** One run of the same conversation: the summary gave the choir on 13 December at 19:00 and the baking for the 20th, the person then moved both, and the summary was used with those messages whole behind
+  it. Asked for each, the model gave the new date both times, and a third answer from the summary was right too.
+
 ## A long turn that has to be cleared
 
 Sixty pages, each fetched by a request of its own, then eight questions about them. A mark of 1 clears as far as it must and keeps nothing.

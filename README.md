@@ -289,14 +289,14 @@ each request whether the request fits and, when it does not, what to drop.
   turn in progress is never summarized.
 - **The summary** has OpenCode's headings (Objective, Requirements, Decisions, Work State, Next Move, Relevant Records,
   Important Context) under words that say by kind what to keep: names, numbers, decisions with their reasons and what was turned
-  down, corrections, what is open. Its request has OpenCode's update prompt when a previous summary is given, with its
+  down, corrections, actions, what is open. Its request has OpenCode's update prompt when a previous summary is given, with its
   rewrite of a checkpoint in an earlier format, and its nudge, sent once, when a reply leaves the headings out. A request that fails is tried once more, its turns in
   requests that each carry at most half as much. Relevant Records stands where OpenCode
   lists files. It replays behind a lead-in saying it is background, the latest user message is what to
   answer, and the tools are still available.
 - **Prepared ahead.** Unless `PrepareAhead` is off (as for a backend that holds one conversation, which a
   background request would replace), a turn that ends within `PrepareLeadFraction` (a fifth) of the window of its
-  budget has the conversation's next summary written in the background
+  budget has the conversation's next summary written in the background, once while the one held still fits
   (`IConversationCompactor.PrepareAsync`), and the compaction that comes due swaps it in with every turn
   after the folded ones kept verbatim, when they fit `PreparedTailFraction` (two fifths) of the window
   and the conversation still replays the checkpoint the summary was written from; otherwise the summary
