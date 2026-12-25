@@ -1450,9 +1450,10 @@ the turn.
 - **A step cut off at its token limit.** A step that stops on `finish_reason: length` stands as written and
   is followed by `LlmAgent:OutputLimitNote`; the reply is the text of every such step and the one that
   finished. A third in a row fails the turn (`LlmAgent:OutputLimitContinuations`, 2).
-- **A step the window cut off.** LiteRT-LM ends a reply that fills the window with an error. What was written stands, room is
-  made as for a refused request, and the step goes on as one cut at its token limit does. When no room can be made, or a third
-  step in a row fills the window, the turn ends as `capHit` with the reply as far as it goes and `LlmAgent:WindowFullNote` under it.
+- **A step the window cut off.** LiteRT-LM ends a reply at the window's end, and at a step's length, as it ends any other; its
+  own token counts say which it was. What was written stands, room is made as for a refused request, and the step goes on as one
+  cut at its token limit does. When no room can be made, or a third step in a row fills the window, the turn ends as `capHit`
+  with the reply as far as it goes and `LlmAgent:WindowFullNote` under it.
 - **A message the window has no room for.** A request the backend refuses twice ends the turn as `error`, with one sentence
   for the person. Its message is replayed as its first 600 characters and a line saying how long it was, so the next message
   is answered.
