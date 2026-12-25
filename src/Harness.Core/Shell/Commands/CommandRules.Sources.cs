@@ -127,6 +127,7 @@ internal sealed partial class CommandRules
                 AddsSource(Resolved(file, scope));
     }
 
-    [GeneratedRegex(@"^\s*(?:(?:(?:\d+|\$|/(?:\\.|[^/\\])*/)(?:,(?:\d+|\$|/(?:\\.|[^/\\])*/))?\s*!?\s*)?(?:d|s(?<by>[/|,#:@!])(?:\\.|(?!\k<by>)[^\\])*\k<by>(?:[^./:\\]|\\[0-9])*?\k<by>[gpIi0-9]*)\s*)?$")]
+    // Each blank and each delimiter has one place in it, so that a long rule is read once from its start to its end.
+    [GeneratedRegex(@"^\s*(?:(?:(?:\d+|\$|/(?:\\.|[^/\\])*/)(?:,(?:\d+|\$|/(?:\\.|[^/\\])*/))?\s*(?:!\s*)?)?(?:d|s(?<by>[/|,#:@!])(?:\\.|(?!\k<by>)[^\\])*\k<by>(?:(?!\k<by>)[^./:\\]|\\[0-9])*\k<by>[gpIi0-9]*)\s*)?$")]
     private static partial Regex NamesNoPlace();
 }
