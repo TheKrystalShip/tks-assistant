@@ -69,6 +69,42 @@ public class CommandScriptTests
         Met("./a.sh", ("a.sh", "./b.sh\n"), ("b.sh", "./a.sh; ./b.sh \"$1\"x\n")).Should().BeEmpty();
     }
 
+    // ---- what one that is loaded brings -----------------------------------------------------------
+
+    private const string Lib = "ROOT=\"$(cd \"$(dirname \"${BASH_SOURCE[0]}\")\" && pwd)\"\nTARGET=/etc/app\nOUT=$(some-tool)\npush_all() {\n  git push origin main\n}\nclean() { rm -rf \"$OUT\"; }\ndie() { echo \"$1\" >&2; exit 1; }\nready() {\n  local problem=0\n  if [[ ! -L \"$OUT\" ]]; then problem=1; fi\n  if [[ \"$problem\" -ne 0 ]]; then exit 1; fi\n}\n";
+
+    [Theory]
+    [InlineData("push_all", Push)]
+    [InlineData("rm -rf \"$TARGET\"", Delete)]
+    [InlineData("rm -rf \"$ROOT\"", Delete)]
+    [InlineData("rm -rf \"$ROOT/dist\"", "")]
+    [InlineData("[ -d nowhere ] || die 'no such folder'; push_all", Push)]
+    [InlineData("ready; git push", Push)]
+    [InlineData("clean; npm test", "")]
+    [InlineData("npm test", "")]
+    public void What_it_defines_holds_in_the_shell_that_loads_it(string then, string rule)
+    {
+        Met("./x.sh", ("x.sh", "#!/usr/bin/env bash\nset -euo pipefail\n. ./lib.sh\n" + then + "\n"), ("lib.sh", Lib)).Should().Be(rule);
+        Met("source lib.sh && " + then, ("lib.sh", Lib)).Should().Be(rule, "typed as well");
+    }
+
+    [Fact]
+    public void A_value_of_it_that_only_its_run_makes_known_passes_by_in_a_script_and_asks_in_a_command_that_is_typed()
+    {
+        Met("./x.sh", ("x.sh", ". ./lib.sh\nrm -rf \"$OUT\"\n"), ("lib.sh", Lib)).Should().BeEmpty();
+        Met(". ./lib.sh; rm -rf \"$OUT\"", ("lib.sh", Lib)).Should().Be(AlwaysAskRules.Unclear);
+    }
+
+    [Fact]
+    public void One_that_loads_itself_ends_and_one_that_takes_too_much_leaves_the_rest_to_be_read()
+    {
+        var endless = string.Concat(Enumerable.Repeat("for a in 1 2 3 4 5 6 7 8; do for b in 1 2 3 4 5 6 7 8; do for c in 1 2 3 4 5 6 7 8; do echo $a $b $c; done; done; done\n", 60));
+
+        Met("./x.sh", ("x.sh", ". ./a.sh\npush_all\n"), ("a.sh", ". ./b.sh\n"), ("b.sh", ". ./a.sh\n" + Lib)).Should().Be(Push);
+        Met("./x.sh", ("x.sh", ". ./a.sh\ngit push\n"), ("a.sh", endless)).Should().Be(Push);
+        Met(". ./a.sh && git push", ("a.sh", endless)).Should().Be(Push);
+    }
+
     // ---- what is found in one ---------------------------------------------------------------------
 
     [Theory]

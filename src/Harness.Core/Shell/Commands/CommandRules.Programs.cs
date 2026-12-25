@@ -82,7 +82,7 @@ internal sealed partial class CommandRules
         }
         else if (scope.Functions.TryGetValue(name, out var body))
         {
-            return Call(body, args, scope, input);
+            return _disk.Functions.Contains(body) ? AsLoaded(scope, () => Call(body, args, scope, input)) : Call(body, args, scope, input);
         }
         else if (!Silent.Contains(name))
         {
@@ -332,7 +332,7 @@ internal sealed partial class CommandRules
             case "trap":
                 var trapped = args is ["--", ..] ? args[1..] : args;
                 if (trapped.Count > 1 && trapped[0].Length > 1)
-                    _atEnd.Add((trapped[0], scope));
+                    _atEnd.Add((trapped[0], scope, _loading));
                 return "";
             case "echo":
                 var spoken = args.SkipWhile(a => a is "-n" or "-e" or "-E" or "-ne" or "-en").ToList();
