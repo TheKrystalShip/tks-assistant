@@ -205,6 +205,9 @@ public sealed class HarnessOptions
     /// <summary>The shell: whether the harness has one, where its commands run and what bounds them.</summary>
     public Shell.ShellOptions Shell { get; set; } = new();
 
+    /// <summary>The search of a person's past conversations: whether it runs, and whether its matches are read beside a message.</summary>
+    public Past.PastOptions PastConversations { get; set; } = new();
+
     /// <summary>The hooks: whether operators may write scripts, and where those run.</summary>
     public Hooks.HookOptions Hooks { get; set; } = new();
 

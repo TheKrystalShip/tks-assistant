@@ -30,6 +30,12 @@ public sealed class SqliteMemoryStoreTests : IDisposable
     /// </summary>
     private sealed class RecordingIndex : TheKrystalShip.Llm.Interfaces.IMemoryIndex
     {
+        public void Left(
+            Microsoft.Data.Sqlite.SqliteConnection connection, Microsoft.Data.Sqlite.SqliteTransaction transaction, string person, string agent,
+            string key, IReadOnlyList<TheKrystalShip.Llm.Interfaces.MemoryOrigin> origins)
+        {
+        }
+
         private readonly Dictionary<(string, string, string), MemoryRecord> _committed = [];
         private readonly List<Action> _pending = [];
 

@@ -91,8 +91,12 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
     // SQLite is single-writer; serialise writes so concurrent turns never hit "database is locked".
     private readonly object _writeGate = new();
 
-    public SqliteConversationStore(IOptions<ConversationOptions> options, TimeProvider? clock = null)
+    /// <param name="options">Where the database stands.</param>
+    /// <param name="clock">The clock entries are dated by.</param>
+    /// <param name="index">The index of what was said, kept in step with the log; null keeps none.</param>
+    public SqliteConversationStore(IOptions<ConversationOptions> options, TimeProvider? clock = null, ITurnIndex? index = null)
     {
+        _index = index;
         _clock = clock ?? TimeProvider.System;
         var value = options.Value;
         _cutCallNote = value.CutCallNote;
@@ -245,8 +249,8 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
 
     public Task<long> AppendTurnAsync(
         string plugin, ConversationTurnRecord turn, CancellationToken cancellationToken = default) =>
-        Complete(cancellationToken, () => Insert(
-            Required(plugin), turn.ConversationId, KindTurn, turn.CompletedAt,
+        Complete(cancellationToken, () => InsertTurn(
+            Required(plugin), turn.ConversationId, turn.CompletedAt,
             JsonSerializer.Serialize(turn, StoreJsonContext.Default.ConversationTurnRecord)));
 
     public Task AppendTurnStartAsync(
@@ -308,8 +312,10 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
     public Task SoftDeleteAsync(string plugin, string conversationId, CancellationToken cancellationToken = default) =>
         // Append-only tombstone: hides the conversation from ListConversations while keeping every turn
         // in the log. The payload is empty — the marker's kind and position (newest id) are all that matter.
-        Complete(cancellationToken, () =>
-            Insert(Required(plugin), conversationId, KindDeleted, _clock.GetUtcNow(), string.Empty));
+        // What an index holds of the conversation goes with it.
+        Complete(cancellationToken, () => InsertIndexed(
+            Required(plugin), conversationId, KindDeleted, _clock.GetUtcNow(), string.Empty,
+            (index, connection, transaction, _) => index.Deleted(connection, transaction, plugin, conversationId)));
 
     public Task SupersedeTurnAsync(
         string plugin, string conversationId, string messageId, string byMessageId, CancellationToken cancellationToken = default) =>
@@ -1614,23 +1620,30 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
         lock (_writeGate)
         {
             using var connection = Open();
-            using var cmd = connection.CreateCommand();
-            cmd.CommandText =
-                """
-                INSERT INTO conversation_entries (plugin, conversation_id, kind, created_at, payload, replay_from)
-                VALUES ($plugin, $cid, $kind, $createdAt, $payload, $replayFrom);
-                SELECT last_insert_rowid();
-                """;
-            cmd.Parameters.AddWithValue("$replayFrom", replayFrom is { } from ? from : DBNull.Value);
-            cmd.Parameters.AddWithValue("$plugin", plugin);
-            cmd.Parameters.AddWithValue("$cid", conversationId);
-            cmd.Parameters.AddWithValue("$kind", kind);
-            cmd.Parameters.AddWithValue("$createdAt", createdAt.ToUniversalTime().ToString("O"));
-            cmd.Parameters.AddWithValue("$payload", payload);
-            // Read back under the same lock as the insert — last_insert_rowid() is per-connection, and
-            // the connection is this call's own, so it can only ever name the row just written.
-            return Convert.ToInt64(cmd.ExecuteScalar());
+            return InsertRow(connection, plugin, conversationId, kind, createdAt, payload, replayFrom);
         }
+    }
+
+    // Writes one entry, in the connection's transaction when it has one, and answers its id. The caller holds the write gate.
+    private static long InsertRow(
+        SqliteConnection connection, string plugin, string conversationId, string kind, DateTimeOffset createdAt, string payload, long? replayFrom)
+    {
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText =
+            """
+            INSERT INTO conversation_entries (plugin, conversation_id, kind, created_at, payload, replay_from)
+            VALUES ($plugin, $cid, $kind, $createdAt, $payload, $replayFrom);
+            SELECT last_insert_rowid();
+            """;
+        cmd.Parameters.AddWithValue("$replayFrom", replayFrom is { } from ? from : DBNull.Value);
+        cmd.Parameters.AddWithValue("$plugin", plugin);
+        cmd.Parameters.AddWithValue("$cid", conversationId);
+        cmd.Parameters.AddWithValue("$kind", kind);
+        cmd.Parameters.AddWithValue("$createdAt", createdAt.ToUniversalTime().ToString("O"));
+        cmd.Parameters.AddWithValue("$payload", payload);
+        // Read back under the same lock as the insert — last_insert_rowid() is per-connection, and
+        // the connection is the caller's own, so it can only ever name the row just written.
+        return Convert.ToInt64(cmd.ExecuteScalar());
     }
 
     /// <summary>
@@ -2160,7 +2173,7 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
 
             // The end names the steps by key and holds none of them, so the results are stored once.
             var now = _clock.GetUtcNow();
-            Insert(plugin, conversationId, KindTurn, now, JsonSerializer.Serialize(
+            InsertTurn(plugin, conversationId, now, JsonSerializer.Serialize(
                 head with { Outcome = TurnOutcome.Interrupted, CompletedAt = now, Iterations = steps.Count(s => s.Steer is null), Tools = [] },
                 StoreJsonContext.Default.ConversationTurnRecord));
             count++;

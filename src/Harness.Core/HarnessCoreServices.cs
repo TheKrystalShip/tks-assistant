@@ -100,6 +100,9 @@ public static class HarnessCoreServices
             sp.GetService<Knowledge.IKnowledgeSources>() is { } host
                 ? spec => host.SourceOf(spec) ?? new FileSystemSource(spec)
                 : null));
+        // The turns of the past conversations stand in the same engine; the conversation and the memory stores keep them in step.
+        services.AddSingleton<Past.PastIndex>();
+        services.AddSingleton<ITurnIndex>(sp => sp.GetRequiredService<Past.PastIndex>());
         services.AddSingleton<MemoryIndex>();
         services.AddSingleton<IMemoryFinder>(sp => sp.GetRequiredService<MemorySearch>());
         // The move of a database the harness searched itself runs once, before the memory is first searched.
@@ -163,7 +166,8 @@ public static class HarnessCoreServices
             sp.GetRequiredService<IOptions<Llm.Conversation.MemoryOptions>>(), sp.GetRequiredService<TurnZone>(),
             sp.GetService<TimeProvider>() ?? TimeProvider.System, sp.GetRequiredService<PageBook>(), sp.GetRequiredService<IOptions<HarnessOptions>>()));
         services.AddSingleton<MemoryProposals>();
-        services.AddSingleton(sp => new Holdings.HoldingsStore(sp.GetRequiredService<HarnessState>(), sp.GetRequiredService<MemoryIndex>()));
+        services.AddSingleton(sp => new Holdings.HoldingsStore(
+            sp.GetRequiredService<HarnessState>(), sp.GetRequiredService<MemoryIndex>(), sp.GetRequiredService<Past.PastIndex>()));
         services.AddSingleton(sp => new PageBook(
             sp.GetRequiredService<IMemoryStore>(), sp.GetRequiredService<NoticeBook>(), sp.GetRequiredService<Holdings.HoldingsStore>(),
             sp.GetRequiredService<IOptions<Llm.Conversation.MemoryOptions>>(), sp.GetService<TimeProvider>() ?? TimeProvider.System,
@@ -229,7 +233,10 @@ public static class HarnessCoreServices
             floors[ItemKinds.KnowledgeFile] = file;
         if (options.KnowledgePictureFloor is { } picture)
             floors[ItemKinds.KnowledgePicture] = picture;
-        return new EmbeddingOptions { KindFloors = floors };
+        var gates = new Dictionary<string, double>(StringComparer.Ordinal);
+        if (options.PastConversations.Gate is { } past)
+            gates[ItemKinds.ConversationTurn] = past;
+        return new EmbeddingOptions { KindFloors = floors, KindGates = gates };
     }
 
     private sealed class NoToolsOutsideATurn : IToolDispatcher

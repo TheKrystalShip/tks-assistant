@@ -275,6 +275,10 @@ public sealed class SqliteMemoryStore : IMemoryStore
                 {
                     // A private entry's text is sealed, and what the key held in clear before leaves the log as forgetting erases it.
                     if (memory.Private)
+                        _index.Left(
+                            connection, transaction, person, memory.Plugin, memory.Key,
+                            [.. Origins(connection, transaction, person, memory.Plugin, memory.Key), new MemoryOrigin(memory.Origin, memory.Source)]);
+                    if (memory.Private)
                         erased |= Erase(connection, transaction, person, memory.Plugin, memory.Key);
                     Insert(connection, transaction, person, memory.Plugin, memory.Key, KindWrite, memory.WrittenAt,
                         JsonSerializer.Serialize(
@@ -323,6 +327,7 @@ public sealed class SqliteMemoryStore : IMemoryStore
                 _index.Prepare(connection);
                 InTransaction(connection, transaction =>
                 {
+                    _index.Left(connection, transaction, person, agent, key, Origins(connection, transaction, person, agent, key));
                     // What the key was ever written with is erased in place; the tombstone appended after it is what stands.
                     Erase(connection, transaction, person, agent, key);
                     Insert(connection, transaction, person, agent, key, KindForgotten, _clock.GetUtcNow(), string.Empty);
@@ -334,6 +339,26 @@ public sealed class SqliteMemoryStore : IMemoryStore
 
             return true;
         }
+    }
+
+    /// <summary>Where each write of the key that has not been erased came from.</summary>
+    private static List<MemoryOrigin> Origins(SqliteConnection connection, SqliteTransaction transaction, string person, string agent, string key)
+    {
+        using var read = Command(connection, transaction);
+        read.CommandText =
+            """
+            SELECT payload FROM memory_entries
+            WHERE person = $person AND plugin = $agent AND memory_key = $key AND kind = $write AND payload <> '';
+            """;
+        read.Parameters.AddWithValue("$person", person);
+        read.Parameters.AddWithValue("$agent", agent);
+        read.Parameters.AddWithValue("$key", key);
+        read.Parameters.AddWithValue("$write", KindWrite);
+        var origins = new List<MemoryOrigin>();
+        using var reader = read.ExecuteReader();
+        while (reader.Read())
+            origins.Add(ReadPayload(reader.GetString(0)) is { } stored ? new MemoryOrigin(stored.Origin, stored.Source) : new MemoryOrigin(null, null));
+        return origins;
     }
 
     /// <summary>

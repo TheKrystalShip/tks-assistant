@@ -125,6 +125,12 @@ public sealed record ConversationTurnRecord
     /// <summary>The saved entries the host put beside <see cref="UserPrompt"/>, best match first; null when none.</summary>
     public IReadOnlyList<MemoryUseRecord>? Memories { get; init; }
 
+    /// <summary>The turns of past conversations the host put beside <see cref="UserPrompt"/>, best first; null when none.</summary>
+    public IReadOnlyList<PastTurnRecord>? PastFound { get; init; }
+
+    /// <summary>The turns of past conversations <see cref="Final"/> drew on, best first; null when it drew on none.</summary>
+    public IReadOnlyList<PastTurnRecord>? Past { get; init; }
+
     /// <summary>
     /// The files the person attached to <see cref="UserPrompt"/>, in the order they attached them; null
     /// when they attached none. What they are, not their bytes, which the attachment store keeps: a replay

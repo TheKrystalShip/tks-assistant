@@ -49,8 +49,8 @@ public sealed class MemorySearch(IMemoryStore memories, EmbeddingEngine engine) 
     {
         var owner = new ItemOwner(subject, plugin);
         if (limit <= 0)
-            return (0, engine.ItemsWaiting(owner));
-        var result = await engine.EmbedItemsAsync(owner, limit, cancellationToken);
+            return (0, engine.ItemsWaiting(owner, ItemKinds.MemoryEntry));
+        var result = await engine.EmbedItemsAsync(owner, limit, ItemKinds.MemoryEntry, cancellationToken);
         return (result.Embedded, result.Waiting);
     }
 

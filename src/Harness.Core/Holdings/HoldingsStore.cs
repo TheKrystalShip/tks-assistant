@@ -12,7 +12,7 @@ namespace TheKrystalShip.Harness.Holdings;
 /// What the harness keeps of a person under an agent, counted, and erased by <see cref="HoldingsList"/>: in one transaction, so
 /// it is all gone or all there, with the bytes overwritten and carried out of the write-ahead log.
 /// </summary>
-internal sealed class HoldingsStore(HarnessState state, IMemoryIndex index)
+internal sealed class HoldingsStore(HarnessState state, IMemoryIndex index, ITurnIndex past)
 {
     private readonly string _connectionString = new SqliteConnectionStringBuilder { DataSource = state.DatabasePath, DefaultTimeout = 15 }.ToString();
 
@@ -66,12 +66,13 @@ internal sealed class HoldingsStore(HarnessState state, IMemoryIndex index)
             remembered = Texts(keys);
         foreach (var key in remembered)
             index.Forget(connection, transaction, subject, plugin, key);
+        past.Erased(connection, transaction, plugin, subject);
         foreach (var holding in HoldingsList.All)
             if (holding.Person is { } rows)
                 Run(connection, transaction, $"DELETE FROM {holding.Table} WHERE {rows}", plugin, subject);
     });
 
-    private static void EraseConversation(SqliteConnection connection, SqliteTransaction transaction, string plugin, string subject, string id)
+    private void EraseConversation(SqliteConnection connection, SqliteTransaction transaction, string plugin, string subject, string id)
     {
         string? parent;
         using (var origin = Command(connection, transaction,
@@ -86,9 +87,15 @@ internal sealed class HoldingsStore(HarnessState state, IMemoryIndex index)
             + "OR o.kind = 'branched' AND json_extract(o.payload, '$.parent') = f.conversation_id))", plugin, subject, id))
             unsaid = Texts(empty);
         foreach (var fork in unsaid)
+        {
+            past.Deleted(connection, transaction, plugin, fork);
             foreach (var holding in HoldingsList.All)
                 if (holding.Conversation is { } rows)
                     Run(connection, transaction, $"DELETE FROM {holding.Table} WHERE {rows}", plugin, subject, ConversationKeys.IdOf(subject, fork));
+        }
+
+        // What the search of the past conversations holds of it goes now, also while a fork keeps its turns.
+        past.Deleted(connection, transaction, plugin, ConversationKeys.Of(subject, id));
 
         // The last turn a fork of it holds. A fork of a fork reads no further than the fork it came from.
         long? read;
