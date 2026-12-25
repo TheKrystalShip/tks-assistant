@@ -2027,6 +2027,10 @@ quote it cannot find is refused ("No message of the person and no tool result in
 written. A message of a turn nobody started is no message of the person's. A `forget` records the source that showed the line was
 wrong, the same way. The review never writes the person's profile fields.
 
+With the first line a review takes out, the harness asks the model once, in a short request of its own in a slot nobody talks in, whether the person asks
+anywhere in the conversation for something about them to be forgotten. After a clear no the lines were tidied away: they are gone from the memory, and what
+was said of them stays findable in past conversations (§10.5). After anything else, no answer included, they count as forgotten by the person.
+
 A review is recorded in the conversation's log whether it wrote or not, which marks where the next count starts; one that
 remembered or forgot something shows in the history as a `review` entry (§9.5) and in a `conversation.updated` event with
 `change: "reviewed"`. A host may withhold a conversation (`IReviewableConversations`), as a sub-agent's is.
@@ -2134,9 +2138,12 @@ own. The conversation at hand is left out.
 
 - a deleted conversation, also where the host keeps it for the review (§9.3), and everything of an erased person;
 - the turns a rewind takes back (§9.6);
-- when a memory entry is forgotten, or made private: the turn it came from, every turn that opened it with `recall`, and, unless it is an
+- when the person has a memory entry forgotten, or makes it private: the turn it came from, every turn that opened it with `recall`, and, unless it is an
   entry every turn reads, every turn that had it beside its message; and every turn a turn that left was shown to by this search;
 - everything, when the switch goes off.
+
+A line the memory review takes out because it no longer holds leaves its turns where they are; when the person asked in that conversation for
+something to be forgotten, or may have, it counts as theirs (§10.2).
 
 A turn that opened a private entry, and one in which the assistant forgot an entry, never enter. A turn that left stays out, also when
 the switch goes off and on. The conversations themselves stay as they are, and nothing in a result says that anything is missing.
