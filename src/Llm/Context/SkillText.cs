@@ -25,11 +25,10 @@ public static class SkillText
         (string.IsNullOrEmpty(file) ? $"{Skill}{name}'" : $"{File}{file}' of skill '{name}'") + " is loaded again below]";
 
     /// <summary>
-    /// The answer to a second load of <paramref name="name"/> as it stands once the instructions above it gave way: the tools it
-    /// lists, and no word of anything above.
+    /// How the answer to a second load of <paramref name="name"/> opens once the instructions above it gave way: the tools listed
+    /// under it are what the conversation holds of the skill.
     /// </summary>
-    internal static string ToolsAlone(string name, string repeat) =>
-        $"Skill '{name}' is loaded: act on the request with its tools." + repeat[repeat.IndexOf('\n')..];
+    public static string ToolsAlone(string name) => $"Skill '{name}' is loaded: act on the request with its tools.";
 
     private const string Skill = "[Skill '";
 

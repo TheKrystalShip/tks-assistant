@@ -68,6 +68,7 @@ public sealed class SkillTools : IToolDispatcher
     private readonly Dictionary<string, ProfileSkill> _skills;
     private readonly HashSet<string> _held;
     private readonly HashSet<string> _gaveWay = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _byTools = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _lock = new();
     private readonly Func<ProfileSkill, string?>? _attach;
     private readonly Func<ProfileSkill, string?>? _again;
@@ -146,7 +147,9 @@ public sealed class SkillTools : IToolDispatcher
 
     /// <summary>
     /// Takes note of what the model still reads after room was made in <paramref name="messages"/>: a skill's text none of them
-    /// holds is loaded whole the next time it is asked for. The names of the skills whose instructions went with it.
+    /// holds is loaded whole the next time it is asked for, unless they still list its tools
+    /// (<see cref="SkillText.ToolsAlone"/>): it then stands by those, and is answered with them. The names of the skills that
+    /// are gone.
     /// </summary>
     public IReadOnlyList<string> RoomMade(IReadOnlyList<LlmMessage> messages)
     {
@@ -155,6 +158,10 @@ public sealed class SkillTools : IToolDispatcher
             // A text over the result's limit stands cut in its message, which then holds its opening.
             var gone = _held.Where(text => !messages.Any(m => m.Role == LlmRole.Tool
                 && m.Content.Contains(text.Length > Definition.ResultLimit ? text[..(Definition.ResultLimit.Value / 2)] : text, StringComparison.Ordinal))).ToList();
+            _byTools.Clear();
+            _byTools.UnionWith(_skills.Values.Select(s => s.Name).Where(name =>
+                messages.Any(m => m.Role == LlmRole.Tool && m.Content.StartsWith(SkillText.ToolsAlone(name), StringComparison.Ordinal))));
+            gone.RemoveAll(text => _byTools.Any(name => text.StartsWith(Opening(name), StringComparison.Ordinal)));
             _held.ExceptWith(gone);
             List<string> names = [.. _skills.Values.Select(s => s.Name).Where(name => gone.Exists(text => text.StartsWith(Opening(name), StringComparison.Ordinal)))];
             _gaveWay.UnionWith(names);
@@ -218,11 +225,15 @@ public sealed class SkillTools : IToolDispatcher
 
         bool repeat;
         var back = false;
+        var byTools = false;
         lock (_lock)
         {
             repeat = !_held.Add(text);
             if (string.IsNullOrEmpty(file))
+            {
                 back = _gaveWay.Remove(skill.Name);
+                byTools = _byTools.Contains(skill.Name);
+            }
         }
 
         if (repeat)
@@ -232,11 +243,10 @@ public sealed class SkillTools : IToolDispatcher
                     $"File '{file}' of skill '{skill.Name}' {SkillText.AlreadyLoaded}; it is earlier in this conversation.", Repeat: true);
 
             var stub = $"Skill '{skill.Name}' {SkillText.AlreadyLoaded}; its instructions are earlier in this conversation.";
-            return new ToolOutput(
-                _again?.Invoke(skill) is { Length: > 0 } tools
-                    ? $"{stub} Loading it again adds nothing: act on the request with its tools.\n{AttachmentOpen}\n{tools.Trim()}\n</skill_tools>"
-                    : stub,
-                Repeat: true);
+            if (_again?.Invoke(skill) is not { Length: > 0 } tools)
+                return new ToolOutput(stub, Repeat: true);
+            var lead = byTools ? SkillText.ToolsAlone(skill.Name) : $"{stub} Loading it again adds nothing: act on the request with its tools.";
+            return new ToolOutput($"{lead}\n{AttachmentOpen}\n{tools.Trim()}\n</skill_tools>", Repeat: true);
         }
 
         // One that gave way comes back whole, its tools named as on a repeat: the first load's names went with it.

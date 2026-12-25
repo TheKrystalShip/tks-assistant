@@ -612,7 +612,8 @@ public sealed class ContextFitter
         {
             if (SkillText.In(messages[i]))
                 return (i, i >= newest && messages[i] is not { Skill: not null, SkillAnswers: false });
-            if (SkillText.IsRepeat(messages[i]) && Above(messages, i) is >= 0 and var above)
+            // Whatever the answer to another load says, a guard's note included, it stands for the skill above.
+            if (messages[i].ToolName == ModelContextProjection.SkillTool && Above(messages, i) is >= 0 and var above)
                 return (above, i >= newest);
         }
 
@@ -674,7 +675,7 @@ public sealed class ContextFitter
             var line = again < messages.Count ? SkillText.LoadedBelow(name, file) : SkillText.NoLongerLoaded(name, file);
             Replace(i, messages[i].Skill is { } beside ? messages[i].Content[..^beside.Text.Length] + line : line, ref chars);
             if (again < messages.Count && SkillText.IsRepeat(messages[again]))
-                Replace(again, SkillText.ToolsAlone(name, messages[again].Content), ref chars);
+                Replace(again, SkillText.ToolsAlone(name) + messages[again].Content[messages[again].Content.IndexOf('\n')..], ref chars);
             for (var j = i + 1; j < again; j++)
                 if (SkillText.IsRepeat(messages[j]) && Same(SkillOf(messages, j), (name, file)))
                     Replace(j, line, ref chars);

@@ -123,7 +123,8 @@ public class SkillsGiveWayTests
         var (fx, hash, most) = await PhoneAsync(description: new string('d', 2_400));
         await using var harness = fx;
         fx.Scheduler.Enqueue(
-            Steps.Call(Load("secretary")), Steps.Call(Load("secretary")), Steps.Call(Bridge("list_month", "December")), Steps.Say("One dentist."));
+            Steps.Call(Load("secretary")), Steps.Call(Load("secretary")), Steps.Call(Load("secretary")),
+            Steps.Call(Bridge("secretary:list_month", "December")), Steps.Say("One dentist."));
         var month = string.Concat(Enumerable.Repeat("- Monday 14 December 2026, 10:00: Dentist, Carrer Major 3, Girona\n", 100));
 
         await SpeakAsync(fx, hash, "What's on my calendar for this month?", month);
@@ -134,7 +135,21 @@ public class SkillsGiveWayTests
         Read(requests[2].Messages)[0].Should().Be("[Skill 'secretary' is loaded again below]");
         Read(requests[2].Messages)[1].Should().StartWith("Skill 'secretary' is loaded: act on the request with its tools.")
             .And.Contain("<tool name=\"list_month\">").And.EndWith("</skill_tools>");
-        Read(requests[3].Messages)[^1].Should().Be(month);
+        Read(requests[3].Messages)[^1].Should().Be(Read(requests[2].Messages)[1], "it is answered with what stands of it");
+        Read(requests[4].Messages)[^1].Should().Be(month);
+    }
+
+    // Asked for over and over it brings nothing new, and the turn ends on an answer.
+    [Fact]
+    public async Task A_skill_loaded_in_circles_is_not_loaded_for_ever()
+    {
+        var (fx, hash, _) = await PhoneAsync(description: new string('d', 2_400));
+        await using var harness = fx;
+        fx.Scheduler.Enqueue([.. Enumerable.Range(0, 30).Select(_ => Steps.Call(Load("secretary")))]);
+
+        await SpeakAsync(fx, hash, "What's on my calendar for this month?");
+
+        fx.Scheduler.Requests.Take(10).Should().Contain(r => r.Options!.ToolChoice == "none", "the model is asked to answer from what it has");
     }
 
     [Fact]
