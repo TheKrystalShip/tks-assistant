@@ -2042,8 +2042,8 @@ quote it cannot find is refused ("No message of the person and no tool result in
 written. A message of a turn nobody started is no message of the person's. A `forget` records the source that showed the line was
 wrong, the same way. The review never writes the person's profile fields.
 
-With the first line a review takes out, the harness asks the model once, in a short request of its own in a slot nobody talks in, whether the person asks
-anywhere in the conversation for something about them to be forgotten. After a clear no the lines were tidied away: they are gone from the memory, and what
+With the first line a review takes out, the harness asks the model once, in a short request of its own in a slot nobody talks in, which of the
+person's messages in the conversation ask for something to be forgotten. When it names none the lines were tidied away: they are gone from the memory, and what
 was said of them stays findable in past conversations (§10.5). After anything else, no answer included, they count as forgotten by the person.
 
 A review is recorded in the conversation's log whether it wrote or not, which marks where the next count starts; one that
