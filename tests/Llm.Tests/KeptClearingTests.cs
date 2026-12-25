@@ -83,6 +83,24 @@ public sealed class KeptClearingTests : IDisposable
     private static string[] Numbers(int from, int count) => [.. Enumerable.Range(from, count).Select(n => n.ToString())];
 
     [Fact]
+    public async Task AClearedResultThatIsRewrittenLater_ReadsAsItWasRewritten_AndNothingOfItIsKept()
+    {
+        await SayAsync(Open(), "first", Numbers(0, 12));
+        _client.Sent[^1].Should().Contain(m => Account(m) && m.Contains("n=0", StringComparison.Ordinal), "the oldest report was cleared");
+
+        var changed = await Open().RewriteShownAsync(
+            Plugin, "web:", "report 0 ", beside => beside,
+            call => (call.Read ?? call.Summary).StartsWith("report 0 ", StringComparison.Ordinal) ? call with { Summary = "forgotten", Read = null } : call);
+        changed.Should().BeGreaterThan(0);
+        await SayAsync(Open(), "second");
+
+        _client.Sent[^1].Should().Contain(m => m.Contains("\"forgotten\"", StringComparison.Ordinal))
+            .And.NotContain(m => m.Contains(Report("0"), StringComparison.Ordinal));
+        (await Open().GetReplayAsync(Plugin, Conversation)).Cleared.Results.Should().NotBeEmpty()
+            .And.NotContain(r => r.Stands.Contains("report 0 a", StringComparison.Ordinal), "what stands for a result holds none of it");
+    }
+
+    [Fact]
     public async Task ATurnsRequest_BeginsWithTheTextOfTheOneBefore_OverTurnsAndARestart()
     {
         await SayAsync(Open(), "first", Numbers(0, 12));
