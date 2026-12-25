@@ -174,9 +174,11 @@ internal sealed partial class PastIndex
         && SqliteConversationStore.TurnOf(connection, plugin, conversation, source) is { } turn
         && turn.Turn.ConversationId.StartsWith(prefix, StringComparison.Ordinal) ? turn : null;
 
-    // The turns that said a line, beside the one it was saved from, when that one's message does not hold its words: the turn before, which
-    // "yes, remember that" answers, and those among the last turns of the conversation, and among the past turns they were shown, that hold
-    // what is missing. An answer or a result says a thing by itself, so only turns that hold it come before those.
+    // The turns that said a line, beside the one it was saved from, when that one's message does not hold all of it, among the last turns of
+    // the conversation and the past turns they were shown. A code of the line that is missing takes every turn that holds it. The turn that
+    // said the names and words that are missing is the nearest that holds them, and the same of a small figure, each with the past turn it
+    // had them from. A message as bare as "yes, remember that" answers the turn before, which leaves whatever it holds; an answer or a
+    // result says a thing by itself.
     private static (IReadOnlyList<LoggedTurn> Turns, bool Guessed) SayersOf(
         SqliteConnection connection, string plugin, string prefix, LoggedTurn turn, string? kind, string text)
     {
@@ -188,13 +190,23 @@ internal sealed partial class PastIndex
             return ([], false);
 
         List<LoggedTurn> before = [.. SqliteConversationStore.TurnsBefore(connection, plugin, turn, SayersBack).Where(TurnFacts.IsOfPerson)];
-        var shown = SqliteConversationStore.TurnsNamed(connection, plugin, [.. before.Prepend(turn).SelectMany(t => TurnFacts.ShownIn(t.Turn)).Distinct()]);
-        List<LoggedTurn> saying =
+        List<LoggedTurn> Shown(IEnumerable<LoggedTurn> to) =>
         [
-            .. before.Concat(shown).Where(t => t.Turn.ConversationId.StartsWith(prefix, StringComparison.Ordinal) && missing.SaidBy(TurnFacts.TextOf(t.Turn))),
+            .. SqliteConversationStore.TurnsNamed(connection, plugin, [.. to.SelectMany(t => TurnFacts.ShownIn(t.Turn)).Distinct()])
+                .Where(t => t.Turn.ConversationId.StartsWith(prefix, StringComparison.Ordinal)),
         ];
+        var saying = before.Concat(Shown(before.Prepend(turn))).Where(t => missing.CodeIn(TurnFacts.TextOf(t.Turn))).ToList();
+        foreach (var says in (Func<string, bool>[])[missing.WordsIn, missing.FigureIn])
+        {
+            var nearest = before.Find(t => says(TurnFacts.TextOf(t.Turn)));
+            if (nearest is not null)
+                saying.Add(nearest);
+            if (Shown(nearest is null ? [turn] : [turn, nearest]).Find(t => says(TurnFacts.TextOf(t.Turn))) is { } source)
+                saying.Add(source);
+        }
+
         var asked = kind is null or MemorySource.Message;
-        if (asked && before.Count > 0)
+        if (asked && missing.Bare && before.Count > 0)
             saying.Add(before[0]);
         return ([.. saying.DistinctBy(t => t.Id)], asked || saying.Count > 0);
     }

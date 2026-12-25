@@ -2159,16 +2159,24 @@ own. The conversation at hand is left out. A sub-agent searches none: whoever as
   turn a turn that left was shown to by this search. The title of a closed private entry is not its text;
 - everything, when the switch goes off.
 
-The turn that said an entry is the one whose message it was saved from. Where that message does not hold the entry's words, the turn before it leaves
-too, with those shortly before that hold the words it lacks and the past turns that were shown there; which turn said it is then a guess, and
-`pastMayHold` is true on the entry (§10).
+The turn that said an entry is the one whose message it was saved from. Where that message does not hold all of the entry's words, turns of the last
+twenty before it leave too, and the past turns that were shown there:
+
+- a figure of three digits or more, or a code of letters and digits, that the message lacks: every turn that holds it;
+- names and other words it lacks: one turn, the nearest that holds most of them, with the past turn it had them from; none for a turn that holds
+  names of the entry and nothing else of it, unless the message says as little ("remember her name");
+- a figure of one or two digits it lacks: one turn, the nearest that holds it with another word of the entry;
+- a message that says next to nothing of the entry ("yes, remember that"), or lacks a code of it: the turn before, whatever that holds.
+
+Which turn said it is then a guess, and `pastMayHold` is true on the entry (§10).
 
 What another conversation was shown of a turn that left is cut from its record, in the results of `search_conversations` and beside its messages. What that
 conversation said itself leaves only with a forgotten or private entry: deleting a conversation is no wish to have its subject forgotten.
 
 What an act takes out is found by nobody from the moment it answers. The words of many turns leave the index's file right after, a piece at a time, so
 that no other write waits for a long conversation: about a second for each hundred turns, also while somebody writes. What is still to leave is written
-down in the act itself, and a harness that was stopped in between goes on with it when it starts.
+down in the act itself, and a harness that was stopped in between goes on with it when it starts. A turn that cannot be cleared is passed over and tried
+again after an hour. A search that is broken never keeps a conversation from being deleted.
 
 A line the memory review takes out because it no longer holds leaves its turns where they are; when the person asked in that conversation for
 it to be forgotten, or may have, it counts as theirs (§10.2). They leave later when the person forgets the line that took its
