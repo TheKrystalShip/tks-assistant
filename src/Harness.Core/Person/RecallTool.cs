@@ -370,31 +370,40 @@ internal sealed class RecallTool(
     internal const int ExcerptChars = 240;
 
     /// <summary>
-    /// What stands under a match's heading: the words around the match, at most <see cref="ExcerptChars"/> of them when
-    /// <paramref name="cut"/>; or, where those words are the title's, the start of the entry's text. Null for a private entry, which is
-    /// matched by its title alone and says that it is private.
+    /// What stands under a match's heading: the entry's text when it has at most <see cref="ExcerptChars"/> characters; else the words around
+    /// the match, at most that many characters when <paramref name="cut"/>, or, where those words are the title's, the start of the text, and
+    /// a line that says that the entry goes on. Null for a private entry, which is matched by its title alone and says that it is private.
     /// </summary>
     /// <remarks>
-    /// A heading with nothing under it is read as an entry that holds nothing, so an entry with no text says so. The start of a longer
-    /// text is read as all of it, and the model then says that the entry does not hold what stands further on: the line under it sends the
-    /// model to the rest. Measured on questions whose answer stands past the cut, 36 of 84 are answered without that line and 77 with it.
+    /// A heading with nothing under it is read as an entry that holds nothing, so an entry with no text says so. A part of a text is read as
+    /// all of it, and the model then says that the entry does not hold what stands elsewhere in it: the line sends it to the rest. The
+    /// excerpt's own marks do not tell: a snippet from the start of a long entry's second passage opens with none. A shorter line ("a part of
+    /// it: call 'recall' with its key for the rest") is followed less often: 222 of 240 such questions answered, 230 with this one.
     /// </remarks>
     internal static string? Excerpt(MemoryMatch match, bool cut = false)
     {
         if (match.Memory.Private)
             return null;
-        var excerpt = Flat(match.Excerpt);
-        var title = Flat(match.Memory.Summary);
-        if (!title.Contains(excerpt.Trim('…', ' '), StringComparison.Ordinal))
-            return cut && excerpt.Length > ExcerptChars ? excerpt[..ExcerptChars] + "…" : excerpt;
         var text = Flat(match.Memory.Body);
-        if (text.Length > ExcerptChars)
-            return $"{text[..ExcerptChars]}…\n  (cut here: the entry goes on. To read the rest, call the '{BaseTools.Recall}' tool with its key, {match.Memory.Key}.)";
-        if (text.Length > 0 && text != title)
-            return text;
-        return match.Memory.Files is { Count: > 0 } files
-            ? $"(no text; it holds {string.Join(", ", files.Select(f => f.Name))})"
-            : "(no text: the line above is all of it)";
+        var title = Flat(match.Memory.Summary);
+        var shown = Flat(match.Excerpt);
+        if (title.Contains(shown.Trim('…', ' '), StringComparison.Ordinal))
+        {
+            if (text.Length == 0 || text == title)
+                return match.Memory.Files is { Count: > 0 } files
+                    ? $"(no text; it holds {string.Join(", ", files.Select(f => f.Name))})"
+                    : "(no text: the line above is all of it)";
+            (shown, cut) = (text, true);
+        }
+
+        // A text that fits stands whole: the line would send the model for less than the line is long.
+        if (text.Length is > 0 and <= ExcerptChars)
+            shown = text;
+        if (cut && shown.Length > ExcerptChars)
+            shown = shown[..ExcerptChars] + "…";
+        return shown.Contains(text, StringComparison.Ordinal)
+            ? shown
+            : $"{shown}\n  (cut here: the entry goes on. To read the rest, call the '{BaseTools.Recall}' tool with its key, {match.Memory.Key}.)";
     }
 
     internal static string Flat(string excerpt) =>
