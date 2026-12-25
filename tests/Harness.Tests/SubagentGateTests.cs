@@ -150,7 +150,7 @@ public class SubagentGateTests
         {
             ["Harness:Shell:Enabled"] = "true",
             ["Harness:Shell:Ask"] = "none",
-            ["Harness:Shell:Directory"] = Path.GetTempPath(),
+            ["Harness:Shell:Directory"] = Directory.CreateTempSubdirectory("gate-tests-").FullName,
         });
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
 

@@ -14,13 +14,13 @@ public class AlwaysAskTests
 {
     private const string Una = "user-1";
     private static readonly AgentContractsJsonContext Json = AgentContractsJsonContext.Default;
-    private static readonly string Project = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.GetTempPath()));
+    private static readonly string Project = Directory.CreateTempSubdirectory("always-ask-").FullName;
 
     private static HarnessFixture Fixture(string ask) => new(new Dictionary<string, string?>
     {
         ["Harness:Shell:Enabled"] = "true",
         ["Harness:Shell:Ask"] = ask,
-        ["Harness:Shell:Directory"] = Path.GetTempPath(),
+        ["Harness:Shell:Directory"] = Project,
     });
 
     private static async Task<PermissionList> ListAsync(HarnessFixture fx, string subject = Una)

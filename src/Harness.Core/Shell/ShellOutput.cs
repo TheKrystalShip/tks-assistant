@@ -7,10 +7,11 @@ namespace TheKrystalShip.Harness.Shell;
 internal static partial class ShellOutput
 {
     /// <summary>
-    /// The output in <paramref name="path"/> as text, terminal codes left out. Longer than <paramref name="limit"/> characters,
+    /// The output in <paramref name="path"/> as text, terminal codes left out and the values of <paramref name="secrets"/> marked,
+    /// which a code within one had kept from being found as it was written. Longer than <paramref name="limit"/> characters,
     /// its first lines and its last, with how many lie between and where they are.
     /// </summary>
-    public static string Read(string path, int limit)
+    public static string Read(string path, int limit, SecretSet secrets)
     {
         if (!File.Exists(path))
             return "";
@@ -19,15 +20,15 @@ internal static partial class ShellOutput
         // Four bytes is the longest character, so a file within this is read whole.
         if (file.Length <= limit * 4L)
         {
-            var whole = Clean(ReadAt(file, 0, (int)file.Length));
+            var whole = secrets.Hide(Clean(ReadAt(file, 0, (int)file.Length)));
             if (whole.Length <= limit)
                 return whole;
             return Join(whole, whole, Lines(whole), limit, path);
         }
 
         var part = limit * 4;
-        var head = Clean(ReadAt(file, 0, part));
-        var tail = Clean(ReadAt(file, file.Length - part, part));
+        var head = secrets.Hide(Clean(ReadAt(file, 0, part)));
+        var tail = secrets.Hide(Clean(ReadAt(file, file.Length - part, part)));
         return Join(head, tail, CountLines(file), limit, path);
     }
 
@@ -40,9 +41,9 @@ internal static partial class ShellOutput
     }
 
     /// <summary>The last line with anything on it in a piece of output, short enough for a progress line.</summary>
-    public static string LastLineOf(ReadOnlySpan<byte> piece)
+    public static string LastLineOf(ReadOnlySpan<byte> piece, SecretSet secrets)
     {
-        var text = Clean(Encoding.UTF8.GetString(piece[^Math.Min(piece.Length, 2048)..])).TrimEnd();
+        var text = secrets.Hide(Clean(Encoding.UTF8.GetString(piece[^Math.Min(piece.Length, 2048)..]))).TrimEnd();
         var line = text[(text.LastIndexOf('\n') + 1)..].Trim();
         return line.Length <= 200 ? line : line[..197] + "...";
     }

@@ -27,6 +27,7 @@ internal sealed partial class ShellBook : IDisposable
     private readonly TurnManager _turns;
     private readonly TimeProvider _clock;
     private readonly ILogger<ShellBook> _logger;
+    private readonly ShellSecrets _secrets;
     private readonly string _folder;
     private readonly ConcurrentDictionary<string, Running> _running = new(StringComparer.Ordinal);
     private readonly Lock _admit = new();
@@ -42,8 +43,9 @@ internal sealed partial class ShellBook : IDisposable
     }
 
     public ShellBook(
-        IOptions<HarnessOptions> options, HarnessState state, TurnManager turns, TimeProvider clock, ILogger<ShellBook> logger)
+        IOptions<HarnessOptions> options, HarnessState state, TurnManager turns, TimeProvider clock, ILogger<ShellBook> logger, ShellSecrets secrets)
     {
+        _secrets = secrets;
         _options = options.Value.Shell;
         _turns = turns;
         _clock = clock;
@@ -82,6 +84,9 @@ internal sealed partial class ShellBook : IDisposable
             old.Delete();
     }
 
+    /// <summary>What is hidden from what the conversations' commands print and the file tools read.</summary>
+    public ShellSecrets Secrets => _secrets;
+
     /// <summary>Runs a call of <c>shell</c> for the conversation in <paramref name="scope"/>.</summary>
     public async Task<ToolResultPost> RunAsync(
         LlmToolCall call, SubagentScope scope, IAgentCallSession session, CancellationToken cancellationToken)
@@ -115,6 +120,7 @@ internal sealed partial class ShellBook : IDisposable
             command = TrailingAmpersand().Replace(command, "");
         var id = "sh_" + Guid.NewGuid().ToString("N")[..8];
         var directory = DirectoryOf(scope, out var gone);
+        _secrets.Refresh();
         Running running;
         lock (_admit)
         {
@@ -129,7 +135,8 @@ internal sealed partial class ShellBook : IDisposable
                     new ShellRecord(
                         id, scope.Plugin, scope.Subject, scope.DisplayName, scope.ConversationId, scope.ProfileHash, scope.Zone, scope.Attended,
                         command, _clock.GetUtcNow()),
-                    ShellProcess.Start(id, command, directory, Path.Combine(FolderOf(scope), id + ".log"), timeout, _options.MaxOutputBytes));
+                    ShellProcess.Start(id, command, directory, Path.Combine(FolderOf(scope), id + ".log"), timeout, _options.MaxOutputBytes,
+                        _secrets.VariablesFor(command, directory), () => _secrets.Current));
             }
             catch (Exception ex)
             {
@@ -379,7 +386,8 @@ internal sealed partial class ShellBook : IDisposable
 
     private string Shown(string path)
     {
-        var text = ShellOutput.Read(path, _options.ResultChars).TrimEnd();
+        // Read again first: the command may have written a value of its own into the project's files.
+        var text = ShellOutput.Read(path, _options.ResultChars, _secrets.Refresh()).TrimEnd();
         return text.Length == 0 ? "(no output)" : FileShape.Quoted("command output", text);
     }
 

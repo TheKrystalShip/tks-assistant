@@ -1409,6 +1409,11 @@ empty `always`, what it would do as its `title`, and the whole command as its `s
 `PUT /people/{subject}/permissions/always/push` with `{ "asks": false }` answers `204`, and from then on a push from that folder asks as any command does. Any other
 rule answers `400 bad-request` to that, and one this host has not `404`. The setting is the person's, under that agent.
 
+**Hidden values.** On a host with a shell, the harness's own keys, the environment variables `Harness:Shell:Secrets` names and the
+values in the `.env` files under `Harness:Shell:Directory` are replaced by a mark, `[secret STRIPE_KEY]`, where a command's output, or what `read` and
+`grep` find, comes in. So every `text`, `tool.progress`, `edits` and history entry holds the mark and never the value. A `shell`, `write` or `edit` call whose
+arguments hold a mark is not run and asks nobody: its `tool.failed` has `refused` true and the `outcome` `it holds a hidden value`.
+
 **The web after a memory entry was read.** Once a conversation has read an entry of the person's memory whole (a
 `recall` whose result opened the entry, `key <key>: `, in the running turn or in any turn the conversation records,
 a branch's inherited ones included), every `web_search` and `webfetch` call of it asks the person first, so a code or

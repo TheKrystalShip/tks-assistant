@@ -19,13 +19,16 @@ public class ShellTests
     private static readonly AgentContractsJsonContext Json = AgentContractsJsonContext.Default;
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
 
+    // A folder of the tests' own: the harness reads the variables of the project its shell stands in.
+    private static readonly string Project = Directory.CreateTempSubdirectory("shell-tests-").FullName;
+
     private static HarnessFixture Fixture(params (string Key, string Value)[] settings)
     {
         var all = new Dictionary<string, string?>
         {
             ["Harness:Shell:Enabled"] = "true",
             ["Harness:Shell:Ask"] = "none",
-            ["Harness:Shell:Directory"] = Path.GetTempPath(),
+            ["Harness:Shell:Directory"] = Project,
         };
         foreach (var (key, value) in settings)
             all["Harness:Shell:" + key] = value;
@@ -116,7 +119,7 @@ public class ShellTests
         tools.Should().NotContain(ShellTool.Name);
         plain.Services.GetRequiredService<ProfileRegistry>().Current("kgsm")!.Prompt.SystemPrompt.Should().NotContain("<environment>");
         with.Services.GetRequiredService<ProfileRegistry>().Current("kgsm")!.Prompt.SystemPrompt.Should()
-            .Contain($"<environment>\nWorking directory: {Path.GetFullPath(Path.GetTempPath()).TrimEnd('/')}\nGit repository: no\nSystem: Linux, bash\n</environment>");
+            .Contain($"<environment>\nWorking directory: {Project}\nGit repository: no\nSystem: Linux, bash\n</environment>");
         with.Services.GetRequiredService<ProfileRegistry>().Current("kgsm")!.Prompt.Tools.Select(t => t.Name)
             .Where(t => t != ShellTool.Name).Should().Equal(tools, "the shell is the one difference");
 
@@ -267,7 +270,7 @@ public class ShellTests
 
         Directory.Delete(inner);
         Success(await TurnAsync(fx, hash, Args("pwd"))).Str("text").Should()
-            .Contain($"{inner} no longer exists. Working directory: {Path.GetFullPath(Path.GetTempPath()).TrimEnd('/')}");
+            .Contain($"{inner} no longer exists. Working directory: {Project}");
     }
 
     [Fact]
@@ -573,7 +576,7 @@ public class ShellTests
         var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
         File.WriteAllText(path, "\u001b[32mok\u001b[0m\n10%\r50%\r100%\r\ndone\n");
 
-        ShellOutput.Read(path, 1000).Should().Be("ok\n100%\ndone\n");
+        ShellOutput.Read(path, 1000, SecretSet.Empty).Should().Be("ok\n100%\ndone\n");
     }
 }
 

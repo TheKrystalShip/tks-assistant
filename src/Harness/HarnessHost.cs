@@ -190,6 +190,7 @@ internal static class AssistantServices
 
         services.AddSingleton(_ => new HeaderSourceHttp());
         services.AddSingleton<AgentHeaders>();
+        services.AddSingleton<Shell.IHarnessKeys, AgentKeys>();
         services.AddSingleton<IAgentAccess>(provider => provider.GetRequiredService<AgentHeaders>());
         services.AddSingleton(_ => new AgentHttp(new HttpClient()));
         services.AddSingleton<AgentLinks>();

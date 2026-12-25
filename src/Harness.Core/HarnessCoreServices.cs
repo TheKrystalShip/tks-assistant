@@ -144,6 +144,7 @@ public static class HarnessCoreServices
             sp.GetRequiredService<ProfileRegistry>(),
             sp.GetRequiredService<TimeProvider>(),
             sp.GetRequiredService<ILogger<SubagentBook>>()));
+        services.AddSingleton<Shell.ShellSecrets>();
         services.AddSingleton<Shell.ShellBook>();
         services.AddSingleton(sp => new Monitors.MonitorBook(
             sp.GetRequiredService<IMonitorStore>(),

@@ -32,6 +32,13 @@ public sealed class ShellOptions
     /// </summary>
     public ShellAsk Ask { get; set; } = ShellAsk.Every;
 
+    /// <summary>
+    /// The environment variables of the harness whose values are hidden from what a command prints, and from what <c>read</c> and
+    /// <c>grep</c> give, beside the harness's own keys and what the <c>.env</c> files under <see cref="Directory"/> hold. A command
+    /// still has the variable.
+    /// </summary>
+    public List<string> Secrets { get; set; } = [];
+
     /// <summary>How long a call waits for its command before the command goes on in the background.</summary>
     public TimeSpan ForegroundWait { get; set; } = TimeSpan.FromMinutes(2);
 
