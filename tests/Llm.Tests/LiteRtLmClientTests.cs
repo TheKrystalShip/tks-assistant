@@ -286,6 +286,39 @@ public sealed class LiteRtLmClientTests
         engine.Sent.Select(m => m.Text).Should().Equal("first", "next");
     }
 
+    [Theory]
+    [InlineData(false, 2)]
+    [InlineData(true, 1)]
+    [InlineData(null, 1)]
+    public async Task AConversationWarmUp_ReadsAConversationAgain_OnlyWhenTheEngineSaysThatNoneIsOpen(bool? open, int opens)
+    {
+        var engine = new ScriptedEngine(Answer.Text("A."), Answer.Text("B."));
+        var client = Client(engine);
+        await Stream(client, [LlmMessage.System("S"), LlmMessage.User("first")]);
+
+        engine.Reading = new LiteRtLmReading("/model", "plain", HeldTokens: null, open);
+        await client.ChatAsync([LlmMessage.System("S"), LlmMessage.User("first"), LlmMessage.Assistant("A."), Placeholder], [Timer], WarmsConversation);
+
+        engine.Opens.Should().HaveCount(opens);
+        engine.Opens[^1].Prefill.Should().Be(opens == 2);
+        engine.Opens[^1].Messages.Select(m => m.Text).Should().Equal(opens == 2 ? ["first", "A."] : []);
+        await Stream(client, [LlmMessage.System("S"), LlmMessage.User("first"), LlmMessage.Assistant("A."), LlmMessage.User("next")]);
+        engine.Opens.Should().HaveCount(opens, "what the warm-up read is what the message goes on from");
+        engine.Sent.Select(m => m.Text).Should().Equal("first", "next");
+    }
+
+    [Fact]
+    public async Task AConversationWarmUp_OfAnOpeningTheHostPutOff_ReadsIt()
+    {
+        var engine = new ScriptedEngine(Answer.Text("A.")) { Reading = new LiteRtLmReading("/model", "plain", Open: false) };
+        var client = Client(engine);
+        await client.ChatAsync([LlmMessage.System("S"), Placeholder], [Timer], new LlmRequestOptions { MaxTokens = 1 });
+
+        await client.ChatAsync([LlmMessage.System("S"), Placeholder], [Timer], WarmsConversation);
+
+        engine.Opens.Select(o => o.Prefill).Should().Equal(false, true);
+    }
+
     [Fact]
     public async Task AConversationWarmUp_AfterTheInstructionChanged_OpensItAgainReadNow()
     {
@@ -562,6 +595,10 @@ public sealed class LiteRtLmClientTests
         private readonly Queue<Answer> _answers = new(answers);
 
         public List<LiteRtLmConversation> Opens { get; } = [];
+
+        public LiteRtLmReading Reading { get; set; } = LiteRtLmReading.Unknown;
+
+        public Task<LiteRtLmReading> ReadAsync(CancellationToken cancellationToken) => Task.FromResult(Reading);
 
         public List<LiteRtLmMessage> Sent { get; } = [];
 
