@@ -1,0 +1,119 @@
+namespace TheKrystalShip.Harness.Shell.Commands;
+
+/// <summary>A piece of a bash command, as <see cref="BashParser"/> reads it. What runs is kept; how it is joined matters only where it changes what a name or a folder is.</summary>
+internal abstract record BashNode;
+
+/// <summary>One command with its words: <c>X=1 rm -r "$dir" &gt; log</c>.</summary>
+internal sealed record BashCommand(
+    IReadOnlyList<BashAssignment> Assignments, IReadOnlyList<BashWord> Words, IReadOnlyList<BashRedirect> Redirects) : BashNode;
+
+/// <summary>Commands one after another, whether joined by a new line, <c>;</c>, <c>&amp;</c> or <c>&amp;&amp;</c>.</summary>
+internal sealed record BashSequence(IReadOnlyList<BashNode> Commands) : BashNode;
+
+/// <summary><c>left || right</c>: the right side may not run.</summary>
+internal sealed record BashOtherwise(BashNode Left, BashNode Right) : BashNode;
+
+/// <summary>Commands whose output is the next one's input.</summary>
+internal sealed record BashPipeline(IReadOnlyList<BashNode> Stages) : BashNode;
+
+/// <summary>A group in braces, or with <paramref name="Apart"/> one in parentheses, whose variables and folder end with it.</summary>
+internal sealed record BashGroup(BashNode Body, bool Apart, IReadOnlyList<BashRedirect> Redirects) : BashNode;
+
+/// <summary><c>for</c> and <c>select</c>; <paramref name="Words"/> is null for one over the script's own arguments.</summary>
+internal sealed record BashFor(string Name, IReadOnlyList<BashWord>? Words, BashNode Body, IReadOnlyList<BashRedirect> Redirects) : BashNode;
+
+/// <summary><c>while</c>, <c>until</c> and a <c>for</c> that counts.</summary>
+internal sealed record BashWhile(BashNode Condition, BashNode Body, IReadOnlyList<BashRedirect> Redirects) : BashNode;
+
+/// <summary><c>if</c> and <c>case</c>: what always runs first, then branches of which one may run.</summary>
+internal sealed record BashBranches(BashNode First, IReadOnlyList<BashNode> Branches, IReadOnlyList<BashRedirect> Redirects) : BashNode;
+
+/// <summary>A function; nothing in it runs until it is called.</summary>
+internal sealed record BashFunction(string Name, BashNode Body) : BashNode;
+
+/// <summary>What stands in <c>[[ ]]</c> or <c>(( ))</c>, which runs only the commands substituted into it.</summary>
+internal sealed record BashTest(IReadOnlyList<BashWord> Words) : BashNode;
+
+/// <summary><c>NAME=value</c>; <paramref name="Value"/> is null for an array, whose parts are <paramref name="Items"/>.</summary>
+internal sealed record BashAssignment(string Name, BashWord? Value, IReadOnlyList<BashWord> Items, bool Adds);
+
+/// <summary>A redirection. <paramref name="Body"/> is the text of a here-document, in place of <paramref name="Target"/>.</summary>
+internal sealed record BashRedirect(string Operator, BashWord? Target)
+{
+    public BashWord? Body { get; set; }
+}
+
+/// <summary>One word, in parts.</summary>
+internal sealed record BashWord(IReadOnlyList<BashPart> Parts)
+{
+    /// <summary>The word's text when it is nothing but unquoted text, as a keyword or a name is; else null.</summary>
+    public string? Bare => Parts is [BashText { Quoted: false } only] ? only.Text : null;
+}
+
+internal abstract record BashPart(bool Quoted);
+
+/// <summary>Text. In an unquoted one, a pattern's and a brace's characters are those of <see cref="BashMarks"/>.</summary>
+internal sealed record BashText(string Text, bool Quoted) : BashPart(Quoted);
+
+/// <summary><c>~</c> or <c>~name</c> at the start of a word.</summary>
+internal sealed record BashTilde(string User) : BashPart(false);
+
+/// <summary><c>$NAME</c> or <c>${NAME…}</c>; <paramref name="Operator"/> is what follows the name in braces, empty for none.</summary>
+internal sealed record BashVariable(string Name, string Operator, BashWord? Operand, bool Quoted) : BashPart(Quoted);
+
+/// <summary><c>$( )</c> or backquotes.</summary>
+internal sealed record BashSubstitution(BashNode Script, bool Quoted) : BashPart(Quoted);
+
+/// <summary><c>&lt;( )</c> and <c>&gt;( )</c>.</summary>
+internal sealed record BashProcess(BashNode Script, bool Reads) : BashPart(false);
+
+/// <summary><c>$(( ))</c>, with what is substituted into it.</summary>
+internal sealed record BashArithmetic(BashWord Inside, bool Quoted) : BashPart(Quoted);
+
+/// <summary>
+/// Characters of a private range that stand in text for what it is not: a value that is known only when the command runs, and
+/// the characters of a pattern or a brace that bash acts on, which a quoted <c>*</c> is not.
+/// </summary>
+internal static class BashMarks
+{
+    /// <summary>Text only the run of the command makes known.</summary>
+    public const char Unknown = '\uE000';
+
+    /// <summary>Text that comes from the network.</summary>
+    public const char Fetched = '\uE001';
+
+    /// <summary>What a file of this machine holds.</summary>
+    public const char OfFile = '\uE002';
+
+    public const char Star = '\uE010';
+    public const char Any = '\uE011';
+    public const char Bracket = '\uE012';
+    public const char Open = '\uE013';
+    public const char Comma = '\uE014';
+    public const char Close = '\uE015';
+
+    private const string Acting = "*?[{,}";
+
+    /// <summary>The mark of an unquoted character, or the character itself.</summary>
+    public static char Of(char c) => Acting.IndexOf(c) is >= 0 and var i ? (char)(Star + i) : c;
+
+    /// <summary><paramref name="text"/> as it is written, which a script made of it is read from.</summary>
+    public static string Written(string text) => text.AsSpan().IndexOfAnyInRange(Star, Close) < 0
+        ? text
+        : string.Create(text.Length, text, static (written, from) =>
+        {
+            for (var i = 0; i < from.Length; i++)
+                written[i] = from[i] is >= Star and <= Close ? Acting[from[i] - Star] : from[i];
+        });
+
+    /// <summary>Whether part of <paramref name="text"/> is not known.</summary>
+    public static bool Unsure(string text) => text.AsSpan().IndexOfAnyInRange(Unknown, OfFile) >= 0;
+}
+
+/// <summary>The text is not bash as this reads it; bash itself may read more of it.</summary>
+/// <param name="message">What is wrong, and where.</param>
+/// <param name="stopped">What was reading a text whose fault stops bash too, so that nothing from there on runs; null for any other fault.</param>
+internal sealed class BashSyntaxException(string message, object? stopped = null) : Exception(message)
+{
+    public object? Stopped => stopped;
+}

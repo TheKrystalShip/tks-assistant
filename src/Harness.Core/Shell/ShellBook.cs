@@ -11,6 +11,7 @@ using TheKrystalShip.Harness.Subagents;
 using TheKrystalShip.Harness.Tools;
 using TheKrystalShip.Harness.Turns;
 using TheKrystalShip.Llm.Files;
+using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 
 namespace TheKrystalShip.Harness.Shell;
@@ -28,6 +29,7 @@ internal sealed partial class ShellBook : IDisposable
     private readonly TimeProvider _clock;
     private readonly ILogger<ShellBook> _logger;
     private readonly ShellSecrets _secrets;
+    private readonly IApprovalStore _approvals;
     private readonly string _folder;
     private readonly ConcurrentDictionary<string, Running> _running = new(StringComparer.Ordinal);
     private readonly Lock _admit = new();
@@ -43,9 +45,11 @@ internal sealed partial class ShellBook : IDisposable
     }
 
     public ShellBook(
-        IOptions<HarnessOptions> options, HarnessState state, TurnManager turns, TimeProvider clock, ILogger<ShellBook> logger, ShellSecrets secrets)
+        IOptions<HarnessOptions> options, HarnessState state, TurnManager turns, TimeProvider clock, ILogger<ShellBook> logger, ShellSecrets secrets,
+        IApprovalStore approvals)
     {
         _secrets = secrets;
+        _approvals = approvals;
         _options = options.Value.Shell;
         _turns = turns;
         _clock = clock;
@@ -109,9 +113,11 @@ internal sealed partial class ShellBook : IDisposable
         if (args!.Timeout is <= 0)
             return Failed("timeout must be a number of seconds, 1 or more.");
 
-        if (_options.Ask == ShellAsk.Every && await session.AskAsync(AskFor(command), cancellationToken) == PermissionReplies.Reject)
+        var (ask, downloads) = await AskForAsync(command, scope, cancellationToken);
+        if (ask is not null && await session.AskAsync(ask, cancellationToken) == PermissionReplies.Reject)
             return Failed("The person did not allow it, so nothing was run.");
         cancellationToken.ThrowIfCancellationRequested();
+        KeepDownloads(scope, downloads);
 
         var timeout = args.Timeout is { } seconds && seconds < _options.MaxTimeout.TotalSeconds ? TimeSpan.FromSeconds(seconds) : _options.MaxTimeout;
         var background = args.Background == true;
@@ -274,16 +280,6 @@ internal sealed partial class ShellBook : IDisposable
     }
 
     private static string RecordOf(Running running) => Path.ChangeExtension(running.Process.Output, ".json");
-
-    private static PermissionAskPost AskFor(string command) => new()
-    {
-        Permission = ShellTool.Name,
-        Patterns = [command],
-        // "Always" saves this command alone. A rule reads * and ? as wildcards, so one that holds them can be allowed only once.
-        Always = command.AsSpan().IndexOfAny('*', '?') >= 0 ? [] : null,
-        Title = $"Run {ShellTool.Line(command)}",
-        Summary = command,
-    };
 
     private IEnumerable<Running> BackgroundOf(SubagentScope scope) => _running.Values.Where(r =>
         r.Background && r.Record.Plugin == scope.Plugin && r.Record.Subject == scope.Subject && r.Record.ConversationId == scope.ConversationId);

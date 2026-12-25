@@ -423,18 +423,18 @@ internal sealed class SseStream : IAsyncDisposable
         return frames;
     }
 
-    /// <summary>Reads frames until one of <paramref name="type"/>; the frames before it come back with it.</summary>
-    public async Task<(Frame Found, List<Frame> Before)> UntilAsync(string type)
+    /// <summary>Reads frames until one of <paramref name="types"/>; the frames before it come back with it.</summary>
+    public async Task<(Frame Found, List<Frame> Before)> UntilAsync(params string[] types)
     {
         var before = new List<Frame>();
         while (await NextAsync() is { } frame)
         {
-            if (frame.Type == type)
+            if (types.Contains(frame.Type))
                 return (frame, before);
             before.Add(frame);
         }
 
-        throw new InvalidOperationException($"The stream ended without a {type} frame; saw: {string.Join(", ", before.Select(f => f.Type))}");
+        throw new InvalidOperationException($"The stream ended without a {string.Join(" or ", types)} frame; saw: {string.Join(", ", before.Select(f => f.Type))}");
     }
 
     public async ValueTask DisposeAsync()

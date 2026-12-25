@@ -63,7 +63,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           archive="tks-harness-android-arm64-${VERSION}.tar.gz"
-          tar -czf "$archive" -C out arm64-v8a prompts
+          tar -czf "$archive" -C out arm64-v8a prompts -C .. THIRD-PARTY-NOTICES.txt
           sha256sum "$archive" | tee "$archive.sha256"
           gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
             || gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \

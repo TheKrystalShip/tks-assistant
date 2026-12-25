@@ -109,6 +109,9 @@ internal sealed partial class ShellProcess
         }
     }
 
+    /// <summary>Whether a variable of the harness's environment is one of its own settings, which no command is given.</summary>
+    public static bool Withholds(string variable) => variable.Contains("__", StringComparison.Ordinal);
+
     /// <summary>
     /// Starts <paramref name="command"/> in <paramref name="directory"/>, with <paramref name="variables"/> in its environment beside
     /// the harness's own. What it prints is kept with the values of <paramref name="secrets"/> marked, as they are known by then.
@@ -142,7 +145,7 @@ internal sealed partial class ShellProcess
         start.ArgumentList.Add(Path.ChangeExtension(output, null));
 
         // The harness's own settings, its model server's key among them, are named Section__Key and stay with it.
-        foreach (var name in start.Environment.Keys.Where(k => k.Contains("__", StringComparison.Ordinal)).ToList())
+        foreach (var name in start.Environment.Keys.Where(Withholds).ToList())
             start.Environment.Remove(name);
         foreach (var (name, value) in variables ?? new Dictionary<string, string>())
             start.Environment[name] = value;
