@@ -167,7 +167,7 @@ public static class AlwaysAskRules
     /// <summary>A push to a remote. The one the person may switch off, for one project (<see cref="AlwaysAsk.Folder"/>).</summary>
     public const string Push = "push";
 
-    /// <summary>Running what this command or an earlier one of the conversation downloaded.</summary>
+    /// <summary>Running what this command or an earlier one of the conversation downloaded, or installing it as a package.</summary>
     public const string Download = "download";
 
     /// <summary>Deleting a system folder, a home or the project's whole folder.</summary>

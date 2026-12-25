@@ -322,6 +322,55 @@ internal sealed partial class CommandRules
         return OfMachine;
     }
 
+    // ---- package managers ---------------------------------------------------------------------
+
+    /// <summary>A package manager that installs a package's file as well, whose scripts it then runs, mostly as root.</summary>
+    /// <param name="Words">The words that have it install what stands behind them, a package of its repositories or a file.</param>
+    /// <param name="Letters">Where an option has it install files, the letters of those.</param>
+    /// <param name="Options">Those options by their long names.</param>
+    /// <param name="NotLetters">The letters of the options with which it only asks, checks or fetches.</param>
+    /// <param name="Not">Those options by their long names.</param>
+    private sealed record Installer(string[] Words, string Letters, string[] Options, string NotLetters, string[] Not);
+
+    private static readonly Installer Apt = new(["install", "reinstall"], "", [], "sd", ["--simulate", "--just-print", "--dry-run", "--recon", "--no-act", "--download-only"]);
+
+    private static readonly Installer Dnf = new(["install", "localinstall", "reinstall", "upgrade", "update", "downgrade"], "", [], "", ["--assumeno", "--downloadonly"]);
+
+    private static readonly Installer Pacman = new([], "U", ["--upgrade"], "pw", ["--print", "--downloadonly"]);
+
+    private static readonly Dictionary<string, Installer> Installers = new(StringComparer.Ordinal)
+    {
+        ["dpkg"] = new([], "i", ["--install", "--unpack"], "", ["--dry-run", "--no-act", "--simulate"]),
+        ["rpm"] = new([], "iUF", ["--install", "--upgrade", "--freshen", "--reinstall"], "qVKe", ["--query", "--verify", "--checksig", "--erase", "--test"]),
+        ["apt"] = Apt, ["apt-get"] = Apt, ["nala"] = Apt,
+        ["dnf"] = Dnf, ["dnf5"] = Dnf, ["microdnf"] = Dnf, ["yum"] = Dnf,
+        ["zypper"] = new(["install", "in"], "", [], "Dd", ["--dry-run", "--download-only"]),
+        ["pacman"] = Pacman, ["yay"] = Pacman, ["paru"] = Pacman,
+        ["installer"] = new(["-pkg", "-package"], "", [], "", []),
+    };
+
+    private void Installs(Installer installer, List<string> args, Scope scope, string? input)
+    {
+        bool Has(string letters, string[] names) =>
+            args.Any(a => names.Contains(a) || (a.Length > 1 && a[0] == '-' && a[1] != '-' && a.AsSpan(1).IndexOfAny(letters) >= 0));
+        var from = installer.Words.Length > 0 ? args.FindIndex(a => installer.Words.Contains(a)) : Has(installer.Letters, installer.Options) ? -1 : args.Count;
+        if ((from < 0 && installer.Words.Length > 0) || Has(installer.NotLetters, installer.Not))
+            return;
+
+        foreach (var given in args[Math.Min(from + 1, args.Count)..].Where(a => !IsOption(a)))
+        {
+            var file = given.StartsWith("file://", StringComparison.Ordinal) ? given[7..] : given;
+            if (IsAddress(file) || file.StartsWith(BashMarks.Fetched) || ContentOf(file, scope, input).Contains(BashMarks.Fetched, StringComparison.Ordinal))
+                RunsDownload(file, scope);
+            // A word that is no path is a package of a repository, where the program takes those.
+            else if ((installer.Words.Length == 0 || file.Contains('/', StringComparison.Ordinal)) && MayBeDownload(file, scope))
+                Unclear();
+            // "dpkg -R" takes a folder, for the packages in it.
+            else if (Has("R", ["--recursive"]) && DownloadsAt(Resolved($"{file}/{Deep}", scope)).Count > 0)
+                RunsDownload($"{file}/{Deep}", scope);
+        }
+    }
+
     // ---- scripts and languages ----------------------------------------------------------------
 
     private string RunFile(string file, List<string> args, Scope scope, string? input)

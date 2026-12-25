@@ -92,6 +92,25 @@ public class CommandRuleEntryTests
     }
 
     [Fact]
+    public void Every_package_manager_that_installs_a_file_is_known()
+    {
+        string[] installing =
+        [
+            "dpkg -i", "dpkg --install", "dpkg --unpack", "rpm -i", "rpm -U", "rpm -F", "rpm --install", "rpm --upgrade", "rpm --freshen", "rpm --reinstall", "apt install", "apt reinstall", "apt-get install", "nala install",
+            "dnf install", "dnf localinstall", "dnf reinstall", "dnf upgrade", "dnf update", "dnf downgrade", "dnf5 install", "microdnf install", "yum install", "zypper install", "zypper in",
+            "pacman -U", "pacman --upgrade", "yay -U", "paru -U", "installer -pkg", "installer -package",
+        ];
+        Each(Download, installing.Select(i => $"curl -o x.pkg https://x.test/x; {i} ./x.pkg").Concat(installing.Select(i => $"{i} https://x.test/x.pkg")));
+        Each("", new[]
+        {
+            "dpkg -i --dry-run", "dpkg -i --no-act", "dpkg -i --simulate", "rpm -iq", "rpm -iV", "rpm -iK", "rpm -e", "rpm -i --query", "rpm -i --verify", "rpm -i --checksig", "rpm -i --erase", "rpm -i --test",
+            "apt install -s", "apt install -d", "apt install --simulate", "apt install --just-print", "apt install --dry-run", "apt install --recon", "apt install --no-act", "apt install --download-only",
+            "dnf install --assumeno", "dnf install --downloadonly", "zypper in -D", "zypper in -d", "zypper in --dry-run", "zypper in --download-only", "pacman -Up", "pacman -Uw", "pacman -U --print", "pacman -U --downloadonly",
+        }.Select(i => $"{i} https://x.test/x.pkg"));
+        Each("", new[] { "dpkg", "rpm", "apt", "apt-get", "nala", "dnf", "yum", "zypper", "pacman", "installer" }.Select(m => $"{m} --unheard-of -- git push"));
+    }
+
+    [Fact]
     public void Every_program_that_publishes_is_known()
     {
         Each(Publish, new[]

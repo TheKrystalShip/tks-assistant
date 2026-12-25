@@ -152,7 +152,7 @@ internal sealed partial class CommandRules
     {
         "ls", "sed", "awk", "gawk", "cut", "tr", "diff", "cmp", "stat", "file", "less", "more", "vi", "vim", "nvim", "nano", "code", "du", "df", "ps", "pkill", "pgrep", "tar", "zip", "unzip", "jq", "yq", "ack", "ag", "fzf",
         "eslint", "prettier", "stylelint", "shellcheck", "shfmt", "black", "ruff", "mypy", "flake8", "pylint", "isort", "pytest", "jest", "vitest", "mocha", "playwright", "cypress", "tsc", "webpack", "vite", "next", "astro", "ng",
-        "go", "dotnet", "terraform", "tofu", "ansible-playbook", "pip", "pip3", "apt", "apt-get", "dnf", "pacman", "brew", "systemctl", "journalctl", "service", "kill", "chmod", "chown", "touch", "mkdir", "xdg-open", "open",
+        "go", "dotnet", "terraform", "tofu", "ansible-playbook", "pip", "pip3", "brew", "systemctl", "journalctl", "service", "kill", "chmod", "chown", "touch", "mkdir", "xdg-open", "open",
         "gcc", "g++", "clang", "cc", "c++", "ld", "cmake", "ctest", "ninja", "meson", "bazel", "rustc", "rustfmt", "javac", "java", "printf", "echo", "basename", "dirname", "realpath", "readlink", "md5sum", "sha256sum", "rmdir", "unlink",
     };
 

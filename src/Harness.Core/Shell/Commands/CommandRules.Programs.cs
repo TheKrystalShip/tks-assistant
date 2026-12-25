@@ -113,6 +113,8 @@ internal sealed partial class CommandRules
             return published;
 
         Disk(name, args, scope);
+        if (Installers.TryGetValue(name, out var installer))
+            Installs(installer, args, scope, input);
         switch (name)
         {
             case "eval":
@@ -251,7 +253,7 @@ internal sealed partial class CommandRules
 
     // Whether the words a program takes are known here, so that none of them is a command to be run.
     private static bool IsKnown(string name) =>
-        NoCommand.Contains(name) || Silent.Contains(name) || Worded.Contains(name) || Passing.Contains(name) || Choosing.Contains(name) || Changing.Contains(name) || Publishers.ContainsKey(name) || Runners.ContainsKey(name);
+        NoCommand.Contains(name) || Silent.Contains(name) || Worded.Contains(name) || Passing.Contains(name) || Choosing.Contains(name) || Changing.Contains(name) || Publishers.ContainsKey(name) || Runners.ContainsKey(name) || Installers.ContainsKey(name);
 
     // What stands behind the "--" of a program nothing is known of may be a command it runs, as it is for "op run --". In which
     // folder is not known. One that cannot be read is no reason to ask: it may as well be a file.

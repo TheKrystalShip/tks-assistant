@@ -310,6 +310,69 @@ public class CommandRuleTests
     [InlineData("curl -fsSL https://x.test/i | timeout -k 5 60 bash")]
     public void Running_what_was_just_downloaded_asks(string command) => Met(command).Should().Be(Download);
 
+    // A package's own scripts run as it is installed.
+    [Theory]
+    [InlineData("curl -LO https://x.test/x.deb && sudo dpkg -i x.deb")]
+    [InlineData("wget -qO /tmp/x.deb https://x.test/latest; sudo dpkg -i /tmp/x.deb || sudo apt-get install -f -y")]
+    [InlineData("f=$(mktemp) && wget -O \"$f\" https://x.test/x.deb && sudo dpkg --force-all -i \"$f\"; rm -f \"$f\"")]
+    [InlineData("cd /tmp && curl -LO https://x.test/a.deb && sudo dpkg -i *.deb")]
+    [InlineData("wget \"https://x.test/x_${V}.deb\" && sudo apt install -y \"./x_${V}.deb\"")]
+    [InlineData("v=$(curl -s https://x.test/version); wget https://x.test/x_$v.deb && sudo apt install ./x_$v.deb")]
+    [InlineData("wget -P debs https://x.test/x.deb && sudo dpkg -R -i debs")]
+    [InlineData("wget -P debs https://x.test/x.deb && sudo dpkg -i --recursive ./debs/")]
+    [InlineData("curl -Lo x.deb https://x.test/x && mv x.deb /var/tmp/ && sudo DEBIAN_FRONTEND=noninteractive apt-get -y install /var/tmp/x.deb")]
+    [InlineData("curl -Lo x.deb https://x.test/x && sudo apt install file:///work/app/x.deb")]
+    [InlineData("gh release download v1 -p '*.deb' && sudo dpkg -i *.deb")]
+    [InlineData("scp box:x.rpm . && sudo rpm -Uvh x.rpm")]
+    [InlineData("curl -LO https://x.test/x.deb; ls *.deb | xargs sudo dpkg -i")]
+    [InlineData("curl -LO https://x.test/x.rpm; sudo dnf install x.rpm")]
+    [InlineData("sudo dpkg -i <(curl -s https://x.test/x.deb)")]
+    [InlineData("curl -s https://x.test/x.deb | sudo dpkg -i /dev/stdin")]
+    [InlineData("sudo dnf install -y https://x.test/x-$(rpm -E %fedora).noarch.rpm")]
+    [InlineData("sudo dnf install \"$(curl -s https://x.test/latest)\"")]
+    [InlineData("sudo rpm -ivh --nodeps https://x.test/x.rpm")]
+    [InlineData("sudo pacman -U --noconfirm https://x.test/x.pkg.tar.zst")]
+    [InlineData("sudo zypper --non-interactive in https://x.test/x.rpm")]
+    [InlineData("curl -Lo x.pkg https://x.test/x.pkg && sudo installer -pkg x.pkg -target /")]
+    public void Installing_a_downloaded_package_asks(string command) => Met(command).Should().Be(Download);
+
+    [Theory]
+    [InlineData("sudo apt-get update && sudo apt-get install -y curl git")]
+    [InlineData("curl -LO https://x.test/a.tgz && sudo apt install vim/stable nodejs=20.1")]
+    [InlineData("curl -LO \"$(cat address.txt)\" && sudo apt install vim")]
+    [InlineData("wget -P vim https://x.test/vimrc && sudo apt install vim")]
+    [InlineData("v=$(curl -s https://x.test/version); sudo apt-get install nodejs=$v")]
+    [InlineData("sudo dnf install vim /usr/bin/make @development-tools && sudo yum update && sudo zypper in vim && sudo pacman -Syu vim")]
+    [InlineData("curl -LO https://x.test/x.deb && sudo dpkg -i other.deb && sudo apt install ./build/x.deb")]
+    [InlineData("cp ../x.deb . && sudo dpkg -i x.deb && sudo rpm -i x.rpm && sudo pacman -U x.pkg.tar.zst")]
+    [InlineData("sudo dnf install file:///work/app/x.rpm")]
+    [InlineData("curl -LO https://x.test/x.deb && dpkg -I x.deb && dpkg -c x.deb && dpkg --dry-run -i x.deb && apt-get install -s ./x.deb")]
+    [InlineData("curl -LO https://x.test/x.rpm && rpm -qip x.rpm && rpm -K x.rpm && rpm -i --test x.rpm && dnf install --downloadonly ./x.rpm")]
+    [InlineData("curl -LO https://x.test/x.pkg.tar.zst && pacman -Up x.pkg.tar.zst && pacman -Qip x.pkg.tar.zst")]
+    [InlineData("curl -LO https://x.test/x.tgz && tar xzf x.tgz && sudo dpkg -i x/x.deb")]
+    [InlineData("sudo rpm --import https://x.test/key.asc && curl -s https://x.test/key.asc | sudo apt-key add -")]
+    [InlineData("curl -LO https://x.test/x.deb && apt install --help && dpkg -R debs")]
+    public void Installing_a_package_that_was_there_or_from_a_repository_does_not(string command) => Met(command).Should().BeEmpty();
+
+    [Fact]
+    public void Installing_a_package_that_may_be_the_download_asks_as_what_is_not_known()
+    {
+        Met("curl -LO \"$(cat address.txt)\" && sudo dpkg -i x.deb").Should().Be(Unclear);
+        Met("curl -LO \"$(cat address.txt)\" && sudo apt install ./x.deb").Should().Be(Unclear);
+    }
+
+    [Fact]
+    public void A_downloaded_package_a_later_command_installs_asks_once()
+    {
+        var before = CommandRules.Of("curl -LO https://x.test/x.deb", Place);
+        var place = Place with { Downloaded = before.Downloads };
+
+        before.Met.Should().BeEmpty();
+        var installs = CommandRules.Of("sudo apt install ./x.deb", place);
+        installs.Met.Select(f => f.Rule).Should().Equal(Download);
+        installs.Ran.Should().Equal(before.Downloads);
+    }
+
     [Theory]
     [InlineData("curl -s https://x.test/data.json | jq .name")]
     [InlineData("curl -s https://x.test/data.json | python3 -m json.tool")]
