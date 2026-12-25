@@ -730,3 +730,6 @@ sends a message and shows the answer, then stops what it started and checks that
 development tools and nothing of the host's; of the host it reaches the model server alone. Each case sets up a folder, asks in a
 person's words and is judged by what is left behind and what the reply says. The cases stand in five levels, from a single command to a
 longer piece of work, and `--check` proves them with no model: each fails untouched and passes with a solution.
+
+`tools/forget-wish/forget_wish.py` measures how often the model tells whether a person asked for something to be forgotten, over a set
+labelled by hand; its `README.md` says how to run it.
