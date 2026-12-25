@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -70,10 +71,16 @@ internal sealed partial class ShellBook : IDisposable
             return;
 
         // A turn may have started a command by now, whose files are not an earlier harness's.
-        List<string> left;
+        ILookup<string, string> left;
         lock (_admit)
-            left = [.. Directory.EnumerateFiles(_folder, "*.json", SearchOption.AllDirectories).Where(path => !_running.ContainsKey(Path.GetFileNameWithoutExtension(path)))];
-        foreach (var path in left)
+            left = Directory.EnumerateFiles(_folder, "sh_*", SearchOption.AllDirectories)
+                .Where(path => !_running.ContainsKey(Path.GetFileName(path).Split('.')[0]))
+                .ToLookup(path => Path.GetExtension(path));
+        foreach (var path in left[".hiding"])
+            File.Delete(path);
+        HideWhatWasCutOff(left[".pid"]);
+
+        foreach (var path in left[".json"])
         {
             try
             {
@@ -90,6 +97,25 @@ internal sealed partial class ShellBook : IDisposable
         var before = DateTime.UtcNow - _options.KeepOutput;
         foreach (var old in new DirectoryInfo(_folder).EnumerateFiles("*.log", SearchOption.AllDirectories).Where(f => f.LastWriteTimeUtc < before))
             old.Delete();
+    }
+
+    // A command the harness's end cut off has its process id beside its output still, and that output may hold a value the command wrote.
+    private void HideWhatWasCutOff(IEnumerable<string> processes)
+    {
+        var secrets = _secrets.Refresh();
+        foreach (var path in processes)
+        {
+            try
+            {
+                if (Path.ChangeExtension(path, ".log") is var output && File.Exists(output))
+                    ShellOutput.Hide(output, secrets);
+                File.Delete(path);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _logger.LogWarning(ex, "What a command that was cut off had printed could not be read: {Path}", path);
+            }
+        }
     }
 
     /// <summary>What is hidden from what the conversations' commands print and the file tools read.</summary>
@@ -131,6 +157,7 @@ internal sealed partial class ShellBook : IDisposable
         var id = "sh_" + Guid.NewGuid().ToString("N")[..8];
         var directory = DirectoryOf(scope, out var gone);
         _secrets.Refresh();
+        var marked = _secrets.Marked;
         Running running;
         lock (_admit)
         {
@@ -146,7 +173,7 @@ internal sealed partial class ShellBook : IDisposable
                         id, scope.Plugin, scope.Subject, scope.DisplayName, scope.ConversationId, scope.ProfileHash, scope.Zone, scope.Attended,
                         command, _clock.GetUtcNow()),
                     ShellProcess.Start(id, command, directory, Path.Combine(FolderOf(scope), id + ".log"), timeout, _options.MaxOutputBytes,
-                        _secrets.VariablesFor(command, directory), () => _secrets.Current));
+                        _secrets.VariablesFor(command, directory), _secrets));
             }
             catch (Exception ex)
             {
@@ -167,12 +194,19 @@ internal sealed partial class ShellBook : IDisposable
             using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             var moves = Task.Delay(_options.ForegroundWait, waiting.Token);
             var told = "";
+            var next = TimeSpan.FromSeconds(1);
             while (!ended.IsCompleted && !moves.IsCompleted)
             {
-                await Task.WhenAny(ended, moves, Task.Delay(TimeSpan.FromSeconds(1), waiting.Token));
+                await Task.WhenAny(ended, moves, Task.Delay(next, waiting.Token));
                 cancellationToken.ThrowIfCancellationRequested();
-                if (!ended.IsCompleted && running.Process.LastLine is { Length: > 0 } line && line != told)
+                if (ended.IsCompleted || running.Process.LastLine(_secrets.Current) == told)
+                    continue;
+
+                // The command may have written the value it prints. Where reading the files again takes long, a line is told more seldom.
+                var began = Stopwatch.GetTimestamp();
+                if (running.Process.LastLine(_secrets.Refresh()) is { Length: > 0 } line && line != told)
                     session.Progress(told = line);
+                next = TimeSpan.FromSeconds(Math.Max(1, 20 * Stopwatch.GetElapsedTime(began).TotalSeconds));
             }
             await waiting.CancelAsync();
         }
@@ -195,6 +229,8 @@ internal sealed partial class ShellBook : IDisposable
         var (end, code) = await ended;
         var state = running.Process.TakeState();
         var result = ResultOf(running, end, code, state?.Pipe);
+        if (_secrets.Marked.Except(marked).ToList() is { Count: > 0 } written)
+            result = result with { Text = $"{result.Text}\n{ShellTool.Marked(written)}" };
         var now = state?.Directory ?? directory;
         if (now != directory || gone is not null)
         {

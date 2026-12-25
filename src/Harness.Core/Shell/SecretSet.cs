@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Numerics;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -7,7 +8,7 @@ namespace TheKrystalShip.Harness.Shell;
 /// <summary>
 /// The values hidden from what the assistant reads, and the marks that stand in their places: <c>[secret STRIPE_KEY]</c>. A
 /// value is found whole, exactly as it is written, wherever it stands; one that was encoded, or cut by the command itself,
-/// is not.
+/// is not. Of values that overlap in a text no part of any is left.
 /// </summary>
 internal sealed partial class SecretSet
 {
@@ -23,7 +24,7 @@ internal sealed partial class SecretSet
     /// <param name="values">Each value with the name its mark says. Of two with one value the first names it.</param>
     public SecretSet(IEnumerable<(string Name, string Value)> values)
     {
-        var kept = values.SelectMany(v => Lines(v.Value).Select(line => (v.Name, Value: line)))
+        var kept = values.SelectMany(v => Texts(v.Value).Select(text => (v.Name, Value: text)))
             .DistinctBy(v => v.Value, StringComparer.Ordinal)
             .OrderByDescending(v => v.Value.Length)
             .ToList();
@@ -42,45 +43,86 @@ internal sealed partial class SecretSet
     public static IReadOnlyList<string> MarksIn(string text) =>
         [.. AMark().Matches(text).Select(m => m.Groups[1].Value).Distinct(StringComparer.Ordinal)];
 
+    /// <summary>
+    /// Where <paramref name="text"/> may be cut near <paramref name="at"/> without leaving a part of a mark: there, or at the
+    /// <paramref name="end"/> or the start of the mark it falls in.
+    /// </summary>
+    public static int Beside(string text, int at, bool end)
+    {
+        foreach (var mark in AMark().EnumerateMatches(text))
+        {
+            if (mark.Index >= at)
+                break;
+            if (mark.Index + mark.Length > at)
+                return end ? mark.Index + mark.Length : mark.Index;
+        }
+
+        return at;
+    }
+
     /// <summary><paramref name="text"/>, a whole one, with a mark in the place of each hidden value.</summary>
     public string Hide(string text)
     {
         if (IsEmpty || !_text.MayHold(text))
             return text;
         var hidden = new ArrayBufferWriter<char>(text.Length);
-        _text.Hide(text, hidden, more: false, cutShort: false);
+        var covered = default(Covered<char>);
+        _text.Hide(text, hidden, ref covered, more: false, cutShort: false);
         return hidden.WrittenSpan.SequenceEqual(text) ? text : new string(hidden.WrittenSpan);
     }
 
     /// <summary>
     /// Writes <paramref name="piece"/> of a longer text to <paramref name="hidden"/> with the marks in place, and answers how many
     /// of its last bytes it kept back: they may be the start of a value whose rest is still to come, so they go in front of the
-    /// next piece. The <paramref name="last"/> piece keeps nothing back, and hides a value the text's end cut short, once half of
-    /// it stands there.
+    /// next piece, and <paramref name="covered"/> says what of them a mark stands for already. The <paramref name="last"/> piece keeps
+    /// nothing back, and hides a value the text's end cut short, once <see cref="LeastLength"/> of it stands there.
     /// </summary>
-    public int Hide(ReadOnlySpan<byte> piece, IBufferWriter<byte> hidden, bool last) => _bytes.Hide(piece, hidden, more: !last, cutShort: last);
+    public int Hide(ReadOnlySpan<byte> piece, IBufferWriter<byte> hidden, ref Covered<byte> covered, bool last) =>
+        _bytes.Hide(piece, hidden, ref covered, more: !last, cutShort: last);
 
-    // A value over several lines, as a key's is, is hidden line by line: read numbers lines, and a command may show some of
-    // them. What opens and closes such a key is the same in every one.
-    private static IEnumerable<string> Lines(string value) =>
-        value.Split('\n').Select(l => l.TrimEnd('\r'))
-            .Where(l => l.Trim().Length >= LeastLength && !l.StartsWith("-----", StringComparison.Ordinal));
+    // The texts a value is found by. One over several lines, as a key's is, is hidden line by line: read numbers lines, and a command
+    // may show some of them. A program may make those lines of a value written on one, with "\n" or a blank for each line's end. What
+    // opens and closes such a key is the same in every one.
+    private static IEnumerable<string> Texts(string value) =>
+        value.Split('\n')
+            .SelectMany(line => (string[])[line, .. LineEnd().Split(line)])
+            .SelectMany(line => Armour().IsMatch(line) ? [line, .. Armour().Split(line).SelectMany(part => part.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))] : (string[])[line])
+            .Select(text => text.TrimEnd('\\').Trim())
+            .Where(text => text.Length >= LeastLength && Armour().Replace(text, "").Length > 0);
+
+    [GeneratedRegex(@"(?:\\r)?\\n|\\r")]
+    private static partial Regex LineEnd();
+
+    [GeneratedRegex(@"-----(?:BEGIN|END) [^\n-]+-----")]
+    private static partial Regex Armour();
 
     [GeneratedRegex(@"\[secret ([A-Za-z_][A-Za-z0-9_.-]*)\]")]
     private static partial Regex AMark();
 
+    /// <summary>How much of the start of a text a mark already written stands for, and which.</summary>
+    internal readonly record struct Covered<T>(int Length, T[]? Mark);
+
     /// <summary>The values in one unit of text, characters or bytes, longest first.</summary>
     private sealed class Patterns<T>
-        where T : unmanaged, IEquatable<T>
+        where T : unmanaged, IBinaryInteger<T>
     {
         private readonly (T[] Value, T[] Mark)[] _values;
         private readonly SearchValues<T>? _starts;
+
+        // The values by their first two units, and which such pairs there are: at most places of a text no value is compared at all.
+        private readonly Dictionary<int, int[]> _byPair;
+        private readonly ulong[] _pairs = new ulong[(ushort.MaxValue + 1) / 64];
 
         public Patterns((T[] Value, T[] Mark)[] values, Func<T[], SearchValues<T>> search)
         {
             _values = values;
             _starts = values.Length == 0 ? null : search([.. values.Select(v => v.Value[0]).Distinct()]);
+            _byPair = Enumerable.Range(0, values.Length).GroupBy(i => Pair(values[i].Value[0], values[i].Value[1])).ToDictionary(g => g.Key, g => g.ToArray());
+            foreach (var pair in _byPair.Keys)
+                _pairs[pair / 64] |= 1UL << (pair % 64);
         }
+
+        private static int Pair(T first, T second) => ((int.CreateTruncating(first) << 8) ^ int.CreateTruncating(second)) & ushort.MaxValue;
 
         public bool IsEmpty => _values.Length == 0;
 
@@ -92,11 +134,13 @@ internal sealed partial class SecretSet
             return false;
         }
 
-        public int Hide(ReadOnlySpan<T> text, IBufferWriter<T> hidden, bool more, bool cutShort)
+        public int Hide(ReadOnlySpan<T> text, IBufferWriter<T> hidden, ref Covered<T> covered, bool more, bool cutShort)
         {
-            var from = 0;
-            var at = 0;
-            while (_starts is not null && at < text.Length)
+            // Up to here the text is written, or a mark that is stands for it.
+            var settled = covered.Length;
+            var mark = covered.Mark;
+            covered = default;
+            for (var at = 0; _starts is not null && at < text.Length; at++)
             {
                 var next = text[at..].IndexOfAny(_starts);
                 if (next < 0)
@@ -104,45 +148,59 @@ internal sealed partial class SecretSet
 
                 at += next;
                 var rest = text[at..];
-                var match = -1;
-                var cut = -1;
-                for (var i = 0; i < _values.Length && match < 0; i++)
-                {
-                    var value = _values[i].Value.AsSpan();
-                    if (rest.StartsWith(value))
-                        match = i;
-                    else if (cut < 0 && rest.Length < value.Length && value.StartsWith(rest))
-                        cut = i;
-                }
-
+                var (match, cut) = StartOf(rest);
                 // A longer value may still be coming, whatever shorter one already stands here.
                 if (cut >= 0 && more)
                 {
-                    hidden.Write(text[from..at]);
+                    if (at > settled)
+                        hidden.Write(text[settled..at]);
+                    covered = new Covered<T>(Math.Max(0, settled - at), mark);
                     return rest.Length;
                 }
 
-                if (cutShort && match < 0 && cut >= 0 && rest.Length >= Math.Max(LeastLength, _values[cut].Value.Length / 2))
-                {
-                    hidden.Write(text[from..at]);
-                    hidden.Write(_values[cut].Mark);
-                    return 0;
-                }
-
-                if (match < 0)
-                {
-                    at++;
+                var end = match < 0 ? 0 : at + _values[match].Value.Length;
+                if (cut >= 0 && cutShort && rest.Length >= LeastLength && end < text.Length)
+                    (match, end) = (cut, text.Length);
+                if (end <= settled)
                     continue;
-                }
 
-                hidden.Write(text[from..at]);
-                hidden.Write(_values[match].Mark);
-                at += _values[match].Value.Length;
-                from = at;
+                if (at >= settled)
+                    hidden.Write(text[settled..at]);
+                if (at >= settled || !_values[match].Mark.AsSpan().SequenceEqual(mark))
+                    hidden.Write(mark = _values[match].Mark);
+                settled = end;
             }
 
-            hidden.Write(text[from..]);
+            if (settled < text.Length)
+                hidden.Write(text[settled..]);
             return 0;
+        }
+
+        // The longest value that stands at the start of the text, and one the text ends within; -1 for none.
+        private (int Match, int Cut) StartOf(ReadOnlySpan<T> text)
+        {
+            var (match, cut) = (-1, -1);
+            if (text.Length == 1)
+            {
+                for (var i = 0; i < _values.Length && cut < 0; i++)
+                    if (_values[i].Value[0] == text[0])
+                        cut = i;
+                return (match, cut);
+            }
+
+            var pair = Pair(text[0], text[1]);
+            if ((_pairs[pair / 64] & (1UL << (pair % 64))) == 0)
+                return (match, cut);
+            foreach (var i in _byPair[pair])
+            {
+                var value = _values[i].Value.AsSpan();
+                if (text.StartsWith(value))
+                    return (i, cut);
+                if (cut < 0 && text.Length < value.Length && value.StartsWith(text))
+                    cut = i;
+            }
+
+            return (match, cut);
         }
     }
 }
@@ -155,6 +213,7 @@ internal sealed partial class SecretSet
 internal sealed class SecretStream(Func<SecretSet> secrets)
 {
     private byte[] _kept = [];
+    private SecretSet.Covered<byte> _covered;
 
     /// <summary>What may be shown now of <paramref name="piece"/> and of what waited before it.</summary>
     public byte[] Take(ReadOnlySpan<byte> piece) => Hide(piece, last: false);
@@ -168,7 +227,7 @@ internal sealed class SecretStream(Func<SecretSet> secrets)
         if (whole.Length == 0)
             return whole;
         var hidden = new ArrayBufferWriter<byte>(whole.Length);
-        _kept = secrets().Hide(whole, hidden, last) is var waits and > 0 ? whole[^waits..] : [];
+        _kept = secrets().Hide(whole, hidden, ref _covered, last) is var waits and > 0 ? whole[^waits..] : [];
         return hidden.WrittenSpan.ToArray();
     }
 }

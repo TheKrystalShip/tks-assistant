@@ -29,17 +29,23 @@ internal sealed partial class ShellProcess
     private static readonly TimeSpan Grace = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan Drain = TimeSpan.FromMilliseconds(200);
 
+    // How much of its output's end is kept for the line that is shown while it runs.
+    private const int MostOfTheEnd = 2048;
+
     private readonly Process _process;
     private readonly CancellationTokenSource _stop = new();
     private readonly long _started = Stopwatch.GetTimestamp();
     private readonly long _maxBytes;
-    private readonly Func<SecretSet> _secrets;
+    private readonly ShellSecrets? _secrets;
+    private readonly SecretSet? _began;
+    private readonly Lock _ending = new();
+    private byte[] _end = [];
     private volatile bool _flooded;
-    private volatile string _last = "";
 
-    private ShellProcess(Process process, string id, string output, TimeSpan timeout, long maxBytes, Func<SecretSet> secrets)
+    private ShellProcess(Process process, string id, string output, TimeSpan timeout, long maxBytes, ShellSecrets? secrets)
     {
         _secrets = secrets;
+        _began = secrets?.Current;
         _mark = Encoding.UTF8.GetBytes($"{Mark}={id}\0");
         _process = process;
         _maxBytes = maxBytes;
@@ -50,8 +56,14 @@ internal sealed partial class ShellProcess
     /// <summary>The file its output is written to.</summary>
     public string Output { get; }
 
-    /// <summary>The last line it printed.</summary>
-    public string LastLine => _last;
+    /// <summary>The last line it printed, short enough for a progress line, the values of <paramref name="secrets"/> marked.</summary>
+    public string LastLine(SecretSet secrets)
+    {
+        byte[] end;
+        lock (_ending)
+            end = _end;
+        return ShellOutput.LastLineOf(end, secrets);
+    }
 
     /// <summary>Completes once the command and everything it started has ended and its output is written.</summary>
     public Task<(ShellEnd End, int ExitCode)> Ended { get; }
@@ -119,7 +131,7 @@ internal sealed partial class ShellProcess
     /// <exception cref="Exception">The process could not be started.</exception>
     public static ShellProcess Start(
         string id, string command, string directory, string output, TimeSpan timeout, long maxBytes,
-        IReadOnlyDictionary<string, string>? variables = null, Func<SecretSet>? secrets = null)
+        IReadOnlyDictionary<string, string>? variables = null, ShellSecrets? secrets = null)
     {
         var start = new ProcessStartInfo("env")
         {
@@ -161,7 +173,7 @@ internal sealed partial class ShellProcess
 
         var process = Process.Start(start) ?? throw new InvalidOperationException("bash did not start.");
         process.StandardInput.Close();
-        return new ShellProcess(process, id, output, timeout, maxBytes, secrets ?? (() => SecretSet.Empty));
+        return new ShellProcess(process, id, output, timeout, maxBytes, secrets);
     }
 
     /// <summary>Ends the command and everything it started.</summary>
@@ -199,11 +211,26 @@ internal sealed partial class ShellProcess
         await _process.WaitForExitAsync(CancellationToken.None);
         // A process of another account may hold the pipe open for good, so the wait is bounded.
         await Task.WhenAny(pump, Task.Delay(Grace));
-        Tidy();
         var code = _process.ExitCode;
         _process.Dispose();
         await Task.WhenAny(pump, Task.Delay(Grace));
+        HideWritten();
+        Tidy();
         return (end, code);
+    }
+
+    // A value the command itself wrote into the project is known by now, and was not when it was printed.
+    private void HideWritten()
+    {
+        try
+        {
+            if (_secrets?.Refresh() is { } now && !ReferenceEquals(now, _began))
+                ShellOutput.Hide(Output, now);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Erased with its conversation, or the disk is full: what is read of it is hidden as it is read.
+        }
     }
 
     private async Task PumpAsync()
@@ -211,7 +238,7 @@ internal sealed partial class ShellProcess
         try
         {
             await using var file = new FileStream(Output, FileMode.Create, FileAccess.Write, FileShare.ReadWrite);
-            var hiding = new SecretStream(_secrets);
+            var hiding = new SecretStream(() => _secrets?.Recent ?? SecretSet.Empty);
             try
             {
                 var buffer = new byte[16 * 1024];
@@ -248,8 +275,9 @@ internal sealed partial class ShellProcess
             return;
         await file.WriteAsync(text);
         await file.FlushAsync();
-        if (ShellOutput.LastLineOf(text, _secrets()) is { Length: > 0 } line)
-            _last = line;
+        // A line may come in pieces, so the last line with anything on it is looked for in more than the last of them.
+        lock (_ending)
+            _end = [.. _end[^Math.Min(_end.Length, MostOfTheEnd)..], .. text.AsSpan(Math.Max(0, text.Length - MostOfTheEnd))];
     }
 
     private const int SigKill = 9;

@@ -106,9 +106,9 @@ public class SecretTests
     public void Wherever_a_text_is_cut_into_pieces_its_values_are_hidden_as_in_the_whole()
     {
         var secrets = new SecretSet([("SHOP_KEY", Key), ("LONGER", Key + "-and-more"), ("ACCENTED", "contraseña-inventada-ñ")]);
-        var text = Encoding.UTF8.GetBytes($"in{Key}inv {Key}-and-more contraseña-inventada-ñ {Key}-and-");
+        var text = Encoding.UTF8.GetBytes($"in{Key}inv {Key}-and-more contraseña-inventada-ñ {Key}-and-\n");
         var whole = secrets.Hide(Encoding.UTF8.GetString(text));
-        whole.Should().Be($"in{Mark}inv [secret LONGER] [secret ACCENTED] {Mark}-and-");
+        whole.Should().Be($"in{Mark}inv [secret LONGER] [secret ACCENTED] {Mark}-and-\n");
 
         for (var cut = 0; cut <= text.Length; cut++)
             In(text[..cut], text[cut..]).Should().Be(whole, "cut at {0}", cut);
@@ -139,6 +139,47 @@ public class SecretTests
         end.Should().Be("in");
         Shown("it is " + Key[..^3], out end).Should().Be("it is ");
         end.Should().Be(Mark);
+        Shown("it is " + Key[..SecretSet.LeastLength], out end).Should().Be("it is ");
+        end.Should().Be(Mark, "no more of a value is shown than one that is too short to be hidden has");
+        Shown("it is " + Key[..(SecretSet.LeastLength - 1)], out end).Should().Be("it is ");
+        end.Should().Be(Key[..(SecretSet.LeastLength - 1)]);
+    }
+
+    [Theory]
+    [InlineData("alpha-1111-beta-2222-gammadelta", "[secret A][secret B]")]
+    [InlineData("alpha-1111-beta-2222-gammadelta-3333-eps", "[secret A][secret B][secret C]")]
+    [InlineData("alpha-1111-beta alpha-1111-beta", "[secret A] [secret A]")]
+    [InlineData("alpha-1111-betaalpha-1111-beta", "[secret A][secret A]")]
+    [InlineData("xyxyxyxyxyxyxyx", "[secret D]x")]
+    [InlineData("alpha-1111-bet beta-2222-gammadelt", "alpha-1111-bet beta-2222-gammadelt")]
+    public void Of_values_that_overlap_in_a_text_no_part_is_left_wherever_it_is_cut(string text, string shown)
+    {
+        var secrets = new SecretSet([("A", "alpha-1111-beta"), ("B", "beta-2222-gammadelta"), ("C", "delta-3333-eps"), ("D", "xyxyxyxy")]);
+        text += "\n";
+
+        secrets.Hide(text).Should().Be(shown + "\n");
+        for (var one = 0; one <= text.Length; one++)
+            for (var other = one; other <= text.Length; other++)
+            {
+                var stream = new SecretStream(() => secrets);
+                string.Concat(new[] { text[..one], text[one..other], text[other..] }.Select(p => Encoding.UTF8.GetString(stream.Take(Encoding.UTF8.GetBytes(p)))))
+                    .Should().Be(shown + "\n", "cut at {0} and {1}", one, other);
+            }
+    }
+
+    [Fact]
+    public void Of_two_values_the_longer_is_hidden_where_the_text_ends_within_it()
+    {
+        var secrets = new SecretSet([("SITE", "https://hooks.example.test"), ("HOOK", "https://hooks.example.test/T00/invented2231")]);
+        string Shown(string text)
+        {
+            var stream = new SecretStream(() => secrets);
+            return Encoding.UTF8.GetString([.. stream.Take(Encoding.UTF8.GetBytes(text)), .. stream.End()]);
+        }
+
+        Shown("to https://hooks.example.test/T00/inven").Should().Be("to [secret HOOK]");
+        Shown("to https://hooks.example.test").Should().Be("to [secret SITE]");
+        Shown("to https://hooks.example.test/other").Should().Be("to [secret SITE]/other");
     }
 
     // ---- a project's .env ---------------------------------------------------------------------
@@ -152,12 +193,29 @@ public class SecretTests
     [InlineData("SHOP_KEY=invented#1234", "SHOP_KEY", "invented#1234")]
     [InlineData("#SHOP_KEY=invented-old-1234", "SHOP_KEY", "invented-old-1234")]
     [InlineData("SHOP_KEY=\"never closed", "SHOP_KEY", "\"never closed")]
+    [InlineData("SHOP_KEY=invented-1234\t# the test one", "SHOP_KEY", "invented-1234")]
+    [InlineData("SHOP_KEY=invented-1234;", "SHOP_KEY", "invented-1234")]
+    [InlineData("SHOP_KEY=invented-1234 ; # the test one", "SHOP_KEY", "invented-1234")]
+    [InlineData("export SHOP_KEY=invented-1234; export B=1", "SHOP_KEY", "invented-1234")]
+    [InlineData("export SHOP_KEY=invented-1234 B=1", "SHOP_KEY", "invented-1234")]
+    [InlineData("SHOP_KEY=invented one=1234", "SHOP_KEY", "invented one=1234")]
+    [InlineData("SHOP_KEY=Server=x;Password=invented-1234", "SHOP_KEY", "Server=x;Password=invented-1234")]
+    [InlineData("#export SHOP_KEY=invented-1234; export B=1", "SHOP_KEY", "invented-1234")]
     public void A_variable_is_read_as_a_program_that_loads_the_file_reads_it(string text, string name, string value)
     {
         var read = EnvFile.Read("\n# a remark\n" + text.Replace("\n", "\r\n", StringComparison.Ordinal));
 
         read[0].Should().Match<EnvVariable>(v => v.Name == name && v.Value == value);
     }
+
+    [Theory]
+    [InlineData("export A=one-1; export B=two-2; export C=three-3", "A=one-1 B=two-2 C=three-3")]
+    [InlineData("export A='one 1' B=\"two 2\"\nC=three", "A=one 1 B=two 2 C=three")]
+    [InlineData("A=\"one\"; B=two;\nC=three", "A=one B=two C=three")]
+    [InlineData("A=one B=two", "A=one B=two B=two")]
+    [InlineData("OPTIONS=--size=4096 --other=x\nB=two", "OPTIONS=--size=4096 --other=x B=two")]
+    public void Several_on_one_line_are_each_read(string text, string set) =>
+        string.Join(' ', EnvFile.Read(text).Where(v => !v.Unset).Select(v => $"{v.Name}={v.Value}")).Should().Be(set);
 
     [Fact]
     public void What_is_no_assignment_sets_nothing()
@@ -268,6 +326,88 @@ public class SecretTests
         var frames = await TurnAsync(fx, hash, (ShellTool.Name, Args("printf 'SHOP_KEY=invented-%s\\n' 77aa88bb99 | tee .env")));
 
         Results(frames).Single().Should().Contain($"SHOP_KEY={Mark}").And.NotContain("invented-77aa88bb99");
+        HoldsNowhere("invented-77aa88bb99", fx, frames);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(",\"background\":true")]
+    public async Task A_value_a_command_wrote_is_in_neither_the_line_shown_while_it_runs_nor_the_file_it_leaves(string background)
+    {
+        var project = Project();
+        await using var fx = new HarnessFixture(Settings(project));
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        fx.Scheduler.Enqueue(
+            Steps.Call((ShellTool.Name, Args(
+                "printf 'SHOP_KEY=invented-%s\\n' 77aa88bb99 > .env; cat .env; until [ -e go ]; do sleep 0.01; done", background))),
+            Steps.Say("Done."));
+
+        await using var stream = await fx.OpenTurnAsync(hash);
+        List<Frame> frames = [];
+        if (background.Length == 0)
+        {
+            var (shown, before) = await stream.UntilAsync(FrameTypes.ToolProgress);
+            shown.Str("text").Should().Be($"SHOP_KEY={Mark}");
+            frames = [.. before, shown];
+        }
+
+        await File.WriteAllTextAsync(Path.Combine(project, "go"), "");
+        frames.AddRange(await stream.ReadToEndAsync());
+        if (background.Length > 0)
+        {
+            var harness = fx.Services.GetRequiredService<LocalHarness>();
+            await Eventually.Holds(() => harness.InboxOf("kgsm", Una, "c1").Inputs.Count == 1, "the end is told");
+            harness.InboxOf("kgsm", Una, "c1").Inputs.Single().Text.Should().Contain($"SHOP_KEY={Mark}");
+        }
+
+        var output = Directory.EnumerateFiles(fx.Root, "sh_*.log", SearchOption.AllDirectories).Single();
+        Encoding.UTF8.GetString(ReadShared(output)).Should().Be($"SHOP_KEY={Mark}\n");
+        HoldsNowhere("invented-77aa88bb99", fx, frames);
+    }
+
+    [Fact]
+    public async Task What_a_command_an_earlier_harness_s_end_cut_off_had_printed_is_hidden_in_its_file()
+    {
+        await using var fx = new HarnessFixture(Settings(Project((".env", $"SHOP_KEY={Key}\n"))));
+        var folder = Directory.CreateDirectory(Path.Combine(fx.Root, "shell", "of-c1")).FullName;
+        var output = Path.Combine(folder, "sh_1.log");
+        await File.WriteAllTextAsync(output, $"it is {Key}\n");
+        await File.WriteAllTextAsync(Path.Combine(folder, "sh_1.pid"), "1\n");
+
+        fx.Services.GetRequiredService<LocalHarness>().RecoverCommands();
+
+        (await File.ReadAllTextAsync(output)).Should().Be($"it is {Mark}\n");
+        Directory.EnumerateFiles(folder).Should().Equal(output);
+    }
+
+    [Fact]
+    public async Task A_mark_a_command_copied_into_the_file_is_told_of_with_its_result()
+    {
+        var project = Project((".env", $"SHOP_KEY={Key}\n"));
+        await using var fx = new HarnessFixture(Settings(project));
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+
+        await TurnAsync(fx, hash, (ShellTool.Name, Args("cat .env")));
+        var output = Directory.EnumerateFiles(fx.Root, "sh_*.log", SearchOption.AllDirectories).Single();
+        var results = Results(await TurnAsync(fx, hash, (ShellTool.Name, Args($"cp {output} .env")), (ShellTool.Name, Args("cat .env"))));
+
+        results[0].Should().Contain($"{Path.Combine(project, ".env")} now holds a mark, not a value, for SHOP_KEY: it was copied from text in which the value is hidden.");
+        results[1].Should().Contain($"SHOP_KEY={Mark}").And.NotContain("now holds a mark", "it is told once");
+    }
+
+    [Fact]
+    public void Where_a_long_output_is_shortened_no_mark_is_cut_in_two()
+    {
+        var path = Path.Combine(Project(), "output.log");
+        var secrets = new SecretSet([("SHOP_KEY", Key)]);
+        for (var before = 80; before < 130; before++)
+        {
+            File.WriteAllText(path, new string('a', before) + Key + new string('b', 400) + Key + new string('c', before));
+
+            var shown = ShellOutput.Read(path, 200, secrets);
+
+            shown.Replace(Mark, "", StringComparison.Ordinal).Should().NotContainAny("[se", "KEY", "SHOP", "ret ");
+        }
     }
 
     // ---- what read and grep give --------------------------------------------------------------
@@ -340,8 +480,8 @@ public class SecretTests
     [Fact]
     public async Task An_ordinary_word_is_no_secret_and_a_longer_value_that_holds_one_is()
     {
-        string[] words = ["localhost", "127.0.0.1", "development", "production", "postgres", "postgresql", "information"];
-        ShellSecrets.Ordinary.Should().BeEquivalentTo(words);
+        string[] words = ["localhost", "127.0.0.1", "development", "production", "postgres", "postgresql", "information", "password"];
+        PlainValues.Words.Should().BeEquivalentTo(words);
         var project = Project((".env", string.Concat(words.Select((w, i) => $"W{i}={w}\n")) + "UPPER=Production\nLONGER=production-invented-3\n"));
         await using var fx = new HarnessFixture(Settings(project));
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
@@ -350,9 +490,9 @@ public class SecretTests
             .Should().Contain(string.Concat(words.Select((w, i) => $"W{i}={w}\n")) + "UPPER=Production\nLONGER=[secret LONGER]\n");
     }
 
-    private const string Region = "eu-west-invented";
-    private const string EnvWithRegion = $"REGION={Region}\nSHOP_KEY={Key}\n";
-    private const string ExampleWithRegion = "REGION=eu-west-invented\nSHOP_KEY=your-key-here\n";
+    private const string Bucket = "invented-shop-files";
+    private const string EnvWithBucket = $"BUCKET={Bucket}\nSHOP_KEY={Key}\n";
+    private const string ExampleWithBucket = "BUCKET=invented-shop-files\nSHOP_KEY=your-key-here\n";
 
     // What a command that prints the project's .env file shows.
     private static async Task<string> EnvAsReadAsync(string project)
@@ -366,26 +506,38 @@ public class SecretTests
     [InlineData("shop")]
     public async Task What_the_last_commit_s_example_shows_under_the_same_name_is_no_secret(string folder)
     {
-        var project = Project((Path.Combine(folder, ".env.example"), ExampleWithRegion), (Path.Combine(folder, ".env"), $"{EnvWithRegion}OTHER={Region}-2\n"));
+        var project = Project((Path.Combine(folder, ".env.example"), ExampleWithBucket), (Path.Combine(folder, ".env"), $"{EnvWithBucket}OTHER={Bucket}-2\n"));
         Commit(project, Path.Combine(folder, ".env.example"));
 
         // A project may be one folder of a larger repository.
-        (await EnvAsReadAsync(Path.Combine(project, folder))).Should().Contain($"REGION={Region}\nSHOP_KEY={Mark}\nOTHER=[secret OTHER]\n");
+        (await EnvAsReadAsync(Path.Combine(project, folder))).Should().Contain($"BUCKET={Bucket}\nSHOP_KEY={Mark}\nOTHER=[secret OTHER]\n");
+    }
+
+    [Fact]
+    public async Task What_it_shows_inside_an_address_is_no_secret_either()
+    {
+        const string address = "STORE=postgres://app:your-password@db/app\n";
+        var project = Project((".env.example", address), (".env", $"{address}OTHER=postgres://app:my-password@db/app\n"), ("notes.txt", "your-password my-password\n"));
+        Commit(project, ".env.example");
+        await using var fx = new HarnessFixture(Settings(project));
+
+        Results(await TurnAsync(fx, await fx.RegisterAsync(Profiles.Kgsm()), (ShellTool.Name, Args("cat .env notes.txt")))).Single()
+            .Should().Contain($"{address}OTHER=[secret OTHER]\nyour-password [secret OTHER.password]\n");
     }
 
     [Fact]
     public async Task An_example_made_from_the_env_file_shows_no_key()
     {
-        var project = Project((".env.example", ExampleWithRegion), (".env", EnvWithRegion));
+        var project = Project((".env.example", ExampleWithBucket), (".env", EnvWithBucket));
         Commit(project, ".env.example");
         await using (var fx = new HarnessFixture(Settings(project)))
         {
             Results(await TurnAsync(fx, await fx.RegisterAsync(Profiles.Kgsm()), (ShellTool.Name, Args("cp .env .env.example; cat .env.example")))).Single()
-                .Should().Contain($"REGION={Region}\nSHOP_KEY={Mark}\n");
+                .Should().Contain($"BUCKET={Bucket}\nSHOP_KEY={Mark}\n");
         }
 
         // A harness that starts with the copy lying there.
-        (await EnvAsReadAsync(project)).Should().Contain($"REGION={Region}\nSHOP_KEY={Mark}\n");
+        (await EnvAsReadAsync(project)).Should().Contain($"BUCKET={Bucket}\nSHOP_KEY={Mark}\n");
     }
 
     [Theory]
@@ -394,13 +546,13 @@ public class SecretTests
     [InlineData("not in the commit")]
     public async Task An_example_no_commit_holds_exempts_nothing(string which)
     {
-        var project = Project((".env.example", ExampleWithRegion), (".env", EnvWithRegion), ("notes.txt", "notes\n"));
+        var project = Project((".env.example", ExampleWithBucket), (".env", EnvWithBucket), ("notes.txt", "notes\n"));
         if (which == "no commit")
             Git(project, "init", "-q");
         else if (which == "not in the commit")
             Commit(project, "notes.txt");
 
-        (await EnvAsReadAsync(project)).Should().Contain($"REGION=[secret REGION]\nSHOP_KEY={Mark}\n");
+        (await EnvAsReadAsync(project)).Should().Contain($"BUCKET=[secret BUCKET]\nSHOP_KEY={Mark}\n");
     }
 
     [Fact]
@@ -430,9 +582,9 @@ public class SecretTests
     [Fact]
     public void Reading_a_commit_runs_nothing_the_repository_s_settings_name()
     {
-        var project = Project((".env.example", ExampleWithRegion));
+        var project = Project((".env.example", ExampleWithBucket));
         Commit(project, ".env.example");
-        GitHead.Text(Path.Combine(project, ".env.example"), 1000, TimeSpan.FromMinutes(1)).Should().Be(ExampleWithRegion);
+        GitHead.Text(Path.Combine(project, ".env.example"), 1000, TimeSpan.FromMinutes(1)).Should().Be(ExampleWithBucket);
         GitHead.Text(Path.Combine(project, ".env.example"), 10, TimeSpan.FromMinutes(1)).Should().BeNull("it is longer");
 
         // The file's object is missing and promised by a remote that is reached with a command of the repository's own.
@@ -584,6 +736,8 @@ public class SecretTests
         var frames = await stream.ReadToEndAsync();
 
         frames.Should().NotContain(f => f.Data.GetRawText().Contains("milk 300 ml"));
+        world.Harness.Scheduler.Requests.SelectMany(r => r.Messages).Should().NotContain(m => m.Content.Contains("milk 300 ml"));
+        (await client.GetStringAsync(HarnessRoutes.Conversation(McpWorld.Subject, "c1"))).Should().Contain("[secret MILK]").And.NotContain("milk 300 ml");
         world.Recipes.Notebook()["pancakes.md"].Text.Should().Be("# Pancakes\nflour 200 g\nmilk 300 ml\neggs 3\n");
         var held = (await client.GetFromJsonAsync(HarnessRoutes.Changes(McpWorld.Subject, "c1"), Json.HeldChanges))!.Changes.Single();
         await client.PostAsJsonAsync(

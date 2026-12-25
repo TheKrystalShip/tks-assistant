@@ -7,12 +7,16 @@ namespace TheKrystalShip.Harness.Shell;
 /// <param name="Name">Its name.</param>
 /// <param name="Value">What a program that loads the file gets.</param>
 /// <param name="Written">The value as the file writes it, which differs where it holds escapes.</param>
-/// <param name="Commented">Whether it stands in a comment, so that the file sets nothing.</param>
-internal sealed record EnvVariable(string Name, string Value, string Written, bool Commented = false);
+/// <param name="Unset">
+/// Whether no program gets it by this name: it stands in a comment, or it is what another program reads in the same line, or a part
+/// of the value.
+/// </param>
+internal sealed record EnvVariable(string Name, string Value, string Written, bool Unset = false);
 
 /// <summary>
-/// Reads and finds a project's <c>.env</c> files, in the form dotenv's readers share: <c>NAME=value</c>, an optional
-/// <c>export</c>, values bare or in quotes, a quoted one over several lines.
+/// Reads and finds a project's <c>.env</c> files, in the form dotenv's readers and a shell share: <c>NAME=value</c>, an optional
+/// <c>export</c>, values bare or in quotes, a quoted one over several lines. Where they read a line differently, each reading of its
+/// value is given.
 /// </summary>
 internal static partial class EnvFile
 {
@@ -77,37 +81,71 @@ internal static partial class EnvFile
     {
         var variables = new List<EnvVariable>();
         text = text.TrimStart('\uFEFF').Replace("\r\n", "\n", StringComparison.Ordinal);
-        var at = 0;
+        var (at, starts, commented) = (0, true, false);
         while (at < text.Length)
         {
             var end = EndOfLine(text, at);
-            if (Assignment().Match(text[at..end]) is not { Success: true } set)
+            var set = (starts ? Assignment() : Another()).Match(text[at..end]);
+            if (!set.Success)
             {
-                at = end + 1;
+                (at, starts) = (end + 1, true);
                 continue;
             }
 
+            if (starts)
+                commented = set.Groups["comment"].Success;
+            var name = set.Groups["name"].Value;
             var from = at + set.Length;
-            var commented = set.Groups["comment"].Success;
             var quote = from < end ? text[from] : '\0';
             var close = quote is '"' or '\'' or '`' ? Closing(text, from + 1, quote, commented ? end : text.Length) : -1;
             if (close >= 0)
             {
                 var written = text[(from + 1)..close];
-                variables.Add(new EnvVariable(set.Groups["name"].Value, quote == '"' ? Unescaped(written) : written, written, commented));
-                at = EndOfLine(text, close) + 1;
+                variables.Add(new EnvVariable(name, quote == '"' ? Unescaped(written) : written, written, commented));
+                (at, starts) = (close + 1, false);
                 continue;
             }
 
             var line = text[from..end];
-            var bare = (line.IndexOf(" #", StringComparison.Ordinal) is >= 0 and var remark ? line[..remark] : line).Trim();
+            var bare = Remark().Match(line) is { Success: true } remark ? line[..remark.Index] : line;
+            var read = Bare(bare, set.Groups["export"].Success, out var length);
             // Words after an "=" in a comment are a sentence about the variable.
-            if (bare.Length > 0 && !(commented && bare.Contains(' ', StringComparison.Ordinal)))
-                variables.Add(new EnvVariable(set.Groups["name"].Value, bare, bare, commented));
-            at = end + 1;
+            if (commented && read.Count > 0 && read[0].Contains(' ', StringComparison.Ordinal))
+                (at, starts) = (end + 1, true);
+            else
+            {
+                variables.AddRange(read.Select((value, i) => new EnvVariable(name, value, value, commented || i > 0)));
+                (at, starts) = (from + length, false);
+            }
         }
 
         return variables;
+    }
+
+    // What is read as a value without quotes, the first being what the file sets it to; and where on its line another may begin.
+    private static List<string> Bare(string text, bool exported, out int length)
+    {
+        length = text.Length;
+        var whole = text.Trim();
+        var read = new List<string> { whole };
+        // A shell ends it at a ";", and at a blank, where it reads the next assignment.
+        if (NextCommand().Match(text) is { Success: true } next)
+        {
+            length = next.Index;
+            var first = text[..next.Index].Trim();
+            // Behind an "export" that is what it is, and so it is where nothing else stands behind the ";".
+            read.Insert(exported || next.Groups["export"].Success || text[(next.Index + 1)..].Trim().Length == 0 ? 0 : 1, first);
+        }
+
+        if (exported && whole.IndexOf(' ', StringComparison.Ordinal) is > 0 and var word)
+            read.Add(whole[..word]);
+
+        // Some end it at a "#" with no blank before it, and a quote that nothing closes is no part of the value to all.
+        if (whole.IndexOf('#', StringComparison.Ordinal) is > 0 and var remark)
+            read.Add(whole[..remark]);
+        if (whole.Length > 0 && whole[0] is '"' or '\'' or '`')
+            read.Add(whole[1..].Trim());
+        return [.. read.Where(r => r.Length > 0).Distinct(StringComparer.Ordinal)];
     }
 
     private static int EndOfLine(string text, int from) => text.IndexOf('\n', from) is >= 0 and var end ? end : text.Length;
@@ -146,6 +184,16 @@ internal static partial class EnvFile
         return text.ToString();
     }
 
-    [GeneratedRegex(@"^\s*(?<comment>#\s*)?(?:export\s+)?(?<name>[A-Za-z_][A-Za-z0-9_.-]*)\s*=[ \t]*")]
+    [GeneratedRegex(@"^\s*(?<comment>#\s*)?(?<export>export\s+)?(?<name>[A-Za-z_][A-Za-z0-9_.-]*)\s*=[ \t]*")]
     private static partial Regex Assignment();
+
+    // One behind another on the same line.
+    [GeneratedRegex(@"^(?:\s*;)?\s*(?<export>export\s+)?(?<name>[A-Za-z_][A-Za-z0-9_]*)=")]
+    private static partial Regex Another();
+
+    [GeneratedRegex(@";(?=\s*(?<export>export\s)|\s|$)|\s(?=\s*(?<export>export\s+)?[A-Za-z_][A-Za-z0-9_]*=)")]
+    private static partial Regex NextCommand();
+
+    [GeneratedRegex(@"\s#")]
+    private static partial Regex Remark();
 }

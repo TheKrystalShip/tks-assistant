@@ -76,6 +76,12 @@ public static class ShellTool
             $"Output so far: {output}",
             $"To stop it, run: stop {id}");
 
+    /// <summary>What the model reads after a command that wrote marks into the project's <c>.env</c> files, where values belong.</summary>
+    public static string Marked(IReadOnlyList<(string File, string Name)> written) =>
+        string.Join('\n', written.GroupBy(w => w.File, w => w.Name).Select(f =>
+            $"{f.Key} now holds a mark, not a value, for {string.Join(" and ", f)}: it was copied from text in which the value is hidden. "
+            + "Put the line back as it was, or tell the user that the value must be entered again."));
+
     /// <summary>What opens a report, before the output.</summary>
     public static string Ended(string id) =>
         $"The background command {id} has ended. Tell the person the result, or continue the work it was for.";
