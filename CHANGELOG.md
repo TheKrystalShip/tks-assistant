@@ -3,6 +3,10 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 20.1.1, Harness.Native 15.2.1, Llm 40.0.1: a summary written ahead is written once
+
+- **A summary written ahead is written once while it still fits.** Near its budget a conversation had a new one written after every turn, and each made the next message wait until the model server had read the conversation again. What was said since the summary was written stands in full behind it.
+
 ## TheKrystalShip.Harness 20.1.0, Harness.Native 15.2.0, Llm 40.0.0: a conversation makes room once for many steps
 
 - **A long turn is cleared once for many steps:** a request over its budget is cleared down to `ClearToFraction` of it (60 percent). What was cleared stays out of later requests in the same words, over turns and restarts, until the next summary. `read` still opens it.
