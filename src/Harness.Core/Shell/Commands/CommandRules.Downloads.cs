@@ -56,12 +56,14 @@ internal sealed partial class CommandRules
         if (text.Contains(BashMarks.Fetched, StringComparison.Ordinal))
         {
             Downloads(path);
+            return;
         }
-        else if (!BashMarks.Unsure(path))
-        {
-            Note(path, text);
-            _made.Remove(path);
-        }
+
+        AddsSource(path);
+        if (BashMarks.Unsure(path))
+            return;
+        Note(path, text);
+        _made.Remove(path);
     }
 
     private void Note(string path, string text)
@@ -72,6 +74,7 @@ internal sealed partial class CommandRules
 
     private void Downloads(string path, bool perhaps = false)
     {
+        AddsSource(path);
         // What of its folder is not known may be any folder, and what of its name, anything there: "app-$V.sh" is a pattern. With neither
         // known there is nothing to keep.
         if (BashMarks.Unsure(path))
@@ -95,9 +98,10 @@ internal sealed partial class CommandRules
             _perhaps.Add(path);
         else
             _perhaps.Remove(path);
-
-        static string Sure(string name) => string.Concat(name.Select(c => BashMarks.Unsure(c.ToString()) ? BashMarks.Star : c));
     }
+
+    // A name with what is not known of it as a pattern.
+    private static string Sure(string name) => string.Concat(name.Select(c => BashMarks.Unsure(c.ToString()) ? BashMarks.Star : c));
 
     private string ContentOf(string file, Scope scope, string? input)
     {
@@ -169,12 +173,16 @@ internal sealed partial class CommandRules
     // What "cp", "mv", "install" and "ln" do to the files that are known.
     private void Moved(string name, List<string> args, Scope scope)
     {
-        string? into = null;
+        var (into, folders) = ((string?)null, false);
         var paths = Operands(args, MoveOptions, (option, value) =>
         {
             if (option is "-t" or "--target-directory")
                 into = value;
+            folders |= name == "install" && option is "-d" or "--directory";
         });
+        // "install -d" makes folders.
+        if (folders)
+            return;
         if (into is null && paths.Count == 1 && name == "ln")
             into = ".";
         if (into is not null)
@@ -199,6 +207,10 @@ internal sealed partial class CommandRules
         {
             var source = Resolved(from, scope);
             var there = Resolved($"{into}/{source[(source.LastIndexOf('/') + 1)..]}", scope);
+            // What lies in a folder is copied for "rsync x/ y" and "cp x/. y".
+            AddsSource(!folder ? target : from.EndsWith('/') || from.EndsWith("/.", StringComparison.Ordinal) ? $"{target}/{BashMarks.Star}" : there);
+            if (perhaps)
+                AddsSource(there);
             // What the target held is gone; what this command wrote to the source is in it now.
             foreach (var over in new[] { there, target }.Where(t => _files.GetValueOrDefault(t) is { } held && held != Fetched))
                 _files.Remove(over);

@@ -212,6 +212,7 @@ internal sealed partial class CommandRules
             return published;
 
         Disk(name, args, scope);
+        Sources(name, args, scope);
         if (Installers.TryGetValue(name, out var installer))
             Installs(installer, args, scope, input);
         switch (name)
