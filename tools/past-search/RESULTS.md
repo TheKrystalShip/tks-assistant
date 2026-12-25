@@ -34,8 +34,11 @@ takes twelve by words and twelve by meaning, so "twenty" is at most twenty: 12 t
 | D · E4B, may search again | 31 | 37 | 43 | 1 | 3 | 155 ms, 360 ms | 1,212, 5 (at most 3,447, 215) | 3,716 MiB |
 | D · E2B, may search again | 25 | 25 | 34 | 7 | 13 | 72 ms, 260 ms | 1,176, 2 | 2,044 MiB |
 
-**The times are of an RTX 3080 Ti**, the way there over ssh included, except the engine's own search, which ran on hotrod's processor. The times of B, C and D come after A's. The host's card is an RTX 3060, about half as
-fast, so **no figure here shows that a way keeps three seconds there**. The 12B read 3,466 tokens a second on the card it was measured on.
+**The times are of an RTX 3080 Ti**, the way there over ssh included, except the engine's own search, which ran on hotrod's processor. The times of B, C and D come after A's. The 12B read 3,466 tokens a second on that card.
+
+**On the host's own card, an RTX 3060,** the 12B reads ten in 0.79 s at the median and 0.89 s at the 95th percentile, 0.94 s at most, over the same 104 messages (`c-12b-10-host`). It put the right turn first 42 times and offered
+nothing wrongly. The question's embedding on the host's processor takes 47 ms and 69 ms. A message past the gate waits about 0.85 s for the search, and one below it about 0.05 s. Only the reading of ten was timed there, with nobody else using
+the card.
 
 The right turn among the first three, by kind of question:
 
@@ -136,7 +139,6 @@ Whole turns took 0.64 s at the median and 1.65 s at the 95th percentile on the 3
 
 ## Not measured
 
-- **Any time on the host.** `README.md` gives the two commands. At half the speed the reading would take about 0.7 s; that is arithmetic, and nobody has seen it.
 - **The phone:** the engine's time, its floor or gate with Pocket's vectors, and who should start the search under the E2B. The canon's reading speed for the E2B on a phone (about 210 tokens a second,
   `kgsm-docs/decisions/0154`) puts ten excerpts at about five seconds, over the three allowed.
 - **A real past:** thousands of turns, several people's ways of writing, pasted documents, conversations about one subject for months.
