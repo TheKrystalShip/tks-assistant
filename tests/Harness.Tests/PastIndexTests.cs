@@ -523,8 +523,8 @@ public class PastIndexTests
     }
 
     [Theory]
-    [InlineData("no")]
-    [InlineData(" No.\n")]
+    [InlineData("none")]
+    [InlineData(" None.\n")]
     public async Task What_a_review_takes_out_with_nobody_asking_stays_findable_where_it_was_said(string answer)
     {
         await using var fx = Harness(("Harness:MemoryReviewEvery", "2"));
@@ -533,7 +533,7 @@ public class PastIndexTests
         await TidiedAsync(fx, "I moved, and live in Barcelona now");
 
         var asked = fx.Scheduler.Asides.Should().ContainSingle().Subject.Messages.Single().Content;
-        asked.Should().EndWith("- hello\n- I moved, and live in Barcelona now\n");
+        asked.Should().EndWith("\n\n[1] hello\n[2] I moved, and live in Barcelona now\n");
         void Found()
         {
             Holds(fx, Plumber).Should().BeTrue();
@@ -553,7 +553,7 @@ public class PastIndexTests
     // Lives in Girona, said in c1 and read in c2, is replaced in c3 where the person says they moved: by the review, or by the turn itself.
     private static async Task<string> ReplacedAsync(HarnessFixture fx, bool byTheReview)
     {
-        fx.Scheduler.AsideText = "no";
+        fx.Scheduler.AsideText = "none";
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         await SayAsync(fx, hash, "m1", $"I live by the {Plumber}", conversation: "c1", steps: [Remember("Lives in Girona."), Steps.Say("Kept.")]);
         var key = (await EntryAsync(fx)).Key;
@@ -631,7 +631,7 @@ public class PastIndexTests
     public async Task What_a_review_takes_out_leaves_the_turns_that_read_it_known_for_what_else_they_read()
     {
         await using var fx = Harness(("Harness:MemoryReviewEvery", "2"));
-        fx.Scheduler.AsideText = "no";
+        fx.Scheduler.AsideText = "none";
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         foreach (var (key, line) in new[] { ("home", "The house stands in Girona"), ("alarm", "The house has an alarm code") })
             (await fx.Client().PutAsJsonAsync(HarnessRoutes.Memory(Una, key), new MemoryWrite { Summary = line, Always = false }, Json.Default.MemoryWrite)).EnsureSuccessStatusCode();
@@ -653,7 +653,7 @@ public class PastIndexTests
     public async Task An_answer_the_person_kept_and_a_review_took_out_goes_with_the_line_that_replaced_it()
     {
         await using var fx = Harness(("Harness:MemoryReviewEvery", "2"));
-        fx.Scheduler.AsideText = "no";
+        fx.Scheduler.AsideText = "none";
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         await SayAsync(fx, hash, "m1", "which code", steps: Steps.Say($"It is {Secret}."));
         var answer = (await HistoryAsync(fx)).Entries[^1].RecordId;
@@ -676,8 +676,8 @@ public class PastIndexTests
     }
 
     [Theory]
-    [InlineData("yes")]
-    [InlineData("No idea")]
+    [InlineData("2")]
+    [InlineData("no")]
     [InlineData(null)]
     public async Task What_a_review_takes_out_and_the_person_asked_for_or_may_have_is_not_found(string? answer)
     {
@@ -701,7 +701,7 @@ public class PastIndexTests
     public async Task More_than_is_read_counts_as_asked_and_a_message_is_read_at_both_ends()
     {
         await using var fx = Harness(("Harness:MemoryReviewEvery", "2"));
-        fx.Scheduler.AsideText = "no";
+        fx.Scheduler.AsideText = "none";
         var hash = await TidiedAsync(fx, $"{new string('a', 3_000)} and forget where I lived");
         fx.Scheduler.Asides.Single().Messages.Single().Content.Should().EndWith("a … " + new string('a', 1_000 - " and forget where I lived".Length) + " and forget where I lived\n");
 
@@ -725,7 +725,7 @@ public class PastIndexTests
     public async Task Without_the_search_nobody_is_asked_and_a_review_s_line_counts_as_asked_for()
     {
         await using var fx = Harness(("Harness:MemoryReviewEvery", "2"), ("Harness:PastConversations:Enabled", "false"));
-        fx.Scheduler.AsideText = "no";
+        fx.Scheduler.AsideText = "none";
 
         await TidiedAsync(fx, "I moved, and live in Barcelona now");
 

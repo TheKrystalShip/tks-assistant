@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 using Microsoft.Extensions.Logging;
@@ -14,8 +15,9 @@ namespace TheKrystalShip.Harness.Past;
 /// have forgotten when the turn they asked in did not, and that is not to be found any more.
 /// </summary>
 /// <remarks>
-/// The main model reads what the person wrote, in a short request of its own. Everything but a clear no counts as asked: another word, no
-/// slot free, no answer in time, more text than is read.
+/// The main model reads what the person wrote, in a short request of its own, and names the messages that ask it. Asked for a yes or a no it
+/// misses most wishes (<c>tools/forget-wish</c>). Everything but its word for none counts as asked: another word, no slot free, no answer in
+/// time, more text than is read.
 /// </remarks>
 internal sealed class ForgetWish(
     IConversationStore conversations, IBackendScheduler scheduler, IOptions<HarnessOptions> options, ILogger<ForgetWish> logger)
@@ -40,20 +42,20 @@ internal sealed class ForgetWish(
         if (!_options.Enabled)
             return true;
 
-        var written = new StringBuilder();
+        var (written, messages) = (new StringBuilder(), 0);
         var history = await conversations.GetHistoryAsync(plugin, conversation, cancellationToken);
         // A turn nobody started holds no message of the person's; what they sent while it ran is theirs.
         foreach (var turn in history.Select(e => e.Turn).OfType<ConversationTurnRecord>())
             foreach (var text in (turn is { Source: null, Unattended: not true } ? new[] { turn.UserPrompt } : []).Concat((turn.Steers ?? []).Select(s => s.Text)))
                 if (text.Trim() is { Length: > 0 } message)
-                    written.Append("- ").Append(message.Length <= MessageChars ? message : $"{message[..(MessageChars / 2)]} … {message[^(MessageChars / 2)..]}").Append('\n');
+                    written.Append(CultureInfo.InvariantCulture, $"[{++messages}] ").Append(message.Length <= MessageChars ? message : $"{message[..(MessageChars / 2)]} … {message[^(MessageChars / 2)..]}").Append('\n');
         if (written.Length > Chars)
             return true;
 
         var answer = await scheduler.ChatAsideAsync(
             family, [LlmMessage.User(Question(written.ToString()))],
-            new LlmRequestOptions { Think = false, WithoutThinking = true, MaxTokens = 8 }, _options.SlotQuiet, Within, cancellationToken);
-        var asked = !string.Equals(answer?.Content?.Trim().TrimEnd('.'), "no", StringComparison.OrdinalIgnoreCase);
+            new LlmRequestOptions { Think = false, WithoutThinking = true, MaxTokens = 16 }, _options.SlotQuiet, Within, cancellationToken);
+        var asked = !string.Equals(answer?.Content?.Trim().TrimEnd('.'), "none", StringComparison.OrdinalIgnoreCase);
         logger.LogInformation(
             "A memory review of {Agent} takes a line out: {Verdict}", plugin,
             !asked ? "nobody asked, so what was said stays findable" : answer is null ? "whether the person asked is not known" : "the person asked, or may have");
@@ -62,12 +64,13 @@ internal sealed class ForgetWish(
 
     internal static string Question(string written) =>
         $"""
-        Below is what a person wrote to their assistant in one conversation, the oldest first. Do they ask in any of it that the assistant forgets, deletes or does not keep something it was told or knows about them?
+        Below are the messages a person wrote to their assistant in one conversation, each with its number, the oldest first. Say in which of them the person wants the assistant to forget something, or not to keep it.
 
-        - Asking for it in other words counts, in any language.
-        - Saying that something changed, ended or was wrong is not asking for it.
-        - Asking to delete something else, such as a file, a list or a server, is not asking for it.
-        - Reply with one word: yes or no. When you cannot tell, reply: yes
+        - Any way of saying it counts, in any language: to delete it, take it out, let go of it, not to remember it, to act as if it was never said.
+        - What counts is something the assistant knows or was told. A file, a list, a server or a reminder is something else.
+        - A message that says that something changed, ended or was wrong does not count by itself.
+        - Reply with the numbers alone, such as: 2
+        - When no message does, reply: none
 
         {written}
         """;
