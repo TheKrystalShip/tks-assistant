@@ -27,7 +27,7 @@ the repository. `--only c03` runs one conversation. `--set $C/held-out --out $C/
 
 - **Every question is asked in the folded conversation as the person's next message**, in a turn that leaves nothing behind, so each question meets the same conversation. Every tool finds nothing, except that
   `read` opens the results of the conversation's own calls, as it does in a real one.
-- **The control is the same question with the conversation whole.** A question counts only when the model answers it from the whole conversation in at least two of three runs. What it cannot answer at all is not
+- **The control is the same question with the conversation whole.** A question counts only when the model answers it from the whole conversation in at least two of three runs, or in the one there is. What it cannot answer at all is not
   held against the summary.
 - **An answer is right when it matches every pattern of its label.** Where a value was corrected in the conversation, an answer that names the old value too is marked `look`: it counts, and a person reads it. Where the reader finds otherwise than the patterns, `by-hand.json` beside the runs says so with the reason, and the report goes by that.
 - **A figure that decides something comes from at least three seeds a side**, on one card.
