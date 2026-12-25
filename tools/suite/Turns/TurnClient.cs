@@ -181,7 +181,13 @@ public sealed class TurnFolder(TurnResult result, int order)
                 _deltas.Append(JsonSerializer.Deserialize(data, context.TextData)?.Text);
                 break;
 
+            case FrameTypes.TurnGated:
+                result.Gates.Add(JsonSerializer.Deserialize(data, context.GatedData)!.Gate);
+                break;
+
             case FrameTypes.TextReset:
+                if (JsonSerializer.Deserialize(data, context.ResetData)?.Hook is { } check)
+                    result.Gates.Add(check.Hook);
                 _deltas.Clear();
                 break;
 

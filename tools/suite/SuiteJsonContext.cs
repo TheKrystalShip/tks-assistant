@@ -15,6 +15,14 @@ public sealed record AdmittedData(string TurnId);
 
 public sealed record TextData(string Text);
 
+/// <summary>A stop gate that sent the reply on: which.</summary>
+public sealed record GatedData(string Gate);
+
+/// <summary>What was written is taken back; <see cref="Hook"/> is the check that did it, absent on a step the harness runs again.</summary>
+public sealed record ResetData(ResetHook? Hook);
+
+public sealed record ResetHook(string Hook);
+
 public sealed record ToolStartedData(string CallId, string Tool, RawJson? Arguments, string? Class = null);
 
 public sealed record ToolEndedData(string CallId, string Tool, string Text, RawJson? Card);
@@ -52,6 +60,8 @@ public sealed record AgentData(string Id, string? ProfileHash, string? Problem);
 [JsonSerializable(typeof(SuiteCase))]
 [JsonSerializable(typeof(AdmittedData))]
 [JsonSerializable(typeof(TextData))]
+[JsonSerializable(typeof(GatedData))]
+[JsonSerializable(typeof(ResetData))]
 [JsonSerializable(typeof(ToolStartedData))]
 [JsonSerializable(typeof(ToolEndedData))]
 [JsonSerializable(typeof(AskedData))]

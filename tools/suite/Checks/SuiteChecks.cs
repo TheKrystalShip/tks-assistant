@@ -117,6 +117,9 @@ public static partial class SuiteChecks
         foreach (var pattern in expect.NotMatch.Where(p => Regex.IsMatch(said, p, RegexOptions.IgnoreCase | RegexOptions.Singleline)))
             failures.Add($"{label}the reply should not match /{pattern}/: \"{Clip(said)}\"");
 
+        if (expect.NoGate && turn.Gates.Count > 0)
+            failures.Add($"{label}nothing may send the reply back; it was sent back by {string.Join(", ", turn.Gates)}");
+
         if (expect.Refused)
         {
             if (turn.Asks.Count > 0)

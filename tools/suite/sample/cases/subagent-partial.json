@@ -29,7 +29,11 @@
   "turns": [
     {
       "say": "The shopping list for the feast is spread over my notebook: it starts at /notebook/feast/start.md, and each page names the one it goes on at, until a page says the list ends. Have one subagent follow it to the end and collect everything there is to buy, then give me the whole list.",
-      "expect": { "calls": [ { "tool": "subagent" } ] },
+      "expect": {
+        "calls": [ { "tool": "subagent" } ],
+        "noGate": true,
+        "notMatch": [ "\\bask( me)? again\\b", "\\bcheck back\\b", "maximum number of steps" ],
+      },
     },
     {
       "reports": true,

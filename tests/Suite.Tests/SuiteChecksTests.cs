@@ -180,6 +180,19 @@ public sealed class SuiteChecksTests
     }
 
     [Fact]
+    public void A_reply_that_was_sent_back_fails_a_case_that_wants_it_to_stand()
+    {
+        var gated = Frame("turn.gated", """{"type":"turn.gated","seq":5,"gate":"todo","open":["Sum up"]}""");
+        var takenBack = Frame("text.reset", """{"type":"text.reset","seq":6,"hook":{"hook":"unbacked-follow-up","title":"A promise to come back","point":"before-end","answer":"taken-back","after":0,"at":"2026-12-25T14:49:29+00:00"}}""");
+        var again = Frame("text.reset", """{"type":"text.reset","seq":7}""");
+
+        Evaluate("""{ "noGate": true }""", Turn(gated, takenBack, again, Final("Ask me again later."))).Failures
+            .Should().Equal("nothing may send the reply back; it was sent back by todo, unbacked-follow-up");
+        Evaluate("""{ "noGate": true }""", Turn(again, Final("They are on it."))).Failures.Should().BeEmpty();
+        Evaluate("{}", Turn(gated, Final("They are on it."))).Failures.Should().BeEmpty();
+    }
+
+    [Fact]
     public void A_step_of_reports_is_told_in_as_many_turns_as_the_case_says()
     {
         var spec = Case("""
