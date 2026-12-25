@@ -32,7 +32,8 @@ internal static class HoldingsList
         // After the turns: what is not to be found is remembered as long as its turn is kept, for a fork of the conversation.
         new("past_out", $"plugin = $plugin AND conversation_id = $key AND {NoTurn}", "plugin = $plugin AND substr(conversation_id, 1, length($prefix)) = $prefix"),
         new("past_read", "plugin = $plugin AND conversation_id = $key", "plugin = $plugin AND (conversation_id = $scope OR substr(conversation_id, 1, length($prefix)) = $prefix)"),
-        new("past_off", null, "plugin = $plugin AND subject = $subject", "The person's switch holds for every conversation"),
+        new("past_owed", null, null, "The numbers of turns whose words are still to leave the index; each goes once they have"),
+        new("past_off", null, null, "A person who wants their conversations not searched wants that still"),
 
         new("emb_*", null, null, "A person's entries and turns leave the index with the memory and the conversations, in the same transaction; the rest is the agents' knowledge"),
         new("person_entries", null, null, "What a person set about themselves is read by every agent, and is theirs to clear"),

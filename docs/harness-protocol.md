@@ -2043,9 +2043,9 @@ quote it cannot find is refused ("No message of the person and no tool result in
 written. A message of a turn nobody started is no message of the person's. A `forget` records the source that showed the line was
 wrong, the same way. The review never writes the person's profile fields.
 
-With the first line a review takes out, the harness asks the model once, in a short request of its own in a slot nobody talks in, which of the
-person's messages in the conversation ask for something to be forgotten. When it names none the lines were tidied away: they are gone from the memory, and what
-was said of them stays findable in past conversations (§10.5). After anything else, no answer included, they count as forgotten by the person.
+With each line a review takes out, the harness asks the model, in a request of its own in a slot nobody talks in, whether the person asked in the
+conversation for that line to be forgotten. After a no the line was tidied away: it is gone from the memory, and what was said of it stays findable in
+past conversations (§10.5). After anything else, no answer included, it counts as forgotten by the person.
 
 A review is recorded in the conversation's log whether it wrote or not, which marks where the next count starts; one that
 remembered or forgot something shows in the history as a `review` entry (§9.5) and in a `conversation.updated` event with
@@ -2147,19 +2147,30 @@ a time while nobody uses the assistant. A harness that searches none (`Harness:P
 and refuses the `PUT` with `409 past-conversations-off`, and `GET /agents` says `pastConversations: false`.
 
 **What is found is a turn**: the person's message and the reply, under the title of its conversation. The results of tools are not
-searched, nor a turn nobody started, nor a sub-agent's conversation, nor one several people share. A branch adds only the turns of its
-own. The conversation at hand is left out.
+searched, nor a turn nobody started, nor a sub-agent's conversation, nor a message a longer one took the place of. A branch adds only the turns of its
+own. The conversation at hand is left out. A sub-agent searches none: whoever asked it can.
 
 **What leaves the search**, in the transaction of the act itself:
 
-- a deleted conversation, also where the host keeps it for the review (§9.3), and everything of an erased person;
+- a deleted conversation, also where the host keeps it for the review (§9.3), and everything of an erased person. The switch stays as the person set it;
 - the turns a rewind takes back (§9.6);
-- when the person has a memory entry forgotten, or makes it private: the turn it came from, every turn that opened it with `recall`, and, unless it is an
-  entry every turn reads, every turn that had it beside its message; and every turn a turn that left was shown to by this search;
+- when the person has a memory entry forgotten, or makes it private: the turn that said it, and every turn that was shown the entry's text, whether
+  `recall`, `remember` or `forget` listed its line, `recall` opened it or, unless it is an entry every turn reads, it stood beside the message; and every
+  turn a turn that left was shown to by this search. The title of a closed private entry is not its text;
 - everything, when the switch goes off.
 
+The turn that said an entry is the one whose message it was saved from. Where that message does not hold the entry's words, the turn before it leaves
+too, with those shortly before that hold the words it lacks and the past turns that were shown there; which turn said it is then a guess, and
+`pastMayHold` is true on the entry (§10).
+
+What another conversation was shown of a turn that left is cut from its record, in the results of `search_conversations` and beside its messages. What that
+conversation said itself leaves only with a forgotten or private entry: deleting a conversation is no wish to have its subject forgotten.
+
+What an act takes out is found by nobody from that moment. Its words are taken out of the index right after, a piece at a time, so that no other write
+waits for a long conversation; an erasure answers when they are gone.
+
 A line the memory review takes out because it no longer holds leaves its turns where they are; when the person asked in that conversation for
-something to be forgotten, or may have, it counts as theirs (§10.2). They leave later when the person forgets the line that took its
+it to be forgotten, or may have, it counts as theirs (§10.2). They leave later when the person forgets the line that took its
 place (one the same review saved, or one saved from the message that showed the old one wrong), makes that line private, or has `forget`
 called with the old line's words.
 
@@ -2172,7 +2183,8 @@ true when the conversation was deleted since, and `title` is then empty when it 
 history entry `recordId`. A turn the conversation shows no more, since the person took it back, has neither `recordId` nor `said`,
 and its conversation opens as it stands. While the person has the search switched off, no turn has `said`. `past.found` lists the turns that stand beside the message, and `turn.final`'s `past` the turns the
 reply drew on, whichever way they were found: the harness compares what the reply says with what each turn said and names at
-most three, one for a conversation, so the model writes no link. The history answers both as the conversations stand when it
+most three, one for a conversation, so the model writes no link. A turn the harness picked as an answer is named for one word the reply shares
+with it and the question does not hold, any other turn for two, or for a figure. The history answers both as the conversations stand when it
 is read. A turn that was forgotten is in neither, from then on and in earlier answers too; a conversation whose first
 message was forgotten has an empty `title`.
 

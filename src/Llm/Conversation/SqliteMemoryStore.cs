@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 using Microsoft.Data.Sqlite;
@@ -196,8 +197,8 @@ public sealed class SqliteMemoryStore : IMemoryStore
     public Task<byte[]?> ReadFileAsync(string person, string agent, string key, string fileId, CancellationToken cancellationToken = default) =>
         Complete(cancellationToken, () => ReadFile(person, agent, key, fileId));
 
-    public Task<bool> ForgetAsync(string person, string agent, string key, CancellationToken cancellationToken = default) =>
-        Complete(cancellationToken, () => TakeOut(person, agent, key, KindForgotten));
+    public Task<bool> ForgetAsync(string person, string agent, string key, MemoryOrigin? asked = null, CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () => TakeOut(person, agent, key, KindForgotten, asked));
 
     public Task<bool> TidyAsync(string person, string agent, string key, CancellationToken cancellationToken = default) =>
         Complete(cancellationToken, () => TakeOut(person, agent, key, KindTidied));
@@ -285,8 +286,11 @@ public sealed class SqliteMemoryStore : IMemoryStore
                     // A private entry's text is sealed, and what the key held in clear before leaves the log as forgetting erases it.
                     if (memory.Private)
                         _index.Left(
-                            connection, transaction, person, memory.Plugin, memory.Key,
-                            [.. Origins(connection, transaction, person, memory.Plugin, memory.Key), new MemoryOrigin(memory.Origin, memory.Source)]);
+                            connection, transaction, person, memory.Plugin,
+                            new MemoryLeft(memory.Key, Writes(connection, transaction, person, memory.Plugin, memory.Key), Forgotten: false)
+                            {
+                                Asked = new MemoryOrigin(memory.Origin, memory.Source),
+                            });
                     if (memory.Private)
                         erased |= Erase(connection, transaction, person, memory.Plugin, memory.Key);
                     Insert(connection, transaction, person, memory.Plugin, memory.Key, KindWrite, memory.WrittenAt,
@@ -317,7 +321,7 @@ public sealed class SqliteMemoryStore : IMemoryStore
         }
     }
 
-    private bool TakeOut(string person, string agent, string key, string kind)
+    private bool TakeOut(string person, string agent, string key, string kind, MemoryOrigin? asked = null)
     {
         if (string.IsNullOrEmpty(person) || string.IsNullOrEmpty(agent) || string.IsNullOrEmpty(key))
             return false;
@@ -336,13 +340,13 @@ public sealed class SqliteMemoryStore : IMemoryStore
                 _index.Prepare(connection);
                 InTransaction(connection, transaction =>
                 {
-                    var origins = Origins(connection, transaction, person, agent, key);
+                    var writes = Writes(connection, transaction, person, agent, key);
                     if (kind == KindForgotten)
-                        _index.Left(connection, transaction, person, agent, key, origins);
+                        _index.Left(connection, transaction, person, agent, new MemoryLeft(key, writes, Forgotten: true) { Asked = asked });
                     // What the key was ever written with is erased in place; the tombstone appended after it is what stands.
                     Erase(connection, transaction, person, agent, key);
                     Insert(connection, transaction, person, agent, key, kind, _clock.GetUtcNow(),
-                        kind == KindTidied ? JsonSerializer.Serialize(origins, StoreJsonContext.Default.ListMemoryOrigin) : string.Empty);
+                        kind == KindTidied ? JsonSerializer.Serialize(writes.ConvertAll(w => w.Origin), StoreJsonContext.Default.ListMemoryOrigin) : string.Empty);
                     DeleteFiles(connection, transaction, person, agent, key);
                     _index.Forget(connection, transaction, person, agent, key);
                 });
@@ -371,6 +375,13 @@ public sealed class SqliteMemoryStore : IMemoryStore
         return tidied;
     }
 
+    public Task<IReadOnlyList<ReviewedMemory>> ForgetTidiedAsync(string person, string agent, string words, CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () =>
+        {
+            lock (_writeGate)
+                return _index.ForgetTidied(person, agent, words);
+        });
+
     /// <summary>Has an entry that was taken out with nobody asking count as one the person had forgotten.</summary>
     public static void ForgetTidied(SqliteConnection connection, string person, string agent, string key)
     {
@@ -388,24 +399,77 @@ public sealed class SqliteMemoryStore : IMemoryStore
         forget.ExecuteNonQuery();
     }
 
-    /// <summary>Where each write of the key that has not been erased came from.</summary>
-    private static List<MemoryOrigin> Origins(SqliteConnection connection, SqliteTransaction transaction, string person, string agent, string key)
+    /// <summary>What the key was written with and has not been erased, the first write first.</summary>
+    private static List<MemoryWritten> Writes(SqliteConnection connection, SqliteTransaction transaction, string person, string agent, string key)
     {
         using var read = Command(connection, transaction);
         read.CommandText =
             """
             SELECT payload FROM memory_entries
-            WHERE person = $person AND plugin = $agent AND memory_key = $key AND kind = $write AND payload <> '';
+            WHERE person = $person AND plugin = $agent AND memory_key = $key AND kind = $write AND payload <> '' ORDER BY id;
             """;
         read.Parameters.AddWithValue("$person", person);
         read.Parameters.AddWithValue("$agent", agent);
         read.Parameters.AddWithValue("$key", key);
         read.Parameters.AddWithValue("$write", KindWrite);
-        var origins = new List<MemoryOrigin>();
+        var writes = new List<MemoryWritten>();
         using var reader = read.ExecuteReader();
         while (reader.Read())
-            origins.Add(ReadPayload(reader.GetString(0)) is { } stored ? new MemoryOrigin(stored.Origin, stored.Source) : new MemoryOrigin(null, null));
-        return origins;
+            writes.Add(WrittenAs(reader.GetString(0)));
+        return writes;
+    }
+
+    /// <summary>
+    /// The person's entries under the agent as they were written and have not been erased, by key, the first write of each first; of one key
+    /// when <paramref name="only"/> names it.
+    /// </summary>
+    public static IReadOnlyDictionary<string, IReadOnlyList<MemoryWritten>> Written(SqliteConnection connection, string person, string agent, string? only = null)
+    {
+        using var read = connection.CreateCommand();
+        read.CommandText = "SELECT memory_key, payload FROM memory_entries WHERE person = $person AND plugin = $agent AND ($only IS NULL OR memory_key = $only) AND kind = $write AND payload <> '' ORDER BY id;";
+        read.Parameters.AddWithValue("$only", (object?)only ?? DBNull.Value);
+        read.Parameters.AddWithValue("$person", person);
+        read.Parameters.AddWithValue("$agent", agent);
+        read.Parameters.AddWithValue("$write", KindWrite);
+        var written = new Dictionary<string, IReadOnlyList<MemoryWritten>>(StringComparer.Ordinal);
+        using var reader = read.ExecuteReader();
+        while (reader.Read())
+        {
+            if (!written.TryGetValue(reader.GetString(0), out var writes))
+                written[reader.GetString(0)] = writes = new List<MemoryWritten>();
+            ((List<MemoryWritten>)writes).Add(WrittenAs(reader.GetString(1)));
+        }
+
+        return written;
+    }
+
+    private static MemoryWritten WrittenAs(string payload) =>
+        ReadPayload(payload) is { } stored
+            ? new MemoryWritten(new MemoryOrigin(stored.Origin, stored.Source), $"{stored.Summary}\n{stored.Body}".Trim(), stored.Private)
+            : new MemoryWritten(new MemoryOrigin(null, null), "", Private: false);
+
+    /// <summary>
+    /// The person's entries under the agent whose text is not to be read any more: each key that was forgotten, or that stands made private,
+    /// with the last time either happened. A key written again after it was forgotten is among them: what it said before is as forgotten.
+    /// </summary>
+    public static IReadOnlyList<MemoryTaken> TakenOut(SqliteConnection connection, string person, string agent)
+    {
+        using var read = connection.CreateCommand();
+        read.CommandText =
+            $"""
+             SELECT memory_key, MAX(created_at), MAX(kind = $write) FROM ({StandingSql})
+             WHERE CASE WHEN kind = $forgotten THEN 1 WHEN rn = 1 AND kind = $write THEN json_extract(payload, '$.private') = 1 ELSE 0 END
+             GROUP BY memory_key;
+             """;
+        read.Parameters.AddWithValue("$person", person);
+        read.Parameters.AddWithValue("$agent", agent);
+        read.Parameters.AddWithValue("$forgotten", KindForgotten);
+        read.Parameters.AddWithValue("$write", KindWrite);
+        var taken = new List<MemoryTaken>();
+        using var reader = read.ExecuteReader();
+        while (reader.Read())
+            taken.Add(new MemoryTaken(reader.GetString(0), DateTimeOffset.Parse(reader.GetString(1), CultureInfo.InvariantCulture), Forgotten: reader.GetInt64(2) == 0));
+        return taken;
     }
 
     /// <summary>

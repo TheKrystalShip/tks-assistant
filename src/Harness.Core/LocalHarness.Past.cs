@@ -44,8 +44,13 @@ public sealed partial class LocalHarness
             ? Answer<(int, int)>.Refused(HarnessErrors.BadRequest, "The person's subject is required.")
             : Answer<(int, int)>.Of(_pastRunner is null ? (0, 0) : await _pastRunner.IndexAsync(plugin, subject, limit, cancellationToken));
 
-    // Whether a past conversation may hold what an entry says though the harness does not know the turn it came from: an entry that
-    // names no turn is forgotten without taking one out of the search.
-    private bool PastMayHold(Llm.Models.MemoryRecord memory) =>
-        SearchesPastConversations && (memory.Origin is null || memory.Source is not ({ RecordId: not null } or { MessageId: not null }));
+    // What was erased is found no more at once, and is told as erased once its words have left the search's file too.
+    private Task WordsLeftAsync(CancellationToken cancellationToken) => _pastRunner?.SettledAsync().WaitAsync(cancellationToken) ?? Task.CompletedTask;
+
+    /// <summary>
+    /// The person's entries, or the one <paramref name="only"/> names, that a past conversation may still hold once they are forgotten
+    /// (<see cref="PastIndex.MayHold"/>); none where past conversations are not searched.
+    /// </summary>
+    internal IReadOnlySet<string> PastMayHold(string plugin, string subject, string? only = null) =>
+        _pastIndex is { Enabled: true } index ? index.MayHold(plugin, subject, only) : new HashSet<string>();
 }

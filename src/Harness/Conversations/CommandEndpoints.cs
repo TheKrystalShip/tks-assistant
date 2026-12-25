@@ -86,9 +86,9 @@ internal static class CommandEndpoints
 
             case BaselineCommands.Memory:
             {
-                var today = DateOnly.FromDateTime(DateTime.UtcNow);
+                var (today, mayHold) = (DateOnly.FromDateTime(DateTime.UtcNow), harness.PastMayHold(plugin, subject));
                 var standing = (await memories.ListAsync(subject, plugin, http.RequestAborted))
-                    .Select(m => harness.MemoryEntryOf(m, today)).ToList();
+                    .Select(m => harness.MemoryEntryOf(subject, m, today, mayHold)).ToList();
                 var known = (await harness.ReadPersonAsync(plugin, subject, http.RequestAborted)).Value!;
                 return Ok(new CommandResult
                 {

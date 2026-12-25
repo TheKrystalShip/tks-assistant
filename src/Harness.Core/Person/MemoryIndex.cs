@@ -1,6 +1,7 @@
 using Microsoft.Data.Sqlite;
 
 using TheKrystalShip.Embedding;
+using TheKrystalShip.Harness.Notices;
 using TheKrystalShip.Harness.Past;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
@@ -11,10 +12,10 @@ namespace TheKrystalShip.Harness.Person;
 /// The memory's index in tks-embedding's engine: each entry is a host item, written in the memory store's own
 /// transaction. A person's entry is a memory entry owned by the person and the agent. A private entry is indexed by its
 /// summary alone. The agent's drafts of knowledge (<see cref="MemoryOwners.Knowledge"/>) are kept but never indexed: what
-/// the agent knows is the documents of its collections. What an entry said leaves the search of the past conversations
-/// (<see cref="PastIndex"/>) with it.
+/// the agent knows is the documents of its collections. What an entry said leaves what the conversations were shown of it and
+/// the search of them (<see cref="PastIndex"/>) with it, and a reminder of it that was not told is settled.
 /// </summary>
-internal sealed class MemoryIndex(EmbeddingEngine engine, PastIndex past) : IMemoryIndex
+internal sealed class MemoryIndex(EmbeddingEngine engine, PastIndex past, NoticeStore notices, TimeProvider clock) : IMemoryIndex
 {
     private sealed class Held(SemaphoreSlim gate) : IDisposable
     {
@@ -32,15 +33,19 @@ internal sealed class MemoryIndex(EmbeddingEngine engine, PastIndex past) : IMem
     public bool Write(SqliteConnection connection, SqliteTransaction transaction, string person, MemoryRecord memory) =>
         !MemoryOwners.IsKnowledge(person) && engine.WriteItem(connection, transaction, Item(person, memory));
 
-    public void Forget(SqliteConnection connection, SqliteTransaction transaction, string person, string agent, string key) =>
+    public void Forget(SqliteConnection connection, SqliteTransaction transaction, string person, string agent, string key)
+    {
         engine.ForgetItem(connection, transaction, Kind(person), new ItemOwner(person, agent), key);
+        notices.SettleReminders(connection, agent, person, key, clock.GetUtcNow());
+    }
 
-    public void Left(
-        SqliteConnection connection, SqliteTransaction transaction, string person, string agent, string key, IReadOnlyList<MemoryOrigin> origins)
+    public void Left(SqliteConnection connection, SqliteTransaction transaction, string person, string agent, MemoryLeft entry)
     {
         if (!MemoryOwners.IsKnowledge(person))
-            past.EntryLeft(connection, transaction, agent, person, key, origins);
+            past.EntryLeft(connection, transaction, agent, person, entry);
     }
+
+    public IReadOnlyList<ReviewedMemory> ForgetTidied(string person, string agent, string words) => past.ForgetTidied(agent, person, words);
 
     public void Checkpoint(SqliteConnection connection) => EmbeddingEngine.Checkpoint(connection);
 

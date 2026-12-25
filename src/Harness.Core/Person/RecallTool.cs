@@ -59,6 +59,38 @@ internal sealed class RecallTool(
     /// <summary>The text every result that shows the entry <paramref name="key"/> holds, and no result that does not.</summary>
     public static string KeyMark(string key) => $"key {key}: ";
 
+    /// <summary>Whether <paramref name="result"/>, a result of <c>recall</c>, names the entry <paramref name="key"/> at all.</summary>
+    public static bool Names(string result, string key) =>
+        result.StartsWith(KeyMark(key), StringComparison.Ordinal) || LineOf(result, key).Length > 0 || Beside(result, key);
+
+    /// <summary>
+    /// Whether <paramref name="result"/>, a result of <c>recall</c>, showed the text of the entry <paramref name="key"/>: read whole, listed
+    /// with its line, or named beside a page. Of a private entry that stayed closed it showed the title alone.
+    /// </summary>
+    public static bool Shows(string result, string key) =>
+        result.StartsWith(KeyMark(key), StringComparison.Ordinal)
+        || LineOf(result, key) is { Length: > 0 } line && !line.Contains(ClosedMark, StringComparison.Ordinal)
+        || Beside(result, key);
+
+    /// <summary>The line that lists the entry <paramref name="key"/> in <paramref name="text"/>; empty when none does.</summary>
+    internal static string LineOf(string text, string key)
+    {
+        var mark = "- " + KeyMark(key);
+        for (var at = text.IndexOf(mark, StringComparison.Ordinal); at >= 0; at = text.IndexOf(mark, at + 1, StringComparison.Ordinal))
+            if (at == 0 || text[at - 1] == '\n')
+                return text.IndexOf('\n', at) is >= 0 and var end ? text[at..end] : text[at..];
+        return "";
+    }
+
+    private static bool Beside(string result, string key) =>
+        result.LastIndexOf("\n" + OthersLead, StringComparison.Ordinal) is >= 0 and var at && result.IndexOf($"(key {key})", at, StringComparison.Ordinal) >= 0;
+
+    // The words that name the entries found beside a page that is read whole.
+    private const string OthersLead = "Other entries that match: ";
+
+    /// <summary>The words of a closed private entry's heading.</summary>
+    internal const string ClosedMark = "(private, opening it asks the person; ";
+
     /// <summary>Whether <paramref name="result"/>, a result of <c>recall</c>, read an entry whole: it opens with the entry's key.</summary>
     public static bool ReadWhole(string result) => result.StartsWith("key ", StringComparison.Ordinal);
 
@@ -130,7 +162,7 @@ internal sealed class RecallTool(
         {
             var others = found.Where(m => m != meant).Select(m => $"{m.Memory.Summary} (key {m.Memory.Key})").ToList();
             var whole = Read(meant.Memory, 1, budget, today) + PictureHint(meant.Memory);
-            return others.Count == 0 ? whole : $"{whole}\nOther entries that match: {string.Join("; ", others)}.";
+            return others.Count == 0 ? whole : $"{whole}\n{OthersLead}{string.Join("; ", others)}.";
         }
 
         // What holds now before what has expired, each in the search's own order.
@@ -355,8 +387,8 @@ internal sealed class RecallTool(
     /// </summary>
     internal static string Heading(MemoryRecord entry, TimeZoneInfo zone, DateOnly today, bool opened = false)
     {
-        var kind = !entry.Private ? "" : opened ? OpenedMark + "; " : "private, opening it asks the person; ";
-        var heading = $"{entry.Summary} ({kind}saved {PersonKnowledge.Day(entry.WrittenAt, zone)}";
+        var kind = !entry.Private ? "(" : opened ? $"({OpenedMark}; " : ClosedMark;
+        var heading = $"{entry.Summary} {kind}saved {PersonKnowledge.Day(entry.WrittenAt, zone)}";
         if (entry.Until is { } until)
             heading += entry.ExpiredOn(today)
                 ? $"; EXPIRED {until.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}"

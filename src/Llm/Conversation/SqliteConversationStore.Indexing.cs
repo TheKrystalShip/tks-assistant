@@ -42,12 +42,40 @@ public sealed partial class SqliteConversationStore
             (index, connection, transaction, id) => index.Recorded(connection, transaction, plugin, conversationId, id));
 
     /// <summary>
-    /// The turns the conversation itself holds and shows, oldest first: not those it inherits, nor those a rewind took back. A turn
-    /// that runs stands as its start.
+    /// Up to <paramref name="most"/> of the turns the conversation itself holds and shows that ended and stand after the entry
+    /// <paramref name="after"/>, oldest first: not those it inherits, nor those a rewind took back.
     /// </summary>
-    public static IReadOnlyList<LoggedTurn> TurnsShown(SqliteConnection connection, string plugin, string conversationId) =>
-        Logged(connection, plugin, $"plugin = $plugin AND conversation_id = $cid AND kind IN ('turn', 'started') AND {NotRewoundSql("conversation_entries")}",
-            [("$cid", conversationId)]);
+    public static IReadOnlyList<LoggedTurn> TurnsAfter(SqliteConnection connection, string plugin, string conversationId, long after, int most) =>
+        Logged(connection, plugin, $"plugin = $plugin AND conversation_id = $cid AND kind = 'turn' AND id > $id AND {NotRewoundSql("conversation_entries")}",
+            [("$cid", conversationId), ("$id", after)], $"ORDER BY id LIMIT {most}");
+
+    /// <summary>
+    /// Up to <paramref name="most"/> of the turns that ended before <paramref name="turn"/> in its conversation, the nearest first; where the
+    /// conversation is a branch, those it inherits follow its own.
+    /// </summary>
+    public static IReadOnlyList<LoggedTurn> TurnsBefore(SqliteConnection connection, string plugin, LoggedTurn turn, int most)
+    {
+        var before = new List<LoggedTurn>();
+        var (conversation, last) = (turn.Turn.ConversationId, turn.Id);
+        while (true)
+        {
+            before.AddRange(Logged(connection, plugin,
+                $"plugin = $plugin AND conversation_id = $cid AND kind = 'turn' AND id < $id AND {NotRewoundSql("conversation_entries")}",
+                [("$cid", conversation), ("$id", last)], $"ORDER BY id DESC LIMIT {most - before.Count}").AsEnumerable().Reverse());
+            if (before.Count >= most || ReadBranch(connection, plugin, conversation) is not { ThroughRecordId: { } through } branch)
+                return before;
+            (conversation, last) = (branch.Parent, through + 1);
+        }
+    }
+
+    /// <summary>The entry of the turn that stands in place <paramref name="place"/> (from 1) of those the conversation itself holds and shows; null when it has fewer.</summary>
+    public static long? TurnInPlace(SqliteConnection connection, string plugin, string conversationId, int place)
+    {
+        using var cmd = Reading(connection, plugin,
+            $"SELECT id FROM conversation_entries WHERE plugin = $plugin AND conversation_id = $cid AND kind = 'turn' AND {NotRewoundSql("conversation_entries")} ORDER BY id LIMIT 1 OFFSET $skip;",
+            [("$cid", conversationId), ("$skip", place - 1)]);
+        return cmd.ExecuteScalar() is long id ? id : null;
+    }
 
     /// <summary>The first turn the conversation itself holds and shows in which the person wrote something; null when none has ended.</summary>
     public static LoggedTurn? FirstAsked(SqliteConnection connection, string plugin, string conversationId) =>
@@ -75,16 +103,16 @@ public sealed partial class SqliteConversationStore
                 $"""
                  plugin = $plugin AND kind IN ('turn', 'started') AND id IN (
                      SELECT e.id FROM conversation_entries e
-                     WHERE e.plugin = $plugin AND substr(e.conversation_id, 1, length($prefix)) = $prefix
+                     WHERE e.plugin = $plugin AND e.conversation_id >= $prefix AND e.conversation_id < $past
                        AND e.kind IN ('turn', 'started') AND ({holds})
                      UNION
                      SELECT o.id FROM conversation_entries e JOIN conversation_entries o
                        ON o.plugin = e.plugin AND o.conversation_id = e.conversation_id AND o.kind IN ('started', 'step', 'result', 'turn')
                       AND o.kind IN ('turn', 'started') AND json_extract(o.payload, '$.turnKey') = json_extract(e.payload, '$.turnKey')
-                     WHERE e.plugin = $plugin AND substr(e.conversation_id, 1, length($prefix)) = $prefix
+                     WHERE e.plugin = $plugin AND e.conversation_id >= $prefix AND e.conversation_id < $past
                        AND e.kind = 'result' AND ({holds}))
                  """,
-                [("$prefix", prefix), .. chunk.Select((text, i) => ($"$t{i}", (object)text))]))
+                [("$prefix", prefix), ("$past", PastPrefix(prefix)), .. chunk.Select((text, i) => ($"$t{i}", (object)text))]))
                 found[turn.Id] = turn;
         }
 
@@ -98,34 +126,37 @@ public sealed partial class SqliteConversationStore
             return Logged(connection, plugin, "plugin = $plugin AND id = $id AND kind = 'turn'", [("$id", recorded)]).SingleOrDefault();
 
         // A line saved while its turn ran names the message the turn was begun with, or when it began.
-        return Logged(connection, plugin, "plugin = $plugin AND conversation_id = $cid AND kind IN ('turn', 'started')", [("$cid", conversationId)])
-            .LastOrDefault(t => source.MessageId is { } message
-                ? t.Turn.MessageId == message || t.Turn.Steers?.Any(s => s.MessageId == message) == true
-                : t.Turn.StartedAt == source.At);
+        return source.MessageId is { } message
+            ? Logged(connection, plugin, "plugin = $plugin AND conversation_id = $cid AND kind IN ('turn', 'started') AND instr(payload, $message) > 0",
+                    [("$cid", conversationId), ("$message", JsonEncodedText.Encode(message).ToString())])
+                .LastOrDefault(t => t.Turn.MessageId == message || t.Turn.Steers?.Any(s => s.MessageId == message) == true)
+            : Logged(connection, plugin, "plugin = $plugin AND conversation_id = $cid AND kind IN ('turn', 'started') AND created_at >= $at",
+                    [("$cid", conversationId), ("$at", source.At.ToUniversalTime().ToString("O"))], "ORDER BY id LIMIT 4")
+                .LastOrDefault(t => t.Turn.StartedAt == source.At);
     }
 
     /// <summary>
     /// Where the memory reviews of the conversations whose key begins with <paramref name="prefix"/> say they saw the entry
-    /// <paramref name="key"/>, each with the conversation the review was of.
+    /// <paramref name="key"/>, each with the conversation the review was of, and the line where it saved one; empty where it took it out.
     /// </summary>
-    public static IReadOnlyList<MemoryOrigin> ReviewedSources(SqliteConnection connection, string plugin, string prefix, string key)
+    public static IReadOnlyList<(MemoryOrigin Origin, string Line)> ReviewedSources(SqliteConnection connection, string plugin, string prefix, string key)
     {
         using var cmd = Reading(connection, plugin,
             """
             SELECT conversation_id, payload FROM conversation_entries
-            WHERE plugin = $plugin AND substr(conversation_id, 1, length($prefix)) = $prefix AND kind = 'review' AND instr(payload, $key) > 0;
+            WHERE plugin = $plugin AND conversation_id >= $prefix AND conversation_id < $past AND kind = 'review' AND instr(payload, $key) > 0;
             """,
-            [("$prefix", prefix), ("$key", key)]);
-        var origins = new List<MemoryOrigin>();
+            [("$prefix", prefix), ("$past", PastPrefix(prefix)), ("$key", key)]);
+        var origins = new List<(MemoryOrigin, string)>();
         using var reader = cmd.ExecuteReader();
         while (reader.Read())
         {
             if (JsonSerializer.Deserialize(reader.GetString(1), StoreJsonContext.Default.MemoryReviewPayload) is not { } review)
                 continue;
             var conversation = reader.GetString(0);
-            origins.AddRange(review.Remembered.Concat(review.Forgotten)
-                .Where(line => line.Key == key && line.Source is not null)
-                .Select(line => new MemoryOrigin(conversation, line.Source)));
+            origins.AddRange(review.Remembered.Select(line => (line, line.Text)).Concat(review.Forgotten.Select(line => (line, "")))
+                .Where(l => l.line.Key == key && l.line.Source is not null)
+                .Select(l => (new MemoryOrigin(conversation, l.line.Source), l.Item2)));
         }
 
         return origins;
@@ -141,10 +172,10 @@ public sealed partial class SqliteConversationStore
         using var cmd = Reading(connection, plugin,
             """
             SELECT conversation_id, created_at, payload FROM conversation_entries
-            WHERE plugin = $plugin AND substr(conversation_id, 1, length($prefix)) = $prefix AND kind = 'review' AND json_array_length(payload, '$.forgotten') > 0
+            WHERE plugin = $plugin AND conversation_id >= $prefix AND conversation_id < $past AND kind = 'review' AND json_array_length(payload, '$.forgotten') > 0
             ORDER BY id;
             """,
-            [("$prefix", prefix)]);
+            [("$prefix", prefix), ("$past", PastPrefix(prefix))]);
         var reviews = new List<(string, MemoryReviewRecord)>();
         using var reader = cmd.ExecuteReader();
         while (reader.Read())
@@ -164,45 +195,61 @@ public sealed partial class SqliteConversationStore
         Func<RecordedToolCall, RecordedToolCall> calls)
     {
         var found = new List<(long Id, string Kind, string Payload)>();
+        var seen = new HashSet<long>();
         foreach (var chunk in texts.Where(t => t.Length > 0).Distinct(StringComparer.Ordinal).Chunk(100))
         {
             using var select = Reading(connection, plugin,
                 $"""
                  SELECT id, kind, payload FROM conversation_entries
-                 WHERE plugin = $plugin AND substr(conversation_id, 1, length($prefix)) = $prefix AND kind IN ('turn', 'started', 'result')
+                 WHERE plugin = $plugin AND conversation_id >= $prefix AND conversation_id < $past AND kind IN ('turn', 'started', 'result')
                    AND ({string.Join(" OR ", chunk.Select((_, i) => $"instr(payload, $t{i}) > 0"))});
                  """,
-                [("$prefix", prefix), .. chunk.Select((text, i) => ($"$t{i}", (object)text))]);
+                [("$prefix", prefix), ("$past", PastPrefix(prefix)), .. chunk.Select((text, i) => ($"$t{i}", (object)text))]);
             using var reader = select.ExecuteReader();
             while (reader.Read())
-                if (found.TrueForAll(f => f.Id != reader.GetInt64(0)))
+                if (seen.Add(reader.GetInt64(0)))
                     found.Add((reader.GetInt64(0), reader.GetString(1), reader.GetString(2)));
         }
 
-        var changed = 0;
-        foreach (var (id, kind, payload) in found)
-        {
-            string? written = null;
-            if (kind == KindResult)
-            {
-                if (JsonSerializer.Deserialize(payload, StoreJsonContext.Default.TurnResult) is { } result && calls(result.Call) is var call && call != result.Call)
-                    written = JsonSerializer.Serialize(result with { Call = call }, StoreJsonContext.Default.TurnResult);
-            }
-            else if (JsonSerializer.Deserialize(payload, StoreJsonContext.Default.ConversationTurnRecord) is { } turn)
-            {
-                var tools = turn.Tools.Select(calls).ToList();
-                var reminder = turn.Reminder is { } beside ? reminders(beside) : null;
-                if (reminder != turn.Reminder || !tools.SequenceEqual(turn.Tools))
-                    written = JsonSerializer.Serialize(turn with { Tools = tools, Reminder = reminder }, StoreJsonContext.Default.ConversationTurnRecord);
-            }
+        return found.Count(entry => Rewrite(connection, entry.Id, entry.Kind, entry.Payload, reminders, calls));
+    }
 
-            if (written is null)
-                continue;
-            using var update = Reading(connection, null, "UPDATE conversation_entries SET payload = $payload WHERE id = $id;", [("$payload", written), ("$id", id)]);
-            changed += update.ExecuteNonQuery();
+    /// <summary>Rewrites what the model was shown in one turn, as <see cref="RewriteShown"/> does.</summary>
+    public static void RewriteTurn(SqliteConnection connection, long id, Func<string, string> reminders, Func<RecordedToolCall, RecordedToolCall> calls)
+    {
+        using var read = Reading(connection, null, "SELECT kind, payload FROM conversation_entries WHERE id = $id AND kind IN ('turn', 'started');", [("$id", id)]);
+        string kind, payload;
+        using (var reader = read.ExecuteReader())
+        {
+            if (!reader.Read())
+                return;
+            (kind, payload) = (reader.GetString(0), reader.GetString(1));
         }
 
-        return changed;
+        Rewrite(connection, id, kind, payload, reminders, calls);
+    }
+
+    private static bool Rewrite(
+        SqliteConnection connection, long id, string kind, string payload, Func<string, string> reminders, Func<RecordedToolCall, RecordedToolCall> calls)
+    {
+        string? written = null;
+        if (kind == KindResult)
+        {
+            if (JsonSerializer.Deserialize(payload, StoreJsonContext.Default.TurnResult) is { } result && calls(result.Call) is var call && call != result.Call)
+                written = JsonSerializer.Serialize(result with { Call = call }, StoreJsonContext.Default.TurnResult);
+        }
+        else if (JsonSerializer.Deserialize(payload, StoreJsonContext.Default.ConversationTurnRecord) is { } turn)
+        {
+            var tools = turn.Tools.Select(calls).ToList();
+            var reminder = turn.Reminder is { } beside ? reminders(beside) : null;
+            if (reminder != turn.Reminder || !tools.SequenceEqual(turn.Tools))
+                written = JsonSerializer.Serialize(turn with { Tools = tools, Reminder = reminder }, StoreJsonContext.Default.ConversationTurnRecord);
+        }
+
+        if (written is null)
+            return false;
+        using var update = Reading(connection, null, "UPDATE conversation_entries SET payload = $payload WHERE id = $id;", [("$payload", written), ("$id", id)]);
+        return update.ExecuteNonQuery() > 0;
     }
 
     /// <summary>The turns of the given entries that the log still holds.</summary>
@@ -226,6 +273,50 @@ public sealed partial class SqliteConversationStore
             + "AND kind = 'started' AND json_extract(payload, '$.turnKey') = $key ORDER BY id LIMIT 1;",
             [("$cid", turn.ConversationId), ("$key", key)]);
         return cmd.ExecuteScalar() is long id ? id : null;
+    }
+
+    /// <summary>Whether a longer message took the place of the one the turn answers, so that what it said stands there.</summary>
+    public static bool IsSuperseded(SqliteConnection connection, string plugin, ConversationTurnRecord turn)
+    {
+        if (turn.MessageId is not { Length: > 0 } message)
+            return false;
+        using var cmd = Reading(connection, plugin,
+            "SELECT 1 FROM conversation_entries WHERE plugin = $plugin AND conversation_id = $cid AND kind = 'superseded' AND json_extract(payload, '$.messageId') = $message LIMIT 1;",
+            [("$cid", turn.ConversationId), ("$message", message)]);
+        return cmd.ExecuteScalar() is not null;
+    }
+
+    /// <summary>The turns of the shorter messages that the one <paramref name="turn"/> answers took the place of.</summary>
+    public static IReadOnlyList<LoggedTurn> TurnsReplacedBy(SqliteConnection connection, string plugin, ConversationTurnRecord turn)
+    {
+        if (turn.MessageId is not { Length: > 0 } message)
+            return [];
+        var taken = new List<string>();
+        using (var cmd = Reading(connection, plugin,
+            "SELECT json_extract(payload, '$.messageId') FROM conversation_entries WHERE plugin = $plugin AND conversation_id = $cid AND kind = 'superseded' AND json_extract(payload, '$.by') = $message;",
+            [("$cid", turn.ConversationId), ("$message", message)]))
+        using (var reader = cmd.ExecuteReader())
+            while (reader.Read())
+                taken.Add(reader.GetString(0));
+        return [.. taken.SelectMany(id => TurnsAnswering(connection, plugin, turn.ConversationId, id))];
+    }
+
+    /// <summary>The turns that answer the message, in the conversation that holds them.</summary>
+    public static IReadOnlyList<LoggedTurn> TurnsAnswering(SqliteConnection connection, string plugin, string conversationId, string messageId) =>
+        [.. Logged(connection, plugin, "plugin = $plugin AND conversation_id = $cid AND kind = 'turn' AND instr(payload, $message) > 0",
+            [("$cid", conversationId), ("$message", JsonEncodedText.Encode(messageId).ToString())]).Where(t => t.Turn.MessageId == messageId)];
+
+    /// <summary>The entries of the turns that ended after the entry <paramref name="after"/> in the conversation, whether it shows them or not.</summary>
+    public static IReadOnlyList<long> EndedAfter(SqliteConnection connection, string plugin, string conversationId, long after)
+    {
+        using var cmd = Reading(connection, plugin,
+            "SELECT id FROM conversation_entries WHERE plugin = $plugin AND conversation_id = $cid AND kind = 'turn' AND id > $id;",
+            [("$cid", conversationId), ("$id", after)]);
+        var ids = new List<long>();
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+            ids.Add(reader.GetInt64(0));
+        return ids;
     }
 
     /// <summary>Whether the conversation is deleted, or holds nothing.</summary>
@@ -256,7 +347,7 @@ public sealed partial class SqliteConversationStore
         using var cmd = Reading(connection, null,
             $"""
              SELECT plugin, conversation_id, SUM(kind = 'turn') FROM conversation_entries
-             WHERE ($only IS NULL OR plugin = $only) AND ($prefix IS NULL OR substr(conversation_id, 1, length($prefix)) = $prefix)
+             WHERE ($only IS NULL OR plugin = $only) AND ($prefix IS NULL OR conversation_id >= $prefix AND conversation_id < $past)
                AND (plugin, conversation_id) NOT IN (
                    SELECT plugin, json_extract(payload, '$.childKey') FROM conversation_entries WHERE kind = 'subagent')
              GROUP BY plugin, conversation_id
@@ -264,7 +355,7 @@ public sealed partial class SqliteConversationStore
                 AND MAX(CASE WHEN kind = 'deleted' THEN id ELSE 0 END) <= MAX(CASE WHEN kind <> 'deleted' AND {NotBookkeepingSql} THEN id ELSE 0 END)
              ORDER BY MAX(id) DESC;
              """,
-            [("$only", (object?)plugin ?? DBNull.Value), ("$prefix", (object?)prefix ?? DBNull.Value), ("$feedback", KindFeedback), ("$preference", KindPreference)]);
+            [("$only", (object?)plugin ?? DBNull.Value), ("$prefix", (object?)prefix ?? DBNull.Value), ("$past", prefix is null ? DBNull.Value : PastPrefix(prefix)), ("$feedback", KindFeedback), ("$preference", KindPreference)]);
         var found = new List<(string, string, int)>();
         using var reader = cmd.ExecuteReader();
         while (reader.Read())
@@ -272,18 +363,23 @@ public sealed partial class SqliteConversationStore
         return found;
     }
 
-    // The turns a predicate over the log keeps, each once, its end before its start, with what its steps recorded.
+    // The first key after every key that begins with the prefix, which ends in the sign that parts it from the rest.
+    private static string PastPrefix(string prefix) => prefix[..^1] + (char)(prefix[^1] + 1);
+
+    // The turns a predicate over the log keeps, each once, its end before its start, with what its steps recorded, oldest first.
     private static List<LoggedTurn> Logged(
-        SqliteConnection connection, string plugin, string where, IReadOnlyList<(string Name, object Value)> values)
+        SqliteConnection connection, string plugin, string where, IReadOnlyList<(string Name, object Value)> values, string order = "ORDER BY id")
     {
         var turns = new List<LoggedTurn>();
-        using (var cmd = Reading(connection, plugin, $"SELECT id, kind, payload FROM conversation_entries WHERE {where} ORDER BY id;", values))
+        using (var cmd = Reading(connection, plugin, $"SELECT id, kind, payload FROM conversation_entries WHERE {where} {order};", values))
         using (var reader = cmd.ExecuteReader())
         {
             while (reader.Read())
                 if (JsonSerializer.Deserialize(reader.GetString(2), StoreJsonContext.Default.ConversationTurnRecord) is { } turn)
                     turns.Add(new LoggedTurn(reader.GetInt64(0), reader.GetString(1) == KindTurn, turn));
         }
+
+        turns.Sort((a, b) => a.Id.CompareTo(b.Id));
 
         // A start is the turn's only while no end of its key stands in its conversation.
         turns.RemoveAll(t => !t.Ended && t.Turn.TurnKey is { } key && HasEnded(connection, plugin, t.Turn.ConversationId, key));

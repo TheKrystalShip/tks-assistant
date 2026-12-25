@@ -154,9 +154,9 @@ internal sealed class MemoryReview(
         var subject = turn.Request.Person.Subject;
         var changes = new List<MemoryChange>();
         var dispatcher = new ReviewDispatcher(
-            new MemoryTools(memories, finder, memoryOptions.Value, plugin, clock), subject,
+            new MemoryTools(memories, finder, memoryOptions.Value, plugin, clock, key), subject,
             quote => MemorySources.FindAsync(store, plugin, key, quote, token),
-            new Lazy<Task<bool>>(async () => !await wish.MayStandInAsync(plugin, key, basis.PromptFamily ?? "", token)),
+            async line => !await wish.MayCoverAsync(plugin, key, line, basis.PromptFamily ?? "", token),
             changes);
         var asking = basis with
         {
@@ -230,7 +230,7 @@ internal sealed class MemoryReview(
 
     /// <summary>Runs the two memory tools for a review, each against the source its quote names, and refuses everything else.</summary>
     private sealed class ReviewDispatcher(
-        MemoryTools memory, string subject, Func<string, Task<MemorySource?>> find, Lazy<Task<bool>> tidies, List<MemoryChange> changes)
+        MemoryTools memory, string subject, Func<string, Task<MemorySource?>> find, Func<string, Task<bool>> tidies, List<MemoryChange> changes)
         : IToolDispatcher
     {
         public async Task<ToolOutput> ExecuteAsync(LlmToolCall call, CancellationToken cancellationToken = default)
@@ -259,7 +259,7 @@ internal sealed class MemoryReview(
             using (MemoryOwner.BeginTurn(subject))
                 return name == BaseTools.Remember
                     ? await memory.RememberAsync(call, Names, source, Wrote, cancellationToken)
-                    : await memory.ForgetAsync(call, Names, source, Wrote, cancellationToken, () => tidies.Value);
+                    : await memory.ForgetAsync(call, Names, source, Wrote, cancellationToken, tidies);
         }
     }
 }

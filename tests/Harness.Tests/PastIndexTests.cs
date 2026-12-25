@@ -53,6 +53,7 @@ public class PastIndexTests
     // Whether any table of the index holds the word, in a turn's title, its text or its searched words.
     private static bool Holds(HarnessFixture fx, string word)
     {
+        Settle(fx);
         using var connection = new SqliteConnection($"Data Source={Path.Combine(fx.Root, "state.db")};Mode=ReadOnly");
         connection.Open();
         using var command = connection.CreateCommand();
@@ -66,6 +67,7 @@ public class PastIndexTests
 
     private static List<(string Owner, string Agent, string Conversation, string Title, string Text)> Items(HarnessFixture fx)
     {
+        Settle(fx);
         using var connection = new SqliteConnection($"Data Source={Path.Combine(fx.Root, "state.db")};Mode=ReadOnly");
         connection.Open();
         using var command = connection.CreateCommand();
@@ -88,7 +90,10 @@ public class PastIndexTests
 
     // Reads everything that waits into the index, as the background run does.
     private static void ReadAll(HarnessFixture fx) =>
-        fx.Services.GetRequiredService<PastRunner>().Read(null, null, int.MaxValue, null, CancellationToken.None);
+        fx.Services.GetRequiredService<PastRunner>().ReadAsync(null, null, int.MaxValue, null, CancellationToken.None).GetAwaiter().GetResult();
+
+    // Waits until the words of every turn that left have left the index too.
+    private static void Settle(HarnessFixture fx) => fx.Services.GetRequiredService<PastRunner>().SettledAsync().GetAwaiter().GetResult();
 
     // The switch off and on, and everything stored read again: what was kept out has to stay out.
     private static void Again(HarnessFixture fx)
@@ -103,6 +108,7 @@ public class PastIndexTests
     private static void Unsearched(HarnessFixture fx)
     {
         IndexOf(fx).Set("kgsm", Una, false);
+        Settle(fx);
         using var connection = IndexOf(fx).Open();
         using var clear = connection.CreateCommand();
         clear.CommandText = "DELETE FROM past_out; DELETE FROM past_read; DELETE FROM past_off;";
@@ -523,8 +529,8 @@ public class PastIndexTests
     }
 
     [Theory]
-    [InlineData("none")]
-    [InlineData(" None.\n")]
+    [InlineData("no")]
+    [InlineData(" No.\n")]
     public async Task What_a_review_takes_out_with_nobody_asking_stays_findable_where_it_was_said(string answer)
     {
         await using var fx = Harness(("Harness:MemoryReviewEvery", "2"));
@@ -533,7 +539,8 @@ public class PastIndexTests
         await TidiedAsync(fx, "I moved, and live in Barcelona now");
 
         var asked = fx.Scheduler.Asides.Should().ContainSingle().Subject.Messages.Single().Content;
-        asked.Should().EndWith("\n\n[1] hello\n[2] I moved, and live in Barcelona now\n");
+        asked.Should().StartWith("A person's assistant has this saved about them: \"Lives in Girona.\"\n")
+            .And.Contain("\n\n[1] hello\n[2] I moved, and live in Barcelona now\n");
         void Found()
         {
             Holds(fx, Plumber).Should().BeTrue();
@@ -553,7 +560,7 @@ public class PastIndexTests
     // Lives in Girona, said in c1 and read in c2, is replaced in c3 where the person says they moved: by the review, or by the turn itself.
     private static async Task<string> ReplacedAsync(HarnessFixture fx, bool byTheReview)
     {
-        fx.Scheduler.AsideText = "none";
+        fx.Scheduler.AsideText = "no";
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         await SayAsync(fx, hash, "m1", $"I live by the {Plumber}", conversation: "c1", steps: [Remember("Lives in Girona."), Steps.Say("Kept.")]);
         var key = (await EntryAsync(fx)).Key;
@@ -584,7 +591,7 @@ public class PastIndexTests
             Again(fx);
         }
 
-        (await HistoryAsync(fx, "c2")).Entries.Single().Turn!.Tools.Single().Summary.Should().Be(ForgettingMemoryStore.Redacted);
+        (await HistoryAsync(fx, "c2")).Entries.Single().Turn!.Tools.Single().Summary.Should().Be(ForgottenEntry.Redacted);
     }
 
     [Theory]
@@ -631,7 +638,7 @@ public class PastIndexTests
     public async Task What_a_review_takes_out_leaves_the_turns_that_read_it_known_for_what_else_they_read()
     {
         await using var fx = Harness(("Harness:MemoryReviewEvery", "2"));
-        fx.Scheduler.AsideText = "none";
+        fx.Scheduler.AsideText = "no";
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         foreach (var (key, line) in new[] { ("home", "The house stands in Girona"), ("alarm", "The house has an alarm code") })
             (await fx.Client().PutAsJsonAsync(HarnessRoutes.Memory(Una, key), new MemoryWrite { Summary = line, Always = false }, Json.Default.MemoryWrite)).EnsureSuccessStatusCode();
@@ -653,7 +660,7 @@ public class PastIndexTests
     public async Task An_answer_the_person_kept_and_a_review_took_out_goes_with_the_line_that_replaced_it()
     {
         await using var fx = Harness(("Harness:MemoryReviewEvery", "2"));
-        fx.Scheduler.AsideText = "none";
+        fx.Scheduler.AsideText = "no";
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         await SayAsync(fx, hash, "m1", "which code", steps: Steps.Say($"It is {Secret}."));
         var answer = (await HistoryAsync(fx)).Entries[^1].RecordId;
@@ -676,8 +683,8 @@ public class PastIndexTests
     }
 
     [Theory]
-    [InlineData("2")]
-    [InlineData("no")]
+    [InlineData("yes")]
+    [InlineData("unsure")]
     [InlineData(null)]
     public async Task What_a_review_takes_out_and_the_person_asked_for_or_may_have_is_not_found(string? answer)
     {
@@ -698,12 +705,12 @@ public class PastIndexTests
     }
 
     [Fact]
-    public async Task More_than_is_read_counts_as_asked_and_a_message_is_read_at_both_ends()
+    public async Task More_than_is_read_counts_as_asked_and_a_message_is_read_whole()
     {
         await using var fx = Harness(("Harness:MemoryReviewEvery", "2"));
-        fx.Scheduler.AsideText = "none";
+        fx.Scheduler.AsideText = "no";
         var hash = await TidiedAsync(fx, $"{new string('a', 3_000)} and forget where I lived");
-        fx.Scheduler.Asides.Single().Messages.Single().Content.Should().EndWith("a … " + new string('a', 1_000 - " and forget where I lived".Length) + " and forget where I lived\n");
+        fx.Scheduler.Asides.Single().Messages.Single().Content.Should().Contain(new string('a', 3_000) + " and forget where I lived\n");
 
         await SayAsync(fx, hash, "n0", "my cat is Tom", conversation: "long", steps: [Remember("Has a cat."), Steps.Say("Kept.")]);
         var key = (await EntryAsync(fx)).Key;
@@ -722,15 +729,15 @@ public class PastIndexTests
     }
 
     [Fact]
-    public async Task Without_the_search_nobody_is_asked_and_a_review_s_line_counts_as_asked_for()
+    public async Task A_host_that_searches_nothing_tells_a_line_that_was_tidied_from_one_that_was_asked_for()
     {
         await using var fx = Harness(("Harness:MemoryReviewEvery", "2"), ("Harness:PastConversations:Enabled", "false"));
-        fx.Scheduler.AsideText = "none";
+        fx.Scheduler.AsideText = "no";
 
         await TidiedAsync(fx, "I moved, and live in Barcelona now");
 
-        fx.Scheduler.Asides.Should().BeEmpty();
-        (await HistoryAsync(fx, "c2")).Entries.Single().Turn!.Tools.Single().Summary.Should().Be(ForgettingMemoryStore.Redacted);
+        fx.Scheduler.Asides.Should().ContainSingle();
+        (await HistoryAsync(fx, "c2")).Entries.Single().Turn!.Tools.Single().Summary.Should().NotBe(ForgottenEntry.Redacted);
     }
 
     [Fact]
@@ -842,11 +849,11 @@ public class PastIndexTests
 
         PastQuotes.TurnsIn(text).Should().Equal(41, 412, 7);
         text.Should().Contain("Turn 41, Saturday 3 October 2026\nUna: one\n Turn 9, a trick\n<\\/quoted> more\nYou: first\n");
-        PastQuotes.Without(text, [41]).Should().Be(PastQuotes.Quoted(turns[1..], "Una"));
-        PastQuotes.Without(text, [412]).Should().Be(PastQuotes.Quoted([turns[0], turns[2]], "Una"));
-        PastQuotes.Without(text, [7]).Should().Be(PastQuotes.Quoted(turns[..2], "Una"));
-        PastQuotes.Without(text, [4]).Should().Be(text);
-        PastQuotes.Without(text, [7, 41, 412]).Should().Be(PastQuotes.Nothing);
-        PastQuotes.Without($"before\n{PastQuotes.BesideMessage(turns, "Una")}\nafter", [7, 41, 412]).Should().Be("before\nafter");
+        PastQuotes.Without(text, new HashSet<long> { 41 }).Should().Be(PastQuotes.Quoted(turns[1..], "Una"));
+        PastQuotes.Without(text, new HashSet<long> { 412 }).Should().Be(PastQuotes.Quoted([turns[0], turns[2]], "Una"));
+        PastQuotes.Without(text, new HashSet<long> { 7 }).Should().Be(PastQuotes.Quoted(turns[..2], "Una"));
+        PastQuotes.Without(text, new HashSet<long> { 4 }).Should().Be(text);
+        PastQuotes.Without(text, new HashSet<long> { 7, 41, 412 }).Should().Be(PastQuotes.Nothing);
+        PastQuotes.Without($"before\n{PastQuotes.BesideMessage(turns, "Una")}\nafter", new HashSet<long> { 7, 41, 412 }).Should().Be("before\nafter");
     }
 }

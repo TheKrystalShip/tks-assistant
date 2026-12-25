@@ -693,6 +693,7 @@ public sealed partial class LocalHarness
         holdings.ErasePerson(plugin, subject);
         foreach (var id in going)
             _events.Publish(plugin, subject, new ConversationDeletedEvent { ConversationId = id });
+        await WordsLeftAsync(cancellationToken);
         _logger.LogInformation("Everything kept of a person under {Plugin} was erased", plugin);
         return await HoldingsAsync(plugin, subject, cancellationToken);
     }
@@ -734,6 +735,7 @@ public sealed partial class LocalHarness
             holdings.EraseConversations(plugin, subject, ids);
             foreach (var gone in ids)
                 _events.Publish(plugin, subject, new ConversationDeletedEvent { ConversationId = gone });
+            await WordsLeftAsync(cancellationToken);
             return null;
         }
 
@@ -979,8 +981,8 @@ public sealed partial class LocalHarness
         if (string.IsNullOrWhiteSpace(subject) || Llm.Models.MemoryOwners.IsKnowledge(subject))
             return Answer<MemoryList>.Refused(HarnessErrors.BadRequest, "The person's subject is required.");
         var standing = await _memories.ListAsync(subject, plugin, cancellationToken);
-        var today = DateOnly.FromDateTime(_turns.Now.UtcDateTime);
-        return Answer<MemoryList>.Of(new MemoryList { Memories = [.. standing.Select(m => MemoryEntryOf(m, today))] });
+        var (today, mayHold) = (DateOnly.FromDateTime(_turns.Now.UtcDateTime), PastMayHold(plugin, subject));
+        return Answer<MemoryList>.Of(new MemoryList { Memories = [.. standing.Select(m => MemoryEntryOf(subject, m, today, mayHold))] });
     }
 
     /// <summary>
@@ -1077,9 +1079,10 @@ public sealed partial class LocalHarness
         if (hash is not null && current is null
             && (await _memories.ListAsync(subject, plugin, cancellationToken)).FirstOrDefault(m => m.Hash == hash) is { } same)
         {
-            var moved = same with { WrittenAt = _turns.Now };
+            // It came from here as well, which is remembered with it.
+            var moved = same with { WrittenAt = _turns.Now, Origin = origin ?? same.Origin, Source = origin is null ? same.Source : source };
             await _memories.WriteAsync(subject, moved, cancellationToken);
-            return Answer<MemoryEntry>.Of(MemoryEntryOf(moved, today));
+            return Answer<MemoryEntry>.Of(MemoryEntryOf(subject, moved, today));
         }
 
         var record = new Llm.Models.MemoryRecord(
@@ -1096,7 +1099,7 @@ public sealed partial class LocalHarness
             await _memories.WriteWithFilesAsync(subject, record, files.ToDictionary(f => f.File.Id, f => f.Bytes), cancellationToken);
         if (current?.Until != until)
             await _proposals.FollowAsync(plugin, subject, record, cancellationToken);
-        return Answer<MemoryEntry>.Of(MemoryEntryOf(
+        return Answer<MemoryEntry>.Of(MemoryEntryOf(subject,
             await _memories.GetAsync(subject, plugin, sanitized, cancellationToken) ?? record, today));
     }
 
@@ -1186,7 +1189,7 @@ public sealed partial class LocalHarness
         if (current?.Until != until)
             await _proposals.FollowAsync(plugin, subject, record, cancellationToken);
 
-        return Answer<MemoryEntry>.Of(MemoryEntryOf(
+        return Answer<MemoryEntry>.Of(MemoryEntryOf(subject,
             await _memories.GetAsync(subject, plugin, key, cancellationToken) ?? record, DateOnly.FromDateTime(_turns.Now.UtcDateTime)));
     }
 
@@ -1239,7 +1242,7 @@ public sealed partial class LocalHarness
         var read = await _reading.ReadAsync(plugin, subject, sanitized, family, cancellationToken);
         return read.Refusal is { } refusal
             ? new Answer<MemoryEntry>(null, refusal)
-            : Answer<MemoryEntry>.Of(MemoryEntryOf(read.Value!, DateOnly.FromDateTime(_turns.Now.UtcDateTime)));
+            : Answer<MemoryEntry>.Of(MemoryEntryOf(subject, read.Value!, DateOnly.FromDateTime(_turns.Now.UtcDateTime)));
     }
 
     /// <summary>
@@ -1262,7 +1265,7 @@ public sealed partial class LocalHarness
         var answered = await _proposals.AnswerAsync(plugin, subject, sanitized, answer.Accept, day, cancellationToken);
         return answered.Refusal is { } refusal
             ? new Answer<MemoryEntry>(null, refusal)
-            : Answer<MemoryEntry>.Of(MemoryEntryOf(answered.Value!, DateOnly.FromDateTime(_turns.Now.UtcDateTime)));
+            : Answer<MemoryEntry>.Of(MemoryEntryOf(subject, answered.Value!, DateOnly.FromDateTime(_turns.Now.UtcDateTime)));
     }
 
     /// <summary>
@@ -1276,7 +1279,7 @@ public sealed partial class LocalHarness
         var ended = await _proposals.EndTodayAsync(plugin, subject, sanitized, cancellationToken);
         return ended.Refusal is { } refusal
             ? new Answer<MemoryEntry>(null, refusal)
-            : Answer<MemoryEntry>.Of(MemoryEntryOf(ended.Value!, DateOnly.FromDateTime(_turns.Now.UtcDateTime)));
+            : Answer<MemoryEntry>.Of(MemoryEntryOf(subject, ended.Value!, DateOnly.FromDateTime(_turns.Now.UtcDateTime)));
     }
 
     /// <summary>The bytes of a file kept with one of <paramref name="plugin"/>'s memory entries of the person.</summary>
@@ -1351,7 +1354,7 @@ public sealed partial class LocalHarness
             return Error(HarnessErrors.BadRequest, "The person's subject is required.");
         // A memory is the agent's own: a key it holds no line under is already forgotten.
         if (MemoryKey.Sanitize(key) is { } sanitized)
-            await _memories.ForgetAsync(subject, plugin, sanitized, cancellationToken);
+            await _memories.ForgetAsync(subject, plugin, sanitized, null, cancellationToken);
         return null;
     }
 
@@ -1480,7 +1483,7 @@ public sealed partial class LocalHarness
         string? plugin, int pictures, Func<bool>? mayDescribe, CancellationToken cancellationToken) =>
         _knowledgeRunner.RunAsync(plugin, pictures > 0, pictures, mayDescribe, cancellationToken);
 
-    internal MemoryEntry MemoryEntryOf(Llm.Models.MemoryRecord memory, DateOnly today) => new()
+    internal MemoryEntry MemoryEntryOf(string subject, Llm.Models.MemoryRecord memory, DateOnly today, IReadOnlySet<string>? mayHold = null) => new()
     {
         Key = memory.Key,
         Summary = memory.Summary,
@@ -1501,7 +1504,7 @@ public sealed partial class LocalHarness
         Plugin = memory.Plugin,
         From = ConversationShapes.SourceOf(memory.Source),
         Conversation = memory.Origin is { } origin ? ConversationKeys.Split(origin)?.ConversationId : null,
-        PastMayHold = PastMayHold(memory) ? true : null,
+        PastMayHold = (mayHold ?? PastMayHold(memory.Plugin, subject, memory.Key)).Contains(memory.Key) ? true : null,
     };
 
     // ---- what the assistant knows of the person -----------------------------------------------

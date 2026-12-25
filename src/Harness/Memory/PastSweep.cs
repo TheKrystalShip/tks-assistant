@@ -10,7 +10,7 @@ namespace TheKrystalShip.Harness.Memory;
 /// <summary>
 /// Reads the conversations that were stored before they were searched into the search, every <see cref="PastOptions.IndexInterval"/> while
 /// nobody uses the assistant: the host's half of what an app does when it is idle. A pass reads about <see cref="PastOptions.IndexTurns"/>
-/// turns and looks again before each conversation whether the model is still idle. Their vectors follow with the memory's
+/// turns and looks again before each piece of one whether the model is still idle. Their vectors follow with the memory's
 /// (<see cref="MemoryEmbeddingSweep"/>), after everything else that waits for one, so a pass adds no more than it can carry.
 /// </summary>
 internal sealed class PastSweep(
@@ -27,7 +27,7 @@ internal sealed class PastSweep(
         {
             try
             {
-                Sweep(stoppingToken);
+                await SweepAsync(stoppingToken);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -40,9 +40,9 @@ internal sealed class PastSweep(
     private bool Idle => scheduler.State.Slots.All(s => s.Active == 0 && s.Queued == 0);
 
     /// <summary>One pass: answers how many turns it put into the search.</summary>
-    internal int Sweep(CancellationToken cancellationToken)
+    internal async Task<int> SweepAsync(CancellationToken cancellationToken)
     {
-        var read = runner.Read(null, null, options.Value.PastConversations.IndexTurns, () => Idle, cancellationToken);
+        var read = await runner.ReadAsync(null, null, options.Value.PastConversations.IndexTurns, () => Idle, cancellationToken);
         if (read > 0)
             logger.LogInformation("Read {Count} turns of stored conversations into the search", read);
         return read;

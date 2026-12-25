@@ -25,6 +25,9 @@ public interface ITurnIndex
     /// <summary>The conversation was taken back to <paramref name="throughRecordId"/>: what it no longer shows leaves the index.</summary>
     void Rewound(SqliteConnection connection, SqliteTransaction transaction, string plugin, string conversationId, long throughRecordId);
 
+    /// <summary>The message was said again in a longer one that took its place: its turn leaves the index.</summary>
+    void Superseded(SqliteConnection connection, SqliteTransaction transaction, string plugin, string conversationId, string messageId);
+
     /// <summary>The conversation was deleted: everything of it leaves the index, whether its log stays or not.</summary>
     void Deleted(SqliteConnection connection, SqliteTransaction transaction, string plugin, string conversationId);
 

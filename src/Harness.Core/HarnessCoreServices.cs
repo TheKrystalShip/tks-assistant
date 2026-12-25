@@ -59,13 +59,9 @@ public static class HarnessCoreServices
         // The model stack: the scheduler, the conversation and memory stores, the loop. The loop wants a
         // dispatcher registered; every turn brings its own, so this one only refuses.
         services.AddLocalLlm(configuration);
-        // Forgetting an entry also rewrites the recall results that showed it, in the person's conversations, and settles
-        // its reminder.
-        services.AddSingleton<IMemoryStore>(sp => new ForgettingMemoryStore(
-            new SqliteMemoryStore(sp.GetRequiredService<IOptions<ConversationOptions>>(), sp.GetService<TimeProvider>(), sp.GetRequiredService<MemoryIndex>()),
-            sp.GetRequiredService<IConversationStore>(),
-            sp.GetRequiredService<NoticeBook>(),
-            sp.GetRequiredService<Past.PastIndex>()));
+        // Forgetting an entry also rewrites what the person's conversations were shown of it and settles its reminder, through its index.
+        services.AddSingleton<IMemoryStore>(sp => new SqliteMemoryStore(
+            sp.GetRequiredService<IOptions<ConversationOptions>>(), sp.GetService<TimeProvider>(), sp.GetRequiredService<MemoryIndex>()));
         services.AddSingleton<IToolDispatcher, NoToolsOutsideATurn>();
 
         // Every clock the harness reads is this one: the system's, or the instant Harness:FixedTime names.

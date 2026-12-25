@@ -32,8 +32,10 @@ public sealed class SqliteMemoryStoreTests : IDisposable
     {
         public void Left(
             Microsoft.Data.Sqlite.SqliteConnection connection, Microsoft.Data.Sqlite.SqliteTransaction transaction, string person, string agent,
-            string key, IReadOnlyList<TheKrystalShip.Llm.Interfaces.MemoryOrigin> origins) =>
-            Gone.Add(key);
+            TheKrystalShip.Llm.Interfaces.MemoryLeft entry) =>
+            Gone.Add(entry.Key);
+
+        public IReadOnlyList<ReviewedMemory> ForgetTidied(string person, string agent, string words) => [];
 
         /// <summary>The keys whose text was told to leave where it was said.</summary>
         public List<string> Gone { get; } = [];

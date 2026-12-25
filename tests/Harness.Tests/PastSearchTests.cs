@@ -223,7 +223,7 @@ public class PastSearchTests
 
         PastQuotes.TurnsIn(ResultOf(frames)).Should().Equal((await HistoryAsync(fx, "old")).Entries.Select(e => e.RecordId));
         ResultOf(frames).Should().Contain("Una: message 1\nYou: answer 1\n").And.Contain("Una: message 3\nYou: answer 3\n");
-        frames.Single(f => f.Type == "tool.success").Str("outcome").Should().Be("3 found");
+        frames.Single(f => f.Type == "tool.success").Str("outcome").Should().BeNull("what lies nearest comes back whether it answers or not");
         ResultOf(await SayAsync(fx, hash, "m2", "look", "now2", before: Search("""{"query":"x","around":999999}"""))).Should().Contain("No past conversation has that turn");
     }
 
@@ -280,9 +280,8 @@ public class PastSearchTests
         async Task<HistoryTurn> TurnAsync(string conversation) => (await HistoryAsync(fx, conversation)).Entries.Single().Turn!;
         var listed = (await TurnAsync("listed")).Tools.Single();
         PastQuotes.TurnsIn(listed.Summary).Should().Equal(kitchen);
-        listed.Outcome.Should().Be("1 found");
         var chained = (await TurnAsync("chained")).Tools.Single();
-        (chained.Summary, chained.Outcome).Should().Be((PastQuotes.Nothing, "0 found"));
+        chained.Summary.Should().Be(PastQuotes.Nothing);
         // The answer it stood beside keeps no mark of it.
         var answered = await TurnAsync("beside");
         (answered.PastFound ?? []).Concat(answered.Past ?? []).Should().BeEmpty();
@@ -542,11 +541,11 @@ public class PastSearchTests
         var sweep = fx.Services.GetRequiredService<Memory.PastSweep>();
 
         fx.Scheduler.Busy = true;
-        sweep.Sweep(CancellationToken.None).Should().Be(0);
+        (await sweep.SweepAsync(CancellationToken.None)).Should().Be(0);
         fx.Scheduler.Busy = false;
-        fx.Services.GetRequiredService<PastRunner>().Read(null, null, 1, null, CancellationToken.None).Should().Be(1);
+        (await fx.Services.GetRequiredService<PastRunner>().ReadAsync(null, null, 1, null, CancellationToken.None)).Should().Be(1);
         index.Waiting().Should().ContainSingle().Which.ConversationId.Should().Be($"{Una}:old-plumber");
-        sweep.Sweep(CancellationToken.None).Should().Be(1);
+        (await sweep.SweepAsync(CancellationToken.None)).Should().Be(1);
 
         var harness = fx.Services.GetRequiredService<LocalHarness>();
         (await harness.IndexPastConversationsAsync("kgsm", Una, 0, CancellationToken.None)).Value.Should().Be((0, 2));
@@ -572,7 +571,8 @@ public class PastSearchTests
     [Fact]
     public void A_card_is_for_a_turn_the_reply_repeats_and_the_question_does_not()
     {
-        string[] shown = ["The plumber is Ramon Vidal, 84 euros\nNoted", "The electrician is Marta Soler\nNoted", "La caldera la revisó Ramon Vidal en març"];
+        (string, bool)[] shown =
+            [("The plumber is Ramon Vidal, 84 euros\nNoted", true), ("The electrician is Marta Soler\nNoted", true), ("La caldera la revisó Ramon Vidal en març", true)];
 
         PastCards.DrawnOn("It was Ramon Vidal.", "who was the plumber?", shown).Should().Equal(0, 2);
         PastCards.DrawnOn("It was Ramon Vidal, for 84 euros.", "who was the plumber?", shown).Should().Equal([0], "the figure is the first's alone");
@@ -580,6 +580,20 @@ public class PastSearchTests
         PastCards.DrawnOn("I do not find who the electrician was.", "who was the electrician?", shown).Should().BeEmpty();
         PastCards.DrawnOn("It is sunny.", "how is the weather?", shown).Should().BeEmpty();
         PastCards.DrawnOn("anything", "?", []).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void One_shared_word_names_a_turn_the_reading_picked_and_none_that_was_only_found()
+    {
+        IReadOnlyList<int> Named(string reply, bool picked) =>
+            PastCards.DrawnOn(reply, "what is the robot called?", [("We named the vacuum Paquito, it was 189 euros\nNoted 3", picked), ("The gate is green\nNoted", picked)]);
+
+        Named("Paquito.", picked: true).Should().Equal(0);
+        Named("Paquito.", picked: false).Should().BeEmpty();
+        Named("Your vacuum is Paquito.", picked: false).Should().Equal(0);
+        Named("It cost 189.", picked: false).Should().Equal(0);
+        Named("You have 3.", picked: false).Should().BeEmpty("a figure of one digit stands in every other text");
+        Named("I do not find it. Tell me the name and I will remember it.", picked: false).Should().BeEmpty();
     }
 
     [Fact]

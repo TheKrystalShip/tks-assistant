@@ -35,7 +35,8 @@ internal sealed record PastScope(string Plugin, string Subject, string Person, s
 /// </para>
 /// <para>
 /// The reading runs in a slot nobody talks in, and a turn waits for it no longer than <see cref="PastOptions.ReadingTimeout"/>. With no such
-/// slot, no gate or no answer in time the turn goes on without it, and the model still has the tool.
+/// slot, no gate or no answer in time the turn goes on without it, and the model still has the tool. Nothing that goes wrong here ends
+/// a turn.
 /// </para>
 /// </remarks>
 internal sealed partial class PastSearch(
@@ -67,21 +68,46 @@ internal sealed partial class PastSearch(
         PastScope scope, string? message, IReadOnlyList<ConversationTurnRecord> replayed, ConversationTurnRecord? resumed,
         CancellationToken cancellationToken)
     {
-        if (!index.IsOn(scope.Plugin, scope.Subject))
-            return new PastTurns(this, scope, message ?? "", [], [], offered: false);
+        try
+        {
+            return await BeginSearchAsync(scope, message, replayed, resumed, cancellationToken);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "Past conversations of {Agent} could not be searched, and the turn goes on without them", scope.Plugin);
+            // The tool stays, so that what is above the message does not change for one turn; a call of it says that it fails.
+            return new PastTurns(this, scope, message ?? "", [], [], offered: true);
+        }
+    }
+
+    private async Task<PastTurns> BeginSearchAsync(
+        PastScope scope, string? message, IReadOnlyList<ConversationTurnRecord> replayed, ConversationTurnRecord? resumed,
+        CancellationToken cancellationToken)
+    {
+        if (!IsOn(scope))
+            return None(scope);
         if (resumed is not null)
         {
             // Its message is written anew, with those of the turns that may still be found.
-            var shown = index.Standing(scope.Plugin, scope.Subject, [.. PastIndex.ShownIn(resumed)]);
+            var shown = index.Standing(scope.Plugin, scope.Subject, [.. TurnFacts.ShownIn(resumed)]);
             return new PastTurns(
                 this, scope, resumed.UserPrompt, [.. (resumed.PastFound ?? []).SelectMany(p => shown.Where(t => t.Id == p.RecordId))], shown, offered: true);
         }
 
         var beside = _options.Reading && !string.IsNullOrWhiteSpace(message)
-            ? await BesideAsync(scope, message, [.. replayed.SelectMany(PastIndex.ShownIn)], cancellationToken)
+            ? await BesideAsync(scope, message, [.. replayed.SelectMany(TurnFacts.ShownIn)], cancellationToken)
             : [];
         return new PastTurns(this, scope, message ?? "", beside, beside, offered: true);
     }
+
+    /// <summary>What a turn has that searches nothing.</summary>
+    public PastTurns None(PastScope scope) => new(this, scope, "", [], [], offered: false);
+
+    /// <summary>Whether the person's past conversations with the agent are searched now.</summary>
+    internal bool IsOn(PastScope scope) => index.IsOn(scope.Plugin, scope.Subject);
+
+    /// <summary>Whether conversations of theirs are still to be read, so that a search may miss what they hold.</summary>
+    internal bool IsReading(PastScope scope) => index.IsReading(scope.Plugin, scope.Subject);
 
     private async Task<IReadOnlyList<SaidTurn>> BesideAsync(
         PastScope scope, string message, HashSet<long> quoted, CancellationToken cancellationToken)
@@ -146,7 +172,21 @@ internal sealed partial class PastSearch(
     }
 
     /// <summary>The past turns <paramref name="found"/> names, as a surface shows them.</summary>
-    public IReadOnlyList<Agent.Contracts.PastTurn> Shown(string plugin, string subject, IReadOnlyList<PastTurnRecord>? found) => index.Shown(plugin, subject, found);
+    public IReadOnlyList<Agent.Contracts.PastTurn> Shown(string plugin, string subject, IReadOnlyList<PastTurnRecord>? found)
+    {
+        try
+        {
+            return index.Shown(plugin, subject, found);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "The past conversations of {Agent} an answer drew on could not be named", plugin);
+            return [];
+        }
+    }
+
+    /// <summary>Notes a call of the tool that went wrong.</summary>
+    internal void Failed(PastScope scope, Exception ex) => logger.LogWarning(ex, "A search of the past conversations of {Agent} failed", scope.Plugin);
 
     /// <summary>A turn as it is quoted: what each said within <see cref="ExcerptChars"/>, and where the match lies further on, that part of it.</summary>
     internal static PastExcerpt ExcerptOf(SaidTurn turn, TimeZoneInfo zone) =>
@@ -160,11 +200,19 @@ internal sealed partial class PastSearch(
         var line = matched.Split('…', '\n').Select(l => l.Trim()).MaxBy(l => l.Length) ?? "";
         var at = line.Length == 0 ? -1 : text.IndexOf(line, StringComparison.Ordinal);
         if (at < 0 || at + Math.Min(line.Length, ExcerptChars / 2) <= ExcerptChars)
-            return text[..ExcerptChars].TrimEnd() + "…";
-        var start = text.IndexOf(' ', Math.Max(0, Math.Min(at - 60, text.Length - ExcerptChars))) + 1;
-        var rest = text[start..];
-        return "…" + (rest.Length <= ExcerptChars ? rest : rest[..ExcerptChars].TrimEnd() + "…");
+            return Cut(text, ExcerptChars);
+        // From the first word that begins shortly before the match, or, in a text without blanks, from shortly before it.
+        var start = Math.Max(0, Math.Min(at - 60, text.Length - ExcerptChars));
+        if (text.IndexOf(' ', start, at - start) is >= 0 and var blank)
+            start = blank + 1;
+        else if (char.IsLowSurrogate(text[start]))
+            start++;
+        return "…" + Cut(text[start..], ExcerptChars);
     }
+
+    /// <summary>The first <paramref name="most"/> characters of a text, none of them half of one, and a mark where it goes on.</summary>
+    internal static string Cut(string text, int most) =>
+        text.Length <= most ? text : text[..(char.IsHighSurrogate(text[most - 1]) ? most - 1 : most)].TrimEnd() + "…";
 
     private string Reading(IReadOnlyList<SaidTurn> turns, string message, PastScope scope)
     {
@@ -185,14 +233,24 @@ internal sealed partial class PastSearch(
         }
 
         var today = TimeZoneInfo.ConvertTime(clock.GetUtcNow(), scope.Zone);
-        return text.Append(CultureInfo.InvariantCulture, $"Today is {today:dddd d MMMM yyyy}. {scope.Person} asks: {(message.Length <= MessageChars ? message : message[..MessageChars] + "…")}").ToString();
+        return text.Append(CultureInfo.InvariantCulture, $"Today is {today:dddd d MMMM yyyy}. {scope.Person} asks: {Cut(message, MessageChars)}").ToString();
     }
 
-    /// <summary>The turns a reading's reply names by number, best first, each once.</summary>
-    internal static IReadOnlyList<SaidTurn> Named(string reply, IReadOnlyList<SaidTurn> read) =>
-        [.. Number().Matches(reply).Select(m => int.Parse(m.Value, CultureInfo.InvariantCulture)).Where(n => n >= 1 && n <= read.Count)
-            .Distinct().Take(MostBeside).Select(n => read[n - 1])];
+    /// <summary>
+    /// The turns a reading's reply names by number, best first, each once: the numbers it puts in brackets, as the excerpts have them, or
+    /// those it begins with. Any other figure is one of what the excerpts say.
+    /// </summary>
+    internal static IReadOnlyList<SaidTurn> Named(string reply, IReadOnlyList<SaidTurn> read)
+    {
+        var numbers = Bracketed().Matches(reply).Select(m => m.Groups["n"].Value).ToList();
+        if (numbers.Count == 0)
+            numbers = [.. Leading().Match(reply).Groups["n"].Captures.Select(c => c.Value)];
+        return [.. numbers.Select(n => int.Parse(n, CultureInfo.InvariantCulture)).Where(n => n >= 1 && n <= read.Count).Distinct().Take(MostBeside).Select(n => read[n - 1])];
+    }
 
-    [GeneratedRegex(@"\d{1,3}")]
-    private static partial Regex Number();
+    [GeneratedRegex(@"\[(?<n>\d{1,3})\]")]
+    private static partial Regex Bracketed();
+
+    [GeneratedRegex(@"^\W*(?:(?:excerpts?|numbers?)\W+)?(?<n>\d{1,3})\b(?:\s*(?:,|and|&|\n)\s*(?<n>\d{1,3})\b)*", RegexOptions.IgnoreCase)]
+    private static partial Regex Leading();
 }

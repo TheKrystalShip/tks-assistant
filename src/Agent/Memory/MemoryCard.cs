@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace TheKrystalShip.Agent.Memory;
@@ -24,6 +25,19 @@ public sealed record MemoryCard
     /// <summary>Something was added to an entry that stood before.</summary>
     public const string Added = "added";
     public const string Forgotten = "forgotten";
+
+    /// <summary>The card of a memory tool's stored result; null when it is another tool's.</summary>
+    public static MemoryCard? Read(JsonElement card)
+    {
+        try
+        {
+            return card.Deserialize(MemoryCardJsonContext.Default.MemoryCard) is { Kind: "memory" } read ? read : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>
     /// A tool's result carrying this card: <paramref name="text"/> for the model, the card for the surface. For a

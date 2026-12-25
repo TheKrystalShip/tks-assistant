@@ -54,7 +54,8 @@ public sealed class MemoryToolTests
         using var _ = MemoryOwner.BeginTurn("web:alice");
         Remember("Likes Factorio.");
 
-        Remember("likes factorio").Should().Be("Already saved: Likes Factorio.");
+        var standing = Saved("web:alice").Should().ContainSingle().Subject;
+        Remember("likes factorio").Should().Be($"Already saved: Likes Factorio. (key {standing.Key})");
         Saved("web:alice").Should().ContainSingle();
     }
 

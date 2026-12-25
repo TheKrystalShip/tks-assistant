@@ -395,14 +395,4 @@ public interface IConversationStore
     /// <summary>The conversation's latest rewind and what it took back; null when it was never rewound.</summary>
     Task<RewindState?> GetRewindAsync(
         string plugin, string conversationId, CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Rewrites what the model was shown in the plugin's conversations whose key begins with <paramref name="conversationPrefix"/>, where
-    /// it holds <paramref name="marker"/>: what stood beside a message, and the calls with their results. Each function answers its text or
-    /// call as it is to stand from now on, in the record, in a running turn's entries and so in everything a conversation replays. Answers
-    /// how many entries changed.
-    /// </summary>
-    Task<int> RewriteShownAsync(
-        string plugin, string conversationPrefix, string marker, Func<string, string> reminders, Func<RecordedToolCall, RecordedToolCall> calls,
-        CancellationToken cancellationToken = default);
 }

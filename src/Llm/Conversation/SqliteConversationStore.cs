@@ -153,6 +153,11 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
             );
             CREATE INDEX IF NOT EXISTS ix_conversation
                 ON conversation_entries (plugin, conversation_id, id);
+            -- What a conversation holds of one kind: its turns, and the few entries that say what became of them.
+            CREATE INDEX IF NOT EXISTS ix_conversation_kind
+                ON conversation_entries (plugin, conversation_id, kind, id);
+            CREATE INDEX IF NOT EXISTS ix_conversation_subagent
+                ON conversation_entries (plugin, json_extract(payload, '$.childKey')) WHERE kind = 'subagent';
             -- The entries that carry a turn's key, found by it. The kinds whose payload is not JSON stay out, so a
             -- write of theirs never evaluates the key; a query that uses the index repeats the predicate.
             CREATE INDEX IF NOT EXISTS ix_conversation_turn_key
@@ -319,9 +324,10 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
 
     public Task SupersedeTurnAsync(
         string plugin, string conversationId, string messageId, string byMessageId, CancellationToken cancellationToken = default) =>
-        Complete(cancellationToken, () => Insert(
+        Complete(cancellationToken, () => InsertIndexed(
             Required(plugin), conversationId, KindSuperseded, _clock.GetUtcNow(),
-            JsonSerializer.Serialize(new SupersededPayload(messageId, byMessageId), StoreJsonContext.Default.SupersededPayload)));
+            JsonSerializer.Serialize(new SupersededPayload(messageId, byMessageId), StoreJsonContext.Default.SupersededPayload),
+            (index, connection, transaction, _) => index.Superseded(connection, transaction, plugin, conversationId, messageId)));
 
     public Task<bool> SetTurnFeedbackAsync(
         string plugin, string conversationId, long turnId, TurnFeedbackRating? rating, string? note,
@@ -1069,6 +1075,7 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
         {
             lock (_writeGate)
             {
+                using var held = _index?.Hold();
                 using var connection = Open();
                 using var cmd = connection.CreateCommand();
                 cmd.CommandText =
@@ -1110,6 +1117,7 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
                     found.Add(stored);
                 }
 
+                using var held = _index?.Hold();
                 using var connection = Open();
                 using var transaction = connection.BeginTransaction();
                 foreach (var stored in found.Where(a => a.ConversationId is null))
@@ -1134,6 +1142,7 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
         {
             lock (_writeGate)
             {
+                using var held = _index?.Hold();
                 using var connection = Open();
                 using var cmd = connection.CreateCommand();
                 cmd.CommandText = "DELETE FROM attachments WHERE conversation_id IS NULL AND created_at < $before;";
@@ -1344,6 +1353,7 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
                     return false;
             }
 
+            using var held = _index?.Hold();
             using var connection2 = Open();
             using var cmd = connection2.CreateCommand();
             cmd.CommandText =
@@ -1619,6 +1629,7 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
     {
         lock (_writeGate)
         {
+            using var held = _index?.Hold();
             using var connection = Open();
             return InsertRow(connection, plugin, conversationId, kind, createdAt, payload, replayFrom);
         }
@@ -2247,18 +2258,4 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
         connection.Open();
         return connection;
     }
-
-    public Task<int> RewriteShownAsync(
-        string plugin, string conversationPrefix, string marker, Func<string, string> reminders, Func<RecordedToolCall, RecordedToolCall> calls,
-        CancellationToken cancellationToken = default) =>
-        Complete(cancellationToken, () =>
-        {
-            if (string.IsNullOrEmpty(conversationPrefix) || string.IsNullOrEmpty(marker))
-                return 0;
-            lock (_writeGate)
-            {
-                using var connection = Open();
-                return RewriteShown(connection, Required(plugin), conversationPrefix, [marker], reminders, calls);
-            }
-        });
 }
