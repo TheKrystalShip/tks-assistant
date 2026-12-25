@@ -1277,10 +1277,10 @@ internal sealed class TurnManager : IDisposable
         var plugin = new AgentToolDispatcher(
             turn, baseTools, _options.DefaultToolTimeout, this, _agents, zone.Id, resume,
             new FileSpace(registered.Profile, turn.Plugin, conversation, attached, _store, _attachments, new KnowledgeMount(_person.Engine, _person.Knowledge, turn.Plugin)),
-            new MemoryReads(
-                async cancellation => (await _store.GetHistoryAsync(turn.Plugin, conversation, cancellation))
-                    .SelectMany(e => e.Turn?.Tools ?? []),
-                resumed?.Rounds.SelectMany(r => r.Results) ?? [], registered.Profile.Mount?.Path),
+            new WebAsks(
+                _store, turn.Plugin, conversation,
+                turn.Source is null ? AnswerText.Of(request.Prompt, request.Answers) : null, attached.Count > 0,
+                turn.Source is { Kind: not InputSources.Subagent }, registered.Profile.Mount?.Path),
             Monitors,
             new Monitors.MonitorScope(turn.Plugin, request.Person.Subject, request.Person.DisplayName, request.ConversationId, registered.Profile, zone)
             {

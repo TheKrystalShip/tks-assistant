@@ -47,7 +47,7 @@ namespace TheKrystalShip.Harness.Turns;
 internal sealed class AgentToolDispatcher(
     HarnessTurn turn, BaseToolHost baseTools, TimeSpan defaultTimeout, TurnManager turns, IAgentTools? agents,
     string timeZone, ToolResume? resume = null, FileSpace? files = null,
-    MemoryReads? memoryReads = null, MonitorBook? monitors = null, MonitorScope? monitorScope = null,
+    WebAsks? webAsks = null, MonitorBook? monitors = null, MonitorScope? monitorScope = null,
     ShellBook? shell = null, SubagentScope? shellScope = null)
     : IToolDispatcher, IFileToolHost
 {
@@ -90,15 +90,11 @@ internal sealed class AgentToolDispatcher(
     {
         if (BaseToolHost.Handles(call.Name))
         {
-            // Once the conversation has read a memory entry whole, or a photo or document of the person's, what it held may be
-            // in a query or an address: the person sees each one before it leaves.
-            if (memoryReads is not null && call.Name.Name is BaseTools.WebSearch or BaseTools.WebFetch
-                && await memoryReads.ReadAsync(cancellationToken) is var read and not PrivateRead.None
-                && WebAsk(call, read) is { } ask)
-                return await RunAskingFirstAsync(call, ask, cancellationToken);
-
-            var output = await baseTools.ExecuteAsync(call, cancellationToken);
-            memoryReads?.Note(call, output);
+            // What the conversation holds of the person's may be in a query or an address: they see it before it leaves.
+            var output = webAsks is not null && await webAsks.AskAsync(call, cancellationToken) is { } ask
+                ? await RunAskingFirstAsync(call, ask, cancellationToken)
+                : await baseTools.ExecuteAsync(call, cancellationToken);
+            webAsks?.Note(call, output);
             return output;
         }
         if (MonitorTool.Handles(call.Name))
@@ -127,6 +123,7 @@ internal sealed class AgentToolDispatcher(
                 _ = RunAsync(agents!, pending, delivers, running.Token);
 
             var output = await WaitAsync(pending, cancellationToken, interrupts);
+            webAsks?.Note(call, output);
             return delivers is null ? output : Delivered(call, delivers, output);
         }
         catch
@@ -155,7 +152,7 @@ internal sealed class AgentToolDispatcher(
             MeasuredValues.Note(output.Summary);
             if (output.Images is { Count: > 0 })
                 MeasuredValues.NotePictures();
-            memoryReads?.Note(call, output);
+            webAsks?.Note(call, output);
             if (call.Name.Name is FileTools.Write or FileTools.Edit)
                 MeasuredValues.NoteChange(made: !output.IsError);
             return output;
@@ -263,29 +260,6 @@ internal sealed class AgentToolDispatcher(
         Payload = change.Payload,
         ExpiresAt = DateTimeOffset.MaxValue,
     };
-
-    // The ask a web tool puts once the conversation has read something of the person's own: the query or the address it
-    // sends. After a photo or a document it is put every time, whatever the rules say. Null for any other tool, and for a
-    // call with nothing to send, which the tool refuses itself.
-    private static PermissionAskPost? WebAsk(LlmToolCall call, PrivateRead read)
-    {
-        var why = read == PrivateRead.Files
-            ? "This conversation has read your photos or documents, so what it sends to the web is shown to you first."
-            : "This conversation has read from your memory, so what it sends to the web is shown to you first.";
-        var everyTime = read == PrivateRead.Files;
-        switch (call.Name.Name)
-        {
-            case BaseTools.WebSearch when call.GetString("query")?.Trim() is { Length: > 0 } query:
-                return new PermissionAskPost
-                {
-                    Permission = BaseTools.WebSearch, Patterns = [query], EveryTime = everyTime, Title = $"Search the web for \"{query}\"", Summary = why,
-                };
-            case BaseTools.WebFetch when call.GetString("url")?.Trim() is { Length: > 0 } url:
-                return new PermissionAskPost { Permission = BaseTools.WebFetch, Patterns = [url], EveryTime = everyTime, Title = $"Open {url}", Summary = why };
-            default:
-                return null;
-        }
-    }
 
     // A base tool run as a call of the turn once its ask is allowed.
     private async Task<ToolOutput> RunAskingFirstAsync(LlmToolCall call, PermissionAskPost ask, CancellationToken cancellationToken)

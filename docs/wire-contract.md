@@ -741,11 +741,10 @@ from, which a caller does not send (`source`, below):
 - `reject` refuses the call, and every other ask the turn waits on. `message` is feedback the assistant reads in
   place of the call's result, and the turn goes on; without one the turn ends after the round.
 
-**A conversation that has read from the person's memory asks before the web.** Once the assistant has opened a memory
-entry whole in a conversation, each web search and page fetch of that conversation asks first: `permission`
-`web_search` with the query as its pattern (titled `Search the web for "…"`), or `webfetch` with the address
-(titled `Open …`). An
-`always` allows that exact query or address from then on, in any conversation; any other still asks.
+**What leaves is shown first.** Each web search and page fetch asks once the assistant has opened a memory entry whole in the conversation. In one the
+person gave a file, each search asks, and a page whose address only the assistant wrote; such an address also asks once the assistant read anything from
+outside (a page, results, a tool of the agent's). `permission` is `web_search` with the query as its pattern (titled `Search the web for "…"`), or `webfetch` with the
+address (titled `Open …`), and `summary` says why. An `always` allows that exact query or address from then on, in any conversation; any other still asks.
 
 Only the person whose turn asked may answer: anybody else, an unknown ask and an answered one are
 `404 permission-unknown` (an ask answered a moment before on another surface is the same), and a reply that is not one of the three is `400`. The turn's stream and the person's

@@ -3,6 +3,16 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 19.9.0, Harness.Native 14.8.0: a stranger's words send nothing out unseen
+
+- **A conversation the person gave a file asks before the web**: every search, and an address that neither they nor anything read wrote. A letter
+  may hold words meant for the assistant, and what it says is the person's own.
+- **An address only the model wrote asks**, once the conversation read anything from outside: a page, results, what an agent's tool answered, what woke
+  it. One the person wrote, or that stood word for word in what was read, is opened as before. Whoever wrote it first counts, so an address the model
+  has repeated to it is still its own.
+- **A sub-agent, its parent and its parent's other sub-agents are held to what any of them was given or read.**
+- An opened memory entry and a photo or document of the agent's mount ask as before.
+
 ## TheKrystalShip.Harness 19.8.1, Harness.Native 14.7.1: work goes by the name it has now
 
 - Work that a tool began goes by the title its last read gave, in what the assistant follows, in a wake, and beside a message of the person.
