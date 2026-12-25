@@ -11,12 +11,15 @@ internal sealed class IdleWatch : IDisposable
     private readonly CancellationTokenSource _source;
     private readonly TimeSpan _idle;
     private readonly CancellationToken _caller;
+    private readonly CancellationTokenRegistration _link;
 
-    public IdleWatch(TimeSpan idle, CancellationToken caller)
+    public IdleWatch(TimeSpan idle, CancellationToken caller, TimeProvider? clock = null)
     {
         _idle = idle;
         _caller = caller;
-        _source = CancellationTokenSource.CreateLinkedTokenSource(caller);
+        // A linked source takes no clock, so the caller's token is linked by hand.
+        _source = new CancellationTokenSource(Timeout.InfiniteTimeSpan, clock ?? TimeProvider.System);
+        _link = caller.UnsafeRegister(static source => ((CancellationTokenSource)source!).Cancel(), _source);
     }
 
     public CancellationToken Token => _source.Token;
@@ -36,5 +39,10 @@ internal sealed class IdleWatch : IDisposable
     /// <summary>True when the idle period ended the operation, as opposed to the caller cancelling it.</summary>
     public bool Stalled => _source.IsCancellationRequested && !_caller.IsCancellationRequested;
 
-    public void Dispose() => _source.Dispose();
+    public void Dispose()
+    {
+        // First, and waited for: a cancellation under way still uses the source.
+        _link.Dispose();
+        _source.Dispose();
+    }
 }

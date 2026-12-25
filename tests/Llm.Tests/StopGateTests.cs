@@ -162,9 +162,81 @@ public class StopGateTests
         var events = await DrainAsync(CreateAgent(client).RunStreamAsync(Turn()));
 
         client.Sent.Should().HaveCount(4, "a reply already stands, so an empty step is not asked to answer");
+        client.Sent.SelectMany(s => s).Should().NotContain(m => m.Content.Contains(new LlmAgentOptions().EmptyAfterToolsNote));
         events.Last().Text.Should().Be("Friday takes 9 eggs.");
         _store.Turns.Single().Final.Should().Be("Friday takes 9 eggs.");
         string.Concat(events.Where(e => e.Kind == AgentEventKind.Token).Select(e => e.Text)).Trim().Should().Be("Friday takes 9 eggs.");
+    }
+
+    // ── how long the model may be silent ────────────────────────────────────────────────────────
+
+    // Runs the turn and answers each request's silence, in seconds; null is the backend's own time.
+    private async Task<IReadOnlyList<double?>> SilencesAsync(AgentTurn turn, params LlmStreamChunk[][] rounds)
+    {
+        var client = new ScriptedClient(rounds);
+        await DrainAsync(CreateAgent(client).RunStreamAsync(turn));
+        return [.. client.Asked.Select(o => o?.EmptyAfterSilence?.TotalSeconds)];
+    }
+
+    [Fact]
+    public async Task OnceTheListIsMarkedAfterTheGate_SilenceIsARightEnd_AndIsWaitedForThreeSeconds() =>
+        (await SilencesAsync(
+            Turn(), Todos(("Count the eggs", "pending")), TextRound("Friday takes 9 eggs."), Todos(("Count the eggs", "completed")), TextRound("")))
+            .Should().Equal(null, null, null, 3);
+
+    [Fact]
+    public async Task WithAnItemStillOpen_TheModelIsGivenTheFullTime() =>
+        (await SilencesAsync(
+            Turn(), Todos(("One", "pending"), ("Two", "pending")), TextRound("One."), Todos(("One", "completed"), ("Two", "in_progress")),
+            TextRound("Two."), Todos(("One", "completed"), ("Two", "completed")), TextRound("")))
+            .Should().Equal(null, null, null, null, null, 3);
+
+    [Fact]
+    public async Task WhenAnotherToolRanSinceTheGate_ItsResultIsToBeAnswered_AndTheModelIsGivenTheFullTime() =>
+        (await SilencesAsync(
+            Turn(), Todos(("Start Ketchup", "pending")), TextRound("I will start it."), CallRound("start_server", """{"server":"ketchup"}"""),
+            Todos(("Start Ketchup", "completed")), TextRound("Ketchup is up.")))
+            .Should().Equal(null, null, null, null, null);
+
+    [Fact]
+    public async Task AListFinishedWithNoGate_LeavesTheModelTheFullTime() =>
+        (await SilencesAsync(Turn(), Todos(("Count the eggs", "pending")), Todos(("Count the eggs", "completed")), TextRound("9.")))
+            .Should().Equal((double?)null, null, null);
+
+    [Fact]
+    public async Task AMessageThePersonSentAfterTheGate_IsToBeAnswered_AndTheModelIsGivenTheFullTime()
+    {
+        // Taken once the list's call has run, before the request that reads its result.
+        var rounds = 0;
+        var turn = Turn() with
+        {
+            Steers = (closing, _) => ValueTask.FromResult<IReadOnlyList<SteerInput>>(
+                !closing && ++rounds == 4 ? [new SteerInput("s1", "and on Sunday?", null)] : []),
+        };
+
+        (await SilencesAsync(
+            turn, Todos(("Count the eggs", "pending")), TextRound("Friday takes 9 eggs."), Todos(("Count the eggs", "completed")), TextRound("21.")))
+            .Should().Equal(null, null, null, null);
+    }
+
+    [Fact]
+    public async Task AMessageThePersonSentAsTheTurnWasEnding_IsToBeAnswered_ThoughAReplyStands()
+    {
+        var sent = false;
+        var turn = Turn() with
+        {
+            Steers = (closing, _) =>
+            {
+                var late = closing && !sent;
+                sent |= late;
+                return ValueTask.FromResult<IReadOnlyList<SteerInput>>(late ? [new SteerInput("s1", "and on Sunday?", null)] : []);
+            },
+        };
+
+        (await SilencesAsync(
+            turn, Todos(("Count the eggs", "pending")), TextRound("Friday takes 9 eggs."), Todos(("Count the eggs", "completed")), TextRound(""),
+            TextRound("21.")))
+            .Should().Equal(null, null, null, 3, null);
     }
 
     [Fact]
@@ -269,6 +341,9 @@ public class StopGateTests
 
         public List<List<LlmMessage>> Sent { get; } = [];
 
+        /// <summary>What each request chose for itself, in order.</summary>
+        public List<LlmRequestOptions?> Asked { get; } = [];
+
         public Task<Result<LlmResponse>> ChatAsync(
             IReadOnlyList<LlmMessage> messages, IReadOnlyList<LlmToolDefinition>? tools = null,
             LlmRequestOptions? options = null, CancellationToken cancellationToken = default) =>
@@ -279,6 +354,7 @@ public class StopGateTests
             LlmRequestOptions? options = null, [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             Sent.Add([.. messages]);
+            Asked.Add(options);
             await Task.Yield();
             foreach (var chunk in _rounds.Count > 0 ? _rounds.Dequeue() : [])
                 yield return chunk;

@@ -59,4 +59,11 @@ public sealed record LlmRequestOptions
     /// opens it now and reads it whole, rather than when the next message is sent.
     /// </summary>
     public bool WarmsConversation { get; init; }
+
+    /// <summary>
+    /// How long the answer may stay silent once its stream has begun before it counts as one with nothing written, for a
+    /// request where nothing is a right answer. Null leaves the backend's own time
+    /// (<see cref="Backends.LlamaCpp.LlamaCppOptions.HeldOutputSeconds"/>), and the shorter of the two holds. llama.cpp only.
+    /// </summary>
+    public TimeSpan? EmptyAfterSilence { get; init; }
 }

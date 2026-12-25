@@ -47,6 +47,7 @@ public class LlamaCppLlmClient : ILlmClient
     private readonly ILogger<LlamaCppLlmClient> _logger;
     private readonly ILlmContextWindow _contextWindow;
     private readonly ModelProfileSource _model;
+    private readonly TimeProvider? _clock;
 
     /// <summary>A client that asks the server for its context window itself.</summary>
     public LlamaCppLlmClient(
@@ -75,8 +76,10 @@ public class LlamaCppLlmClient : ILlmClient
         ILogger<LlamaCppLlmClient> logger,
         ILlmContextWindow contextWindow,
         ModelProfileSource? model,
-        HttpMessageHandler? handler)
+        HttpMessageHandler? handler,
+        TimeProvider? clock = null)
     {
+        _clock = clock;
         _options = options.Value;
         _llamaCpp = llamaCppOptions.Value;
         _logger = logger;
@@ -250,7 +253,7 @@ public class LlamaCppLlmClient : ILlmClient
 
         // The idle watch times the wait for the first byte (the server reads the whole prompt first)
         // and every wait after it; time spent handling a line is not counted.
-        using var idle = new IdleWatch(_options.IdleTimeout, cancellationToken);
+        using var idle = new IdleWatch(_options.IdleTimeout, cancellationToken, _clock);
 
         // ResponseHeadersRead so we get the stream as soon as headers land, not after the whole
         // body — that's the whole point of streaming. Failures throw LlamaCppBackendException; the
@@ -268,6 +271,8 @@ public class LlamaCppLlmClient : ILlmClient
         // Once the stream has begun, tokens come a few hundredths of a second apart; a long silence then is
         // output the server is holding back, not a prompt still being read.
         var held = _llamaCpp.HeldOutputSeconds > 0 ? TimeSpan.FromSeconds(_llamaCpp.HeldOutputSeconds) : (TimeSpan?)null;
+        if (options?.EmptyAfterSilence is { } asked && (held is null || asked < held))
+            held = asked;
         var begun = false;
         while (true)
         {
@@ -282,9 +287,11 @@ public class LlamaCppLlmClient : ILlmClient
             }
             catch (OperationCanceledException) when (idle.Stalled && begun && held is not null)
             {
-                _logger.LogWarning(
+                // Expected where the request says that nothing is a right answer.
+                _logger.Log(
+                    options?.EmptyAfterSilence is null ? LogLevel.Warning : LogLevel.Information,
                     "llama-server sent nothing for {Held}s after its stream began; ended the generation as empty",
-                    _llamaCpp.HeldOutputSeconds);
+                    held.Value.TotalSeconds);
                 break;
             }
             catch (OperationCanceledException) when (idle.Stalled)

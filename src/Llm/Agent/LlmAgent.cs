@@ -170,6 +170,9 @@ public class LlmAgent : ILlmAgent
         // The replies the model stopped on when a hook sent it on. They stay the start of the reply, as Hermes keeps
         // each as a message the person sees, and what the model writes after follows them.
         var gated = new StringBuilder();
+        // How many calls the turn had made when the todo gate last sent it on; null when it did not, or when the model has
+        // since been given something else to answer.
+        int? listSentOnAt = null;
         // Where the step budget was last reset: a delivery of steered messages resets it once, as OpenCode's does.
         var budgetStart = 0;
         // The backend's latest count of the request, which the working request is published with.
@@ -243,6 +246,7 @@ public class LlmAgent : ILlmAgent
                     yield return AgentEvent.Steered(steer);
                 if (delivered.Count > 0)
                 {
+                    listSentOnAt = null;
                     budgetStart = iteration;
                     budgetWarned = false;
                 }
@@ -275,7 +279,8 @@ public class LlmAgent : ILlmAgent
                     var imageTokens = TokenCalibration.Images(working) * _images.Current.TokensPerImage;
                     var sent = working.ToList();
                     await foreach (var streamEvent in StreamStepAsync(
-                        working, tools, turn, step, streamed, thinking, toolChoice: closeNext ? "none" : null, turnStart, cancellationToken))
+                        working, tools, turn, step, streamed, thinking, toolChoice: closeNext ? "none" : null, turnStart, cancellationToken,
+                        OnlyMarkedSince(listSentOnAt, trajectory, todos?.Todos) ? SilenceAfterTheList : null))
                         yield return streamEvent;
 
                     await CalibrateAsync(turn, sent, tools, requestChars, imageTokens, step, cancellationToken);
@@ -555,6 +560,7 @@ public class LlmAgent : ILlmAgent
                     _logger.LogWarning(
                         "A step of conversation {Conversation} stopped at its token limit; continuing ({Count} of {Max})",
                         turn.ConversationId, lengthStops, _options.OutputLimitContinuations);
+                    listSentOnAt = null;
                     continued.Append(content);
                     if (content.Length > 0)
                         working.Add(LlmMessage.Assistant(content.ToString()));
@@ -613,6 +619,7 @@ public class LlmAgent : ILlmAgent
                         "Conversation {Conversation} was sent on by the hook {Hook}: {Count} item(s) open",
                         turn.ConversationId, verdict.Run!.Hook, goesOn.Open.Count);
                     gated.Clear().Append(text).Append(GatedBreak);
+                    listSentOnAt = verdict.Run!.Hook == TurnGates.Todo ? trajectory.Count : null;
                     continued.Clear();
                     streamed.Append(GatedBreak);
                     yield return AgentEvent.Token(GatedBreak);
@@ -633,6 +640,7 @@ public class LlmAgent : ILlmAgent
                     streamed.Clear();
                     continued.Clear();
                     gated.Clear();
+                    listSentOnAt = null;
                     yield return AgentEvent.TextReset(verdict.Run);
                     working.Add(LlmMessage.Assistant(content.ToString().Trim()));
                     working.Add(LlmMessage.User(again.Note!));
@@ -670,6 +678,7 @@ public class LlmAgent : ILlmAgent
                 if (late.Count > 0)
                 {
                     gated.Clear().Append(text).Append(GatedBreak);
+                    listSentOnAt = null;
                     continued.Clear();
                     streamed.Append(GatedBreak);
                     yield return AgentEvent.Token(GatedBreak);
@@ -976,7 +985,8 @@ public class LlmAgent : ILlmAgent
         StringBuilder thinking,
         string? toolChoice,
         int turnStart,
-        [EnumeratorCancellation] CancellationToken cancellationToken)
+        [EnumeratorCancellation] CancellationToken cancellationToken,
+        TimeSpan? emptyAfterSilence = null)
     {
         // Drive the chunk stream through a manual enumerator: a mid-stream failure must be
         // captured and surfaced as a terminal error event, and C# forbids `yield` in a catch.
@@ -986,7 +996,10 @@ public class LlmAgent : ILlmAgent
         await using var chunks = _scheduler
             .ChatStreamAsync(
                 turn.PromptFamily, working, tools,
-                new LlmRequestOptions { Think = turn.Think, MaxTokens = stepTokens, ToolChoice = toolChoice, TurnStart = turnStart }, cancellationToken)
+                new LlmRequestOptions
+                {
+                    Think = turn.Think, MaxTokens = stepTokens, ToolChoice = toolChoice, TurnStart = turnStart, EmptyAfterSilence = emptyAfterSilence,
+                }, cancellationToken)
             .GetAsyncEnumerator(cancellationToken);
 
         var looping = new RepetitionWatch();
@@ -1476,6 +1489,19 @@ public class LlmAgent : ILlmAgent
             return 0;
         }
     }
+
+    /// <summary>
+    /// How long the model may be silent where the reply that stands had finished the todo list and only the marking was left. The
+    /// person has the whole answer, so nothing more is a right end, and the turn does not wait the backend's full time for it.
+    /// </summary>
+    private static readonly TimeSpan SilenceAfterTheList = TimeSpan.FromSeconds(3);
+
+    /// <summary>
+    /// Whether the turn, sent on by the todo gate after <paramref name="sentOnAt"/> calls, has since done nothing but mark its
+    /// list, and no item of it is open.
+    /// </summary>
+    private static bool OnlyMarkedSince(int? sentOnAt, IReadOnlyList<RecordedToolCall> calls, IReadOnlyList<TodoItem>? todos) =>
+        sentOnAt is { } from && calls.Skip(from).All(c => c.Name.Name == TodoWriteTool.Name) && TodoWriteTool.Active(todos).Count == 0;
 
     /// <summary>What separates a reply a stop gate sent back from what the model writes after it.</summary>
     private const string GatedBreak = "\n\n";
