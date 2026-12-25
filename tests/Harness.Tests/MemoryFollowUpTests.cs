@@ -250,6 +250,7 @@ public class MemoryFollowUpTests
     [InlineData("no la troba", true)]
     [InlineData("¿y el teléfono?", true)]
     [InlineData("¿cuánto cuesta?", true)]
+    [InlineData("¿y cua\u0301ndo es la u\u0301ltima?", true)]
     [InlineData("i si em quedo tirada a la carretera?", false)]
     [InlineData("set a timer for ten minutes", false)]
     [InlineData("thanks!", false)]
@@ -258,6 +259,7 @@ public class MemoryFollowUpTests
     [InlineData("vale, muchas gracias", false)]
     [InlineData("sí, hazlo", false)]
     [InlineData("perfecte, gràcies", false)]
+    [InlineData("gra\u0300cies!", false)]
     [InlineData("no, deixa-ho", false)]
     [InlineData("d'acord", false)]
     public void A_follow_up_holds_few_words_that_say_what_it_is_about_and_is_more_than_an_answer(string message, bool may) =>

@@ -123,5 +123,7 @@ public class MemoryMatchTests
         MemoryMatches.ContentWords("What's the gate for my Lisbon flight on the 3rd? Gate 12.")
             .Should().Equal("gate", "lisbon", "flight", "3rd");
         MemoryMatches.ContentWords("can you tell me what it is").Should().BeEmpty();
+        // An accent may arrive as a mark of its own after its letter.
+        MemoryMatches.ContentWords("¿Cua\u0301ndo es la cita del me\u0301dico?").Should().Equal("cita", "medico");
     }
 }
