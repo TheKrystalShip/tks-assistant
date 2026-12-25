@@ -70,6 +70,18 @@ public sealed record MonitorRun(DateTimeOffset At, string Outcome, string? Detai
 /// <param name="Over">Whether the work has ended with it.</param>
 public sealed record WorkShown(string MessageId, string Tool, JsonElement Arguments, bool Tell, bool Over);
 
+/// <summary>One occurrence of an event, as a wake quotes it.</summary>
+/// <param name="At">When it happened.</param>
+/// <param name="Data">What the server reported, as JSON.</param>
+public sealed record QuotedEvent(DateTimeOffset At, string Data);
+
+/// <summary>What a wake of an event monitor tells: the occurrences it quotes, and how many there are with those it only counts.</summary>
+/// <param name="MessageId">The wake's message id.</param>
+/// <param name="Events">The occurrences quoted, oldest first.</param>
+/// <param name="Count">Every occurrence the wake stands for.</param>
+/// <param name="Last">When the newest of them happened.</param>
+public sealed record EventWake(string MessageId, IReadOnlyList<QuotedEvent> Events, int Count, DateTimeOffset Last);
+
 /// <summary>
 /// A monitor of a conversation, as the harness keeps it: what it watches (a time, a read tool's result or an event type),
 /// when that wakes the conversation, and how long it stands. The harness runs it without the model and puts a wake in the
@@ -159,6 +171,12 @@ public sealed record MonitorRecord
 
     /// <summary>The message id of the latest wake held for followed work.</summary>
     public string? WakeId { get; init; }
+
+    /// <summary>
+    /// What an event monitor's latest wake tells, which occurrences found while it still waits in the inbox are joined to; null
+    /// before its first.
+    /// </summary>
+    public EventWake? Told { get; init; }
 
     /// <summary>The news of followed work a turn is telling now; null when none is.</summary>
     public WorkShown? Shown { get; init; }

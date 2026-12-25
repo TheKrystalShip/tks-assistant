@@ -184,6 +184,56 @@ internal sealed class InboxStore
         }
     }
 
+    /// <summary>Changes what a waiting input says; false when the inbox no longer holds it.</summary>
+    public bool Rewrite(string plugin, string id, string text, string request)
+    {
+        lock (_write)
+        {
+            using var connection = Open();
+            using var cmd = connection.CreateCommand();
+            cmd.CommandText = "UPDATE inbox_entries SET text = $text, request = $request WHERE plugin = $plugin AND id = $id;";
+            cmd.Parameters.AddWithValue("$text", text);
+            cmd.Parameters.AddWithValue("$request", request);
+            cmd.Parameters.AddWithValue("$plugin", plugin);
+            cmd.Parameters.AddWithValue("$id", id);
+            return cmd.ExecuteNonQuery() > 0;
+        }
+    }
+
+    /// <summary>
+    /// Removes the inputs one turn starts on, all of them or, when the inbox no longer holds every one as it was read, none;
+    /// answers whether it did.
+    /// </summary>
+    public bool Take(string plugin, IReadOnlyList<InboxRow> rows)
+    {
+        lock (_write)
+        {
+            using var connection = Open();
+            using var transaction = connection.BeginTransaction();
+            foreach (var row in rows)
+            {
+                using var cmd = connection.CreateCommand();
+                cmd.Transaction = transaction;
+                cmd.CommandText = "DELETE FROM inbox_entries WHERE plugin = $plugin AND id = $id AND text = $text;";
+                cmd.Parameters.AddWithValue("$plugin", plugin);
+                cmd.Parameters.AddWithValue("$id", row.Id);
+                cmd.Parameters.AddWithValue("$text", row.Text);
+                if (cmd.ExecuteNonQuery() == 0)
+                    return false;
+            }
+
+            transaction.Commit();
+            return true;
+        }
+    }
+
+    /// <summary>Every sub-agent's report the inboxes hold, whichever the plugin, oldest first.</summary>
+    public IReadOnlyList<InboxRow> Reports()
+    {
+        using var connection = Open();
+        return Find(connection, "json_extract(source, '$.kind') = $kind", ("$kind", Agent.Contracts.InputSources.SubagentReport));
+    }
+
     /// <summary>Takes a conversation's steers, oldest first: they are removed as they are answered.</summary>
     public IReadOnlyList<InboxRow> TakeSteers(string plugin, string conversationKey)
     {
@@ -247,9 +297,7 @@ internal sealed class InboxStore
                 Attachments = reader.GetInt32(10),
                 Request = reader.GetString(11),
                 CreatedAt = DateTimeOffset.Parse(reader.GetString(12), System.Globalization.CultureInfo.InvariantCulture),
-                Source = reader.IsDBNull(13)
-                    ? null
-                    : JsonSerializer.Deserialize(reader.GetString(13), Agent.Contracts.AgentContractsJsonContext.Default.InputSource),
+                Source = reader.IsDBNull(13) ? null : Conversations.SourceShapes.Of(reader.GetString(13), reader.GetString(7)),
             });
         return rows;
     }

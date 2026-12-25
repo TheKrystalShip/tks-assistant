@@ -349,6 +349,52 @@ public sealed class NativeClockTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task AReportThatWaitsForTheOthers_IsATimeTheTickAnswers_AndWorkOnceThatTimeHasCome()
+    {
+        await RegisterAsync();
+        _engine.Answers.Enqueue(
+        [
+            new(ToolCalls:
+            [
+                new LiteRtLmToolCall(SubagentTools.Name, """{"description":"Mail","prompt":"Read the mail"}"""),
+                new LiteRtLmToolCall(SubagentTools.Name, """{"description":"Photos","prompt":"Sort the photos"}"""),
+            ]),
+            new(Done: true, PromptTokens: 90, ResponseTokens: 5),
+        ]);
+        _engine.Answers.Enqueue([new(Text: "Launched."), new(Done: true, PromptTokens: 110, ResponseTokens: 2)]);
+        await RunToEndAsync(await StartMessageAsync("c1", "m1", "do both"));
+        await _harness.TurnsIdleAsync();
+        await CallAsync("signals.next", new SignalsCall(0), NativeJsonContext.Default.SignalsCall, NativeJsonContext.Default.SignalsReply);
+
+        // One of the two ends; the app has not started the other, whose task waits.
+        _engine.Answers.Enqueue([new(Text: "Three letters."), new(Done: true, PromptTokens: 50, ResponseTokens: 2)]);
+        var task = (await WorkAsync()).Queued.First(q => q.Source?.Kind == InputSources.Subagent);
+        await RunToEndAsync(await StartAsync(new TurnRequest
+        {
+            MessageId = task.MessageId,
+            ConversationId = task.ConversationId,
+            Person = new TurnPerson { Subject = task.Subject, DisplayName = task.DisplayName },
+            InputId = task.InputId,
+        }));
+        await _harness.TurnsIdleAsync();
+
+        // The report is a time ahead: the app is told to run its clock, which answers when the alarm is to ring.
+        (await SignalsUntilAsync(s => s.Any(x => x.Type == SignalTypes.ClockChanged))).Should().Contain(s => s.Type == SignalTypes.WorkChanged);
+        (await WorkAsync()).Queued.Should().NotContain(q => q.ConversationId == "c1");
+        (await TickAsync()).Should().Be(Start.AddMinutes(10));
+
+        _clock.Advance(TimeSpan.FromMinutes(10));
+        (await TickAsync()).Should().BeNull();
+
+        (await SignalsUntilAsync(s => s.Count > 0)).Should().Contain(new HarnessSignal(SignalTypes.WorkChanged, Plugin));
+        var report = (await WorkAsync()).Queued.Should().ContainSingle(q => q.ConversationId == "c1").Subject;
+        report.Source!.Reports.Should().ContainSingle().Which.Text.Should().Be("Three letters.");
+        await TickAsync();
+        (await CallAsync("signals.next", new SignalsCall(0), NativeJsonContext.Default.SignalsCall, NativeJsonContext.Default.SignalsReply))
+            .Signals.Should().BeEmpty("the end of a wait is said once");
+    }
+
+    [Fact]
     public async Task TheTurnsAreIdle_OnlyOnceATurnHasEnded()
     {
         await RegisterAsync();

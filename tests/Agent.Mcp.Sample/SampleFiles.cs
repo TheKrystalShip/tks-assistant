@@ -19,9 +19,9 @@ public sealed class SampleFiles(SampleWorld world) : IAgentFiles
             });
 
         var pages = world.Notebook();
-        if (pages.TryGetValue(request.Path, out var page))
+        if ((pages.TryGetValue(request.Path, out var page) ? page.Text : world.Unlisted.GetValueOrDefault(request.Path)) is { } text)
         {
-            var lines = Lines(page.Text);
+            var lines = Lines(text);
             var offset = request.Offset ?? 1;
             var start = offset > 0 ? offset : Math.Max(1, lines.Length + offset + 1);
             var count = Math.Max(0, Math.Min(request.Limit, lines.Length - start + 1));

@@ -1158,6 +1158,7 @@ public sealed partial class MonitorBook
 
         var updated = m with { Cursor = poll.Cursor ?? m.Cursor };
         var seen = m.Seen.ToList();
+        var found = new List<(string Name, QuotedEvent Event)>();
         foreach (var occurrence in poll.Events)
         {
             if (seen.Contains(occurrence.EventId))
@@ -1166,12 +1167,17 @@ public sealed partial class MonitorBook
             var data = occurrence.Data.ValueKind == JsonValueKind.Undefined ? "{}" : occurrence.Data.GetRawText();
             if (m.Matches is { } pattern && !Matches(pattern, data))
                 continue;
-            updated = await WakeAsync(updated, $"the event {occurrence.Name} happened at {Local(occurrence.At, ZoneOf(m))}", data, now, cancellationToken);
+            found.Add((occurrence.Name, new QuotedEvent(occurrence.At, data)));
+            // One that ends at its first match wakes for that one alone.
             if (m.Once)
-            {
-                updated = updated with { EndedAt = now, EndedBecause = "woke" };
                 break;
-            }
+        }
+
+        if (found.Count > 0)
+        {
+            updated = WakeForEvents(updated, found[0].Name, [.. found.Select(f => f.Event).OrderBy(e => e.At)], now);
+            if (m.Once)
+                updated = updated with { EndedAt = now, EndedBecause = "woke" };
         }
 
         var wait = poll.Next is { } w && w > LeastEventPoll ? w : LeastEventPoll;
@@ -1217,12 +1223,38 @@ public sealed partial class MonitorBook
         string? previous = null)
     {
         var registered = _registry.Current(m.Plugin)!;
-        // A record kept before it counted its wakes holds them in its runs alone.
-        var n = Math.Max(m.Wakes, WakesOf(m.Runs)) + 1;
+        var n = WakeNumber(m);
         _turns.HoldMonitorWake(m.Plugin, registered.Hash, m, WakeMessageId(m.Id, n), WakeText(m, why, reported, expired, previous));
         var detail = expired ? why : FirstLine(why);
         return Task.FromResult(m with { Wakes = n, Runs = Kept(m.Runs, new MonitorRun(now, expired ? MonitorOutcomes.Expired : MonitorOutcomes.Woke, detail)) });
     }
+
+    // The occurrences of one read are one wake, joined to the monitor's last while that one still waits to be told.
+    private MonitorRecord WakeForEvents(MonitorRecord m, string name, IReadOnlyList<QuotedEvent> events, DateTimeOffset now)
+    {
+        if (m.Told is { } waiting)
+        {
+            var joined = EventQuotes.Join(waiting, events, ZoneOf(m));
+            var (more, all) = EventQuotes.Of(joined, name, ZoneOf(m));
+            var last = m.Runs.ToList().FindLastIndex(r => r.Outcome == MonitorOutcomes.Woke);
+            if (_turns.RewriteWake(m.Plugin, m.Subject, m.ConversationId, joined.MessageId, WakeText(m, more, all, expired: false)))
+                return m with
+                {
+                    Told = joined,
+                    // The wake stands as the one run it is.
+                    Runs = Kept([.. m.Runs.Where((_, i) => i != last)], new MonitorRun(now, MonitorOutcomes.Woke, FirstLine(more))),
+                };
+        }
+
+        var n = WakeNumber(m);
+        var told = EventQuotes.Join(new EventWake(WakeMessageId(m.Id, n), [], 0, events[0].At), events, ZoneOf(m));
+        var (why, quoted) = EventQuotes.Of(told, name, ZoneOf(m));
+        _turns.HoldMonitorWake(m.Plugin, _registry.Current(m.Plugin)!.Hash, m, told.MessageId, WakeText(m, why, quoted, expired: false));
+        return m with { Told = told, Wakes = n, Runs = Kept(m.Runs, new MonitorRun(now, MonitorOutcomes.Woke, FirstLine(why))) };
+    }
+
+    // The number of the monitor's next wake. A record kept before it counted its wakes holds them in its runs alone.
+    private static int WakeNumber(MonitorRecord m) => Math.Max(m.Wakes, WakesOf(m.Runs)) + 1;
 
     /// <summary>The message id of a monitor's <paramref name="n"/>th wake, counted from 1: a wake is held once.</summary>
     public static string WakeMessageId(string monitorId, int n) => $"monitor_{monitorId}_{n}";
@@ -1345,7 +1377,7 @@ public sealed partial class MonitorBook
         }
     }
 
-    private static string Cut(string text, int chars) => text.Length <= chars ? text : text[..chars] + "…";
+    internal static string Cut(string text, int chars) => text.Length <= chars ? text : text[..chars] + "…";
 
     private static string FirstLine(string text)
     {
@@ -1358,7 +1390,7 @@ public sealed partial class MonitorBook
     private static TimeZoneInfo ZoneOf(MonitorRecord m) =>
         TimeZoneInfo.TryFindSystemTimeZoneById(m.Zone, out var zone) ? zone : TimeZoneInfo.Utc;
 
-    private static string Local(DateTimeOffset at, TimeZoneInfo zone) =>
+    internal static string Local(DateTimeOffset at, TimeZoneInfo zone) =>
         TimeZoneInfo.ConvertTime(at, zone).ToString("ddd d MMM HH:mm", CultureInfo.InvariantCulture);
 
     private async Task<Releaser> GateAsync(string plugin, string id, CancellationToken cancellationToken)

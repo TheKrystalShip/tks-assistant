@@ -117,6 +117,7 @@ public class LoopGuardTests
             .And.NotContain("repeated_exact_failure_warning", "the decision's code is for the log");
         events[^1].Text.Should().Be("It kept breaking.");
         _store.Turns.Single().Outcome.Should().Be(TurnOutcome.Ok);
+        events[^1].Limit.Should().BeNull();
     }
 
     [Fact]
@@ -197,6 +198,7 @@ public class LoopGuardTests
         var reply = events[^1].Text;
         events[^2].Should().Match<AgentEvent>(e => e.Kind == AgentEventKind.Token && e.Text == reply);
         _store.Turns.Single().Outcome.Should().Be(TurnOutcome.CapHit);
+        events[^1].Limit.Should().Be(TurnLimits.LoopGuard);
     }
 
     [Fact]
@@ -317,6 +319,18 @@ public class LoopGuardTests
         script.ToolChoices.Last().Should().Be("none", "the model answers the person instead of calling again");
         events[^1].Text.Should().Be("It kept breaking.");
         _store.Turns.Single().Outcome.Should().Be(TurnOutcome.Ok);
+        events[^1].Limit.Should().Be(TurnLimits.LoopGuard, "the model answered because the guard closed the turn");
+    }
+
+    [Fact]
+    public async Task ATurnTheGuardClosed_ThatWritesNothing_StillSaysTheGuardEndedIt()
+    {
+        Answers("lookup", ToolOutput.Failure("it broke"));
+        var script = new Script([.. Enumerable.Range(0, 6).Select(_ => Call("lookup", "a")), Text(""), Text(""), Text("")]);
+
+        var events = await DrainAsync(Agent(script).RunStreamAsync(Turn()));
+
+        (events[^1].Outcome, events[^1].Limit).Should().Be((TurnOutcome.Empty, TurnLimits.LoopGuard));
     }
 
     [Fact]

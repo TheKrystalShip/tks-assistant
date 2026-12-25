@@ -17,6 +17,7 @@ using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Fetch;
 using TheKrystalShip.Harness.Search;
 using TheKrystalShip.Harness.Subagents;
+using TheKrystalShip.Testing;
 
 namespace TheKrystalShip.Harness.Tests;
 
@@ -287,6 +288,11 @@ public sealed class OutsideWebAskTests : IAsyncLifetime
         fx.Scheduler.Enqueue(Steps.Call((SubagentTools.Name, """{"description":"Lease","prompt":"Read the lease"}""")), Steps.Say("Asked."));
         await AskedAsync(fx, hash, "p2", conversation: "c2");
         (await ChildAsync(("recall", """{"query":"lease"}"""))).Should().BeEmpty();
+        async Task<IReadOnlyList<QueuedWork>> ReportsAsync() => [.. (await local.WorkAsync("kgsm")).Queued.Where(q => q.ConversationId == "c2")];
+        await Eventually.Holds(async () => (await ReportsAsync()).Count == 1, "the sub-agent has reported");
+        var report = (await ReportsAsync()).Single();
+        fx.Scheduler.Enqueue(Steps.Say("Read."));
+        await AskedAsync(fx, hash, report.MessageId, prompt: "", conversation: "c2", shape: r => r.InputId = report.InputId);
         fx.Scheduler.Enqueue(Steps.Call(Search("872 euro rent")), Steps.Say("Here."));
         (await AskedAsync(fx, hash, "p3", conversation: "c2")).Should().ContainSingle().Which.Why.Should().Contain("from your memory");
     }

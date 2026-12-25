@@ -224,6 +224,42 @@ public sealed class SuiteHarness : IAsyncDisposable
     }
 
     /// <summary>
+    /// The message id of the conversation's next turn that tells sub-agents' reports and is not <paramref name="followed"/>, as
+    /// soon as the harness has started it; null once no sub-agent of the conversation works and every report is told.
+    /// </summary>
+    public async Task<string?> NextReportsAsync(
+        string subject, string conversationId, IReadOnlySet<string> followed, CancellationToken cancellationToken)
+    {
+        var harness = _app.Services.GetRequiredService<LocalHarness>();
+        var turns = _app.Services.GetRequiredService<TheKrystalShip.Harness.Turns.TurnManager>();
+        var settled = false;
+        while (true)
+        {
+            // Read in the order the work goes, so nothing moves past the read: what waits is taken by a turn, and a turn that
+            // ends is recorded before it stops being open.
+            var waits = harness.InboxOf(Setup.Agent, subject, conversationId).Inputs.Count > 0;
+            var open = turns.OpenTurnsOf(Setup.Agent, subject);
+            var history = (await harness.ReadConversationAsync(Setup.Agent, subject, conversationId, DateTimeOffset.UtcNow, cancellationToken)).Value;
+            var telling = open.Where(t => t.Request.ConversationId == conversationId && t.Source?.Kind == InputSources.SubagentReport)
+                .Select(t => t.Request.MessageId);
+            var told = (history?.Entries ?? []).Where(e => e.Turn?.Source?.Kind == InputSources.SubagentReport).Select(e => e.Turn!.MessageId);
+            if (told.Concat(telling).FirstOrDefault(id => id is not null && !followed.Contains(id)) is { } next)
+                return next;
+
+            var works = waits || open.Count > 0
+                || (history?.Subagents ?? []).Any(s => s.State is SubagentStates.Working or SubagentStates.Waiting);
+            if (!works && settled)
+                return null;
+            // A sub-agent's turn that has just ended is reported before its run is over: what is still after that is still.
+            settled = !works;
+            if (settled)
+                await harness.TurnsIdleAsync().WaitAsync(cancellationToken);
+            else
+                await Task.Delay(TimeSpan.FromMilliseconds(100), cancellationToken);
+        }
+    }
+
+    /// <summary>
     /// Writes <paramref name="knowledge"/> as documents of the agent's folder, labels and credit with them, adds each of
     /// <paramref name="directories"/> under its name as an operator adds one, and runs the
     /// runner's pass over the agent, which reads the folder and, when the harness has an embedding model, embeds the

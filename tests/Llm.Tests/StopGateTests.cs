@@ -203,6 +203,7 @@ public class StopGateTests
 
         client.Sent.Should().HaveCount(3, "the closing request is not made");
         events.Last().Text.Should().Be("I could not start it.");
+        events.Last().Limit.Should().Be(TurnLimits.Steps);
         _store.Turns.Single().Outcome.Should().Be(TurnOutcome.CapHit);
     }
 

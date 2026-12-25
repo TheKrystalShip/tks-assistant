@@ -179,6 +179,27 @@ public sealed class SuiteChecksTests
         verdict.ToolChoice.Should().BeFalse();
     }
 
+    [Fact]
+    public void A_step_of_reports_is_told_in_as_many_turns_as_the_case_says()
+    {
+        var spec = Case("""
+            {
+              "id": "reports",
+              "turns": [ { "say": "Ask three." }, { "reports": true, "expect": { "turns": 1, "match": ["nine"] } } ],
+            }
+            """);
+        spec.Turns[1].Reports.Should().BeTrue();
+        var asked = Turn(Final("They are on it."));
+        var step = Turn(Final("Nine in all."));
+
+        step.Turns = 1;
+        SuiteChecks.Evaluate(spec, [asked, step], []).Failures.Should().BeEmpty();
+
+        step.Turns = 3;
+        SuiteChecks.Evaluate(spec, [asked, step], []).Failures.Should()
+            .Equal("turn 2: expected the sub-agents' reports to be told in 1 turns; it took 3");
+    }
+
     [Theory]
     [InlineData("[SILENT]", "read", true)]
     [InlineData("[SILENT]", null, false)]

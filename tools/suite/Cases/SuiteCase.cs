@@ -58,6 +58,12 @@ public sealed class TurnSpec
     /// </summary>
     public WakeSpec? Wake { get; set; }
 
+    /// <summary>
+    /// Instead of a message, the conversation's sub-agents work until none does any more, and every turn that tells their
+    /// reports runs as this turn.
+    /// </summary>
+    public bool Reports { get; set; }
+
     /// <summary>What holds of this turn alone.</summary>
     public Expect? Expect { get; set; }
 }
@@ -123,6 +129,9 @@ public sealed class Expect
 
     /// <summary>On a step of time: whether a monitor woke the conversation (true) or nothing did (false); absent, either.</summary>
     public bool? Woke { get; set; }
+
+    /// <summary>On a step of reports: how many turns told them; absent, any number.</summary>
+    public int? Turns { get; set; }
 }
 
 /// <summary>A call that must have been made.</summary>
@@ -187,8 +196,8 @@ public static class SuiteCases
             if (one.Turns.Count == 0)
                 throw new InvalidOperationException($"{file}: the case '{one.Id}' has no turn.");
             for (var i = 0; i < one.Turns.Count; i++)
-                if (one.Turns[i].Say is null && one.Turns[i].Answers is not { Count: > 0 } && one.Turns[i].Wake is null)
-                    throw new InvalidOperationException($"{file}: turn {i + 1} of '{one.Id}' says nothing, answers nothing and lets no time pass.");
+                if (one.Turns[i].Say is null && one.Turns[i].Answers is not { Count: > 0 } && one.Turns[i].Wake is null && !one.Turns[i].Reports)
+                    throw new InvalidOperationException($"{file}: turn {i + 1} of '{one.Id}' says nothing, answers nothing, lets no time pass and waits for no report.");
             cases.Add(one);
         }
 

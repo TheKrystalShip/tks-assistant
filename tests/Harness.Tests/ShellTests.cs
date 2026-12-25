@@ -414,6 +414,9 @@ public class ShellTests
 
         report.Text.Should().StartWith("<background-result kind=\"shell\"").And.Contain("state=\"completed\"").And.Contain("has ended. Tell the person the result").And.Contain("built").And.Contain("Exit code: 2");
         report.Source!.Kind.Should().Be(InputSources.Shell);
+        var end = report.Source.Reports.Should().ContainSingle().Subject;
+        end.Id.Should().StartWith("sh_");
+        end.Text.Should().Contain("Exit code: 2");
         Directory.GetFiles(Path.Combine(fx.Root, "shell"), "*.json", SearchOption.AllDirectories).Should().BeEmpty("it has been told");
     }
 

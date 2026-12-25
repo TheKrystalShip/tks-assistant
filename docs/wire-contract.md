@@ -122,7 +122,8 @@ what it is set to.
 A body field naming a profile, context blocks, rules or switches is not read.
 
 A conversation runs **one turn at a time**, and every message reaches it through its inbox
-(`harness-protocol.md` §5.7). A message sent while a turn runs there is held: the answer is one `input.held` frame
+(`harness-protocol.md` §5.7). A message sent while a turn runs there, or while reports of its sub-agents wait to be told
+(§4.2), is held: the answer is one `input.held` frame
 (`inputId`, `delivery`, `conversationId`, `turnId`) and nothing more, or `202` with that object for a buffered caller.
 A **steer** reaches the running turn before its next step, shown on that turn's stream as `input.delivered` at that
 point, and the turn's reply answers it; a **queued** message waits for the turn to end and the harness then starts a
@@ -529,14 +530,16 @@ rewind as the new turn begins, and the turn is the first after it.
 
 The assistant hands part of its work to a sub-agent: a conversation of the same assistant, started by a `subagent` tool call
 of its parent, with the parent's rules, one level deep and at most ten working at once. The call returns at once; each
-time the sub-agent goes idle its parent receives its whole last answer as a report, which waits for the parent's running
-turn to end and starts a turn of its own otherwise. A sub-agent is a conversation like any other: the person opens it, messages it and stops it
+time the sub-agent goes idle its parent is sent its whole last answer as a report. Reports wait in the parent's inbox until
+none of its sub-agents works any more, ten minutes at the most, and then start one turn that answers them all. A message
+the person sends meanwhile has that turn start at once and is held behind it: its answer is `input.held`, though no turn ran
+when it was sent, with that turn's `turnId`. A sub-agent is a conversation like any other: the person opens it, messages it and stops it
 (`DELETE /turns/{turnId}`); stopping its parent's turn stops it too.
 
 A sub-agent is a `SubagentInfo`:
 
 ```
-{ id, parentId, parentTitle?, description, prompt?, state, step?, maxSteps?, followUp?, turnId?, ask?, reason?,
+{ id, parentId, parentTitle?, description, prompt?, state, step?, maxSteps?, followUp?, turnId?, ask?, reason?, limit?, steps?,
   createdAt, reportedAt?, stoppedAt?, parentTold?, unattended?, asked? }
 ```
 
@@ -545,17 +548,24 @@ A sub-agent is a `SubagentInfo`:
 - `state` is `working` (`step` of up to `maxSteps`; `followUp` while it works again after a report or a stop), `waiting`
   (`ask` is the permission request of a call of its run; it is answered with `turnId` and `ask.requestId` on the route of
   an ask, §7.1, from the parent's chat or the sub-agent's own, and either answer ends it in both), `reported`
-  (`reportedAt`), `failed` (`reason`) or `stopped` (`stoppedAt`; `parentTold` when the person stopped it alone, so its
-  thread reads "Stopped by you; the parent is told").
+  (`reportedAt`), `partial` (`reportedAt`; a limit ended its run before the work was done, and `limit` is which: `steps`, the
+  most steps a run may take, with how many it took in `steps`, or `loop-guard`, the guard against a run that repeats itself), `failed` (`reason`) or `stopped`
+  (`stoppedAt`; `parentTold` when the person stopped it alone, so its thread reads "Stopped by you; the parent is told").
 - The call's tool card in the parent's turn is the sub-agent as it stood then; a follow-up's card carries `asked`, what the
   assistant asked it again. A call refused at the cap, or a `sessionID` that is no child of the conversation, is a failed
   tool call whose `summary` is the reason. The card's live state is the entry of `subagents` with the same `id`, kept in step
   by `subagents.updated`.
-- A report is the parent's next turn, with `source: { kind: "subagent-report", id, title, told?, text }`: `id` and `title` are the
-  sub-agent's and its description, `told` is what the person wrote to the sub-agent since its last report, each message
-  as they wrote it, and `text` is the sub-agent's whole last answer, or why it failed or stopped. A sub-agent's own turns
-  carry `source: { kind: "subagent", id, title, text }`, `id` being the parent's conversation id and `text` the prompt it
-  was given.
+- Reports are the parent's next turn, with `source: { kind: "subagent-report", title, attended?, reports }`, `title` being the
+  reports' titles joined by commas. `reports` is a list for one report as for many, oldest first, each
+  `{ id, title, state?, limit?, steps?, text?, reason?, told? }`: `id` and `title` are the sub-agent's and its description, `state` is
+  `reported`, `partial` (with `limit`, and `steps` as above), `failed` (with `reason`) or `stopped`, `text` is the sub-agent's whole last answer or
+  what it had written when it failed (absent on one that was stopped, or failed before it wrote anything), and `told` is what the person
+  wrote to the sub-agent since its last report, each message as they wrote it. An inbox row carries the same `source` with its
+  one report; the `source` of `turn.admitted`, `turn.started` and the history turn holds every report the turn was started by.
+- The end of background commands is a turn with `source: { kind: "shell", title, attended?, reports }`, each report being
+  `{ id, title, text }`: the command's id, the command on one line, and how it ended with its output.
+- A sub-agent's own turns carry `source: { kind: "subagent", id, title, text }`, `id` being the parent's conversation id and
+  `text` the prompt it was given.
 - The list nests each sub-agent under `subagent.parentId`. A parent's row carries `subagentsWorking`, the sub-agents working
   or waiting on the person, and `subagentAsking`, true while one has an ask waiting.
 
@@ -791,7 +801,10 @@ event type and `arguments` its argument values as text; `until` the text it wait
 `lastCheck` `{ at, saw, failed }`. Each change arrives as `monitors.updated`.
 
 A monitor's wake is a turn nobody started: its `turn.admitted`, `turn.started` and history turn carry `unattended: true`
-and `source: { kind: "monitor", id, title }`, `title` being the monitor's description, and an inbox row it waits as carries
+and `source: { kind: "monitor", id, title, times?, unread? }`, `title` being the monitor's description, `times` how many times
+it fired in all when the wake tells more than one, and `unread` how many of those are counted and not in the quote. The first
+`<quoted>` block of the wake's text then holds `times - unread` occurrences, oldest first, one empty line between two, and none
+has an empty line of its own. Both change while the wake waits, as more joins it (`inbox.updated`). And an inbox row it waits as carries
 the same `source`. A wake for followed work carries `source: { kind: "work", id, title }`, and its text quotes how each work
 stands as `<quoted source="title">`. `monitor`'s result carries the monitor as its `card`, a monitor as `GET /monitors` lists it. A stored
 turn may carry a `source` of a kind this contract does not name, which a surface draws by its `kind` and `title`.

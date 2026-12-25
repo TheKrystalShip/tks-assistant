@@ -37,6 +37,7 @@ namespace TheKrystalShip.Harness.Turns;
 /// <param name="Created">Whether this request started the turn.</param>
 /// <param name="QueueFull">Whether the turn was refused because too many already wait on its conversation.</param>
 /// <param name="Busy">Whether a resume was refused because a turn already runs or waits on its conversation.</param>
+/// <param name="Gone">Whether the turn was refused because the inbox no longer holds every input it was to start on as it was read.</param>
 /// <summary>
 /// What taking a message came to: the turn it started, or, when its conversation's inbox holds it (<see cref="Held"/>),
 /// the turn that takes input there.
@@ -49,7 +50,7 @@ internal sealed record Admittance(HarnessTurn Turn, InputHeldFrame? Held = null)
 /// <param name="Full">Whether the inbox holds as many inputs as it may.</param>
 internal sealed record HoldOutcome(InboxRow? Row, HarnessTurn? Taking, bool Full);
 
-internal readonly record struct Admission(HarnessTurn? Turn, bool Created, bool QueueFull, bool Busy = false);
+internal readonly record struct Admission(HarnessTurn? Turn, bool Created, bool QueueFull, bool Busy = false, bool Gone = false);
 
 /// <summary>
 /// The turns of every plugin: admitting them, running them and keeping their logs for a while after.
@@ -252,10 +253,15 @@ internal sealed class TurnManager : IDisposable
             return _lanes.TryGetValue($"{plugin}\n{conversationKey}", out var lane) && lane.Count > 0;
     }
 
-    /// <summary>Opens a turn, or answers with the one the message id already opened.</summary>
+    /// <summary>
+    /// Opens a turn, or answers with the one the message id already opened. A turn that starts on inputs of its conversation's
+    /// inbox takes them out as it is opened, every one of <paramref name="taking"/> or none, so none is told twice and none is
+    /// removed that no turn tells.
+    /// </summary>
     public Admission Admit(
         string plugin, TurnRequest request, RegisteredProfile profile, IReadOnlyList<StoredAttachment>? attachments = null,
-        string? resumedPrompt = null, InputSource? source = null, ProvisionalGate? provisional = null)
+        string? resumedPrompt = null, InputSource? source = null, ProvisionalGate? provisional = null,
+        IReadOnlyList<InboxRow>? taking = null)
     {
         HarnessTurn turn;
         Lane lane;
@@ -270,11 +276,12 @@ internal sealed class TurnManager : IDisposable
             // A resume continues a turn nothing else is running: a turn on the conversation holds its steps too.
             if ((request.Resume || request.Continue) && lane.Count > 0)
                 return new Admission(null, false, false, Busy: true);
-            if (lane.Count > Math.Max(0, _options.MaxQueuedTurnsPerConversation))
+            var full = lane.Count > Math.Max(0, _options.MaxQueuedTurnsPerConversation);
+            if (full || taking is { Count: > 0 } && !_inbox.Take(plugin, taking))
             {
                 if (lane.Count == 0)
                     _lanes.Remove(laneKey);
-                return new Admission(null, false, true);
+                return new Admission(null, false, full, Gone: !full);
             }
 
             lane.Count++;
@@ -296,6 +303,9 @@ internal sealed class TurnManager : IDisposable
             lane.Order.Add(turn.Id);
             _byId[turn.Id] = turn;
             _byMessage[MessageKey(plugin, request.Person.Subject, request.MessageId)] = turn;
+            // The message id of every input it starts on names the turn, as a steer's does.
+            foreach (var taken in taking ?? [])
+                _byMessage[MessageKey(plugin, taken.Subject, taken.MessageId)] = turn;
         }
 
         // A message the person sent is the person in the conversation: what it owed them there they have seen.
@@ -321,6 +331,9 @@ internal sealed class TurnManager : IDisposable
             Unattended = turn.Attended ? null : true,
             Source = turn.Source,
         });
+        if (taking is { Count: > 0 })
+            lock (_admit)
+                InboxChanged(plugin, request.Person.Subject, request.ConversationId, turn.ConversationKey);
         Subagents?.Notify(plugin, turn.ConversationKey);
         var run = Task.Run(() => RunAsync(turn, lane));
         _runOf[turn.Id] = run;
@@ -348,7 +361,8 @@ internal sealed class TurnManager : IDisposable
             var delivery = steer ? InputDeliveries.Steer
                 : attachments > 0 || request.Answers is { Count: > 0 } ? InputDeliveries.Queue
                 : request.Delivery ?? InputDeliveries.Queue;
-            if (_inbox.Of(plugin, key).Count > Math.Max(0, _options.MaxQueuedTurnsPerConversation))
+            // The bound is on what the person sends: reports and wakes that wait there take none of their room.
+            if (_inbox.Of(plugin, key).Count(r => r.Source is null) > Math.Max(0, _options.MaxQueuedTurnsPerConversation))
                 return new HoldOutcome(null, taking, Full: true);
 
             var stored = request with { Delivery = null, InputId = null };
@@ -381,10 +395,13 @@ internal sealed class TurnManager : IDisposable
     /// <summary>
     /// Puts a monitor's wake in its conversation's inbox, queued, whether or not a turn runs there: the agent's turn runs
     /// unattended on it. <paramref name="text"/> is what the model reads, with what the monitor read quoted as data. The
-    /// message id names the wake, so one is held once.
+    /// message id names the wake, so one is held once, and says what the latest call gave it.
     /// </summary>
     internal void HoldMonitorWake(string plugin, string profileHash, MonitorRecord monitor, string messageId, string text)
     {
+        if (RewriteWake(plugin, monitor.Subject, monitor.ConversationId, messageId, text))
+            return;
+
         var key = ConversationKeys.Of(monitor.Subject, monitor.ConversationId);
         var request = new TurnRequest
         {
@@ -419,6 +436,27 @@ internal sealed class TurnManager : IDisposable
         }
 
         WorkChanged?.Invoke(plugin);
+    }
+
+    /// <summary>
+    /// Changes what a monitor's wake says while it waits in its conversation's inbox, so that it tells more; false when it no longer
+    /// waits. A turn that is starting on the wake as it was starts on it as it is.
+    /// </summary>
+    internal bool RewriteWake(string plugin, string subject, string conversationId, string messageId, string text)
+    {
+        var key = ConversationKeys.Of(subject, conversationId);
+        lock (_admit)
+        {
+            if (_inbox.Of(plugin, key).FirstOrDefault(r => r.MessageId == messageId) is not { } row
+                || JsonSerializer.Deserialize(row.Request, AgentContractsJsonContext.Default.TurnRequest) is not { } request
+                || !_inbox.Rewrite(
+                    plugin, row.Id, text, JsonSerializer.Serialize(request with { Prompt = text }, AgentContractsJsonContext.Default.TurnRequest)))
+                return false;
+            InboxChanged(plugin, subject, conversationId, key);
+        }
+
+        WorkChanged?.Invoke(plugin);
+        return true;
     }
 
     /// <summary>
@@ -463,6 +501,8 @@ internal sealed class TurnManager : IDisposable
                 InboxChanged(plugin, subject, conversationId, key);
         }
 
+        if (source.Kind == InputSources.SubagentReport)
+            ReportHeld?.Invoke();
         WorkChanged?.Invoke(plugin);
     }
 
@@ -490,9 +530,12 @@ internal sealed class TurnManager : IDisposable
         }
     }
 
-    /// <summary>Whether a turn of the conversation runs or waits, or its inbox holds an input.</summary>
+    /// <summary>
+    /// Whether the conversation's inbox holds an input, or a turn of it runs or waits. In that order: an input leaves the inbox as
+    /// its turn opens, so one that is no longer there is seen as the turn.
+    /// </summary>
     internal bool Occupied(string plugin, string conversationKey) =>
-        Busy(plugin, conversationKey) || _inbox.Of(plugin, conversationKey).Count > 0;
+        _inbox.Of(plugin, conversationKey).Count > 0 || Busy(plugin, conversationKey);
 
     /// <summary>The inbox of a person's conversation, oldest first.</summary>
     public IReadOnlyList<PendingInput> InboxOf(string plugin, string subject, string conversationId) =>
@@ -535,6 +578,8 @@ internal sealed class TurnManager : IDisposable
         // What the wake would have told, the person does not want to hear: told again, it would wake again.
         if (cancelled.Source?.Kind == InputSources.Work && Monitors is { } monitors)
             Track(monitors.CancelWakeAsync(plugin, subject, conversationId, cancelled.MessageId, CancellationToken.None));
+        // A sub-agent whose task or follow-up it was works no longer, which the reports of the others may wait for.
+        WorkMayStart(plugin);
         return true;
     }
 
@@ -545,8 +590,8 @@ internal sealed class TurnManager : IDisposable
             ? (row, request)
             : null;
 
-    /// <summary>Removes a queued input whose turn was admitted.</summary>
-    public void Delivered(string plugin, InboxRow row)
+    /// <summary>Removes a queued input that no turn is to answer.</summary>
+    public void Discard(string plugin, InboxRow row)
     {
         lock (_admit)
             if (_inbox.Remove(plugin, row.Id))
@@ -554,26 +599,62 @@ internal sealed class TurnManager : IDisposable
     }
 
     /// <summary>
-    /// The plugin's queued inputs whose turn is due: the oldest of each conversation that no turn takes input on, and that
-    /// is not <paramref name="skip"/> (a conversation with an unfinished turn to resume first). An input that waits for the
-    /// model (<see cref="WaitsForModel"/>) holds up none behind it, and a wake for followed work waits until the turn before it
-    /// has ended whole, with what it told.
+    /// The plugin's queued inputs whose turn is due, one list for each conversation that no turn takes input on and that is not
+    /// <paramref name="skip"/> (one with an unfinished turn to resume first): its oldest input, with the reports told in the same
+    /// turn (<see cref="WaitingReports"/>).
     /// </summary>
-    public IReadOnlyList<InboxRow> Due(string plugin, IReadOnlySet<string> skip)
+    /// <remarks>
+    /// <para>
+    /// A sub-agent's report waits until the conversation is <paramref name="idle"/>, one whose sub-agents were looked at and none
+    /// works, or until <see cref="WaitingReports.Longest"/> after the first that waits. A report that arrived since they were
+    /// looked at waits for the next look, which its arrival asks for. A message from the person ends the wait: the reports are told
+    /// before it, in a turn of their own, since what it asks may be what they say.
+    /// </para>
+    /// <para>
+    /// An input that waits, for the other sub-agents or for the model (<see cref="WaitsForModel"/>), holds up none behind it. A
+    /// wake for followed work waits until the turn before it has ended whole, with what it told.
+    /// </para>
+    /// </remarks>
+    public IReadOnlyList<IReadOnlyList<InboxRow>> Due(string plugin, IReadOnlySet<string> skip, IReadOnlySet<string> idle)
     {
-        var due = new List<InboxRow>();
+        var due = new List<IReadOnlyList<InboxRow>>();
+        var now = _clock.GetUtcNow();
         lock (_admit)
             foreach (var conversation in _inbox.All(plugin).GroupBy(r => r.ConversationKey))
             {
                 if (skip.Contains(conversation.Key) || TakingInput(plugin, conversation.Key) is not null)
                     continue;
-                if (conversation.FirstOrDefault(r => r.Delivery == InputDeliveries.Queue && !WaitsForModel(r)) is { } next
-                    && !(next.Source?.Kind == InputSources.Work && _lanes.ContainsKey($"{plugin}\n{conversation.Key}")))
-                    due.Add(next);
+                var rows = conversation.Where(r => r.Delivery == InputDeliveries.Queue && !WaitsForModel(r)).ToList();
+                var next = (rows.Any(r => r.Source is null) ? rows.FirstOrDefault(WaitingReports.IsSubagents) : null)
+                    ?? rows.FirstOrDefault(r => !WaitingReports.IsSubagents(r) || idle.Contains(conversation.Key)
+                        || now >= WaitingReports.Until(r, rows));
+                if (next is not null && !(next.Source?.Kind == InputSources.Work && _lanes.ContainsKey($"{plugin}\n{conversation.Key}")))
+                    due.Add(WaitingReports.With(next, rows));
             }
 
         return due;
     }
+
+    /// <summary>The inputs of the inbox a turn that starts on <paramref name="row"/> takes, itself among them, oldest first.</summary>
+    internal IReadOnlyList<InboxRow> TakenWith(InboxRow row) => WaitingReports.With(row, _inbox.Of(row.Plugin, row.ConversationKey));
+
+    /// <summary>
+    /// The oldest report of a sub-agent that waits in the conversation's inbox while no turn takes input there; null when none
+    /// does, or when it waits for the model.
+    /// </summary>
+    internal InboxRow? ReportWaiting(string plugin, string conversationKey)
+    {
+        lock (_admit)
+            return TakingInput(plugin, conversationKey) is not null
+                ? null
+                : _inbox.Of(plugin, conversationKey).FirstOrDefault(r => WaitingReports.IsSubagents(r) && !WaitsForModel(r));
+    }
+
+    /// <summary>Each wait of sub-agents' reports in the inboxes, whichever the plugin, and when it ends whatever the others do.</summary>
+    internal IReadOnlyList<ReportWait> ReportWaits() =>
+        [.. _inbox.Reports()
+            .GroupBy(r => (r.Plugin, r.ConversationKey, Attended: r.Source!.Attended == true))
+            .Select(g => new ReportWait(g.Key.Plugin, g.Key.ConversationKey, WaitingReports.Until(g.First(), g)))];
 
     // The turn of the conversation that takes steered messages: the newest that has not closed to input.
     private HarnessTurn? TakingInput(string plugin, string conversationKey)
@@ -757,9 +838,15 @@ internal sealed class TurnManager : IDisposable
 
     /// <summary>
     /// Raised, with the agent's id, when work may be waiting to start: a turn ended, so the input its conversation held can
-    /// go on, or an input was queued or a wake was held in a conversation's inbox.
+    /// go on, an input was queued, a wake was held in a conversation's inbox, or what reports waited for is over.
     /// </summary>
     public event Action<string>? WorkChanged;
+
+    /// <summary>Raised when a sub-agent's report was put in an inbox, whose wait for the others ends at a time.</summary>
+    public event Action? ReportHeld;
+
+    /// <summary>Says that work of the agent may be waiting to start.</summary>
+    internal void WorkMayStart(string plugin) => WorkChanged?.Invoke(plugin);
 
     /// <summary>
     /// Raised, with the agent's id, the person's subject and the conversation's id, when a turn the person started has
@@ -974,6 +1061,7 @@ internal sealed class TurnManager : IDisposable
             _usage.TurnEnded(turn.Plugin);
             // Registered before the turn is finished, so whoever waits on the turn's end finds the review.
             var reviewed = turn.ReviewBasis is { } asked && _review is { } review ? review.Start(turn, asked) : Task.CompletedTask;
+            Subagents?.Ending(turn);
             turn.Finish();
             ReleaseLane(turn, lane);
             if (Subagents is { } subagents)
@@ -1092,8 +1180,9 @@ internal sealed class TurnManager : IDisposable
     {
         _byId.TryRemove(new KeyValuePair<string, HarnessTurn>(turn.Id, turn));
         _runOf.TryRemove(turn.Id, out _);
-        _byMessage.TryRemove(new KeyValuePair<string, HarnessTurn>(
-            MessageKey(turn.Plugin, turn.Request.Person.Subject, turn.Request.MessageId), turn));
+        // Its own message id, and those of the inputs it started on or was steered with.
+        foreach (var named in _byMessage.Where(m => ReferenceEquals(m.Value, turn)))
+            _byMessage.TryRemove(named);
         lock (_audio)
             _spoken.Remove(turn);
         turn.Dispose();
@@ -1418,7 +1507,7 @@ internal sealed class TurnManager : IDisposable
             Continuation = continued is not null,
             ContinuesKey = continued?.Turn!.TurnKey,
             Unattended = !turn.Attended,
-            Source = turn.Source is { } source ? new TurnSource(source.Kind, source.Id, source.Title, source.Told, source.Text) : null,
+            Source = turn.Source is { } source ? SourceShapes.Stored(source) : null,
             MessageId = resumed is not null ? resumed.Entry.Turn!.MessageId : request.MessageId,
             Attachments = attached,
             UserDisplay = request.Person.DisplayName,
@@ -1481,7 +1570,10 @@ internal sealed class TurnManager : IDisposable
                 stoppedBy.Message = HookText.BrokenFor(fault with { Title = stoppedBy.Hook?.Title ?? fault.Title });
             }
             else if (frame is TurnFinalFrame)
+            {
+                turn.Limit = agentEvent.Limit;
                 _hooks?.Worked(turn.Plugin);
+            }
 
             if (frame is StepEndedFrame step)
             {
