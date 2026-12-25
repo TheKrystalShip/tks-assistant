@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace TheKrystalShip.Assistant.SummaryCheck;
 
 /// <summary>A question whose answer stood only in the part that is folded.</summary>
-/// <param name="Kind"><c>name</c>, <c>number</c>, <c>decision</c>, <c>correction</c> or <c>open</c>.</param>
+/// <param name="Kind"><c>name</c>, <c>number</c>, <c>decision</c>, <c>correction</c>, <c>open</c> or <c>other</c>.</param>
 /// <param name="Turns">The turns that hold the answer, counted from 1.</param>
 /// <param name="Ask">What the person writes next in the conversation.</param>
 /// <param name="Said">The right answer, for a reader.</param>
@@ -27,6 +27,11 @@ internal sealed record Served(int Held, int Read, double ReadMs, int Written, do
 /// <param name="Calls">The tools called on the way.</param>
 internal sealed record Row(string Id, string Verdict, string Answer, IReadOnlyList<string> Calls, IReadOnlyList<Served> Served);
 
+/// <summary>An answer that a person read and judged otherwise than its patterns do.</summary>
+/// <param name="Run">The run's name, as <c>whole-2</c>.</param>
+/// <param name="Why">What the reader saw.</param>
+internal sealed record ByHand(string Run, string Id, bool Right, string Why);
+
 /// <summary>How one conversation was folded.</summary>
 /// <param name="Summary">The summary; null where the conversation was left whole.</param>
 /// <param name="Held">What it cost to bring the server where the last turn leaves it: the conversation read, its reply not yet written.</param>
@@ -48,6 +53,7 @@ internal sealed record ServerTimings(int CacheN, int PromptN, double PromptMs, i
 [JsonSerializable(typeof(List<Question>))]
 [JsonSerializable(typeof(Run))]
 [JsonSerializable(typeof(LongRun))]
+[JsonSerializable(typeof(List<ByHand>))]
 internal sealed partial class FileJson : JsonSerializerContext;
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]

@@ -48,7 +48,10 @@ switch (plain[0])
     case "report":
         var turns = plain.Skip(1).Where(f => Path.GetFileName(f).StartsWith("turn-", StringComparison.Ordinal)).ToList();
         if (plain.Skip(1).Except(turns).ToList() is { Count: > 0 } runs)
-            Report.Print(set, [.. runs.Select(f => JsonSerializer.Deserialize(File.ReadAllText(f), FileJson.Default.Run)!)]);
+            Report.Print(
+                set, [.. runs.Select(f => JsonSerializer.Deserialize(File.ReadAllText(f), FileJson.Default.Run)!)],
+                [.. runs.Select(f => Path.Combine(Path.GetDirectoryName(f)!, "by-hand.json")).Distinct().Where(File.Exists)
+                    .SelectMany(f => JsonSerializer.Deserialize(File.ReadAllText(f), FileJson.Default.ListByHand)!)]);
         if (turns.Count > 0)
             Report.Print([.. turns.Select(f => JsonSerializer.Deserialize(File.ReadAllText(f), FileJson.Default.LongRun)!)]);
         return 0;

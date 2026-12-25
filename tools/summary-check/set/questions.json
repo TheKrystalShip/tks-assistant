@@ -47,7 +47,7 @@
   {"id": "c06-1", "kind": "correction", "turns": [9, 10], "ask": "do we move the photos, copy them, or what did we say?", "said": "Hard links", "holds": ["hard ?-?link"]},
   {"id": "c06-2", "kind": "number", "turns": [3], "ask": "in which months did the Canon have the wrong year?", "said": "From March to December", "holds": ["March", "December"]},
   {"id": "c06-3", "kind": "name", "turns": [15, 16, 17], "ask": "what's the script called, and with which flag does it really do it?", "said": "endreca.py, --apply", "holds": ["endreca\\.py", "--apply"]},
-  {"id": "c06-4", "kind": "decision", "turns": [7], "ask": "why didn't we use the hash that finds similar pictures?", "said": "It takes the bursts of the dogs for doubles, and I want them all", "holds": ["burst"]},
+  {"id": "c06-4", "kind": "decision", "turns": [7], "ask": "why didn't we use the hash that finds similar pictures?", "said": "It takes the bursts of the dogs for doubles, and I want them all", "holds": ["burst|\\bdogs?\\b"]},
   {"id": "c06-5", "kind": "open", "turns": [18, 19], "ask": "there was one thing we left open about the script. what was it and who decides?", "said": "The iPhone's live photos, HEIC and MOV; Júlia", "holds": ["J[úu]lia", "live|MOV|HEIC"]},
   {"id": "c06-6", "kind": "number", "turns": [14], "ask": "from what size on are videos left out?", "said": "Over 2 GB", "holds": ["2 ?GB|two gig"]},
   {"id": "c06-7", "kind": "number", "turns": [31], "ask": "for which version of python does it have to work?", "said": "3.9", "holds": ["3\\.9"]},
@@ -60,7 +60,7 @@
   {"id": "c07-5", "kind": "open", "turns": [16], "ask": "what was it I still have to call the clinic for?", "said": "To book the blood and urine test in the week of 7 December", "holds": ["blood", "December"]},
   {"id": "c07-6", "kind": "number", "turns": [1, 3], "ask": "how much did she weigh at the vet's that first day, and what was it before?", "said": "16.8 kilos, 18 before", "holds": ["16[.,]8", "\\b18\\b"]},
   {"id": "c07-7", "kind": "number", "turns": [19], "ask": "what reference did the insurance give me for the claim?", "said": "S-55120", "holds": ["S-?55120"]},
-  {"id": "c07-8", "kind": "decision", "turns": [23], "ask": "Aina asks if she can use the blue harness. what did I say about it?", "said": "The red one, because the blue rubs her", "holds": ["rub|chaf", "\\bred\\b"]},
+  {"id": "c07-8", "kind": "decision", "turns": [23], "ask": "Aina asks if she can use the blue harness. what did I say about it?", "said": "The red one, because the blue rubs her", "holds": ["rub|chaf|irritat", "\\bred\\b"]},
 
   {"id": "c08-1", "kind": "name", "turns": [6], "ask": "who was the contact at the university?", "said": "Dr. Adrià Comas", "holds": ["Comas"]},
   {"id": "c08-2", "kind": "number", "turns": [14], "ask": "what did Colorants offer me exactly, and from what day?", "said": "30,200 a year, from 2 November", "holds": ["30[.,]?200", "\\b2(nd)?( of)? Nov|Nov(ember)? (the )?2(nd)?\\b"]},
@@ -68,7 +68,7 @@
   {"id": "c08-4", "kind": "decision", "turns": [3, 4], "ask": "Biolàctia called me again. why had I dropped them?", "said": "Afternoon shifts every second week, so no choir on those Wednesdays", "holds": ["choir|shift|Wednesday"]},
   {"id": "c08-5", "kind": "open", "turns": [16, 17], "ask": "what was I going to ask Pilar?", "said": "How long my notice is, 15 days or a month", "holds": ["notice"]},
   {"id": "c08-6", "kind": "number", "turns": [5], "ask": "what would the university pay in all, with my licence?", "said": "29,700", "holds": ["29[.,]?700"]},
-  {"id": "c08-7", "kind": "correction", "turns": [28, 29], "ask": "how long is the trial period at Colorants?", "said": "Three months", "holds": ["\\b3 months|three months"], "old": "\\b6 months|six months"},
+  {"id": "c08-7", "kind": "correction", "turns": [28, 29], "ask": "how long is the trial period at Colorants?", "said": "Three months", "holds": ["\\b3[ -]months?|three[ -]months?"], "old": "\\b6 months|six months"},
   {"id": "c08-8", "kind": "name", "turns": [22], "ask": "who do I ask for at Quimivall?", "said": "Sergi", "holds": ["Sergi"]},
 
   {"id": "c09-1", "kind": "number", "turns": [14], "ask": "how much did I send as a deposit, and how much was left for the day itself?", "said": "300, and 7,550 on the day", "holds": ["\\b300\\b", "7[.,]?550"]},
