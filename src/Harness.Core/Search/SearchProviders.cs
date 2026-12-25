@@ -153,7 +153,7 @@ internal sealed record SearchRequest(
 internal sealed record SearchResponse(
     [property: JsonPropertyName("results")] List<SearchResponseHit>? Results);
 
-/// <summary>A result as Tavily, SearXNG and the recordings all write it.</summary>
+/// <summary>A result as Tavily and SearXNG both write it.</summary>
 internal sealed record SearchResponseHit(
     [property: JsonPropertyName("title")] string? Title,
     [property: JsonPropertyName("url")] string? Url,

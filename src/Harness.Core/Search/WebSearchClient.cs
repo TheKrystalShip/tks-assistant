@@ -100,6 +100,13 @@ internal sealed class WebSearchClient : IDisposable
         return searched;
     }
 
+    /// <summary>
+    /// The page a suite's recording holds at <paramref name="url"/>; null in any other conversation, and where no recording
+    /// holds one.
+    /// </summary>
+    public RecordedPage? RecordedPage(string url, string conversationId) =>
+        _recordings.Covers(conversationId) ? _recordings.Page(url) : null;
+
     private async Task<Result<IReadOnlyList<SearchHit>>> FetchAsync(
         string query, string conversationId, CancellationToken cancellationToken)
     {

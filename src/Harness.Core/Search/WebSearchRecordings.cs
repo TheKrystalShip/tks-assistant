@@ -4,13 +4,14 @@ using System.Text.Json.Serialization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
+using TheKrystalShip.Harness.Fetch;
 using TheKrystalShip.Llm.Models;
 
 namespace TheKrystalShip.Harness.Search;
 
 /// <summary>
 /// Answers <c>web_search</c> for a suite's conversations from recorded results, so a suite run never
-/// reaches the provider and never spends the day's budget.
+/// reaches the provider and never spends the day's budget, and <c>webfetch</c> of a result whose page is recorded with it.
 /// </summary>
 /// <remarks>
 /// A recording is a <c>*.json</c> file in the replay directory holding <c>{ "query": "...", "results":
@@ -23,6 +24,11 @@ namespace TheKrystalShip.Harness.Search;
 /// A recording whose file name starts with <see cref="CasePrefix"/> is one case's own: the suite writes it
 /// before that case and removes it after, so while it is there it answers every query, however the model
 /// words it.
+/// </para>
+/// <para>
+/// A recorded result may also hold <c>page</c>, the HTML served at its address. A fetch of that address reads it as it
+/// reads any page (<see cref="PageFetcher.Read"/>), with the network alone left out. An address no recording holds a page
+/// for is fetched from the web, as any conversation's is.
 /// </para>
 /// </remarks>
 internal sealed class WebSearchRecordings
@@ -57,32 +63,18 @@ internal sealed class WebSearchRecordings
         WebSearchRecording? best = null;
         var bestOverlap = 0.0;
 
-        if (Directory.Exists(_directory))
+        foreach (var (file, recording) in Read())
         {
-            foreach (var file in Directory.EnumerateFiles(_directory, "*.json"))
+            if (recording.Query is not { Length: > 0 } recorded)
+                continue;
+
+            var overlap = Path.GetFileName(file).StartsWith(CasePrefix, StringComparison.Ordinal)
+                ? 1.0
+                : Overlap(wanted, Words(recorded));
+            if (overlap > bestOverlap)
             {
-                WebSearchRecording? recording;
-                try
-                {
-                    recording = JsonSerializer.Deserialize(File.ReadAllText(file), WebSearchJson.Default.WebSearchRecording);
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
-                {
-                    _logger.LogWarning(ex, "The web search recording {File} could not be read", file);
-                    continue;
-                }
-
-                if (recording?.Query is not { Length: > 0 } recorded)
-                    continue;
-
-                var overlap = Path.GetFileName(file).StartsWith(CasePrefix, StringComparison.Ordinal)
-                    ? 1.0
-                    : Overlap(wanted, Words(recorded));
-                if (overlap > bestOverlap)
-                {
-                    best = recording;
-                    bestOverlap = overlap;
-                }
+                best = recording;
+                bestOverlap = overlap;
             }
         }
 
@@ -102,6 +94,52 @@ internal sealed class WebSearchRecordings
                 .Select(r => new SearchHit(r.Title ?? "", r.Url!, r.Content ?? "")),
         ];
         return Result.Success(hits);
+    }
+
+    /// <summary>What is recorded as served at <paramref name="url"/>; null when no recording holds a page there.</summary>
+    public RecordedPage? Page(string url)
+    {
+        if (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out var wanted))
+            return null;
+
+        foreach (var (file, recording) in Read())
+        {
+            foreach (var hit in recording.Results ?? [])
+            {
+                if (hit.Page is null || !Uri.TryCreate(hit.Url, UriKind.Absolute, out var held) || Address(held) != Address(wanted))
+                    continue;
+                _logger.LogInformation("The page {Url} is answered from the recording {File}", hit.Url, file);
+                return new RecordedPage(held.ToString(), hit.Page);
+            }
+        }
+
+        return null;
+    }
+
+    // A model may write an address with or without its last slash.
+    private static string Address(Uri uri) => uri.GetLeftPart(UriPartial.Query).TrimEnd('/');
+
+    private IEnumerable<(string File, WebSearchRecording Recording)> Read()
+    {
+        if (!Directory.Exists(_directory))
+            yield break;
+
+        foreach (var file in Directory.EnumerateFiles(_directory, "*.json"))
+        {
+            WebSearchRecording? recording;
+            try
+            {
+                recording = JsonSerializer.Deserialize(File.ReadAllText(file), WebSearchJson.Default.WebSearchRecording);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+            {
+                _logger.LogWarning(ex, "The web search recording {File} could not be read", file);
+                continue;
+            }
+
+            if (recording is not null)
+                yield return (file, recording);
+        }
     }
 
     private static HashSet<string> Words(string text) =>
@@ -125,4 +163,14 @@ internal sealed class WebSearchRecordings
 
 internal sealed record WebSearchRecording(
     [property: JsonPropertyName("query")] string? Query,
-    [property: JsonPropertyName("results")] List<SearchResponseHit>? Results);
+    [property: JsonPropertyName("results")] List<RecordedHit>? Results);
+
+/// <summary>What a recording holds as served at an address.</summary>
+internal sealed record RecordedPage(string Url, string Html);
+
+/// <summary>A recorded result, as a provider writes one, with the HTML served at its address when a fetch may read it.</summary>
+internal sealed record RecordedHit(
+    [property: JsonPropertyName("title")] string? Title,
+    [property: JsonPropertyName("url")] string? Url,
+    [property: JsonPropertyName("content")] string? Content,
+    [property: JsonPropertyName("page")] string? Page);
