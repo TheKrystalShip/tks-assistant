@@ -1454,10 +1454,12 @@ the turn.
      listing them, at most `LlmAgent:TodoStopNudges` (2) times a turn. It stands down while a sub-agent of the conversation
      works or its report waits (§5.10): the open items are for the turn that tells the reports, which is held to them once
      nothing more is to come. A command in the background does not stand it down, since a server may run for good.
+     The note says that the reply is already on the person's screen: an item it finished is only marked, what is written
+     next goes on from it, and a turn that marks its list and writes nothing more ends on that reply.
   2. **The reply review** (§3.1).
 - **A reply that fails review** is sent back, at most twice a turn (§3.1).
 - **Nothing written after tool results.** A step that ends the turn with no text, right after tool
-  results, is followed by one more, with `LlmAgent:EmptyAfterToolsNote` in `<reply-review>`: answer from
+  results and with no reply before it that a gate sent on, is followed by one more, with `LlmAgent:EmptyAfterToolsNote` in `<reply-review>`: answer from
   those results or make the call still needed. A turn that then writes nothing again, right away or after
   the calls it made, is asked once more with the same note and `tool_choice: none`. An empty reply to the
   person's own message, or one after both, ends the turn recorded as `empty`. When a `write` or `reversible` call of

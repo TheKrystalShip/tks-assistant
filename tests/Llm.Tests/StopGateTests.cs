@@ -151,6 +151,23 @@ public class StopGateTests
     }
 
     [Fact]
+    public async Task AReplyThatHadFinishedItsItems_IsTheWholeReply_WhenTheModelMarksThemAndWritesNothingMore()
+    {
+        var client = new ScriptedClient(
+            Todos(("Count the eggs", "pending")),
+            TextRound("Friday takes 9 eggs."),
+            Todos(("Count the eggs", "completed")),
+            TextRound(""));
+
+        var events = await DrainAsync(CreateAgent(client).RunStreamAsync(Turn()));
+
+        client.Sent.Should().HaveCount(4, "a reply already stands, so an empty step is not asked to answer");
+        events.Last().Text.Should().Be("Friday takes 9 eggs.");
+        _store.Turns.Single().Final.Should().Be("Friday takes 9 eggs.");
+        string.Concat(events.Where(e => e.Kind == AgentEventKind.Token).Select(e => e.Text)).Trim().Should().Be("Friday takes 9 eggs.");
+    }
+
+    [Fact]
     public async Task TheTodoGate_SendsTheTurnBackTwiceAtMost()
     {
         var client = new ScriptedClient(

@@ -69,15 +69,19 @@ public class LlmAgentOptions
 
     /// <summary>
     /// What the model is told when it stops while its todo list still has items pending or in progress, after
-    /// Hermes's kanban stop guard. <c>{items}</c> is the unfinished items, one to a line.
+    /// Hermes's kanban stop guard. <c>{items}</c> is the unfinished items, one to a line. The reply it stopped on stays the
+    /// start of the turn's reply, so an item that reply finished is only marked, and nothing is written a second time.
     /// </summary>
     public string TodoStopNote { get; set; } =
-        "[System: Your todo list still has unfinished items. A plain-text reply does not finish them.\n\n"
+        "[System: Your todo list still has unfinished items. Your reply above is already on the person's screen.\n\n"
         + "{items}\n\n"
         + "Do this immediately in your next response — do not narrate intent:\n"
-        + "1. Finish each remaining item, marking it with todowrite as you go.\n"
-        + "2. For an item you cannot or should not do, mark it `cancelled` with todowrite and say why in your reply.\n"
-        + "3. If you need the person's answer to go on, ask it with question.\n\n"
+        + "1. An item your reply above already finished: mark it `completed` with todowrite.\n"
+        + "2. Every other item: finish it, marking it with todowrite as you go.\n"
+        + "3. For an item you cannot or should not do, mark it `cancelled` with todowrite and say why.\n"
+        + "4. If you need the person's answer to go on, ask it with question.\n\n"
+        + "What you write goes on from your reply above; do not repeat what you already wrote. If that reply finished every item, "
+        + "write nothing at all after todowrite: the person has the whole answer. "
         + "Never end a turn with only a promise of future action.]";
 
     /// <summary>
