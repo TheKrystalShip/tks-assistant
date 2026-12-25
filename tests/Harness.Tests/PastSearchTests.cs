@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Past;
 using TheKrystalShip.Harness.Person;
+using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 
 using EmbeddingPriority = TheKrystalShip.Embedding.EmbeddingPriority;
@@ -225,6 +226,32 @@ public class PastSearchTests
         ResultOf(frames).Should().Contain("Una: message 1\nYou: answer 1\n").And.Contain("Una: message 3\nYou: answer 3\n");
         frames.Single(f => f.Type == "tool.success").Str("outcome").Should().BeNull("what lies nearest comes back whether it answers or not");
         ResultOf(await SayAsync(fx, hash, "m2", "look", "now2", before: Search("""{"query":"x","around":999999}"""))).Should().Contain("No past conversation has that turn");
+    }
+
+    [Theory]
+    [InlineData("4920173856", 700, 1_000)]
+    [InlineData("the plumber comes on a monday morning and rings first ", 1_300, 3_000)]
+    public async Task A_result_holds_no_more_tokens_than_its_share_of_a_small_window(string said, int least, int most)
+    {
+        // A window of 8,192 leaves the excerpts 655 tokens: as many digits, or some 2,600 letters.
+        await using var fx = new HarnessFixture(configure: builder =>
+        {
+            builder.Services.RemoveAll<ILlmContextWindow>();
+            builder.Services.AddSingleton<ILlmContextWindow>(new FixedWindow(8_192));
+        });
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        var text = string.Concat(Enumerable.Repeat(said, 4_000 / said.Length));
+        for (var n = 1; n <= 3; n++)
+            await SayAsync(fx, hash, $"p{n}", "boiler " + text, $"old{n}", "boiler " + text);
+        var record = await RecordAsync(fx, "old1");
+
+        var searched = ResultOf(await SayAsync(fx, hash, "m1", "look", "now", before: Search("{\"query\":\"boiler\"}")));
+        var opened = ResultOf(await SayAsync(fx, hash, "m2", "look", "now2", before: Search($$"""{"query":"","around":{{record}}}""")));
+
+        PastQuotes.TurnsIn(searched).Should().NotBeEmpty();
+        PastQuotes.TurnsIn(opened).Should().Equal(record);
+        searched.Length.Should().BeInRange(least, most);
+        opened.Length.Should().BeInRange(least, most);
     }
 
     [Fact]

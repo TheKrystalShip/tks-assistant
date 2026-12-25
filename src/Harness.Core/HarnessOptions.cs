@@ -73,7 +73,8 @@ public sealed class HarnessOptions
 
     /// <summary>
     /// The share of a slot's window one <c>recall</c> result may take, by the same estimate: how many matches a search
-    /// lists, and how much of an entry one read returns before it says where to read on.
+    /// lists, and how much of an entry one read returns before it says where to read on. The excerpts of a
+    /// <c>search_conversations</c> result take the same share, by an estimate that counts dense text as dense.
     /// </summary>
     public double RecallShare { get; set; } = 0.08;
 
