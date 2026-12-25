@@ -12,7 +12,7 @@ const clientFor = () => {
   return client;
 };
 
-// The address with `?talk` is a window opened in order to talk (`assistant.ps1 talk`).
+// The address with `?talk` is a window opened in order to talk.
 const TALK = new URLSearchParams(window.location.search).has("talk");
 
 /** The assistant on this computer: the chat, filling the page. */

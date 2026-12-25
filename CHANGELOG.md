@@ -7,6 +7,7 @@ a heading names the package it belongs to.
 
 - **The front serves a page's `.onnx` files.** The voice detector's model was a 404, so a voice session on the front's own page listened with no detector:
   nothing lowered the assistant's voice when the person spoke over it, and nothing judged where a sentence ends.
+- `deploy/windows` moved to tks-desktop, whose app starts the assistant on a Windows computer and ends it.
 
 ## TheKrystalShip.Harness 19.10.1, Harness.Native 14.9.1: accents are folded in the harness as it is built
 

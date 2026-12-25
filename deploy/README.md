@@ -15,7 +15,7 @@ This repository deploys three projects. Each is a template instance (`setup.sh` 
 ./deploy/front/setup.sh        && ./deploy/front/deploy.sh
 ```
 
-`windows/` runs all three on one Windows computer for the person signed in to it; see "On Windows" below.
+On a person's own Windows computer one app runs all three; see the end of this page.
 
 The model server's flags, slots, context window and card budget are in
 [`model-server/README.md`](model-server/README.md). The harness is its client.
@@ -115,34 +115,7 @@ curl -s 127.0.0.1:8083/health                 # registered: true while the harne
 journalctl -u tks-assistant-front -n 30
 ```
 
-# On Windows
+# On a person's own Windows computer
 
-`windows/` runs the model server, the harness and a front that signs nobody in on one Windows computer, for the person
-signed in to it, with everything on that computer. They are programs of the signed-in session, not services: an agent
-the harness starts as its child, such as one that drives the desktop, must run in the session whose desktop it drives.
-
-One folder holds everything, the scripts of `windows/` beside it:
-
-| Path | What |
-|---|---|
-| `llama.cpp\` | llama.cpp's Windows CUDA release (`llama-server.exe` and its CUDA runtime), the build hotrod runs |
-| `models\` | the model files `settings.env` names |
-| `harness\`, `front\` | `dotnet publish -r win-x64` of `src/Harness` and `src/Front` |
-| `page\` | `page/dist`, the chat page the front serves at its own address |
-| `agents\` | the programs the harness starts as agents: `desktop\` holds tks-desktop, published by its `scripts/publish-in-vm.sh` |
-| `voice\`, `voice-models\` | `dotnet publish -r win-x64` of tks-voice's daemon, and the models its settings name |
-| `settings.env` | from `settings.env.example`: `KEY=VALUE` lines every program reads from its environment |
-| `logs\` | each program's output, and `run.log`, what `run.ps1` started and restarted |
-
-The model server runs one slot: one person holds one conversation at a time. Whisper hears on the card beside it, with
-llama.cpp's cuBLAS; mesm-tts speaks on the processor. The speech daemon stays loaded (`Speech__IdleMinutes=0`), since
-nothing starts it on the first request as systemd's socket does.
-
-`install.ps1` registers the scheduled task "TKS Assistant", which runs `run.ps1` with no window in the signed-in session,
-never elevated and only when asked, and puts two shortcuts on the desktop. "TKS Assistant" opens `assistant.ps1`'s menu (start,
-stop, open the chat, talk, status), which also takes `start`, `stop`, `status`, `open` and `talk` as a command. "TKS Talk" is
-`talk`: it starts the assistant if it is stopped and opens a window that listens and answers aloud, and closes that window when it
-is open. The window is Edge with a profile of its own (`talk-window\`), where the microphone is allowed once. `run.ps1` starts each program and starts it again when it exits; `stop.ps1` stops them all, and `uninstall.ps1`
-stops them and removes the task and the shortcut. `check.ps1` checks a running install. The chat is at
-`http://127.0.0.1:8083`, and the harness keeps its state in `%LOCALAPPDATA%\tks-assistant`.
-
+`tks-desktop` runs all three there, with speech, as one app that is started and closed like any other
+(`../../tks-desktop/README.md`).
