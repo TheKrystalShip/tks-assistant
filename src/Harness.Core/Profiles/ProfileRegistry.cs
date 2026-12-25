@@ -198,7 +198,7 @@ public sealed class ProfileRegistry(
     /// <summary>The prompt family a plugin's profile runs under.</summary>
     public static string FamilyOf(string plugin, string hash) => $"{plugin}:{hash}";
 
-    // An agent without memory has no remember and no forget: each is denied over every pattern, as a tool switched off is,
+    // An agent without memory has no remember, no forget and no keep: each is denied over every pattern, as a tool switched off is,
     // which leaves it out of the model's list.
     private static PluginProfile WithoutMemoryTools(PluginProfile profile) => profile.Memory != false
         ? profile
@@ -207,7 +207,7 @@ public sealed class ProfileRegistry(
             Permissions =
             [
                 .. profile.Permissions ?? [],
-                .. new[] { BaseTools.Remember, BaseTools.Forget }.Select(tool => new PermissionRule
+                .. new[] { BaseTools.Remember, BaseTools.Forget, Person.KeepTool.Name }.Select(tool => new PermissionRule
                 {
                     Permission = tool, Pattern = "*", Action = PermissionActions.Deny,
                 }),

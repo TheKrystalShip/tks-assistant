@@ -964,8 +964,8 @@ public sealed class LocalHarness
                 if (stored is null || stored.Owner != ConversationKeys.ScopeOf(subject))
                     return Answer<MemoryEntry>.Refused(HarnessErrors.BadRequest, $"No upload of this person's has the id {id}.");
                 var attachment = stored.Attachment;
-                files.Add((new Llm.Models.MemoryFile(attachment.Id, attachment.Kind, attachment.Name, attachment.MimeType, attachment.Size),
-                    stored.Read()));
+                var read = stored.Read();
+                files.Add((PageBook.FileOf(attachment.Id, attachment.Name, attachment, read), read));
             }
         }
 
@@ -1008,6 +1008,7 @@ public sealed class LocalHarness
             Files: files?.Select(f => f.File).ToList(), Hash: hash, ReadAt: sameFiles ? current!.ReadAt : null)
         {
             Kept = kept,
+            Page = current?.Page ?? false,
             ProposedDay = sameFiles && current!.Until == until ? current.ProposedDay : null,
         };
         if (files is null)
@@ -1409,7 +1410,7 @@ public sealed class LocalHarness
         Expired = memory.ExpiredOn(today),
         Always = memory.Always,
         // Nothing reads a private entry's sealed pictures, so it waits on no reading.
-        Read = memory.Private || memory.ReadAt is not null || (memory.Files ?? []).All(f => f.Kind != TurnAttachment.Image),
+        Read = memory.UnreadPictures.Count == 0,
         Private = memory.Private,
         ProposedDay = memory.ProposedDay?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
         Files = [.. (memory.Files ?? []).Select(f => new MemoryFileInfo

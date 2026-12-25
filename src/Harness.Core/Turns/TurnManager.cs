@@ -92,6 +92,8 @@ internal sealed class TurnManager : IDisposable
     private readonly ImageService _images;
     private readonly IImageStore _imageStore;
     private readonly PictureReading _imageInput;
+    private readonly PageBook? _pages;
+    private readonly MemoryReading? _reading;
     private readonly IApprovalStore _approvals;
     private readonly InboxStore _inbox;
     private readonly NoticeBook _notices;
@@ -145,8 +147,12 @@ internal sealed class TurnManager : IDisposable
         IAttachmentStore? attachments = null,
         Profiles.ProfileRegistry? profiles = null,
         Hooks.HookBook? hooks = null,
-        IBackendPresence? presence = null)
+        IBackendPresence? presence = null,
+        PageBook? pages = null,
+        MemoryReading? reading = null)
     {
+        _pages = pages;
+        _reading = reading;
         _presence = presence ?? AlwaysPresent.Instance;
         _hooks = hooks;
         _profiles = profiles;
@@ -1284,7 +1290,20 @@ internal sealed class TurnManager : IDisposable
             zone,
             // A private entry is opened by the host that sealed it, where the harness has one.
             _options.PrivateMemory ? (callId, entry, cancel) => turn.OpenPrivateAsync(callId, entry.Key, entry.Summary, cancel) : null,
-            request.MayManageKnowledge);
+            request.MayManageKnowledge,
+            _pages is { } pages
+                ? new KeepTool(
+                    pages,
+                    new PageScope(
+                        turn.Plugin, request.Person.Subject, request.ConversationId, zone,
+                        turn.Attended
+                            ? new MemorySource(MemorySource.Message, resumed?.Entry.Turn?.StartedAt ?? turn.StartedAt, null, request.MessageId)
+                            : null)
+                    { Asked = turn.Source is null ? request.Prompt : null },
+                    cancel => FileSpace.AttachedAsync(turn.Plugin, conversation, resumed?.Attachments ?? turn.Attachments, _store, _attachments, cancel),
+                    async (key, cancel) => _reading is null ? null
+                        : (await _reading.ReadAsync(turn.Plugin, request.Person.Subject, key, MemoryReading.Family, cancel)).Value)
+                : null);
         // A tool that asked the person last turn gets the answers this turn carries, before the model is
         // asked anything; a message without them leaves the question lapsed, and the model is told.
         ToolResume? resume = null;

@@ -6,13 +6,20 @@ using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 
 namespace TheKrystalShip.Llm.Models;
 
+/// <summary>The picture of one page of a scan.</summary>
+/// <param name="Page">The page's number, from 1.</param>
+/// <param name="MimeType">The picture's media type, <c>image/jpeg</c> or <c>image/png</c>.</param>
+/// <param name="Bytes">The picture.</param>
+public sealed record ScanPicture(int Page, string MimeType, byte[] Bytes);
+
 /// <summary>
 /// The text of a document a person shared, read from its bytes with PdfPig: each page's text layer in content order,
 /// one line per row. Every surface reads the same text from the same file, so a turn, a memory entry and the file
 /// space agree on what a document says.
 /// </summary>
 /// <remarks>
-/// A scanned page has no text layer and reads as empty: PdfPig does not render, and a page's picture is not taken here.
+/// A scanned page has no text layer and reads as empty. What it holds is a picture of the page, which
+/// <see cref="ScanPictures"/> takes out as it is; nothing here renders a page.
 /// </remarks>
 public static class DocumentText
 {
@@ -48,6 +55,38 @@ public static class DocumentText
 
     /// <summary>Whether a document's <paramref name="pages"/> hold no text at all: a scan.</summary>
     public static bool IsScan(IReadOnlyList<string> pages) => pages.All(p => p.Length == 0);
+
+    /// <summary>
+    /// The pictures of the pages of a scan, in order, at most <paramref name="most"/>: the largest picture of each page, as the JPEG
+    /// the scanner put in the file, or made a PNG where it is held another way. A page whose picture is of a kind that cannot be
+    /// taken out is left out. Empty when the bytes are no PDF that can be read.
+    /// </summary>
+    public static IReadOnlyList<ScanPicture> ScanPictures(byte[] bytes, int most)
+    {
+        var found = new List<ScanPicture>();
+        try
+        {
+            using var document = PdfDocument.Open(bytes, new ParsingOptions { UseLenientParsing = true, SkipMissingFonts = true });
+            foreach (var page in document.GetPages())
+            {
+                if (found.Count == most)
+                    break;
+                if (page.GetImages().OrderByDescending(i => (long)i.WidthInSamples * i.HeightInSamples).FirstOrDefault() is not { } image)
+                    continue;
+                var raw = image.RawMemory.ToArray();
+                if (raw is [0xFF, 0xD8, 0xFF, ..])
+                    found.Add(new ScanPicture(page.Number, "image/jpeg", raw));
+                else if (image.TryGetPng(out var png) && png is { Length: > 0 })
+                    found.Add(new ScanPicture(page.Number, "image/png", png));
+            }
+        }
+        catch (Exception)
+        {
+            // What was taken out before the damage is still the document's.
+        }
+
+        return found;
+    }
 
     /// <summary>The line that names page <paramref name="number"/> above its text.</summary>
     public static string PageLine(int number) => $"--- Page {number} ---";

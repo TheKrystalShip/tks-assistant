@@ -23,6 +23,9 @@ internal sealed class FileSpace(
 
     public const string SkillsAbout = "your skills: each skill's SKILL.md and the reference files beside it";
 
+    /// <summary>The most pages of a scan that are files.</summary>
+    private const int MaxScanPages = 40;
+
     /// <summary>What an agent's mount holds when its definition says nothing of it.</summary>
     public const string AgentAbout = "the agent's files";
 
@@ -89,6 +92,42 @@ internal sealed class FileSpace(
     /// </summary>
     private async Task<IReadOnlyList<TextFile>> AttachmentFilesAsync(CancellationToken cancellationToken)
     {
+        var files = new List<TextFile>();
+        foreach (var (name, stored, _) in await AttachedAsync(plugin, conversationKey, turnAttachments, store, attachments, cancellationToken))
+        {
+            var attachment = stored.Attachment;
+            // A scan's pages are files of their own, each a picture that read shows.
+            if (attachment.Kind == TurnAttachment.Document && DocumentText.Pages(stored.Bytes) is { } text && DocumentText.IsScan(text)
+                && DocumentText.ScanPictures(stored.Bytes, MaxScanPages) is { Count: > 0 } scan)
+            {
+                files.Add(new TextFile(
+                    name, null, attachment.Size,
+                    NotText: $"a scan, whose pages are pictures: read {string.Join(", ", scan.Take(8).Select(p => AttachmentMessage.ScanPage(name, p.Page)))}{(scan.Count > 8 ? " and on" : "")}"));
+                files.AddRange(scan.Select(p => new TextFile(
+                    AttachmentMessage.ScanPage(name, p.Page), null, p.Bytes.LongLength,
+                    Picture: new LlmImage(p.MimeType, () => p.Bytes, AttachmentMessage.ScanPage(name, p.Page), p.Bytes.LongLength))));
+                continue;
+            }
+
+            files.Add(attachment.Kind switch
+            {
+                TurnAttachment.Text => Text(name, Encoding.UTF8.GetString(stored.Bytes)),
+                TurnAttachment.Document => DocumentFile(name, attachment, stored.Bytes),
+                _ => new TextFile(name, null, attachment.Size, Picture: new LlmImage(attachment.MimeType, () => stored.Bytes, name, stored.Bytes.Length)),
+            });
+        }
+
+        return files;
+    }
+
+    /// <summary>
+    /// The files attached to a conversation under the names its file space gives them, newest first: those of the message being
+    /// answered, then those of the turns it records.
+    /// </summary>
+    public static async Task<IReadOnlyList<Person.ConversationFile>> AttachedAsync(
+        string plugin, string conversationKey, IReadOnlyList<StoredAttachment> turnAttachments, IConversationStore store,
+        IAttachmentStore? attachments, CancellationToken cancellationToken)
+    {
         var found = new List<StoredAttachment>(turnAttachments.Reverse());
         if (attachments is not null)
         {
@@ -100,21 +139,8 @@ internal sealed class FileSpace(
                         found.Add(stored);
         }
 
-        var files = new List<TextFile>();
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var stored in found)
-        {
-            var name = Unique(Plain(stored.Attachment.Name), names);
-            var attachment = stored.Attachment;
-            files.Add(attachment.Kind switch
-            {
-                TurnAttachment.Text => Text(name, Encoding.UTF8.GetString(stored.Bytes)),
-                TurnAttachment.Document => DocumentFile(name, attachment, stored.Bytes),
-                _ => new TextFile(name, null, attachment.Size, Picture: new LlmImage(attachment.MimeType, () => stored.Bytes, name, stored.Bytes.Length)),
-            });
-        }
-
-        return files;
+        return [.. found.Select((stored, i) => new Person.ConversationFile(Unique(Plain(stored.Attachment.Name), names), stored, i < turnAttachments.Count))];
     }
 
     // A document reads as all of its text, each page under the line that names it.

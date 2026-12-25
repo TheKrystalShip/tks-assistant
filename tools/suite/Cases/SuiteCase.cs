@@ -46,6 +46,12 @@ public sealed class TurnSpec
     public List<string> Attach { get; set; } = [];
 
     /// <summary>
+    /// Whether the message opens another conversation, after what the person's memory holds has been read as the harness reads it when it
+    /// is idle: nothing of the conversation before is in front of the model but what it kept.
+    /// </summary>
+    public bool Later { get; set; }
+
+    /// <summary>
     /// Instead of a message, time passes: the turn's <c>before</c> changes the world, the conversation's monitors run once
     /// as of the time this many minutes, hours or days after the case began counting, and every wake they put in the
     /// conversation's inbox runs as this turn.

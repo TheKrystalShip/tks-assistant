@@ -59,7 +59,7 @@ internal static class AttachmentAdmission
         if (textTokens > limits.MaxTextTokens)
             return Refused(HarnessErrors.AttachmentRefused, AttachmentIntake.TooLong("The files of this message", textTokens, limits.MaxTextTokens));
 
-        var pages = DocumentPages(found, limits.MaxTextTokens - textTokens, calibration);
+        var pages = DocumentPages(found, limits.MaxTextTokens - textTokens, calibration, await reading.ReadsAsync(cancellationToken));
         var claimed = await store.ClaimAsync(plugin, owner, conversation, ids, inherited, cancellationToken);
         return claimed is null
             ? Refused(HarnessErrors.BadRequest, "an attachment was claimed by another conversation meanwhile")
@@ -71,14 +71,20 @@ internal static class AttachmentAdmission
     }
 
     // How many pages of each document the message carries: in the order attached, each document's first pages while they
-    // fit in what the text files leave of the message's tokens.
+    // fit in what the text files leave of the message's tokens. A scan has none, and carries pictures of its first pages.
     private static Dictionary<string, int> DocumentPages(
-        IReadOnlyList<StoredAttachment> found, int room, TokenCalibration calibration)
+        IReadOnlyList<StoredAttachment> found, int room, TokenCalibration calibration, bool reads)
     {
         var pages = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var document in found.Where(a => a.Attachment.Kind == TurnAttachment.Document))
         {
             var text = DocumentText.Pages(document.Bytes) ?? [];
+            if (DocumentText.IsScan(text))
+            {
+                pages[document.Attachment.Id] = reads ? Math.Min(text.Count, AttachmentMessage.MaxScanPages) : 0;
+                continue;
+            }
+
             var shown = 0;
             for (; shown < text.Count; shown++)
             {

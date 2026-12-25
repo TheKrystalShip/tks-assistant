@@ -58,7 +58,7 @@ internal sealed class MemoryReadingSweep(
             if (MemoryOwners.IsKnowledge(person))
                 continue;
             var waiting = (await memories.ListAsync(person, agent, cancellationToken))
-                .Where(m => !m.Private && m.ReadAt is null && (m.Files ?? []).Any(f => f.Kind == TurnAttachment.Image))
+                .Where(m => m.UnreadPictures.Count > 0)
                 .OrderByDescending(m => m.WrittenAt);
             foreach (var entry in waiting)
             {

@@ -86,6 +86,12 @@ public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeHeaderSource
                 continue;
             }
 
+            if (turn.Later)
+            {
+                await harness.ReadMemoryAsync(loaded.Subject, cancellationToken);
+                conversation = $"{ConversationPrefix}{spec.Id}-{runId}-{index + 1}";
+            }
+
             var request = new TurnRequest
             {
                 MessageId = $"{conversation}-{index + 1}",

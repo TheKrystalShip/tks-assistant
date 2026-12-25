@@ -147,7 +147,7 @@ public static partial class ProfileValidator
                            + $"the most is {options.MaxSkillBodyChars}");
 
             foreach (var allowed in skill.AllowedTools ?? [])
-                if (!toolNames.Contains(allowed) && allowed != ReservedToolNames.WriteKnowledge)
+                if (!toolNames.Contains(allowed) && !ReservedToolNames.BroughtBySkills.Contains(allowed))
                     errors.Add($"{label}: allowed-tools names '{allowed}', which is not a tool of the profile");
 
             foreach (var (path, content) in skill.References ?? new Dictionary<string, string>())

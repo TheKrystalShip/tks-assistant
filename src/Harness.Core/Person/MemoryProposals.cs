@@ -11,7 +11,8 @@ namespace TheKrystalShip.Harness.Person;
 /// <summary>
 /// An entry's last day and its reminder. The person answers the day a reading proposed
 /// (<see cref="MemoryRecord.ProposedDay"/>): accepted, on that day or another they choose, the entry holds until it; declined,
-/// it stays as it was; either way the proposal is answered. The person may also end an entry today. Whatever sets the last day,
+/// it stays as it was; either way the proposal is answered. The person may also end an entry today, which for a page
+/// only settles its reminders. Whatever sets the last day,
 /// the reminder follows it (<see cref="FollowAsync"/>): a day still ahead has one at <see cref="ReminderTime"/> the day before in
 /// the person's zone, or at once when that has passed; today or no day has none. A reminder is a notice like any other, told by
 /// the host's deliverer; it runs no model and opens no conversation.
@@ -48,6 +49,13 @@ internal sealed class MemoryProposals(IMemoryStore memories, NoticeBook notices,
     {
         if (await memories.GetAsync(subject, plugin, key, cancellationToken) is not { } entry)
             return Answer<MemoryRecord>.Refused(HarnessErrors.NotFound, "There is no such memory.");
+        // A page outlives what it reminded of: the cover is dealt with, and the thing is still theirs.
+        if (entry.Page)
+        {
+            notices.SettleReminders(plugin, subject, key);
+            return Answer<MemoryRecord>.Of(entry);
+        }
+
         var ended = entry with { Until = await TodayAsync(subject, cancellationToken), ProposedDay = null };
         await memories.WriteAsync(subject, ended, cancellationToken);
         await FollowAsync(plugin, subject, ended, cancellationToken);

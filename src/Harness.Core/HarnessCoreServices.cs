@@ -161,8 +161,13 @@ public static class HarnessCoreServices
         services.AddSingleton(sp => new MemoryReading(
             sp.GetRequiredService<ILlmAgent>(), sp.GetRequiredService<IMemoryStore>(), sp.GetRequiredService<PictureReading>(),
             sp.GetRequiredService<IOptions<Llm.Conversation.MemoryOptions>>(), sp.GetRequiredService<TurnZone>(),
-            sp.GetService<TimeProvider>() ?? TimeProvider.System));
+            sp.GetService<TimeProvider>() ?? TimeProvider.System, sp.GetRequiredService<PageBook>(), sp.GetRequiredService<IOptions<HarnessOptions>>()));
         services.AddSingleton<MemoryProposals>();
+        services.AddSingleton(sp => new Holdings.HoldingsStore(sp.GetRequiredService<HarnessState>(), sp.GetRequiredService<MemoryIndex>()));
+        services.AddSingleton(sp => new PageBook(
+            sp.GetRequiredService<IMemoryStore>(), sp.GetRequiredService<NoticeBook>(), sp.GetRequiredService<Holdings.HoldingsStore>(),
+            sp.GetRequiredService<IOptions<Llm.Conversation.MemoryOptions>>(), sp.GetService<TimeProvider>() ?? TimeProvider.System,
+            sp.GetService<Holdings.IHoldingRules>()));
         services.AddSingleton(sp => new ModelJobCatalog(
             sp.GetRequiredService<IOptions<LlmBackendOptions>>(), sp.GetRequiredService<IBackendTopology>(),
             sp.GetRequiredService<ILlmImageInput>(), sp.GetRequiredService<ITextEmbedder>(),
@@ -197,7 +202,7 @@ public static class HarnessCoreServices
             sp.GetRequiredService<Knowledge.KnowledgeRunner>(),
             sp.GetService<IAgentTools>(),
             sp.GetRequiredService<Shell.ShellBook>(),
-            new Holdings.HoldingsStore(sp.GetRequiredService<HarnessState>(), sp.GetRequiredService<MemoryIndex>()),
+            sp.GetRequiredService<Holdings.HoldingsStore>(),
             sp.GetService<Holdings.IHoldingRules>(),
             sp.GetRequiredService<ImageService>()));
         services.AddSingleton<Voice.VoiceSessions>();

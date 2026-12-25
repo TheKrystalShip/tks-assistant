@@ -239,6 +239,8 @@ internal static class NativeCalls
             ["Harness:PrivateMemory"] = "true",
             // The app's process is its voice session's life: no call has to prove the page is still there.
             ["Harness:VoiceGone"] = "00:00:00",
+            // A reading is done on the device's own battery, once.
+            ["Harness:MemorySecondReadings"] = "0",
         };
         foreach (var (key, value) in open.Settings ?? [])
             settings[key] = value;

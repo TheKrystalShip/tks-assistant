@@ -281,7 +281,7 @@ public sealed class SqliteMemoryStore : IMemoryStore
                             new MemoryPayload(
                                 memory.Summary, memory.Private ? string.Empty : memory.Body, memory.Origin, memory.Source, memory.Until,
                                 !memory.Always, kept, memory.Hash, memory.ReadAt, memory.Private, memory.Private ? memory.Sealed : null,
-                                memory.ProposedDay, memory.Kept, memory.Knowledge),
+                                memory.ProposedDay, memory.Kept, memory.Knowledge, memory.Page),
                             StoreJsonContext.Default.MemoryPayload));
                     if (files is not null)
                     {
@@ -404,6 +404,7 @@ public sealed class SqliteMemoryStore : IMemoryStore
             ProposedDay = stored.ProposedDay,
             Kept = stored.Kept,
             Knowledge = stored.Knowledge,
+            Page = stored.Page,
         };
     }
 

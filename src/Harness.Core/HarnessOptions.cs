@@ -144,6 +144,15 @@ public sealed class HarnessOptions
     public TimeSpan MemoryReadInterval { get; set; } = TimeSpan.FromMinutes(1);
 
     /// <summary>
+    /// How often a reading asks a picture a person kept again for its numbers alone, to mark the ones it cannot be sure of
+    /// (<see cref="Person.Doubt"/>). Each is a request with the picture. An app that reads on a phone's own model sets 0, which asks none.
+    /// </summary>
+    public int MemorySecondReadings { get; set; } = 3;
+
+    /// <summary>The most tokens a reading of what a person kept runs to: a full page of a letter fits in it.</summary>
+    public int MemoryReadingTokens { get; set; } = 2000;
+
+    /// <summary>
     /// Whether the harness keeps private entries: true only where its host seals an entry before writing it and opens it
     /// when <c>recall</c> asks (<c>memory.open</c>), as an app does with a key of the device's. A harness whose host holds
     /// no such key refuses a private write, since a key the server held would protect nothing from the server.

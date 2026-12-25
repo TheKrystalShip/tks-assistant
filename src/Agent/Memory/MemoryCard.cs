@@ -12,7 +12,7 @@ public sealed record MemoryCard
     /// <summary>The value a surface tells this card apart by.</summary>
     public string Kind { get; init; } = "memory";
 
-    /// <summary><c>remembered</c> or <c>forgotten</c>.</summary>
+    /// <summary><c>remembered</c>, <c>added</c> or <c>forgotten</c>.</summary>
     public required string Action { get; init; }
 
     public required string Key { get; init; }
@@ -21,6 +21,8 @@ public sealed record MemoryCard
     public required string Summary { get; init; }
 
     public const string Remembered = "remembered";
+    /// <summary>Something was added to an entry that stood before.</summary>
+    public const string Added = "added";
     public const string Forgotten = "forgotten";
 
     /// <summary>

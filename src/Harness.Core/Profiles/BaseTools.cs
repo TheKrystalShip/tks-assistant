@@ -65,7 +65,7 @@ public static class BaseTools
 /// the model writes. The tools are offered in a fixed order: the memory tools (<c>remember</c>, <c>forget</c>),
 /// <c>webfetch</c>, <c>web_search</c> when the harness has a usable search provider, <c>question</c>, the file tools (<c>read</c>,
 /// <c>write</c> and <c>edit</c> when the agent's files are writable, <c>grep</c>, <c>glob</c>), <c>shell</c> on a host that has one, <c>todowrite</c>,
-/// <c>monitor</c>, <c>subagent</c>, <c>write_knowledge</c> when a skill of the agent lists it, <c>generate_image</c> and
+/// <c>monitor</c>, <c>subagent</c>, <c>write_knowledge</c> and <c>keep</c> when a skill of the agent lists them, <c>generate_image</c> and
 /// <c>view_image</c> when the harness draws pictures, then <c>tool_search</c> when the profile has deferred tools, then
 /// <c>skill</c> when it has skills, then <c>tool_call</c> when the profile's deferred tools are left out of the request
 /// (<see cref="ToolBridge"/>).

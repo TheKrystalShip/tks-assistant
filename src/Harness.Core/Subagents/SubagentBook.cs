@@ -68,7 +68,7 @@ internal sealed class SubagentBook
             $"Subagent depth limit reached ({SubagentTools.MaxDepth}). A subagent cannot start subagents; do the work yourself.",
         Profiles.BaseTools.Question =>
             "A subagent cannot ask the person questions. Finish with what you can, and say in your answer what is missing.",
-        Profiles.BaseTools.Remember or Profiles.BaseTools.Forget =>
+        Profiles.BaseTools.Remember or Profiles.BaseTools.Forget or Person.KeepTool.Name =>
             "A subagent cannot write memory. Say in your answer what is worth remembering.",
         _ => null,
     };

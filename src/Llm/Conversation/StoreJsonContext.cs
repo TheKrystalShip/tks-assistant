@@ -82,7 +82,8 @@ internal sealed record RulePayload(string Permission, string Title, bool Allowed
 internal sealed record MemoryPayload(
     string Summary, string Body, string? Origin, MemorySource? Source = null, DateOnly? Until = null, bool WhenNeeded = false,
     IReadOnlyList<MemoryFile>? Files = null, string? Hash = null, DateTimeOffset? ReadAt = null, bool Private = false,
-    byte[]? Sealed = null, DateOnly? ProposedDay = null, bool Kept = false, KnowledgeInfo? Knowledge = null);
+    byte[]? Sealed = null, DateOnly? ProposedDay = null, bool Kept = false, KnowledgeInfo? Knowledge = null,
+    bool Page = false);
 
 /// <summary>The stored shape of a memory review of a conversation.</summary>
 internal sealed record MemoryReviewPayload(IReadOnlyList<ReviewedMemory> Remembered, IReadOnlyList<ReviewedMemory> Forgotten);

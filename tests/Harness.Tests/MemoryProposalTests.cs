@@ -94,7 +94,8 @@ public class MemoryProposalTests
         read.Summary.Should().Be("a boarding pass");
         read.ProposedDay.Should().Be("2026-10-20");
         read.Until.Should().BeNull("a proposal is never a write");
-        fx.Scheduler.Requests.Last().Messages.Last(m => m.Role == LlmRole.User).Content.Should().Contain("today, 2026-10-09.");
+        fx.Scheduler.Requests.Select(r => r.Messages.Last(m => m.Role == LlmRole.User).Content).Should().ContainSingle(c => c.StartsWith("Transcribe"))
+            .Which.Should().Contain("today, 2026-10-09.");
         (await EntryAsync(fx)).ProposedDay.Should().Be("2026-10-20");
     }
 

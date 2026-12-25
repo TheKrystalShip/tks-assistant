@@ -34,7 +34,7 @@ public sealed record TurnAttachment
     /// <summary>
     /// For a document in a message: how many of its pages, from the first, the message carries, decided when the message
     /// claimed it by what fits beside its other files; null for every other attachment. The turn's record keeps it, so a
-    /// replayed turn shows the pages it showed.
+    /// replayed turn shows the pages it showed. For a scan it is how many of its pages the message shows as pictures.
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public int? Pages { get; init; }

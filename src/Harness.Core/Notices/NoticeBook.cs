@@ -73,6 +73,17 @@ internal sealed class NoticeBook
     public void Remind(string plugin, string subject, MemoryReminder reminder, DateTimeOffset at)
     {
         SettleReminders(plugin, subject, reminder.Key);
+        RemindToo(plugin, subject, reminder, at);
+    }
+
+    /// <summary>
+    /// Reminds the person of the entry <paramref name="reminder"/> names at <paramref name="at"/>, beside what they are reminded of it
+    /// already: a page may hold several things that end, each on its day. The same day is told once.
+    /// </summary>
+    public void RemindToo(string plugin, string subject, MemoryReminder reminder, DateTimeOffset at)
+    {
+        if (_store.Standing(plugin, subject, NoticeKinds.Reminder).Any(n => n.Reminder?.Key == reminder.Key && n.Reminder.Day == reminder.Day))
+            return;
         Add(new Notice
         {
             Id = "reminder_" + Guid.NewGuid().ToString("N"),

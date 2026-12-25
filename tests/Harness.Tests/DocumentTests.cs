@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 
+using Microsoft.Extensions.DependencyInjection;
+
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Llm.Models;
 
@@ -95,7 +97,7 @@ public class DocumentTests
     }
 
     [Fact]
-    public async Task A_scan_is_kept_with_an_empty_body()
+    public async Task A_scan_is_kept_and_a_reading_turns_its_pages_into_text()
     {
         await using var fx = new HarnessFixture();
         var upload = await UploadAsync(fx, Scan, "scan.pdf");
@@ -104,6 +106,44 @@ public class DocumentTests
 
         entry.Body.Should().BeEmpty();
         entry.Files.Should().ContainSingle().Which.Kind.Should().Be("document");
+        entry.Read.Should().BeFalse("its page is a picture, which nothing has read");
+
+        fx.Scheduler.Enqueue(Steps.Say("Dear neighbour\nIt is: a letter."));
+        var read = await fx.Services.GetRequiredService<LocalHarness>().ReadMemoryAsync("kgsm", Una, "scan", CancellationToken.None);
+        (read.Value!.Read, read.Value.Summary, read.Value.Body).Should().Be((true, "a letter", "Dear neighbour"));
+        fx.Scheduler.Requests.Last().Messages.Last(m => m.Role == LlmRole.User).Images.Should().ContainSingle();
+    }
+
+    // A PDF of one page that holds nothing.
+    private static readonly byte[] Blank = BlankPdf();
+
+    private static byte[] BlankPdf()
+    {
+        string[] objects =
+        [
+            "<</Type/Catalog/Pages 2 0 R>>", "<</Type/Pages/Kids[3 0 R]/Count 1>>",
+            "<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]/Resources<<>>>>",
+        ];
+        var text = "%PDF-1.4\n";
+        var table = "0000000000 65535 f \n";
+        for (var i = 0; i < objects.Length; i++)
+        {
+            table += $"{text.Length:D10} 00000 n \n";
+            text += $"{i + 1} 0 obj\n{objects[i]}\nendobj\n";
+        }
+
+        return System.Text.Encoding.ASCII.GetBytes(
+            $"{text}xref\n0 4\n{table}trailer\n<</Size 4/Root 1 0 R>>\nstartxref\n{text.Length}\n%%EOF\n");
+    }
+
+    [Fact]
+    public async Task A_document_with_neither_text_nor_pictures_waits_on_no_reading()
+    {
+        await using var fx = new HarnessFixture();
+        var upload = await UploadAsync(fx, Blank, "blank.pdf");
+
+        (await RememberAsync(fx, "blank", new MemoryWrite { Summary = "Blank.", Always = false, Attachments = [upload.Id] })).Read.Should().BeTrue();
+        (await fx.Client().DeleteAsync(HarnessRoutes.Memory(Una, "blank"))).EnsureSuccessStatusCode();
     }
 
     [Fact]
@@ -145,11 +185,30 @@ public class DocumentTests
     }
 
     [Fact]
-    public async Task A_message_names_a_scan_as_one_with_no_text_to_read()
+    public async Task A_message_shows_the_pages_of_a_scan_as_pictures_and_read_shows_one_again()
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         var document = await UploadAsync(fx, Scan, "scan.pdf");
+        fx.Scheduler.Enqueue(Steps.Call(("glob", """{"pattern":"**/*","path":"/conversation/attachments"}"""), ("read", """{"path":"/conversation/attachments/scan.pdf/page-1"}""")), Steps.Say("It is a letter."));
+
+        await using var stream = await fx.OpenTurnAsync(hash, prompt: "what does it say?", shape: r => r.Attachments = [document.Id]);
+        await stream.ReadToEndAsync();
+
+        var asked = fx.Scheduler.Requests.First().Messages.Last(m => m.Role == LlmRole.User);
+        asked.Content.Should().StartWith("[The person attached `scan.pdf`, a scan of 1 page, shown to you as a picture.]\n\nwhat does it say?");
+        asked.Images.Should().ContainSingle().Which.Name.Should().Be("scan.pdf/page-1");
+        var after = fx.Scheduler.Requests.Last().Messages;
+        after.First(m => m.Role == LlmRole.Tool).Content.Should().Contain("scan.pdf/page-1");
+        after.Skip(1).Where(m => m.Images is { Count: > 0 }).Should().HaveCount(2, "the page was read again");
+    }
+
+    [Fact]
+    public async Task A_message_names_a_document_whose_pages_cannot_be_read()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        var document = await UploadAsync(fx, Blank, "scan.pdf");
         fx.Scheduler.Enqueue(Steps.Say("I cannot read it."));
 
         await using var stream = await fx.OpenTurnAsync(hash, prompt: "what does it say?", shape: r => r.Attachments = [document.Id]);

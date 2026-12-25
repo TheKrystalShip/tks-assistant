@@ -158,6 +158,20 @@ public sealed class SuiteHarness : IAsyncDisposable
         return history.Value?.Entries.LastOrDefault(e => e.Turn is not null)?.Turn?.Prompt;
     }
 
+    /// <summary>
+    /// Reads the pictures <paramref name="subject"/>'s memory holds and embeds its entries, which the harness's sweeps do while the model
+    /// is idle.
+    /// </summary>
+    public async Task ReadMemoryAsync(string subject, CancellationToken cancellationToken)
+    {
+        var harness = _app.Services.GetRequiredService<LocalHarness>();
+        await harness.TurnsIdleAsync();
+        foreach (var entry in (await harness.ListMemoriesAsync(Setup.Agent, subject, cancellationToken)).Value!.Memories.Where(m => !m.Read))
+            if ((await harness.ReadMemoryAsync(Setup.Agent, subject, entry.Key, cancellationToken)).Refusal is { } refusal)
+                throw new InvalidOperationException($"The kept entry '{entry.Summary}' could not be read: {refusal.Message}");
+        await harness.EmbedMemoriesAsync(Setup.Agent, subject, 100, cancellationToken);
+    }
+
     /// <summary>Stops every monitor <paramref name="subject"/> has standing: the next case is the same person's and starts with none.</summary>
     public async Task StopMonitorsAsync(string subject, CancellationToken cancellationToken)
     {

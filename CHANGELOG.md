@@ -3,6 +3,18 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 19.12.0, Harness.Native 14.11.0, Llm 37.1.0, Agent 12.4.0, Agent.Contracts 14.5.0, Agent.Mcp.Core 1.7.0, Agent.Mcp 3.9.0, Agent.Mcp.Testing 1.4.0: papers kept for years
+
+- **`keep` puts a paper on a page of the person's memory**, for an agent whose skill lists it: the facts, the file that came with the message, and how long a cover
+  lasts, counted by the harness from the day the paper names. One page for each thing they own, only ever added to. Its name is reserved.
+- **A picture is read as it is kept, and its numbers are asked for again.** A model that cannot make out a number writes a believable one. One the second readings
+  dispute is marked `[UNSURE]` where it stands, and the result has the model say so while the person still holds the paper. Every kept picture is read this way,
+  `Harness:MemorySecondReadings` times (3; 0 on a phone).
+- **The scan of a letter is read.** A PDF with no text shows its first three pages as pictures in the message, each page is a file `read` shows, and one that is kept
+  waits on a reading like a picture.
+- `recall` answers with a page whole when the words mean one page, and shows its pictures when they are asked for.
+- The suite's `later` starts a turn in another conversation, once what was kept has been read.
+
 ## TheKrystalShip.Harness 19.11.0, Harness.Native 14.10.0, Agent.Contracts 14.4.0, Assistant.Front 4.4.0: "mute" and "unmute", said aloud
 
 - **`mute` and `unmute` are commands of every voice session**, in English, Spanish and Catalan, and an utterance that is one becomes `mute` or `unmute`. An agent's

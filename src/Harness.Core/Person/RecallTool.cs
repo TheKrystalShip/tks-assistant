@@ -50,6 +50,9 @@ internal sealed class RecallTool(
     /// <summary>The window assumed before the server has told the harness one.</summary>
     private const int FallbackWindow = 4096;
 
+    /// <summary>The most pictures of one entry a result shows.</summary>
+    private const int MaxPictures = 3;
+
     /// <summary>The most matches a search lists, whatever the window.</summary>
     private const int MaxMatches = 8;
 
@@ -101,10 +104,16 @@ internal sealed class RecallTool(
         var budget = await BudgetAsync(cancellationToken);
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), zone).DateTime);
         var offset = Math.Max(1, call.GetInt("offset") ?? 1);
+        // The pictures of a page are asked for apart from what they say.
+        var pictures = query.EndsWith(PicturesOf, StringComparison.OrdinalIgnoreCase);
+        if (pictures && await memories.GetAsync(subject, plugin, query[..^PicturesOf.Length].Trim(), cancellationToken) is { Page: true, Private: false } shown)
+            return await WithPicturesAsync(shown, $"{KeyMark(shown.Key)}{Heading(shown, today)}", cancellationToken);
         if (await memories.GetAsync(subject, plugin, query, cancellationToken) is { } entry)
             return entry.Private
                 ? await ReadPrivateAsync(call.Id ?? Guid.NewGuid().ToString("N"), entry, offset, budget, today, cancellationToken)
-                : await WithPicturesAsync(entry, Read(entry, offset, budget, today), cancellationToken);
+                : entry.Page && entry.UnreadPictures.Count == 0
+                    ? Read(entry, offset, budget, today) + PictureHint(entry)
+                    : await WithPicturesAsync(entry, Read(entry, offset, budget, today), cancellationToken);
         // The entries holding the query's words and those nearest it by meaning, which finds an entry in other words or
         // another language than the query's.
         var found = await search.FindAsync(new MemoryFind(subject, plugin, query, MemorySearchCallers.Recall, MaxMatches), cancellationToken);
@@ -114,6 +123,15 @@ internal sealed class RecallTool(
             new SearchRequest(query, SearchCallers.Model, [], MaxMatches) { Owner = plugin }, cancellationToken)).Hits;
         if (found.Count == 0 && notes.Count == 0)
             return $"Nothing saved holds \"{query}\". Answer from <person>, <memory> or another tool when one holds it.";
+
+        // One page is what the words mean: read whole, since a model that is shown its excerpt answers from the excerpt.
+        var meant = found.Count == 1 ? found[0] : found.Where(m => PaperMarks.SameThing(m.Memory.Summary, query)).ToList() is [var one] ? one : null;
+        if (meant is { Memory: { Page: true, Private: false } } && notes.Count == 0)
+        {
+            var others = found.Where(m => m != meant).Select(m => $"{m.Memory.Summary} (key {m.Memory.Key})").ToList();
+            var whole = Read(meant.Memory, 1, budget, today) + PictureHint(meant.Memory);
+            return others.Count == 0 ? whole : $"{whole}\nOther entries that match: {string.Join("; ", others)}.";
+        }
 
         // What holds now before what has expired, each in the search's own order.
         var ordered = found.Where(m => !m.Memory.ExpiredOn(today)).Concat(found.Where(m => m.Memory.ExpiredOn(today))).ToList();
@@ -150,6 +168,16 @@ internal sealed class RecallTool(
 
         return listing + passages.ToString().TrimEnd('\n');
     }
+
+    /// <summary>What follows a page's key in the query that asks to see its pictures.</summary>
+    private const string PicturesOf = " pictures";
+
+    // A page's pictures are read into its text. Shown each time as well, they would take the window, and a turn with a picture in view
+    // has no check of the figures in its answer.
+    private static string PictureHint(MemoryRecord page) =>
+        (page.Files ?? []).Any(f => f.Kind == TurnAttachment.Image)
+            ? $"\nWhat its pictures say is above. To look at them yourself, call the '{BaseTools.Recall}' tool with \"{page.Key}{PicturesOf}\"."
+            : "";
 
     // How many entries match, or that these are the best of more: the search answers its most, or the budget took fewer.
     private static string Matching(int listed, int found) =>
@@ -263,6 +291,13 @@ internal sealed class RecallTool(
         var pictures = (entry.Files ?? []).Where(f => f.Kind == TurnAttachment.Image).ToList();
         if (pictures.Count == 0)
             return text;
+        // A page gathers papers over the years, and each picture takes its share of the window: the newest are shown.
+        if (pictures.Count > MaxPictures)
+        {
+            text += $"\nNot shown, their words are above: {string.Join(", ", pictures.SkipLast(MaxPictures).Select(p => p.Name))}.";
+            pictures = [.. pictures.TakeLast(MaxPictures)];
+        }
+
         if (!await images.ReadsAsync(cancellationToken))
             return pictures.Count == 1
                 ? $"{text}\nIt holds a picture you cannot read."
@@ -329,6 +364,8 @@ internal sealed class RecallTool(
             heading += entry.ExpiredOn(today)
                 ? $"; EXPIRED {until.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}"
                 : $"; holds until {until.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
+        if (entry.Body.Contains("\n" + Doubt.Lead, StringComparison.Ordinal))
+            heading += "; some of its numbers are UNSURE, read it whole before giving one";
         return heading + ")";
     }
 

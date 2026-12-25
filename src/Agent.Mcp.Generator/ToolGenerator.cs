@@ -79,7 +79,7 @@ public sealed class ToolGenerator : IIncrementalGenerator
         if (declared.Count > 0)
         {
             foreach (var skill in skills)
-                foreach (var allowed in skill.AllowedTools.Where(a => !declared.Contains(a.Key) && a.Key != TheKrystalShip.Agent.Contracts.ReservedToolNames.WriteKnowledge))
+                foreach (var allowed in skill.AllowedTools.Where(a => !declared.Contains(a.Key) && !TheKrystalShip.Agent.Contracts.ReservedToolNames.BroughtBySkills.Contains(a.Key)))
                     output.ReportDiagnostic(Diagnostic.Create(Descriptors.UnknownSkillTool, allowed.Value, skill.Name, allowed.Key));
         }
 

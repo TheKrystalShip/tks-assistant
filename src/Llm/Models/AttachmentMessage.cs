@@ -6,7 +6,8 @@ namespace TheKrystalShip.Llm.Models;
 
 /// <summary>
 /// The message a person's turn puts in front of the model when it carries attachments: each text file
-/// as a fenced block under its name, each document as its text in the same way (<see cref="Document"/>), then
+/// as a fenced block under its name, each document as its text in the same way (<see cref="Document"/>), or as pictures of its
+/// pages when it is a scan, then
 /// the prompt, with the images beside the text. The live turn and its replay both build it here, so a past turn
 /// reads to the model as it did when it ran.
 /// </summary>
@@ -32,7 +33,19 @@ public static class AttachmentMessage
             }
             else if (attachment.Kind == TurnAttachment.Document)
             {
-                composed.Append(Document(attachment, stored.Bytes)).Append("\n\n");
+                var bytes = stored.Bytes;
+                var scan = attachment.Pages is > 0 and var shown && DocumentText.Pages(bytes) is { } pages && DocumentText.IsScan(pages)
+                    ? DocumentText.ScanPictures(bytes, Math.Min(shown, MaxScanPages))
+                    : [];
+                if (scan.Count > 0)
+                {
+                    composed.Append(Scan(attachment.Name, scan.Count, DocumentText.Pages(bytes)!.Count)).Append("\n\n");
+                    images.AddRange(scan.Select(p => new LlmImage(p.MimeType, () => p.Bytes, ScanPage(attachment.Name, p.Page), p.Bytes.LongLength)));
+                }
+                else
+                {
+                    composed.Append(Document(attachment, bytes)).Append("\n\n");
+                }
             }
             else
             {
@@ -45,6 +58,18 @@ public static class AttachmentMessage
             ? LlmMessage.User(composed.ToString(), images)
             : LlmMessage.User(composed.ToString());
     }
+
+    /// <summary>The most pages of a scan a message shows: each is a picture, and takes a picture's share of the window.</summary>
+    public const int MaxScanPages = 3;
+
+    /// <summary>The name of a page of the scan <paramref name="document"/> in the conversation's file space.</summary>
+    public static string ScanPage(string document, int page) => $"{document}/page-{page}";
+
+    private static string Scan(string name, int shown, int pages) =>
+        shown >= pages
+            ? $"[The person attached `{name}`, a scan of {Count(pages)}, shown to you as {(pages == 1 ? "a picture" : "pictures")}.]"
+            : $"[The person attached `{name}`, a scan of {Count(pages)}. {Count(shown)} of it {(shown == 1 ? "is" : "are")} shown to you as pictures; "
+              + $"{FileTools.Read} the others as `{ScanPage(name, shown + 1)}` and on, under {FileTools.AttachmentsPath}.]";
 
     /// <summary>
     /// The line that stands for an image the request no longer shows, whose file the conversation still holds: the model

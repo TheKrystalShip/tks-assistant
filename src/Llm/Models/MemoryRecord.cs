@@ -88,6 +88,19 @@ public sealed record MemoryRecord(
     public DateOnly? ProposedDay { get; init; }
 
     /// <summary>
+    /// Whether the entry is a page: one thing the person owns or was sent, that the assistant adds papers and words to over the
+    /// years. What it says is only added to, each addition under its day, and so is the reading of each of its pictures, where a
+    /// reading of any other entry replaces its text.
+    /// </summary>
+    public bool Page { get; init; }
+
+    /// <summary>The entry's pictures that no reading has turned into text; none for a private entry, whose pictures are sealed.</summary>
+    public IReadOnlyList<MemoryFile> UnreadPictures =>
+        Private || (!Page && ReadAt is not null)
+            ? []
+            : [.. (Files ?? []).Where(f => f.IsPicture && (!Page || f.ReadAt is null))];
+
+    /// <summary>
     /// What makes the entry a section of an agent's knowledge; null on an entry of a person's memory. A knowledge entry
     /// is written with <see cref="Always"/> false, no files and no last day.
     /// </summary>

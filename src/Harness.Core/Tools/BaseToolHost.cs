@@ -45,6 +45,7 @@ internal sealed class BaseToolHost : IToolDispatcher
     private readonly bool _mayDraw;
     private readonly WriteKnowledgeTool _writeKnowledge;
     private readonly bool _mayManageKnowledge;
+    private readonly KeepTool? _keep;
     private readonly KnowledgeReader _knowledge;
     private readonly SubagentBook? _subagents;
     private readonly SubagentScope? _subagentScope;
@@ -58,6 +59,7 @@ internal sealed class BaseToolHost : IToolDispatcher
     /// <param name="memorySource">The message of the person the turn answers, recorded on every memory line it writes; null on a turn nobody started.</param>
     /// <param name="profile">The profile the turn runs under, whose person fields <c>update_profile</c> writes.</param>
     /// <param name="mayManageKnowledge">Whether the person manages the agent's knowledge, which <c>write_knowledge</c> needs.</param>
+    /// <param name="keep">Keeps papers in the person's memory; null where nothing keeps them.</param>
     /// <param name="openPrivate">Asks the host to open a private memory entry for <c>recall</c>; null where the host opens none.</param>
     public BaseToolHost(
         string plugin,
@@ -86,8 +88,10 @@ internal sealed class BaseToolHost : IToolDispatcher
         TimeProvider? clock = null,
         TimeZoneInfo? zone = null,
         Func<string, MemoryRecord, CancellationToken, Task<MemoryOpening?>>? openPrivate = null,
-        bool mayManageKnowledge = false)
+        bool mayManageKnowledge = false,
+        KeepTool? keep = null)
     {
+        _keep = keep;
         _writeKnowledge = new WriteKnowledgeTool(
             new KnowledgeBook(memories, plugin, () => (clock ?? TimeProvider.System).GetUtcNow(), person.Knowledge), mayManageKnowledge,
             ConversationKeys.Of(subject, conversationId));
@@ -125,7 +129,7 @@ internal sealed class BaseToolHost : IToolDispatcher
     public static bool Handles(Tool tool) =>
         tool.Name is BaseTools.Remember or BaseTools.Forget or BaseTools.Recall or BaseTools.WebFetch
             or BaseTools.WebSearch or BaseTools.Question or BaseTools.ToolSearch
-            or BaseTools.GenerateImage or BaseTools.ViewImage or WriteKnowledgeTool.Name
+            or BaseTools.GenerateImage or BaseTools.ViewImage or WriteKnowledgeTool.Name or KeepTool.Name
         || SubagentTools.Handles(tool)
         || tool == SkillTools.Tool;
 
@@ -192,6 +196,9 @@ internal sealed class BaseToolHost : IToolDispatcher
 
             case WriteKnowledgeTool.Name:
                 return await _writeKnowledge.RunAsync(call, cancellationToken);
+
+            case KeepTool.Name:
+                return _keep is null ? ToolOutput.Failure("Nothing can be kept here.") : await _keep.RunAsync(call, cancellationToken);
 
             case BaseTools.ToolSearch:
                 return _deferred.Search(call.GetString("query"), _options.ToolSearchResults);
