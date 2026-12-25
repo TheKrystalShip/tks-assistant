@@ -123,6 +123,9 @@
                       "$ref": "#/components/schemas/NoticeDueEvent"
                     },
                     {
+                      "$ref": "#/components/schemas/PastFoundFrame"
+                    },
+                    {
                       "$ref": "#/components/schemas/PermissionAskedFrame"
                     },
                     {
@@ -319,6 +322,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/NoticeDueEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PastFoundFrame"
                     },
                     {
                       "$ref": "#/components/schemas/PermissionAskedFrame"
@@ -1211,6 +1217,9 @@
                       "$ref": "#/components/schemas/NoticeDueEvent"
                     },
                     {
+                      "$ref": "#/components/schemas/PastFoundFrame"
+                    },
+                    {
                       "$ref": "#/components/schemas/PermissionAskedFrame"
                     },
                     {
@@ -1523,6 +1532,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/NoticeDueEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PastFoundFrame"
                     },
                     {
                       "$ref": "#/components/schemas/PermissionAskedFrame"
@@ -5593,6 +5605,11 @@
             "type": "boolean",
             "description": "False when the agent\u0027s definition turns the person\u0027s memory off, so a surface offers no memory page for it; absent when the agent has the memory.",
             "nullable": true
+          },
+          "pastConversations": {
+            "type": "boolean",
+            "description": "False when the harness searches no past conversations, so a surface offers no switch for it; absent when it does. An agent without the memory that has this one still has a memory page, with the switch alone.",
+            "nullable": true
           }
         },
         "description": "An agent the harness serves: one product\u0027s assistant, read from that product\u0027s MCP server."
@@ -7228,6 +7245,20 @@
               "$ref": "#/components/schemas/MemoryUse"
             },
             "description": "The saved entries the harness put beside prompt for the model to answer from, best match first, as the turn\u0027s \u0060memory.used\u0060 frame carried them. Empty when none bore on the message."
+          },
+          "pastFound": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PastTurn"
+            },
+            "description": "The turns of past conversations the harness put beside prompt, as the turn\u0027s \u0060past.found\u0060 frame carried them, each as its conversation stands now. Empty when it put none."
+          },
+          "past": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PastTurn"
+            },
+            "description": "The turns of past conversations the reply drew on, as \u0060turn.final\u0060 carried them, each as its conversation stands now: a deleted one says so. Empty when it drew on none."
           },
           "usage": {
             "type": "object",
@@ -9125,6 +9156,11 @@
             "description": "The conversation it was saved or kept from, by the id the surface opens it with; absent on one written by hand.",
             "nullable": true
           },
+          "pastMayHold": {
+            "type": "boolean",
+            "description": "True when the harness does not know every turn the entry came from, so that a past conversation may still hold what it says after it is forgotten: a surface says so before the person confirms. Absent otherwise.",
+            "nullable": true
+          },
           "private": {
             "type": "boolean",
             "description": "Whether the entry\u0027s text and files are sealed by the device that wrote it. A private entry\u0027s body is empty and its files\u0027 bytes are sealed; only its summary is in clear, and \u0060recall\u0060 opens it only through its host (\u0060memory.open\u0060)."
@@ -9969,6 +10005,95 @@
           }
         },
         "description": "The answer of \u0060GET /people/{subject}/notices\u0060: the person\u0027s notices that are due, oldest first."
+      },
+      "PastFoundFrame": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "past.found"
+            ],
+            "type": "string"
+          },
+          "turns": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "conversationId": {
+                  "type": "string",
+                  "description": "The conversation, by the id the surface opens it with."
+                },
+                "recordId": {
+                  "type": "integer",
+                  "description": "The turn\u0027s history entry (recordId), which the conversation is opened at.",
+                  "format": "int64"
+                },
+                "title": {
+                  "type": "string",
+                  "description": "What the conversation is called; empty when it was erased."
+                },
+                "at": {
+                  "type": "string",
+                  "description": "When the turn began.",
+                  "format": "date-time"
+                },
+                "said": {
+                  "type": "string",
+                  "description": "The start of what the person wrote in the turn, on one line; of the reply when they wrote no words. Absent when the conversation does not show the turn any more, and when the search no longer holds it.",
+                  "nullable": true
+                },
+                "deleted": {
+                  "type": "boolean",
+                  "description": "True when the conversation was deleted since, so there is nothing to open; absent otherwise.",
+                  "nullable": true
+                }
+              },
+              "description": "One turn of a past conversation of the person\u0027s: where something was said. A surface names the conversation and its day by it, and opens the conversation at the turn."
+            },
+            "description": "The turns, at most three, the best first."
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
+            "format": "int64"
+          }
+        },
+        "description": "\u0060past.found\u0060: the turns of past conversations the harness put beside the person\u0027s message for the model to answer from. Sent once, before the answer, on a turn whose message any of them answers; a surface shows it as a step of the turn (\u0022Looked through past conversations\u0022), and the history keeps it (IReadOnlyList\u0026lt;PastTurn\u0026gt; HistoryTurn.PastFound). The turns the answer drew on, which a surface shows as cards, come with the turn\u0027s end (IReadOnlyList\u0026lt;PastTurn\u0026gt; TurnFinalFrame.Past)."
+      },
+      "PastTurn": {
+        "type": "object",
+        "properties": {
+          "conversationId": {
+            "type": "string",
+            "description": "The conversation, by the id the surface opens it with."
+          },
+          "recordId": {
+            "type": "integer",
+            "description": "The turn\u0027s history entry (recordId), which the conversation is opened at.",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string",
+            "description": "What the conversation is called; empty when it was erased."
+          },
+          "at": {
+            "type": "string",
+            "description": "When the turn began.",
+            "format": "date-time"
+          },
+          "said": {
+            "type": "string",
+            "description": "The start of what the person wrote in the turn, on one line; of the reply when they wrote no words. Absent when the conversation does not show the turn any more, and when the search no longer holds it.",
+            "nullable": true
+          },
+          "deleted": {
+            "type": "boolean",
+            "description": "True when the conversation was deleted since, so there is nothing to open; absent otherwise.",
+            "nullable": true
+          }
+        },
+        "description": "One turn of a past conversation of the person\u0027s: where something was said. A surface names the conversation and its day by it, and opens the conversation at the turn."
       },
       "PendingConfirmation": {
         "type": "object",
@@ -12805,6 +12930,44 @@
           "outcome": {
             "type": "string",
             "description": "How the turn ended, as its record\u0027s \u0060outcome\u0060: \u0060ok\u0060, \u0060capHit\u0060 (it stopped itself: the loop guard or its step limit ended it, and the reply says why) or \u0060empty\u0060 (the model wrote nothing)."
+          },
+          "past": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "conversationId": {
+                  "type": "string",
+                  "description": "The conversation, by the id the surface opens it with."
+                },
+                "recordId": {
+                  "type": "integer",
+                  "description": "The turn\u0027s history entry (recordId), which the conversation is opened at.",
+                  "format": "int64"
+                },
+                "title": {
+                  "type": "string",
+                  "description": "What the conversation is called; empty when it was erased."
+                },
+                "at": {
+                  "type": "string",
+                  "description": "When the turn began.",
+                  "format": "date-time"
+                },
+                "said": {
+                  "type": "string",
+                  "description": "The start of what the person wrote in the turn, on one line; of the reply when they wrote no words. Absent when the conversation does not show the turn any more, and when the search no longer holds it.",
+                  "nullable": true
+                },
+                "deleted": {
+                  "type": "boolean",
+                  "description": "True when the conversation was deleted since, so there is nothing to open; absent otherwise.",
+                  "nullable": true
+                }
+              },
+              "description": "One turn of a past conversation of the person\u0027s: where something was said. A surface names the conversation and its day by it, and opens the conversation at the turn."
+            },
+            "description": "The turns of past conversations the reply drew on, at most three and one for a conversation, the best first; a surface shows a card for each under the answer. The harness finds them by what the reply repeats, so the model never writes a link. Empty when the reply drew on none."
           },
           "seq": {
             "type": "integer",

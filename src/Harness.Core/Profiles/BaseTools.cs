@@ -23,6 +23,7 @@ public static class BaseTools
     public const string Remember = "remember";
     public const string Forget = "forget";
     public const string Recall = "recall";
+    public const string SearchConversations = "search_conversations";
     public const string WebFetch = "webfetch";
     public const string WebSearch = "web_search";
     public const string Question = "question";

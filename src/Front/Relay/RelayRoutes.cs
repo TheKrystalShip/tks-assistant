@@ -128,6 +128,9 @@ internal static class RelayRoutes
         new("POST", "/memories/{key}/proposal", "/people/{me}/memories/{key}/proposal"),
         new("POST", "/memories/{key}/end", "/people/{me}/memories/{key}/end", Shape: Shape.JsonOrEmpty),
 
+        new("GET", "/past-conversations", "/people/{me}/past-conversations"),
+        new("PUT", "/past-conversations", "/people/{me}/past-conversations"),
+
         new("GET", "/profile", "/people/{me}/profile"),
         new("PUT", "/profile/{key}", "/people/{me}/profile/{key}"),
         new("DELETE", "/profile/{key}", "/people/{me}/profile/{key}"),

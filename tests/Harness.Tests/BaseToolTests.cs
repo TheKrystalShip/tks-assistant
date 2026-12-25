@@ -177,7 +177,7 @@ public class BaseToolTests
     {
         string[] runs =
         [
-            BaseTools.Remember, BaseTools.Forget, BaseTools.Recall, BaseTools.WebFetch, BaseTools.WebSearch,
+            BaseTools.Remember, BaseTools.Forget, BaseTools.Recall, BaseTools.SearchConversations, BaseTools.WebFetch, BaseTools.WebSearch,
             BaseTools.Question, BaseTools.Read, BaseTools.Write, BaseTools.Edit, BaseTools.Grep, BaseTools.Glob, BaseTools.TodoWrite, BaseTools.ToolSearch, BaseTools.ToolCall, BaseTools.GenerateImage, BaseTools.ViewImage,
             Subagents.SubagentTools.Name, Knowledge.WriteKnowledgeTool.Name, Person.KeepTool.Name,
             Monitors.MonitorTool.Name, BaseTools.Shell,

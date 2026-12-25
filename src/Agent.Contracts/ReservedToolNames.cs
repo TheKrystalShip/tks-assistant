@@ -29,6 +29,7 @@ public static class ReservedToolNames
         "remember",
         "forget",
         "recall",
+        "search_conversations",
         "webfetch",
         "web_search",
         "question",
