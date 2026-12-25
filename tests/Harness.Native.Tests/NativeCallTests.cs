@@ -177,6 +177,40 @@ public sealed class NativeCallTests : IAsyncLifetime
         _engine.Sent[1].ToolResponses!.Single().Content.Should().Contain("16:05");
     }
 
+    // The engine ends a reply at the full window as it ends any other: with its counts and no word about it.
+    [Fact]
+    public async Task AReplyTheEngineEndsAtTheFullWindow_GoesOn_OrSaysThatItStopsThere()
+    {
+        LiteRtLmChunk[] full = [new(Text: "On day 2"), new(Done: true, PromptTokens: 7_700, ResponseTokens: 492)];
+        _engine.Answers.Enqueue(full);
+        _engine.Answers.Enqueue([new(Text: " Nora moved the ladder."), new(Done: true, PromptTokens: 5_000, ResponseTokens: 9)]);
+        (await SayAsync("c1", "write it out again")).Should().Be("On day 2 Nora moved the ladder.");
+
+        for (var i = 0; i < 3; i++)
+            _engine.Answers.Enqueue(full);
+        (await SayAsync("c1", "and once more")).Should().Be("On day 2On day 2On day 2\n\n" + new Llm.Agent.LlmAgentOptions().WindowFullNote);
+
+        _engine.Answers.Enqueue([new(Text: "56."), new(Done: true, PromptTokens: 5_000, ResponseTokens: 2)]);
+        (await SayAsync("c1", "what is seven times eight?")).Should().Be("56.");
+    }
+
+    private async Task<string?> SayAsync(string conversation, string prompt)
+    {
+        var registered = Read(
+            await CallAsync("profiles.register", new RegisterProfileCall(Plugin, Profile()), NativeJsonContext.Default.RegisterProfileCall),
+            NativeJsonContext.Default.RegisterProfileReply);
+        var request = new TurnRequest
+        {
+            MessageId = Guid.NewGuid().ToString("N"), ProfileHash = registered.Hash!, ConversationId = conversation,
+            Person = new TurnPerson { Subject = "owner" }, Prompt = prompt,
+        };
+        var started = Read(await CallAsync("turns.start", new StartTurnCall(Plugin, request), NativeJsonContext.Default.StartTurnCall), NativeJsonContext.Default.StartTurnReply);
+        var reader = Read(await CallAsync("turns.follow", new FollowCall(Plugin, started.TurnId!, 0), NativeJsonContext.Default.FollowCall), NativeJsonContext.Default.FollowReply).Reader!.Value;
+        var frames = await FramesUntilAsync(reader, FrameTypes.TurnFinal);
+        await CallAsync("turns.close", new CloseCall(reader), NativeJsonContext.Default.CloseCall);
+        return Read(frames.Single(f => f.Event == FrameTypes.TurnFinal).Json, AgentContractsJsonContext.Default.TurnFinalFrame).Text;
+    }
+
     [Fact]
     public async Task AnUnknownMethod_AndAnUnknownTurn_AreRefusedWithTheirCodes()
     {

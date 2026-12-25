@@ -81,7 +81,7 @@ public class FullWindowTests
         var end = await SayAsync(fx, hash, Words(characters));
 
         end.Type.Should().Be(FrameTypes.TurnError);
-        end.Str("message").Should().Be(ContextExceededException.UserMessage);
+        end.Str("message").Should().Be(ContextExceededException.MessageTooLong);
         fx.Scheduler.Enqueue(Steps.Say("Hello."));
         ShouldSay(await SayAsync(fx, hash, "hello"), "Hello.");
         fx.Scheduler.Enqueue(Steps.Say("Still here."));

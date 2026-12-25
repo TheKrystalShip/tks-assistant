@@ -106,7 +106,7 @@ public static class ModelContextProjection
     /// request from fitting.
     /// </summary>
     private static bool Unread(ConversationTurnRecord turn) =>
-        turn is { Outcome: TurnOutcome.Error, Error: ContextExceededException.UserMessage } && turn.UserPrompt.Length > 2 * UnreadHead;
+        turn is { Outcome: TurnOutcome.Error, Error: ContextExceededException.UserMessage or ContextExceededException.MessageTooLong } && turn.UserPrompt.Length > 2 * UnreadHead;
 
     private static string Head(string prompt) =>
         prompt[..(char.IsHighSurrogate(prompt[UnreadHead - 1]) ? UnreadHead - 1 : UnreadHead)]

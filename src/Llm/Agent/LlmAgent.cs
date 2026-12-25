@@ -337,6 +337,10 @@ public class LlmAgent : ILlmAgent
                     yield break;
                 }
 
+                if (step.Overflow is not null
+                    && await _fitter.MessageTooLongAsync(FitRequest(turn, working, tools, turnStart), cancellationToken))
+                    error = ContextExceededException.MessageTooLong;
+
                 if (error is not null)
                 {
                     await PersistTurnAsync(turn, log, startedAt, trajectory, iterationsRun, TurnOutcome.Error, null, null, error, thinking.ToString());
@@ -933,19 +937,9 @@ public class LlmAgent : ILlmAgent
         bool overflowed, bool allowSummary, FitResult result, ToolLoopGuard guard,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var request = new ContextFitRequest
+        var request = FitRequest(turn, working, tools, turnStart) with
         {
-            Plugin = turn.Plugin,
-            ConversationId = turn.ConversationId,
-            Family = turn.PromptFamily ?? IBackendScheduler.DefaultFamily,
-            Messages = working,
-            Tools = tools,
-            TurnStart = turnStart,
-            AttributeSpeakers = turn.Speaker is not null,
-            Overflowed = overflowed,
-            AllowSummary = allowSummary && !turn.Ephemeral,
-            Keep = !turn.Ephemeral,
-            Think = turn.Think,
+            Overflowed = overflowed, AllowSummary = allowSummary && !turn.Ephemeral, Keep = !turn.Ephemeral,
         };
 
         var skills = SkillCalls(working);
@@ -974,6 +968,18 @@ public class LlmAgent : ILlmAgent
             guard.GaveWay(call);
         turn.RoomMade?.Invoke(working);
     }
+
+    private static ContextFitRequest FitRequest(AgentTurn turn, List<LlmMessage> working, IReadOnlyList<LlmToolDefinition> tools, int turnStart) => new()
+    {
+        Plugin = turn.Plugin,
+        ConversationId = turn.ConversationId,
+        Family = turn.PromptFamily ?? IBackendScheduler.DefaultFamily,
+        Messages = working,
+        Tools = tools,
+        TurnStart = turnStart,
+        AttributeSpeakers = turn.Speaker is not null,
+        Think = turn.Think,
+    };
 
     // The calls of the skill tool whose text the messages hold.
     private static List<LlmToolCall> SkillCalls(List<LlmMessage> messages)
