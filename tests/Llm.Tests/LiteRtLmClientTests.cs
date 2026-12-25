@@ -438,6 +438,47 @@ public sealed class LiteRtLmClientTests
         engine.Opens.Should().HaveCount(2);
     }
 
+    // LiteRT-LM's own words, for a message that no longer fits the open conversation and for one that was read whole.
+    [Theory]
+    [InlineData("Status Code: 8. Message: Prefill input length exceeds available state entries (remaining capacity: 366).", null)]
+    [InlineData("RESOURCE_EXHAUSTED: Input token ids are too long. Exceeding the maximum number of tokens allowed: 8350 >= 8192 [type.googleapis.com/odml.litert_lm.ContextLimitReached='']", 8350)]
+    public async Task AMessageThatNoLongerFits_IsARequestTooLargeForTheWindow(string words, int? promptTokens)
+    {
+        var client = Client(new ScriptedEngine(Answer.Failed(words), Answer.Failed(words)));
+        var request = new List<LlmMessage> { LlmMessage.System("S"), LlmMessage.User("hi") };
+
+        var refused = await FluentActions.Awaiting(() => Stream(client, request)).Should().ThrowAsync<ContextExceededException>();
+        refused.Which.PromptTokens.Should().Be(promptTokens);
+
+        var asked = await client.ChatAsync(request, [Timer]);
+        asked.Error.Should().Be(ContextExceededException.UserMessage);
+    }
+
+    [Fact]
+    public async Task AConversationTooLargeToOpen_IsRefusedAsSuch_AndLeavesNoneOpen()
+    {
+        var engine = new ScriptedEngine(Answer.Text("Hi."), Answer.Text("Shorter."))
+        {
+            Refuses = c => c.Messages.Count > 2
+                ? "Failed to create conversation: RESOURCE_EXHAUSTED: Input token ids are too long. Exceeding the maximum number of tokens allowed: 8350 >= 8192"
+                : null,
+        };
+        var client = Client(engine);
+        var small = new List<LlmMessage> { LlmMessage.System("S"), LlmMessage.User("hi") };
+        await Stream(client, small);
+
+        var large = new List<LlmMessage>
+        {
+            LlmMessage.System("S"), LlmMessage.User("a"), LlmMessage.Assistant("b"), LlmMessage.User("c"), LlmMessage.Assistant("d"), LlmMessage.User("e"),
+        };
+        await FluentActions.Awaiting(() => Stream(client, large)).Should().ThrowAsync<ContextExceededException>();
+
+        // The engine closed what was open before, so what would have gone on in it is opened again.
+        var next = await Stream(client, [.. small, LlmMessage.Assistant("Hi."), LlmMessage.User("go on")]);
+        next.Text.Should().Be("Shorter.");
+        engine.Opens.Should().HaveCount(3);
+    }
+
     [Fact]
     public async Task APicture_GoesWithThePersonsMessage()
     {
@@ -604,10 +645,13 @@ public sealed class LiteRtLmClientTests
 
         public ImageInput Pictures { get; init; } = ImageInput.None;
 
+        /// <summary>The words an opening fails with; null for one that opens.</summary>
+        public Func<LiteRtLmConversation, string?> Refuses { get; init; } = _ => null;
+
         public Task OpenAsync(LiteRtLmConversation conversation, CancellationToken cancellationToken)
         {
             Opens.Add(conversation);
-            return Task.CompletedTask;
+            return Refuses(conversation) is { } words ? Task.FromException(new LiteRtLmException(words)) : Task.CompletedTask;
         }
 
         public async IAsyncEnumerable<LiteRtLmChunk> SendAsync(

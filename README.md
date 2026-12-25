@@ -263,7 +263,8 @@ each request whether the request fits and, when it does not, what to drop.
 - **Three checks.** Before the turn's first request, before every request that follows a tool round,
   and once when the backend refuses a request as too large (a 400 `exceed_context_size_error`,
   `ContextExceededException`): the context is reduced as far as the stages allow and that request is
-  sent once more; a second refusal ends the turn with an error. The refusal's own `n_prompt_tokens`
+  sent once more; a second refusal ends the turn with an error. LiteRT-LM's refusal is read out of the words it fails with
+  (`LiteRtLmRefusal`). The refusal's own `n_prompt_tokens`
   is checked against the count, or calibrates the estimate of a backend that cannot count.
 - **Stage 1, no model call: Hermes Agent's prune.** A tool result of `DuplicateMinChars` (200) or
   more that a newer result repeats byte for byte stands as `[Duplicate tool output — same content as a
@@ -280,6 +281,12 @@ each request whether the request fits and, when it does not, what to drop.
   on the conversation's own family and slot. A verbatim tail of whole turns, at most `TailFraction` of
   the window (a fifth), stays behind the summary, so a tool call is never parted from its result. The
   turn in progress is never summarized.
+- **Room for a reply.** A request that still leaves the reply less than `LeastReplyFraction` of the window (5 percent), or that
+  the backend refused, cannot be answered, so what the stages keep gives way as far as it must: the history's results inside
+  the protected tail, then those of the running turn's earlier rounds, each as its one-line account, and last the newest
+  results, cut to one length from the longest down with the line to read on from. In a small window the prompt and the tools can
+  take more than the budget by themselves, and this is what makes room there. The running turn's results give way only when
+  the request was counted or refused, never for an estimate.
 - **The summary** is OpenCode's: its template (Objective, Requirements, Decisions, Work State with
   Completed, Active and Blocked, Next Move, Relevant Records, Important Context) and rules, its update
   prompt when a previous summary is given, with its rewrite of a checkpoint in an earlier format, and

@@ -107,7 +107,7 @@ public sealed class LiteRtLmClient(
                 usage = chunk.Usage ?? usage;
             }
         }
-        catch (LiteRtLmException failed)
+        catch (Exception failed) when (failed is LiteRtLmException or ContextExceededException)
         {
             return Result.Failure<LlmResponse>(failed.Message);
         }
@@ -224,7 +224,7 @@ public sealed class LiteRtLmClient(
         if (chunk.Failure is { } failure)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            throw new LiteRtLmException(chunk.Message ?? $"The engine failed ({failure}).");
+            throw LiteRtLmRefusal.Read(chunk.Message) as Exception ?? new LiteRtLmException(chunk.Message ?? $"The engine failed ({failure}).");
         }
 
         if (chunk.Done)
@@ -333,8 +333,18 @@ public sealed class LiteRtLmClient(
         logger.LogInformation(
             "Opening the engine's conversation with {Messages} messages and {Tools} tools{Prefill}",
             messages.Count, tools.Count, prefill ? ", read now" : "");
-        await engine.OpenAsync(
-            new LiteRtLmConversation(system, tools, messages, prefill, Sampling(), _withoutThinking, Keeps(system, tools, messages.Count)), cancellationToken);
+        // The engine closes the conversation it holds before it opens another, so an opening that fails leaves none.
+        _held = null;
+        try
+        {
+            await engine.OpenAsync(
+                new LiteRtLmConversation(system, tools, messages, prefill, Sampling(), _withoutThinking, Keeps(system, tools, messages.Count)), cancellationToken);
+        }
+        catch (LiteRtLmException failed) when (LiteRtLmRefusal.Read(failed.Message) is { } tooLarge)
+        {
+            throw tooLarge;
+        }
+
         _system = system;
         _tools = tools;
         _held = [.. initial];

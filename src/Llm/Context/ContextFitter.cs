@@ -94,6 +94,9 @@ public sealed record ContextClearing(int Window, int Budget, int Estimate, int C
 /// <item>Fold the replayed history into a checkpoint summary (<see cref="IConversationCompactor"/>),
 /// keeping a verbatim tail of whole turns, and rebuild the request over it.</item>
 /// </list>
+/// A request that still leaves the reply less than <see cref="ContextOptions.LeastReplyFraction"/> of the window cannot be
+/// answered, and room is made out of what the stages keep: the results of the history inside the protected tail, then those of
+/// the running turn's earlier rounds, and last the newest results are cut to what fits. Each names the way back to the whole.
 /// An image counts as what the backend says one costs (<see cref="ILlmImageInput"/>); a backend that
 /// takes no images has every image in the request hidden, whatever the budget. Whatever the tokens, the
 /// request's pictures come to <see cref="ContextOptions.MaxImageBytes"/> at most, the history's giving way
@@ -247,7 +250,8 @@ public sealed class ContextFitter
                 break;
 
             var tokens = size.Counted ? Proportion(size.Text, chars) : Calibrated(request.Family);
-            var clearedNow = ClearOutputs(messages, tokens, ref chars, target, Images(messages, perImage));
+            var clearedNow = ClearOutputs(
+                messages, 0, messages.Count - _options.ProtectLastMessages, tokens, ref chars, target, Images(messages, perImage));
             var hiddenNow = HideImages(messages, request.TurnStart, tokens, perImage, target, ref chars);
             if (tokens(chars) + Images(messages, perImage) > target)
                 hiddenNow += HideShownThisTurn(messages, request.TurnStart, ref chars);
@@ -273,7 +277,116 @@ public sealed class ContextFitter
         }
 
         var needsSummary = (request.Overflowed || estimate > budget) && request.AllowSummary && request.TurnStart > Lead(messages, request.TurnStart);
-        return new ContextClearing(window, budget, estimate, cleared, needsSummary, perImage);
+        // The running turn's own results give way only when no summary is left to make the room.
+        var made = await MakeRoomAsync(request, request.TurnStart, window, perImage, ofTheTurn: !needsSummary, cancellationToken);
+        return new ContextClearing(window, budget, made.Tokens, cleared + made.Cleared, needsSummary, perImage);
+    }
+
+    /// <summary>The most tokens a request may hold and still leave the model room to answer.</summary>
+    private int Most(int window) => Math.Max(1, window - (int)(window * _options.LeastReplyFraction));
+
+    /// <summary>
+    /// Makes room for the reply in a request that leaves it too little, or that the backend refused: the history's results give
+    /// way first, oldest first and the protected tail's too, then with <paramref name="ofTheTurn"/> the results of the running
+    /// turn's earlier rounds, and last its newest results are cut. It answers the request's size and how many results it changed.
+    /// </summary>
+    private async Task<(int Tokens, int Cleared)> MakeRoomAsync(
+        ContextFitRequest request, int turnStart, int window, int perImage, bool ofTheTurn, CancellationToken cancellationToken)
+    {
+        var messages = request.Messages;
+        var most = Most(window);
+        var chars = TokenCalibration.Characters(messages, request.Tools);
+        var size = await MeasureAsync(request, messages, chars, perImage, cancellationToken);
+        if (!request.Overflowed && size.Tokens <= most)
+            return (size.Tokens, 0);
+
+        // A size that was not counted errs high, and the turn's own results are not given up for a guess.
+        var own = ofTheTurn && (size.Counted || request.Overflowed);
+        var newest = NewestRound(messages, turnStart);
+        var target = request.Overflowed ? 0 : most;
+        var changed = 0;
+        foreach (var (from, until) in own ? new[] { (0, turnStart), (turnStart, newest) } : [(0, turnStart)])
+        {
+            for (var round = 0; round < MaxClearingRounds && (request.Overflowed || size.Tokens > most); round++)
+            {
+                var clearedNow = ClearOutputs(messages, from, until, Tokens(request, size, chars), ref chars, target, Images(messages, perImage));
+                if (clearedNow == 0)
+                    break;
+                changed += clearedNow;
+                size = await MeasureAsync(request, messages, chars, perImage, cancellationToken);
+            }
+        }
+
+        for (var round = 0; own && round < MaxClearingRounds && size.Tokens > most; round++)
+        {
+            var tokens = Math.Max(1, size.Tokens - Images(messages, perImage));
+            var cutNow = CutNewest(messages, newest, (int)Math.Ceiling((size.Tokens - most) * (double)chars / tokens), ref chars);
+            if (cutNow == 0)
+                break;
+            changed += cutNow;
+            size = await MeasureAsync(request, messages, chars, perImage, cancellationToken);
+        }
+
+        if (changed > 0)
+        {
+            _logger.LogInformation(
+                "Made room for a reply in {Conversation} out of {Count} tool result(s) otherwise kept; request now {Tokens} of {Window} tokens",
+                request.ConversationId, changed, size.Tokens, window);
+        }
+
+        return (size.Tokens, changed);
+    }
+
+    private Func<int, int> Tokens(ContextFitRequest request, Size size, int chars) =>
+        size.Counted ? Proportion(size.Text, chars) : Calibrated(request.Family);
+
+    /// <summary>Where the running turn's newest round of calls begins; the end when the turn made none.</summary>
+    private static int NewestRound(List<LlmMessage> messages, int turnStart)
+    {
+        var at = messages.FindLastIndex(m => m.ToolCalls is { Count: > 0 });
+        return at >= turnStart ? at : messages.Count;
+    }
+
+    // The shortest a result of the newest round is cut to: under this it says nothing.
+    private const int LeastResultChars = 200;
+
+    // What the marker of a cut result may take.
+    private const int CutMarkerChars = 180;
+
+    /// <summary>
+    /// Cuts the results of the round at <paramref name="newest"/> by <paramref name="excess"/> characters, the longest first and
+    /// down to one length, so that the short ones stay whole. How many it cut.
+    /// </summary>
+    private static int CutNewest(List<LlmMessage> messages, int newest, int excess, ref int chars)
+    {
+        var results = Enumerable.Range(newest, messages.Count - newest)
+            .Where(i => messages[i] is { Role: LlmRole.Tool, ToolCallId: not null } m && !Kept(m) && m.Content.Length > LeastResultChars)
+            .OrderByDescending(i => messages[i].Content.Length)
+            .ToList();
+
+        long sum = 0;
+        for (var k = 1; k <= results.Count; k++)
+        {
+            sum += messages[results[k - 1]].Content.Length - CutMarkerChars;
+            var length = (int)Math.Max(LeastResultChars, (sum - excess) / k);
+            if (k < results.Count && length < messages[results[k]].Content.Length - CutMarkerChars)
+                continue;
+
+            var cut = 0;
+            foreach (var i in results.Take(k))
+            {
+                var shorter = Agent.ToolResultText.Shorten(messages[i].Content, length, messages[i].ToolCallId!);
+                if (shorter.Length >= messages[i].Content.Length)
+                    continue;
+                chars -= messages[i].Content.Length - shorter.Length;
+                messages[i] = messages[i] with { Content = shorter };
+                cut++;
+            }
+
+            return cut;
+        }
+
+        return 0;
     }
 
     // Clearing and measuring again stops after this many rounds; what is still over budget goes to a summary.
@@ -323,7 +436,6 @@ public sealed class ContextFitter
         var messages = request.Messages;
         var window = clearing.Window;
         var budget = clearing.Budget;
-        var estimate = clearing.Estimate;
         var cleared = clearing.Cleared;
         int chars;
         var tail = (int)(window * _options.TailFraction);
@@ -359,10 +471,9 @@ public sealed class ContextFitter
                 HideImages(
                     messages, turnStart, size.Counted ? Proportion(size.Text, chars) : Calibrated(request.Family),
                     clearing.PerImage, budget, ref chars);
-                estimate = (await MeasureAsync(request, messages, chars, clearing.PerImage, cancellationToken)).Tokens;
                 _logger.LogInformation(
                     "Compacted {Conversation} to fit the window; request now {Tokens} of {Budget} tokens",
-                    request.ConversationId, estimate, budget);
+                    request.ConversationId, (await MeasureAsync(request, messages, chars, clearing.PerImage, cancellationToken)).Tokens, budget);
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
@@ -371,7 +482,8 @@ public sealed class ContextFitter
             _logger.LogWarning(ex, "Could not compact {Conversation} to fit the window", request.ConversationId);
         }
 
-        return new ContextFit(turnStart, estimate, budget, cleared, summarized, failed);
+        var made = await MakeRoomAsync(request, turnStart, window, clearing.PerImage, ofTheTurn: true, cancellationToken);
+        return new ContextFit(turnStart, made.Tokens, budget, cleared + made.Cleared, summarized, failed);
     }
 
     /// <summary>The reference a tool result repeated byte for byte stands as, Hermes Agent's words.</summary>
@@ -404,16 +516,16 @@ public sealed class ContextFitter
     }
 
     /// <summary>
-    /// Stage 1, second pass: replaces tool results older than the newest
-    /// <see cref="ContextOptions.ProtectLastMessages"/> messages with Hermes's one-line account of the call,
-    /// oldest first, until the request is at or under <paramref name="targetTokens"/> (zero clears every one
-    /// that may be cleared). An account names the result's path, so <c>read</c> reads it again.
+    /// Replaces the tool results from <paramref name="from"/> up to <paramref name="until"/> with Hermes's one-line account
+    /// of the call, oldest first, until the request is at or under <paramref name="targetTokens"/> (zero clears every one
+    /// that may be cleared). An account names the result's path, so <c>read</c> reads it again. Stage 1's second pass clears
+    /// up to the newest <see cref="ContextOptions.ProtectLastMessages"/> messages.
     /// </summary>
-    private int ClearOutputs(List<LlmMessage> messages, Func<int, int> tokens, ref int chars, int targetTokens, int imageTokens)
+    private static int ClearOutputs(
+        List<LlmMessage> messages, int from, int until, Func<int, int> tokens, ref int chars, int targetTokens, int imageTokens)
     {
-        var protectedFrom = Math.Max(0, messages.Count - _options.ProtectLastMessages);
         var cleared = 0;
-        for (var i = 0; i < protectedFrom; i++)
+        for (var i = from; i < until; i++)
         {
             if (targetTokens > 0 && tokens(chars) + imageTokens <= targetTokens)
                 break;

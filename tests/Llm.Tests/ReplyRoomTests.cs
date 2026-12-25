@@ -1,0 +1,174 @@
+using FluentAssertions;
+
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+
+using NSubstitute;
+
+using TheKrystalShip.Llm.Agent;
+using TheKrystalShip.Llm.Backends;
+using TheKrystalShip.Llm.Context;
+using TheKrystalShip.Llm.Conversation;
+using TheKrystalShip.Llm.Interfaces;
+using TheKrystalShip.Llm.Models;
+
+namespace TheKrystalShip.Llm.Tests;
+
+/// <summary>
+/// A request always leaves the model room to answer. Where everything that may be cleared is spent, the results that are
+/// otherwise kept give way, and only as far as they must. The sizes are shares of the window, which is run at three sizes.
+/// </summary>
+public sealed class ReplyRoomTests
+{
+    private const string Conversation = "web:abc";
+    private const int CharsPerToken = 3;
+
+    private readonly TestConversationStore _store = new();
+    private readonly ContextOptions _options = new();
+    private readonly IConversationCompactor _compactor = Substitute.For<IConversationCompactor>();
+
+    public ReplyRoomTests() =>
+        _compactor.CompactAsync(default!, default!, default!, default, default).ReturnsForAnyArgs(Result.Success(CompactionOutcome.Nothing()));
+
+    public static TheoryData<int> Windows => new() { 8_192, 34_816, 65_536 };
+
+    // Counts a token for every three characters, as a backend with a tokenizer does: exactly.
+    private sealed class ExactCounter : ILlmTokenCounter
+    {
+        public Task<TokenCount?> CountAsync(TokenCountRequest request, CancellationToken cancellationToken = default) =>
+            Task.FromResult<TokenCount?>(new TokenCount(TokenCalibration.Characters(request.Messages, request.Tools) / CharsPerToken, [], [], []));
+    }
+
+    private Task<ContextFit> FitAsync(int window, List<LlmMessage> messages, int turnStart, ILlmTokenCounter? counter = null, bool overflowed = false)
+    {
+        var options = Options.Create(_options);
+        var fitter = new ContextFitter(
+            new FixedWindow(window), new FixedImages(new ImageInput(true, 1800)), new TokenCalibration(options),
+            counter ?? new ExactCounter(), _store, _compactor, options, NullLogger<ContextFitter>.Instance);
+        return fitter.FitAsync(new ContextFitRequest
+        {
+            Plugin = TestTurns.Plugin,
+            ConversationId = Conversation,
+            Family = "tests-family",
+            Messages = messages,
+            TurnStart = turnStart,
+            Overflowed = overflowed,
+        });
+    }
+
+    // Lines of text that take this share of the window.
+    private static string Text(int window, double share, char c)
+    {
+        var line = new string(c, 39) + "\n";
+        return string.Concat(Enumerable.Repeat(line, (int)(window * share * CharsPerToken) / line.Length));
+    }
+
+    private static bool Account(string output) => output.StartsWith('[') && output.Contains(" chars result", StringComparison.Ordinal);
+
+    private static List<string> Outputs(List<LlmMessage> messages) => [.. messages.Where(m => m.Role == LlmRole.Tool).Select(m => m.Content)];
+
+    // A phone's conversation: the opening takes four fifths of the window, one turn that looked something up came before.
+    private static List<LlmMessage> SecondTurn(int window, double before, params double[] now)
+    {
+        var messages = new List<LlmMessage> { LlmMessage.System(Text(window, 0.8, 's')), LlmMessage.User("When does my insurance end?") };
+        messages.AddRange(TestTurns.Round("recall", Text(window, before, 'a'), "call_a"));
+        messages.Add(LlmMessage.Assistant("On 13 February."));
+        messages.Add(LlmMessage.User("and the phone number?"));
+        for (var i = 0; i < now.Length; i++)
+            messages.AddRange(TestTurns.Round("recall", Text(window, now[i], (char)('b' + i)), $"call_{(char)('b' + i)}"));
+        return messages;
+    }
+
+    private const int SecondTurnStart = 5;
+
+    [Theory]
+    [MemberData(nameof(Windows))]
+    public async Task TheTurnBeforesResult_GivesWay_WhenTheProtectedTailLeavesNoRoomToAnswer(int window)
+    {
+        var messages = SecondTurn(window, before: 0.1, 0.12);
+
+        var fit = await FitAsync(window, messages, SecondTurnStart);
+
+        fit.EstimatedTokens.Should().BeLessThan((int)(window * 0.95) + 1);
+        Outputs(messages)[0].Should().Match(o => Account(o)).And.Contain("call_a");
+        Outputs(messages)[1].Should().Be(Text(window, 0.12, 'b'), "the answer is written from it");
+        messages[SecondTurnStart].Content.Should().Be("and the phone number?");
+    }
+
+    [Theory]
+    [MemberData(nameof(Windows))]
+    public async Task ARequestThatLeavesRoomToAnswer_KeepsItsProtectedTail_ThoughItIsOverItsBudget(int window)
+    {
+        var messages = SecondTurn(window, before: 0.06, 0.06);
+        var before = messages.ToList();
+
+        var fit = await FitAsync(window, messages, SecondTurnStart);
+
+        fit.Fits.Should().BeFalse();
+        fit.ClearedOutputs.Should().Be(0);
+        messages.Should().Equal(before);
+    }
+
+    [Theory]
+    [MemberData(nameof(Windows))]
+    public async Task TheTurnsEarlierRounds_GiveWayAfterTheHistory_AndTheNewestStaysWhole(int window)
+    {
+        var messages = SecondTurn(window, before: 0.05, 0.1, 0.1);
+
+        var fit = await FitAsync(window, messages, SecondTurnStart);
+
+        fit.EstimatedTokens.Should().BeLessThan((int)(window * 0.95) + 1);
+        Outputs(messages)[0].Should().Match(o => Account(o));
+        Outputs(messages)[1].Should().Match(o => Account(o));
+        Outputs(messages)[2].Should().Be(Text(window, 0.1, 'c'));
+    }
+
+    [Theory]
+    [MemberData(nameof(Windows))]
+    public async Task TheNewestResults_AreCutToWhatFits_TheLongestFirst_WithTheWayToTheRest(int window)
+    {
+        var messages = SecondTurn(window, before: 0.02);
+        messages.Add(LlmMessage.AssistantToolCalls(
+        [
+            new LlmToolCall(new Tool("recall"), ToolArguments.Of(("query", "x")), "call_long"),
+            new LlmToolCall(new Tool("recall"), ToolArguments.Of(("query", "y")), "call_short"),
+        ]));
+        var whole = Text(window, 0.5, 'l');
+        messages.Add(LlmMessage.Tool(new Tool("recall"), whole, "call_long"));
+        messages.Add(LlmMessage.Tool(new Tool("recall"), "0117 496 0144", "call_short"));
+
+        var fit = await FitAsync(window, messages, SecondTurnStart);
+
+        fit.EstimatedTokens.Should().BeLessThan((int)(window * 0.95) + 1).And.BeGreaterThan((int)(window * 0.88), "no more is cut than has to be");
+        var cut = Outputs(messages)[^2];
+        cut.Should().StartWith(new string('l', 39)).And.Contain("read on with read").And.Contain("call_long");
+        cut.Should().Contain($" of {whole.Count(c => c == '\n')};");
+        Outputs(messages)[^1].Should().Be("0117 496 0144");
+    }
+
+    [Theory]
+    [MemberData(nameof(Windows))]
+    public async Task ASizeThatIsOnlyEstimated_TakesNothingFromTheRunningTurn(int window)
+    {
+        var messages = SecondTurn(window, before: 0.1, 0.1, 0.5);
+
+        await FitAsync(window, messages, SecondTurnStart, new NoTokenCounter());
+
+        Outputs(messages)[0].Should().Match(o => Account(o));
+        Outputs(messages)[1].Should().Be(Text(window, 0.1, 'b'));
+        Outputs(messages)[2].Should().Be(Text(window, 0.5, 'c'));
+    }
+
+    [Theory]
+    [MemberData(nameof(Windows))]
+    public async Task ARefusedRequest_GivesUpTheProtectedResults_WhateverItsSize(int window)
+    {
+        var messages = SecondTurn(window, before: 0.02, 0.02, 0.02);
+
+        var fit = await FitAsync(window, messages, SecondTurnStart, overflowed: true);
+
+        fit.Changed.Should().BeTrue();
+        Outputs(messages)[..2].Should().OnlyContain(o => Account(o));
+        Outputs(messages)[2].Should().Be(Text(window, 0.02, 'c'));
+    }
+}
