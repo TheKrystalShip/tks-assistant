@@ -3,6 +3,12 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 20.0.3, Harness.Native 15.1.1, Assistant.Front 4.5.1: a stop takes a moment, and a page hears on after it
+
+- **The harness and the front stop at once** when only the streams of people's events are open. They waited 30 seconds for streams that have no end, in which no site got an answer. A running turn is still waited for.
+- **A page hears of events again after the harness was restarted.** The front kept the page's stream open with nothing behind it, and the page heard nothing until it was opened anew.
+- **A position from before a restart is answered with one `log.gap`.** The numbers of a person's events go on from the time their log began, where they began at 1 again and a reader could miss events without being told.
+
 ## TheKrystalShip.Llm 38.1.0, Harness.Native 15.1.0: a warm-up reads what the app has let go
 
 - **`describe` may say `open`**, whether a conversation is open in the engine. Where a host says `false`, `conversations.warm` has the conversation read again; it was skipped for one the engine had been
