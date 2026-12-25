@@ -191,6 +191,14 @@ public sealed class LiteRtLmClient(
                 }
             }
 
+            // What the model wrote until the window was full stands. The conversation that is full goes on in nothing, so the
+            // next request opens one.
+            if (answer.Filled)
+            {
+                yield return new LlmStreamChunk(null, null, true, FinishReason: FinishReasons.Window);
+                yield break;
+            }
+
             if (!answer.Done)
                 throw new LiteRtLmException("The engine ended its answer without finishing it.");
 
@@ -224,6 +232,12 @@ public sealed class LiteRtLmClient(
         if (chunk.Failure is { } failure)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (LiteRtLmRefusal.Filled(chunk.Message) && !string.IsNullOrWhiteSpace(answer.Text.ToString()))
+            {
+                answer.Filled = true;
+                return null;
+            }
+
             throw LiteRtLmRefusal.Read(chunk.Message) as Exception ?? new LiteRtLmException(chunk.Message ?? $"The engine failed ({failure}).");
         }
 
@@ -399,6 +413,8 @@ public sealed class LiteRtLmClient(
         public List<LlmToolCall> Calls { get; } = [];
 
         public bool Done { get; set; }
+
+        public bool Filled { get; set; }
 
         public bool Repaired { get; set; }
 

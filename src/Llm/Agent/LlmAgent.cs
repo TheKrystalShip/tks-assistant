@@ -37,7 +37,8 @@ namespace TheKrystalShip.Llm.Agent;
 /// result with a reference, and, with hard stops on, refuses a call or ends the turn with a fixed reply. A
 /// turn with a step limit (<see cref="AgentTurn.Steps"/>) ends as OpenCode's agents do: its last request keeps
 /// its tools, is sent with tools disabled and carries the maximum-steps note, and its text is the reply. A
-/// step that stops at its token limit is continued twice at most. A result cut to its limit ends with a
+/// step that stops at its token limit is continued twice at most, and so is one the window cut off, once room is made; when
+/// none can be, the reply ends where it stands and says so. A result cut to its limit ends with a
 /// marker naming the result's path under <see cref="FileTools.ResultsPath"/>, which <c>read</c> reads on in: the
 /// loop holds the turn's results whole and answers that mount itself, beside the host's own mounts
 /// (<see cref="AgentTurn.Files"/>).
@@ -150,6 +151,8 @@ public class LlmAgent : ILlmAgent
         // text and the text of the step that finished.
         var continued = new StringBuilder();
         var lengthStops = 0;
+        // Set when the window filled while the model wrote: the next request has to be smaller, whatever the estimate says.
+        var windowFull = false;
         // A terminal record was emitted (Ok/Error/CapHit). The finally then captures only the case
         // we can't reach in-body: cancellation / an exception unwinding the iterator before a finish.
         var recorded = false;
@@ -255,8 +258,9 @@ public class LlmAgent : ILlmAgent
                 // tool round, so a turn that gathers a lot is fitted as it grows.
                 var fitted = new FitResult();
                 await foreach (var fitEvent in FitAsync(
-                    turn, working, tools, turnStart, overflowed: false, allowSummary: !summaryFailed, fitted, guard, cancellationToken))
+                    turn, working, tools, turnStart, overflowed: windowFull, allowSummary: !summaryFailed, fitted, guard, cancellationToken))
                     yield return fitEvent;
+                windowFull = false;
                 var fit = fitted.Fit;
                 turnStart = fit.TurnStart;
                 summaryFailed |= fit.SummaryFailed;
@@ -309,6 +313,24 @@ public class LlmAgent : ILlmAgent
 
                 if (usage is not null)
                     yield return AgentEvent.StepEnded(usage);
+
+                // The window is full and there is nothing left to make room with, or room was made as often as a reply is
+                // continued: what the person has read of the reply stands, and they are told that it ends here.
+                if (step.Overflow is not null && continued.Length > 0
+                    || step.FinishReason == FinishReasons.Window && lengthStops >= _options.OutputLimitContinuations)
+                {
+                    _logger.LogWarning(
+                        "The window is full and the reply of conversation {Conversation} ends where it stands", turn.ConversationId);
+                    var ending = "\n\n" + _options.WindowFullNote;
+                    var cutOff = (gated.ToString() + continued + content).Trim() + ending;
+                    streamed.Append(ending);
+                    yield return AgentEvent.Token(ending);
+                    var cutOffId = await PersistTurnAsync(
+                        turn, log, startedAt, trajectory, iterationsRun, TurnOutcome.CapHit, cutOff, usage, null, thinking.ToString());
+                    recorded = true;
+                    yield return AgentEvent.Final(cutOff, usage, cutOffId, TurnOutcome.CapHit, steps: iterationsRun);
+                    yield break;
+                }
 
                 if (error is not null)
                 {
@@ -542,10 +564,11 @@ public class LlmAgent : ILlmAgent
                     continue;
                 }
 
-                // A step that stopped at its token limit is continued: what it wrote stands, and the model
-                // is told to go on in smaller pieces. Past the allowed continuations the turn fails.
-                if (step.FinishReason == FinishReasons.Length)
+                // A step that stopped at its token limit, or because the window was full, is continued: what it wrote stands,
+                // and the model is told to go on in smaller pieces. Past the allowed continuations the turn fails.
+                if (step.FinishReason is FinishReasons.Length or FinishReasons.Window)
                 {
+                    windowFull = step.FinishReason == FinishReasons.Window;
                     lengthStops++;
                     if (lengthStops > _options.OutputLimitContinuations)
                     {

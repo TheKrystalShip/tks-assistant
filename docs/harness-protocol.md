@@ -1450,6 +1450,12 @@ the turn.
 - **A step cut off at its token limit.** A step that stops on `finish_reason: length` stands as written and
   is followed by `LlmAgent:OutputLimitNote`; the reply is the text of every such step and the one that
   finished. A third in a row fails the turn (`LlmAgent:OutputLimitContinuations`, 2).
+- **A step the window cut off.** LiteRT-LM ends a reply that fills the window with an error. What was written stands, room is
+  made as for a refused request, and the step goes on as one cut at its token limit does. When no room can be made, or a third
+  step in a row fills the window, the turn ends as `capHit` with the reply as far as it goes and `LlmAgent:WindowFullNote` under it.
+- **A message the window has no room for.** A request the backend refuses twice ends the turn as `error`, with one sentence
+  for the person. Its message is replayed as its first 600 characters and a line saying how long it was, so the next message
+  is answered.
 - **A step's length.** Each model step may write at most `Llm:Context:StepFraction` of the window (25 percent by default).
 - **A step that loops instead of answering.** gemma4 can fail after tool results by reopening an empty
   thought channel until the step's cap. llama-server's reasoning parser holds that output back, so the

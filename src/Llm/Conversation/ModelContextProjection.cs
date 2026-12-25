@@ -1,3 +1,6 @@
+using System.Globalization;
+
+using TheKrystalShip.Llm.Backends;
 using TheKrystalShip.Llm.Models;
 
 namespace TheKrystalShip.Llm.Conversation;
@@ -94,6 +97,20 @@ public static class ModelContextProjection
         return messages;
     }
 
+    // How much of a message the window had no room for is replayed.
+    private const int UnreadHead = 600;
+
+    /// <summary>
+    /// Whether the turn failed because its request did not fit the window: its message, replayed whole, would keep every later
+    /// request from fitting.
+    /// </summary>
+    private static bool Unread(ConversationTurnRecord turn) =>
+        turn is { Outcome: TurnOutcome.Error, Error: ContextExceededException.UserMessage } && turn.UserPrompt.Length > 2 * UnreadHead;
+
+    private static string Head(string prompt) =>
+        prompt[..(char.IsHighSurrogate(prompt[UnreadHead - 1]) ? UnreadHead - 1 : UnreadHead)]
+        + $"\n[This message was too long to be read: these are its first {UnreadHead} of {prompt.Length.ToString("N0", CultureInfo.InvariantCulture)} characters.]";
+
     /// <summary>
     /// Appends <paramref name="turn"/>'s messages to <paramref name="messages"/>: the user prompt with
     /// its attachments, each of this turn's responses with its calls and their results as the model read them, then the
@@ -108,7 +125,8 @@ public static class ModelContextProjection
         List<LlmMessage> messages, ConversationTurnRecord turn, bool attributeSpeakers,
         Func<string, StoredAttachment?>? attachment = null, bool unanswered = false)
     {
-        var prompt = attributeSpeakers ? SpeakerAttribution.Compose(turn.UserDisplay, turn.UserPrompt) : turn.UserPrompt;
+        var said = Unread(turn) ? Head(turn.UserPrompt) : turn.UserPrompt;
+        var prompt = attributeSpeakers ? SpeakerAttribution.Compose(turn.UserDisplay, said) : said;
         // The prompt replays with the reminder it was sent with, as the model read it. A continuation has no prompt of its
         // own (it picks up after the turn before it): its reminder, when it was sent one, was a message of its own.
         if (turn.Attachments is not { Count: > 0 } attached)

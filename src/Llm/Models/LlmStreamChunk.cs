@@ -12,7 +12,8 @@ namespace TheKrystalShip.Llm.Models;
 /// </para>
 /// <para>
 /// <see cref="FinishReason"/> rides the <see cref="Done"/> frame: why the generation stopped, as the backend
-/// named it (<see cref="FinishReasons.Length"/> when it reached its token limit), or null when it named none.
+/// named it (<see cref="FinishReasons.Length"/> when it reached its token limit, <see cref="FinishReasons.Window"/> when the
+/// window was full), or null when it named none.
 /// </para>
 /// </summary>
 public sealed record LlmStreamChunk(
@@ -28,4 +29,7 @@ public static class FinishReasons
 {
     /// <summary>The generation reached its token limit and the reply is cut off.</summary>
     public const string Length = "length";
+
+    /// <summary>The context window is full and the reply is cut off there.</summary>
+    public const string Window = "window";
 }

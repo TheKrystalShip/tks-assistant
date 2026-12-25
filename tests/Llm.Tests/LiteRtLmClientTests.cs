@@ -479,6 +479,32 @@ public sealed class LiteRtLmClientTests
     }
 
     [Fact]
+    public async Task AWindowThatFillsWhileTheModelWrites_CutsTheReplyThere_AndTheNextRequestOpensAConversation()
+    {
+        var engine = new ScriptedEngine(Answer.CutOff("One, two, "), Answer.Text("Hi."));
+        var client = Client(engine);
+        var request = new List<LlmMessage> { LlmMessage.System("S"), LlmMessage.User("count") };
+
+        var chunks = new List<LlmStreamChunk>();
+        await foreach (var chunk in client.ChatStreamAsync(request))
+            chunks.Add(chunk);
+
+        string.Concat(chunks.Select(c => c.ContentDelta)).Should().Be("One, two, ");
+        chunks[^1].Done.Should().BeTrue();
+        chunks[^1].FinishReason.Should().Be(FinishReasons.Window);
+        (await Stream(client, [.. request, LlmMessage.Assistant("One, two, "), LlmMessage.User("hi")])).Text.Should().Be("Hi.");
+        engine.Opens.Should().HaveCount(2, "a conversation that is full goes on in nothing");
+    }
+
+    [Fact]
+    public async Task AWindowThatFillsBeforeAWordIsWritten_IsARequestTooLargeForIt()
+    {
+        var client = Client(new ScriptedEngine(Answer.Failed(Answer.Full)));
+
+        await FluentActions.Awaiting(() => Stream(client, [LlmMessage.System("S"), LlmMessage.User("count")])).Should().ThrowAsync<ContextExceededException>();
+    }
+
+    [Fact]
     public async Task AConversationTooLargeToOpen_IsRefusedAsSuch_AndLeavesNoneOpen()
     {
         var engine = new ScriptedEngine(Answer.Text("Hi."), Answer.Text("Shorter."))
@@ -649,6 +675,10 @@ public sealed class LiteRtLmClientTests
         public static Answer TextAndCalls(string text, params LiteRtLmToolCall[] calls) => new([new(Text: text), new(ToolCalls: calls), Finished]);
 
         public static Answer Unreadable() => new([new(Failure: LiteRtLmChunk.UnreadableToolCall, Message: "Failed to parse tool calls")]);
+
+        public const string Full = "INTERNAL: Max number of tokens reached, the context window is full.";
+
+        public static Answer CutOff(string text) => new([new(Text: text), new(Failure: LiteRtLmChunk.EngineFailed, Message: Full)]);
 
         public static Answer Failed(string message) => new([new(Failure: LiteRtLmChunk.EngineFailed, Message: message)]);
 

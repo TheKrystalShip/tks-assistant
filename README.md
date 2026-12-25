@@ -301,6 +301,10 @@ each request whether the request fits and, when it does not, what to drop.
   second answer lists the tools once more. The first text then gives way before anything else does, to one line, and the
   second answer stands for the skill, opening with that it is loaded (`SkillText.ToolsAlone`). A further load is answered
   with the same words, so the loop guard sees the repeat and closes the turn.
+- **A window that fills while the model writes** cuts the reply there (`FinishReasons.Window`). Room is made as for a refused
+  request and the reply goes on; when there is none to make, it stands as far as it goes, with `LlmAgentOptions.WindowFullNote`
+  under it. A message no room can be made for ends its turn in one sentence, and replays as its beginning
+  (`ModelContextProjection`), so that the conversation goes on after it.
 - **The summary** is OpenCode's: its template (Objective, Requirements, Decisions, Work State with
   Completed, Active and Blocked, Next Move, Relevant Records, Important Context) and rules, its update
   prompt when a previous summary is given, with its rewrite of a checkpoint in an earlier format, and

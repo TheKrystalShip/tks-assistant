@@ -64,6 +64,7 @@ public class SkillsGiveWayTests
         });
         var opening = (await fx.Services.GetRequiredService<ContextBreakdowns>().ReadAsync("kgsm", "user-1", "empty", default)).Value!.Tokens!.Value;
         window.Current = (int)((opening + Room) / 0.95);
+        fx.Scheduler.Window = window.Current;
         return (fx, hash, window.Current - (int)(window.Current * 0.05));
     }
 
@@ -106,7 +107,7 @@ public class SkillsGiveWayTests
 
         var frames = await SpeakAsync(fx, hash, "What's on my calendar for this month?", month);
 
-        frames.Should().NotContain(f => f.Type == "turn.failed");
+        frames.Should().NotContain(f => f.Type == FrameTypes.TurnError);
         ShouldAllFit(fx, most);
         var requests = fx.Scheduler.Requests.ToArray();
         requests.Should().HaveCount(4);
@@ -147,9 +148,12 @@ public class SkillsGiveWayTests
         await using var harness = fx;
         fx.Scheduler.Enqueue([.. Enumerable.Range(0, 30).Select(_ => Steps.Call(Load("secretary")))]);
 
-        await SpeakAsync(fx, hash, "What's on my calendar for this month?");
+        var end = (await SpeakAsync(fx, hash, "What's on my calendar for this month?"))[^1];
 
         fx.Scheduler.Requests.Take(10).Should().Contain(r => r.Options!.ToolChoice == "none", "the model is asked to answer from what it has");
+        end.Type.Should().Be(FrameTypes.TurnFinal);
+        end.Str("text").Should().NotBeNullOrWhiteSpace("the person reads why it stopped");
+        fx.Scheduler.Refused.Should().Be(0);
     }
 
     [Fact]
