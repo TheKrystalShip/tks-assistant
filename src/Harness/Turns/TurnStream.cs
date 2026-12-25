@@ -12,7 +12,7 @@ namespace TheKrystalShip.Harness.Turns;
 /// <summary>
 /// Writes a numbered log to one response as Server-Sent Events, from a position, and follows it until it
 /// ends or the reader goes away: a turn's log, which ends with the turn, or a person's event log, which
-/// does not end.
+/// does not end and is followed until the harness stops.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -26,6 +26,10 @@ namespace TheKrystalShip.Harness.Turns;
 /// The reader is attached to the turn before the headers are written. Leaving detaches it and nothing
 /// more: the turn belongs to its conversation and runs to its end. A reader is a person's surface unless it says it only
 /// watches.
+/// </para>
+/// <para>
+/// A stopping server waits for the responses it is writing. A turn's is worth the wait, since the turn may end in it; a log
+/// that has no end is given <c>until</c>, which ends its response as if the log had ended, with every frame there is written.
 /// </para>
 /// </remarks>
 internal static class TurnStream
@@ -44,7 +48,7 @@ internal static class TurnStream
         await response.Body.FlushAsync(http.RequestAborted);
     }
 
-    public static async Task WriteAsync(HttpContext http, IFrameLog turn, long after, TimeSpan heartbeat, bool surface = true)
+    public static async Task WriteAsync(HttpContext http, IFrameLog turn, long after, TimeSpan heartbeat, bool surface = true, CancellationToken until = default)
     {
         var ct = http.RequestAborted;
         using var listener = turn.Attach(surface);
@@ -65,6 +69,7 @@ internal static class TurnStream
             await response.Body.FlushAsync(ct);
             while (true)
             {
+                var last = until.IsCancellationRequested;
                 var read = turn.Read(cursor);
                 var wrote = false;
 
@@ -89,18 +94,18 @@ internal static class TurnStream
                     lastWrite = Environment.TickCount64;
                 }
 
-                if (read.Finished)
+                if (read.Finished || last)
                     return;
 
                 var silent = TimeSpan.FromMilliseconds(Environment.TickCount64 - lastWrite);
                 var wait = heartbeat > silent ? heartbeat - silent : TimeSpan.Zero;
-                using var waiting = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                using var waiting = CancellationTokenSource.CreateLinkedTokenSource(ct, until);
                 var elapsed = Task.Delay(wait, waiting.Token);
                 var done = await Task.WhenAny(read.Changed, elapsed);
                 await waiting.CancelAsync();
                 ct.ThrowIfCancellationRequested();
 
-                if (done == elapsed && !read.Changed.IsCompleted)
+                if (done == elapsed && !read.Changed.IsCompleted && !until.IsCancellationRequested)
                 {
                     var beat = new HeartbeatFrame { Seq = turn.LastSeq };
                     await WriteFrameAsync(

@@ -1568,7 +1568,10 @@ the turns by `createdAt`, has no `recordId` and no `turn`, and each change is an
 `GET /people/{subject}/events` is a Server-Sent Events stream of the conversation-level changes of one
 person under the calling agent, so the several surfaces of one person stay in step. It is written like a
 turn's stream (§5), with the same `id:`/`seq`, `heartbeat` and `log.gap` rules, from the events after
-`?after=<seq>` (or `Last-Event-ID`), and it has no terminal frame: it stays open until the reader leaves.
+`?after=<seq>` (or `Last-Event-ID`), and it has no terminal frame: it stays open until the reader leaves or the harness
+stops. A harness that stops ends the response cleanly at once, with every event there is written, and the reader opens
+another from the last `seq` it has, as after a stream that broke. A turn's stream is not ended: a stopping harness waits for
+the turns whose streams are read, up to its host's shutdown timeout.
 
 A reader is a surface of the person unless it sends `watch=1`, which says it only watches: the front keeps one such
 reader open for every person it has signed in, to learn what they would be told of. A person is **followed** while a
