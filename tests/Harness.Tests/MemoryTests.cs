@@ -281,6 +281,69 @@ public class MemoryTests
         System.Text.Json.JsonSerializer.Serialize(history, AgentContractsJsonContext.Default.ConversationHistory).Should().NotContain("4321");
     }
 
+    // What the model reads of the conversation's messages at its next turn.
+    private static async Task<string> ReadAsync(HarnessFixture fx, string hash, string conversation = "c1")
+    {
+        fx.Scheduler.Enqueue(Steps.Say("Welcome."));
+        await using (var stream = await fx.OpenTurnAsync(hash, messageId: Guid.NewGuid().ToString("N"), prompt: "Thanks a lot.", conversation: conversation))
+            await stream.ReadToEndAsync();
+        return string.Join("\n", fx.Scheduler.Requests.Last().Messages.Select(m => m.Content));
+    }
+
+    [Fact]
+    public async Task Forgetting_an_entry_takes_it_from_beside_every_earlier_message_and_leaves_the_others()
+    {
+        await using var fx = new HarnessFixture();
+        await PutAsync(fx, "gate", new MemoryWrite { Summary = "The garden gate.", Body = "Its code is 4321.\nIt sticks in winter.", Always = false });
+        await PutAsync(fx, "gate-key", new MemoryWrite { Summary = "The gate's spare key.", Body = "With the neighbour, key gate: blue tag.", Always = false });
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        await using (var stream = await fx.OpenTurnAsync(hash, prompt: "How is the gate?"))
+            await stream.ReadToEndAsync();
+        await using (var stream = await fx.OpenTurnAsync(hash, messageId: "m-2", prompt: "Is the garden locked?", conversation: "c2"))
+            await stream.ReadToEndAsync();
+        (await ReadAsync(fx, hash)).Should().Contain("Its code is 4321.").And.Contain("key gate-key: The gate's spare key.");
+
+        using var client = fx.Client();
+        (await client.DeleteAsync(HarnessRoutes.Memory(Una, "gate"))).StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        var read = await ReadAsync(fx, hash);
+        read.Should().NotContain("4321").And.NotContain("The garden gate.").And.NotContain("sticks");
+        read.Should().Contain("with its key.\n- key gate-key: The gate's spare key. (saved Friday 2026-10-09)\n  With the neighbour, key gate: blue tag.\n</system-reminder>");
+        (await ReadAsync(fx, hash, "c2")).Should().NotContain("4321").And.NotContain("Saved entries", "nothing says that an entry stood there");
+    }
+
+    [Fact]
+    public async Task An_entry_forgotten_while_a_turn_runs_leaves_the_turn_it_stood_beside()
+    {
+        await using var fx = new HarnessFixture();
+        await PutAsync(fx, "gate", new MemoryWrite { Summary = "The garden gate.", Body = "Its code is 4321.", Always = false });
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+
+        // The assistant forgets it, asked by the message it stands beside.
+        fx.Scheduler.Enqueue(Steps.Call(("forget", """{"text":"garden gate","quote":"Forget the code of the gate."}""")), Steps.Say("Forgotten."));
+        await using (var stream = await fx.OpenTurnAsync(hash, prompt: "Forget the code of the gate."))
+            await stream.ReadToEndAsync();
+        fx.Scheduler.Requests.First().Messages[^1].Content.Should().Contain("4321");
+        (await ReadAsync(fx, hash)).Should().NotContain("4321");
+
+        // The person forgets it on the page, before the model has answered anything.
+        await PutAsync(fx, "shed", new MemoryWrite { Summary = "The shed.", Body = "Its code is 8765.", Always = false });
+        var forgotten = new TaskCompletionSource();
+        fx.Scheduler.Enqueue(Steps.SayAfter(forgotten.Task, "Fine."));
+        var asked = fx.Scheduler.Requests.Count;
+        await using (var stream = await fx.OpenTurnAsync(hash, messageId: "m-3", prompt: "How is the shed?", conversation: "c3"))
+        {
+            await fx.Scheduler.WaitForRequestsAsync(asked + 1);
+            using var client = fx.Client();
+            (await client.DeleteAsync(HarnessRoutes.Memory(Una, "shed"))).StatusCode.Should().Be(HttpStatusCode.NoContent);
+            forgotten.SetResult();
+            await stream.ReadToEndAsync();
+        }
+
+        fx.Scheduler.Requests.Last().Messages[^1].Content.Should().Contain("8765");
+        (await ReadAsync(fx, hash, "c3")).Should().NotContain("8765");
+    }
+
     // A PNG of one pixel, enough for the upload to take it as a picture.
     private static readonly byte[] Picture =
     [

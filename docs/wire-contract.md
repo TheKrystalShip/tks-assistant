@@ -622,7 +622,7 @@ core profile (§5.1) is the one thing the agents share.
 - **The same thing shared again is not kept twice**: a write whose body and files match an entry's moves that entry
   to the top and answers it, under its own key.
 - **Forgetting erases.** What a forgotten key said leaves the harness's store with its files, and the assistant's
-  results that showed it read that it was forgotten; only that it was forgotten stays.
+  results that showed it read that it was forgotten; where it stood beside a message, it leaves. Only that it was forgotten stays.
 - **The hosted harness keeps no private entry.** A private entry's text and files are sealed by the person's device with
   a key only it holds, and a key the server held would protect nothing from the server, so a write with `private: true`
   is a `400` saying private entries are kept only where the device seals them. No entry this route lists is private, and

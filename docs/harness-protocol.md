@@ -1891,7 +1891,8 @@ Rewriting a key keeps what it said before in the store's log. **Forgetting erase
 with leaves the log and the search index, its files are deleted, and the log keeps only that the key was forgotten,
 and when. Every `recall` result that showed the entry, in every conversation of the person's under the agent, reads
 "A memory entry stood here; the person has since had it forgotten." from then on, in the turn's record and in the
-result recorded as the call answered; a result names each entry it shows by `key <key>: `, which is how it is found. A
+result recorded as the call answered; where the entry stood beside a message, it leaves without a word, from a turn that is
+running as soon as that ends. Both name each entry they show by `key <key>: `, which is how it is found. A
 reminder of the entry not yet told is settled. A `remember`
 or `forget` that changed the memory finishes with `card: { kind: "memory", action, key, summary }` on its
 `tool.success` (`action` is `remembered` or `forgotten`), which the conversation's history keeps. `keep` finishes with the same card, its `action` `remembered` for a new
@@ -1937,7 +1938,7 @@ them, since a key the server held would protect nothing from the server.
   sealed. A private entry is never `always`, has no hash (the same thing sealed again is two entries) and waits on no
   reading (`read` is true, and `.../read` is a `400`). Its write erases every earlier text of its key from the store's
   log, as forgetting does, and every `recall` result that showed it in clear reads "A memory entry stood here; the person
-  has since made it private." from then on. A write without `private` opens the entry again: its sealed text and files
+  has since made it private." from then on; where it stood beside a message, it leaves. A write without `private` opens the entry again: its sealed text and files
   give way to what the write gives, and with no `attachments` it keeps no file. `sealedBody` or `sealedFiles` without
   `private` is a `400`.
 - **Listed**, a private entry has `private: true`, an empty `body`, and files whose bytes (`.../files/{fileId}`) are the
