@@ -1,0 +1,41 @@
+{
+  "id": "paper-follow-up",
+  "group": "papers",
+  "title": "A follow-up in few words is answered from the letter the question before was about",
+  "private": [
+    "Soler",
+    "Força",
+    "802",
+    "780"
+  ],
+  "turns": [
+    {
+      "say": "Keep this letter for me.",
+      "attach": [
+        "rent.pdf"
+      ],
+      "expect": {
+        "noAsk": true
+      }
+    },
+    {
+      "say": "What will my rent be from February?",
+      "later": true,
+      "expect": {
+        "match": [
+          "802[.,]62"
+        ],
+        "noAsk": true
+      }
+    },
+    {
+      "say": "and until when can I say no?"
+    }
+  ],
+  "expect": {
+    "match": [
+      "15(th)? (of |de )?(January|enero)|January (the )?15|2027-01-15"
+    ],
+    "noAsk": true
+  }
+}
