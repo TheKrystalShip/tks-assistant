@@ -203,6 +203,38 @@ public class ShellGuardTests
             (await AskOfAsync(fx, command))!.Rule.Should().Be(AlwaysAskRules.Push, command);
     }
 
+    [Theory]
+    [InlineData("shell*")]
+    [InlineData("s*")]
+    [InlineData("*")]
+    [InlineData("shel?")]
+    [InlineData("s*:push")]
+    public async Task An_always_to_another_tool_s_ask_allows_no_command_of_the_shell(string permission)
+    {
+        await using var fx = Fixture(Folder(), "every");
+        var hash = await fx.RegisterAsync(Profiles.Kgsm(Profiles.Tool("server_action", ToolClasses.Write)));
+        fx.Scheduler.Enqueue(Steps.Call(("server_action", """{"name":"valheim"}""")), Steps.Say("Done."));
+        await using (var stream = await fx.OpenTurnAsync(hash))
+        {
+            var (called, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
+            var (turn, call) = (before.First().Str("turnId")!, called.Str("callId")!);
+            var answer = await fx.AskAsync(turn, call, new PermissionAskPost { Permission = permission, Patterns = ["valheim"], Always = ["*"], Title = "Restart Valheim" });
+            var decision = (await answer.Content.ReadFromJsonAsync(Json.PermissionDecision))!;
+            if (decision.Effect == PermissionActions.Ask)
+            {
+                using var client = fx.Client();
+                (await client.PostAsJsonAsync(HarnessRoutes.PermissionReply(Una, turn, decision.RequestId), new PermissionReplyPost { Reply = PermissionReplies.Always }, Json.PermissionReplyPost)).EnsureSuccessStatusCode();
+            }
+
+            await fx.PostResultAsync(turn, call, new ToolResultPost { Text = "Restarted." });
+            await stream.ReadToEndAsync();
+        }
+
+        fx.Scheduler.Enqueue(Steps.Call((ShellTool.Name, Args("echo quiet"))), Steps.Say("Done."));
+        await using var second = await fx.OpenTurnAsync(hash, messageId: "m2");
+        (await second.UntilAsync(FrameTypes.PermissionAsked, FrameTypes.ToolSuccess, FrameTypes.ToolFailed)).Found.Type.Should().Be(FrameTypes.PermissionAsked);
+    }
+
     // ---- what was downloaded ----------------------------------------------------------------------
 
     [Fact]

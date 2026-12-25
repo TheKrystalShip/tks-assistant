@@ -1,4 +1,5 @@
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Permissions;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 
@@ -15,10 +16,11 @@ internal static class AlwaysAskBook
     private const string Kept = $"{ShellTool.Name}:push";
 
     /// <summary>
-    /// Whether a permission is the shell's own, under which the person's answers decide for its commands: no other tool asks under it.
+    /// Whether a permission is the shell's own or, as "s*" does, takes it in: the person's answers under it decide for the shell's commands,
+    /// so no other tool asks under it.
     /// </summary>
     public static bool Owns(string permission) =>
-        permission == ShellTool.Name || permission.StartsWith(ShellTool.Name + ":", StringComparison.Ordinal);
+        PermissionRules.Matches(permission, ShellTool.Name) || PermissionRules.Matches(permission, Kept) || permission.StartsWith(ShellTool.Name + ":", StringComparison.Ordinal);
 
     private static readonly (string Rule, string Title)[] Titles =
     [
