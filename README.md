@@ -296,7 +296,7 @@ each request whether the request fits and, when it does not, what to drop.
   answer, and the tools are still available.
 - **Prepared ahead.** Unless `PrepareAhead` is off (as for a backend that holds one conversation, which a
   background request would replace), a turn that ends within `PrepareLeadFraction` (a fifth) of the window of its
-  budget has the conversation's next summary written in the background
+  budget has the conversation's next summary written in the background, once while the one held still fits
   (`IConversationCompactor.PrepareAsync`), and the compaction that comes due swaps it in with every turn
   after the folded ones kept verbatim, when they fit `PreparedTailFraction` (two fifths) of the window
   and the conversation still replays the checkpoint the summary was written from; otherwise the summary
