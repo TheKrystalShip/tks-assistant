@@ -13,8 +13,8 @@ namespace TheKrystalShip.Harness.Past;
 /// </summary>
 internal sealed class PastRunner
 {
-    // A conversation that could not be read is tried again after this: at once it would fail the same way, every minute.
-    private static readonly TimeSpan TriedAgainAfter = TimeSpan.FromHours(1);
+    /// <summary>What could not be read is tried again after this: at once it would fail the same way, every minute.</summary>
+    internal static readonly TimeSpan TriedAgainAfter = TimeSpan.FromHours(1);
 
     private readonly PastIndex _index;
     private readonly EmbeddingEngine _engine;

@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Text;
 
+using Microsoft.Extensions.Logging;
+
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Embedding;
 using TheKrystalShip.Harness.Knowledge;
@@ -33,7 +35,8 @@ namespace TheKrystalShip.Harness.Person;
 /// newest message never changes (<c>kgsm-docs/decisions/0152</c>).
 /// </para>
 /// </remarks>
-public sealed class MemoryMatches(IMemoryStore memories, MemorySearch search, EmbeddingEngine engine, AgentKnowledge knowledge)
+public sealed class MemoryMatches(
+    IMemoryStore memories, MemorySearch search, EmbeddingEngine engine, AgentKnowledge knowledge, ILogger<MemoryMatches> logger)
 {
     /// <summary>
     /// The most content words a follow-up holds. Measured on tks-embedding's set of follow-ups (<c>tools/floors/follow-ups.json</c>): a
@@ -47,7 +50,8 @@ public sealed class MemoryMatches(IMemoryStore memories, MemorySearch search, Em
     /// section and no entries when none does. The agent's knowledge follows them under a limit of its own, without the
     /// sections in <paramref name="knowledgeAbove"/>, which stand beside an earlier message, placed by the agent's
     /// <paramref name="cut"/> when it gives one. An agent without <paramref name="memory"/> gets its knowledge alone. A message
-    /// that follows up on <paramref name="before"/> is searched together with it; null: no message is.
+    /// that follows up on <paramref name="before"/> is searched together with it; null: no message is. A search that goes wrong finds
+    /// nothing: the message is answered without it.
     /// </summary>
     public async Task<MemoryMatchResult> ComposeAsync(
         string subject, string plugin, string message, int limit, TimeZoneInfo zone, DateOnly today,
@@ -55,13 +59,30 @@ public sealed class MemoryMatches(IMemoryStore memories, MemorySearch search, Em
         IReadOnlyDictionary<string, DateTimeOffset>? knowledgeAbove = null, ProfileKnowledge? cut = null, bool memory = true,
         EarlierMessage? before = null)
     {
-        var person = memory ? await PersonAsync(subject, plugin, message, before, limit, zone, today, cancellationToken) : MemoryMatchResult.None;
-        var knowledge = await KnowledgeAsync(plugin, message, knowledgeLimit, knowledgeAbove, cut, cancellationToken);
-        if (knowledge.Section is null)
+        var person = memory
+            ? await FoundAsync("saved entries", plugin, () => PersonAsync(subject, plugin, message, before, limit, zone, today, cancellationToken), cancellationToken)
+            : MemoryMatchResult.None;
+        var known = await FoundAsync(
+            "knowledge", plugin, () => KnowledgeAsync(plugin, message, knowledgeLimit, knowledgeAbove, cut, cancellationToken), cancellationToken);
+        if (known.Section is null)
             return person;
         return new MemoryMatchResult(
-            person.Section is null ? knowledge.Section : person.Section + "\n" + knowledge.Section,
-            [.. person.Used, .. knowledge.Used]);
+            person.Section is null ? known.Section : person.Section + "\n" + known.Section,
+            [.. person.Used, .. known.Used]);
+    }
+
+    private async Task<MemoryMatchResult> FoundAsync(
+        string what, string plugin, Func<Task<MemoryMatchResult>> find, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await find();
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "The {What} of {Agent} could not be searched beside a message", what, plugin);
+            return MemoryMatchResult.None;
+        }
     }
 
     /// <summary>The opening of the reminder's section of the agent's knowledge.</summary>

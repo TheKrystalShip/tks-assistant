@@ -55,13 +55,15 @@ internal sealed partial class PastIndex : ITurnIndex
 
     private readonly EmbeddingEngine _engine;
     private readonly PastOptions _options;
+    private readonly TimeProvider _clock;
     private readonly ILogger<PastIndex> _logger;
     private readonly string _connectionString;
 
-    public PastIndex(EmbeddingEngine engine, HarnessState state, IOptions<HarnessOptions> options, ILogger<PastIndex> logger)
+    public PastIndex(EmbeddingEngine engine, HarnessState state, IOptions<HarnessOptions> options, TimeProvider clock, ILogger<PastIndex> logger)
     {
         _engine = engine;
         _options = options.Value.PastConversations;
+        _clock = clock;
         _logger = logger;
         _connectionString = new SqliteConnectionStringBuilder { DataSource = state.DatabasePath, DefaultTimeout = 15 }.ToString();
 
@@ -192,12 +194,19 @@ internal sealed partial class PastIndex : ITurnIndex
     {
         if (ConversationKeys.Split(conversationId) is not { } named)
             return;
-        // A message that brings the conversation back has it read again, without what was kept out of it.
-        Unread(connection, plugin, conversationId);
-        var gone = SqliteConversationStore.EndedAfter(connection, plugin, conversationId, 0);
-        Owe(connection, plugin, named.Subject, gone);
-        CutShown(connection, plugin, ConversationKeys.PrefixOf(named.Subject), gone);
-        Settle(connection, transaction, plugin, named.Subject);
+        // Each alone, so that what goes wrong with one leaves the rest done: what is owed is written down before anything is cut or cleared.
+        IReadOnlyList<long> gone = [];
+        Guarded(connection, plugin, conversationId, "What a deleted conversation said could not be written down to leave the search of past conversations", () =>
+        {
+            // A message that brings the conversation back has it read again, without what was kept out of it.
+            Unread(connection, plugin, conversationId);
+            gone = SqliteConversationStore.EndedAfter(connection, plugin, conversationId, 0);
+            Owe(connection, plugin, named.Subject, gone);
+        });
+        Guarded(connection, plugin, conversationId, "What others were shown of a deleted conversation could not be cut from them",
+            () => CutShown(connection, plugin, ConversationKeys.PrefixOf(named.Subject), gone));
+        Guarded(connection, plugin, conversationId, "What a deleted conversation said could not be cleared from the search of past conversations yet",
+            () => Settle(connection, transaction, plugin, named.Subject));
     }
 
     /// <summary>Everything of the person's under the agent leaves: the caller erases what this keeps beside the index.</summary>

@@ -163,12 +163,12 @@ internal sealed partial class PastSearch(
     /// <summary>The turns said before and after <paramref name="id"/> in its conversation, and itself, oldest first; none when it may not be read.</summary>
     internal IReadOnlyList<SaidTurn> Around(PastScope scope, long id) => index.Around(scope.Plugin, scope.Subject, id);
 
-    /// <summary>What a result may hold, in characters.</summary>
+    /// <summary>What the excerpts of a result may hold, in tokens (<see cref="TokenEstimate"/>).</summary>
     internal async Task<int> BudgetAsync(CancellationToken cancellationToken)
     {
-        // The share recall has, by the same estimate of a token's characters and the same window before the server told one.
+        // The share recall has, and the same window before the server told one.
         var known = await window.GetAsync(cancellationToken);
-        return (int)((known > 0 ? known : 4096) * options.Value.RecallShare * 3.5);
+        return (int)((known > 0 ? known : 4096) * options.Value.RecallShare);
     }
 
     /// <summary>The past turns <paramref name="found"/> names, as a surface shows them.</summary>

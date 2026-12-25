@@ -122,17 +122,19 @@ internal sealed class PastTurns(
                     : $"Nothing said in past conversations answers \"{query}\". Say that you do not find it.");
 
         var budget = await search.BudgetAsync(cancellationToken);
+        PastExcerpt Excerpt(SaidTurn turn) => Within(PastSearch.ExcerptOf(turn, scope.Zone), budget);
         var listed = new List<SaidTurn>();
+        var left = budget;
         foreach (var turn in turns)
         {
             // The best come first here and stand in the order of time in the result, so what does not fit is the least of them.
-            budget -= PastQuotes.Of(PastSearch.ExcerptOf(turn, scope.Zone), scope.Person).Length;
-            if (listed.Count > 0 && budget < 0)
+            left -= Size(Excerpt(turn));
+            if (listed.Count > 0 && left < 0)
                 break;
             listed.Add(turn);
         }
 
-        return Quote(listed, t => PastSearch.ExcerptOf(t, scope.Zone));
+        return Quote(listed, Excerpt);
     }
 
     // The turn whole and, while they fit, the turns next to it, first the one before.
@@ -144,8 +146,8 @@ internal sealed class PastTurns(
             return ToolOutput.Failure("No past conversation has that turn. Search with a query, and give the number of a turn it lists.");
 
         var budget = await search.BudgetAsync(cancellationToken);
-        PastExcerpt Whole(SaidTurn turn) => new(turn.Id, TimeZoneInfo.ConvertTime(turn.At, scope.Zone), PastSearch.Cut(turn.Said, budget / 2), PastSearch.Cut(turn.Reply, budget / 2));
-        int Size(int i) => PastQuotes.Of(Whole(turns[i]), scope.Person).Length;
+        PastExcerpt Whole(SaidTurn turn) => Within(new(turn.Id, TimeZoneInfo.ConvertTime(turn.At, scope.Zone), turn.Said, turn.Reply), budget);
+        int Size(int i) => this.Size(Whole(turns[i]));
         var (first, last) = (at, at);
         var left = budget - Size(at);
         for (var (before, after) = (true, true); before || after;)
@@ -158,6 +160,13 @@ internal sealed class PastTurns(
 
         return Quote([.. turns.Skip(first).Take(last - first + 1)], Whole);
     }
+
+    // What either said, cut to its half of a result: one turn never takes more than a result may hold.
+    private static PastExcerpt Within(PastExcerpt turn, int budget) => turn with { Said = Half(turn.Said, budget), Reply = Half(turn.Reply, budget) };
+
+    private static string Half(string text, int budget) => PastSearch.Cut(text, TokenEstimate.CharactersWithin(text, budget / 2));
+
+    private int Size(PastExcerpt turn) => TokenEstimate.Of(PastQuotes.Of(turn, scope.Person));
 
     private ToolOutput Quote(IReadOnlyList<SaidTurn> turns, Func<SaidTurn, PastExcerpt> excerpt)
     {

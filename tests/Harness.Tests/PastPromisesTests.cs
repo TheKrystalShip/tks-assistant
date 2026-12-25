@@ -1556,7 +1556,7 @@ public class PastPromisesTests
 
         // A harness that ends before the second piece: nothing follows what its index leaves owed.
         var stopped = new PastIndex(w.Engine, w.Fx.Services.GetRequiredService<HarnessState>(),
-            w.Fx.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<HarnessOptions>>(), NullLogger<PastIndex>.Instance);
+            w.Fx.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<HarnessOptions>>(), w.Fx.Clock, NullLogger<PastIndex>.Instance);
         new HoldingsStore(w.Fx.Services.GetRequiredService<HarnessState>(), w.Fx.Services.GetRequiredService<MemoryIndex>(), stopped).EraseConversations(Kgsm, Una, ["long"]);
         w.Rows("SELECT record_id FROM past_owed").Should().NotBeEmpty("a piece is a hundred turns at the most");
         (await w.FoundAsync("quokka")).Should().BeEmpty();
@@ -1632,5 +1632,86 @@ public class PastPromisesTests
         var final = (await stream.ReadToEndAsync()).Single(f => f.Type == FrameTypes.TurnFinal);
 
         final.Data.GetProperty("past").EnumerateArray().Select(p => p.GetProperty("conversationId").GetString()).Should().BeEquivalentTo("a", "b");
+    }
+
+    // Which of the talk before a save leaves with the line: what is found of it afterwards, and what is not.
+    [Theory]
+    // A name the message left out, whose other talk says nothing of the line: nothing else leaves.
+    [InlineData("Remember that she loves tulips.", "His sister Marta loves tulips.", "Marta starts at the harbour in June.|Marta wants the bikes serviced.|What is for dinner?", "")]
+    // A name asked for by a word for it: the nearest turn that said it, and no other that holds it.
+    [InlineData("Remember her name.", "Her name is Marta.", "Hello, this is Marta speaking.|My daughter's name is Marta.|What is for dinner?", "My daughter's|dinner")]
+    [InlineData("Remember the plumber.", "The plumber is Ramon Vidal.", "The plumber for the boiler is Ramon Vidal.|Ramon Vidal called again.|What is for dinner?", "The plumber for")]
+    // A small figure alone marks nothing, and with another word of the line the turn that said both.
+    [InlineData("I have two cats, remember that.", "Has 2 cats.", "Step 2 is to open the valve.|He charged 2 hours.|What is for dinner?", "")]
+    [InlineData("Remember my shoe size.", "The shoe size is 42.", "I take a size 42.|The bus is number 42.|What is for dinner?", "I take")]
+    // A code, or a longer figure, marks every turn that holds it.
+    [InlineData("Remember the gate code.", "The gate code is 4417.", "It is 4417.|What is for dinner?|Is 4417 still right?|Soup, then.", "It is 4417|Is 4417|Soup")]
+    public async Task What_was_said_before_a_save_leaves_with_the_line_when_it_said_what_the_message_lacks(string message, string line, string before, string leaves)
+    {
+        await using var w = await new World().ReadyAsync();
+        var said = before.Split('|');
+        foreach (var earlier in said)
+            await w.SayAsync("a", earlier, "All right.");
+        await w.SayAsync("a", message, "Saved.", before: [Steps.Call(("remember", $$"""{"text":"{{line}}"}"""))]);
+        await w.ForgetAsync((await w.MemoriesAsync()).Memories.Single().Key);
+        await w.Runner.SettledAsync();
+        await w.EmbedAsync();
+
+        var found = await w.FoundAsync();
+
+        said.Where(t => !found.Contains(t, StringComparison.Ordinal)).Should()
+            .Equal(said.Where(t => leaves.Split('|', StringSplitOptions.RemoveEmptyEntries).Any(l => t.Contains(l, StringComparison.Ordinal))));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_conversation_is_deleted_though_the_search_of_it_is_broken(bool erases)
+    {
+        await using var w = await new World(new() { ["Assistant:Agents:kgsm:EraseDeleted"] = erases ? "true" : "false" }).ReadyAsync();
+        await w.SayAsync("a", $"The gate code is {Secret}.", "Noted.");
+        w.Sql("DROP TABLE past_owed");
+
+        await w.DeleteAsync("a");
+
+        (await w.Harness.ListConversationsAsync(Kgsm, Una, false, CancellationToken.None)).Value!.Conversations.Should().BeEmpty();
+        (await w.FoundAsync()).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_turn_that_cannot_be_read_holds_up_no_other_that_is_to_leave_and_is_tried_again()
+    {
+        await using var w = await new World().ReadyAsync();
+        await w.SayAsync("a", $"The gate code is {Secret}.", "Noted.");
+        var broken = await w.SayAsync("a", "The gardener comes on Mondays.", "Good to know.");
+        await w.SayAsync("a", "The quokka is fed at noon.", "Noted.");
+        w.Sql($"UPDATE conversation_entries SET payload = json_set(payload, '$.tools', 5) WHERE id = {broken}");
+
+        await w.DeleteAsync("a");
+        await w.Runner.SettledAsync();
+
+        w.Rows("SELECT record_id FROM past_owed").Should().Equal($"{broken}");
+        w.Rows("SELECT item_key FROM emb_items WHERE kind = 'turn'").Should().Equal($"{broken}");
+
+        w.Sql($"UPDATE conversation_entries SET payload = json_set(payload, '$.tools', json('[]')) WHERE id = {broken}");
+        await w.ReadStoredAsync();
+        await w.Runner.SettledAsync();
+        w.Rows("SELECT record_id FROM past_owed").Should().Equal([$"{broken}"], "it is not tried again at once");
+        w.Fx.Clock.Advance(TimeSpan.FromHours(1));
+        await w.ReadStoredAsync();
+        await w.Runner.SettledAsync();
+        w.Rows("SELECT record_id FROM past_owed").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_message_is_answered_though_the_memory_cannot_be_searched_beside_it()
+    {
+        await using var w = await new World(memoryBeside: true).ReadyAsync();
+        await w.PutAsync("gate", new MemoryWrite { Summary = "The gate code.", Body = $"It is {Secret}.", Always = false });
+        w.Sql("DROP TABLE emb_item_words");
+
+        await w.SayAsync("a", "What is the gate code?", "I do not find it.");
+
+        w.LastRead.Should().NotContain(Secret);
     }
 }

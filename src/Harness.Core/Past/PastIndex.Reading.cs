@@ -1,7 +1,9 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging;
 
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Embedding;
@@ -20,6 +22,9 @@ internal sealed partial class PastIndex
     // What a piece holds the database for, and the fewest and the most turns it does whatever they take.
     private static readonly TimeSpan PieceTime = TimeSpan.FromMilliseconds(100);
     private const int LeastTurns = 4, MostTurns = 100;
+
+    // What is owed and could not be brought to what may be found, since when: it is passed over for a while.
+    private readonly ConcurrentDictionary<(string Plugin, string Subject, long Id), DateTimeOffset> _unsettled = [];
 
     /// <summary>Raised in a transaction that leaves words owed; <see cref="SettlePiece"/> takes them once it is through.</summary>
     public event Action? Owes;
@@ -236,37 +241,61 @@ internal sealed partial class PastIndex
     private bool SettleSome(SqliteConnection connection, SqliteTransaction transaction, string? plugin, string? subject)
     {
         var clock = Stopwatch.StartNew();
+        var now = _clock.GetUtcNow();
+        foreach (var (failed, at) in _unsettled)
+            if (now - at >= PastRunner.TriedAgainAfter)
+                _unsettled.TryRemove(failed, out _);
         var owed = new List<(string Plugin, string Subject, long Id)>();
         using (var read = Command(connection,
-            $"SELECT plugin, subject, record_id FROM past_owed WHERE ($plugin IS NULL OR plugin = $plugin AND subject = $subject) ORDER BY record_id DESC LIMIT {MostTurns}",
+            $"SELECT plugin, subject, record_id FROM past_owed WHERE ($plugin IS NULL OR plugin = $plugin AND subject = $subject) ORDER BY record_id DESC LIMIT {MostTurns + _unsettled.Count}",
             ("$plugin", plugin), ("$subject", subject)))
         using (var reader = read.ExecuteReader())
             while (reader.Read())
-                owed.Add((reader.GetString(0), reader.GetString(1), reader.GetInt64(2)));
+                if ((reader.GetString(0), reader.GetString(1), reader.GetInt64(2)) is var one && !_unsettled.ContainsKey(one))
+                    owed.Add(one);
 
         var views = new Dictionary<(string, string), View>();
         var done = 0;
-        foreach (var (its, person, id) in owed)
+        foreach (var one in owed)
         {
             if (done >= LeastTurns && clock.Elapsed >= PieceTime)
                 return true;
             done++;
-            Run(connection, "DELETE FROM past_owed WHERE plugin = $plugin AND subject = $subject AND record_id = $id", ("$plugin", its), ("$subject", person), ("$id", id));
-            if (SqliteConversationStore.TurnsNamed(connection, its, [id]) is [var turn] && turn.Turn.ConversationId is var conversation)
+            // One that cannot be brought there stays owed, and holds up none of the others.
+            Run(connection, "SAVEPOINT past_owing");
+            try
             {
-                if (!views.TryGetValue((its, conversation), out var view))
-                    views[(its, conversation)] = view = ViewOf(connection, its, conversation);
-                if (id <= view.Through && MayEnter(connection, view, turn))
-                {
-                    Write(connection, transaction, view, turn);
-                    continue;
-                }
+                SettleOne(connection, transaction, one, views);
+                Run(connection, "RELEASE past_owing");
             }
-
-            _engine.ForgetItem(connection, transaction, ItemKinds.ConversationTurn, new ItemOwner(person, its), KeyOf(id));
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                Run(connection, "ROLLBACK TO past_owing; RELEASE past_owing");
+                _unsettled[one] = now;
+                _logger.LogWarning(ex, "A turn of {Agent} that left the search of past conversations could not be cleared from it yet", one.Plugin);
+            }
         }
 
-        return owed.Count == MostTurns;
+        return owed.Count >= MostTurns;
+    }
+
+    private void SettleOne(
+        SqliteConnection connection, SqliteTransaction transaction, (string Plugin, string Subject, long Id) owed, Dictionary<(string, string), View> views)
+    {
+        var (its, person, id) = owed;
+        Run(connection, "DELETE FROM past_owed WHERE plugin = $plugin AND subject = $subject AND record_id = $id", ("$plugin", its), ("$subject", person), ("$id", id));
+        if (SqliteConversationStore.TurnsNamed(connection, its, [id]) is [var turn] && turn.Turn.ConversationId is var conversation)
+        {
+            if (!views.TryGetValue((its, conversation), out var view))
+                views[(its, conversation)] = view = ViewOf(connection, its, conversation);
+            if (id <= view.Through && MayEnter(connection, view, turn))
+            {
+                Write(connection, transaction, view, turn);
+                return;
+            }
+        }
+
+        _engine.ForgetItem(connection, transaction, ItemKinds.ConversationTurn, new ItemOwner(person, its), KeyOf(id));
     }
 
     // ---- what is read -----------------------------------------------------------------------------
