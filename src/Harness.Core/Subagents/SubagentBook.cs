@@ -340,39 +340,46 @@ internal sealed class SubagentBook
             told.AddRange(entry.Turn.Steers?.Select(s => s.Text.Trim()).Where(t => t.Length > 0) ?? []);
         }
 
-        var outcome = turn.Outcome;
-        var (state, wire, body) = outcome switch
+        var limit = turn.Outcome == TurnEndOutcomes.Ok ? turn.Limit : null;
+        // What the parent reads of the end, what the sub-agent wrote, and why it failed.
+        var (state, wire, text, reason) = turn.Outcome switch
         {
-            TurnEndOutcomes.Ok => (SubagentReportStates.Completed, "completed",
-                string.IsNullOrWhiteSpace(turn.FinalText) ? SubagentTools.NoText : turn.FinalText),
-            TurnEndOutcomes.Cancelled => (SubagentReportStates.Stopped, "cancelled",
-                string.IsNullOrWhiteSpace(turn.FinalText) ? "Subagent cancelled" : turn.FinalText),
-            _ => (SubagentReportStates.Failed, "error", string.IsNullOrWhiteSpace(turn.FailedWith) ? "Subagent failed" : turn.FailedWith),
+            TurnEndOutcomes.Ok => (
+                limit is null ? SubagentReportStates.Completed : SubagentReportStates.Partial,
+                limit is null ? "completed" : "partial",
+                string.IsNullOrWhiteSpace(turn.FinalText) ? SubagentTools.NoText : turn.FinalText, (string?)null),
+            TurnEndOutcomes.Cancelled => (SubagentReportStates.Stopped, "cancelled", "Subagent cancelled", null),
+            _ => (SubagentReportStates.Failed, "error", WrittenIn(turn, history),
+                string.IsNullOrWhiteSpace(turn.FailedWith) ? "Subagent failed" : turn.FailedWith),
         };
 
         var withParent = state == SubagentReportStates.Stopped && _stoppedWithParent.TryRemove(spec.ChildKey, out _);
         var now = _clock.GetUtcNow();
         await _store.RecordSubagentReportAsync(
             plugin, spec.ChildKey,
-            new SubagentReport(state, now, through, state == SubagentReportStates.Failed ? body : null, !withParent),
+            new SubagentReport(state, now, through, reason, !withParent, limit),
             CancellationToken.None);
 
         if (!withParent)
         {
-            var text = new StringBuilder();
+            var body = new StringBuilder();
+            if (limit is not null)
+                body.Append(SubagentTools.PartOfTheWork(limit)).Append("\n\n");
             if (told.Count > 0)
             {
-                text.Append("The person wrote to this subagent since its last report:\n");
+                body.Append("The person wrote to this subagent since its last report:\n");
                 foreach (var wrote in told)
-                    text.Append("- ").Append(wrote.ReplaceLineEndings(" ")).Append('\n');
-                text.Append('\n');
+                    body.Append("- ").Append(wrote.ReplaceLineEndings(" ")).Append('\n');
+                body.Append('\n');
             }
 
-            text.Append(body);
+            body.Append(reason is null ? text
+                : text is null ? reason
+                : $"{reason}\n\n{SubagentTools.WrittenBefore}\n{text}");
             var parentId = ConversationKeys.IdOf(spec.Subject, link.ParentKey);
             _turns.HoldInput(
                 plugin, spec.Subject, spec.DisplayName, spec.Zone, parentId, $"report_{childId}_{now.ToUnixTimeMilliseconds()}",
-                SubagentTools.Report(childId, wire, spec.Description, text.ToString()),
+                SubagentTools.Report(childId, wire, spec.Description, body.ToString()),
                 SourceShapes.Of(
                     InputSources.SubagentReport,
                     new SourceReport
@@ -380,8 +387,9 @@ internal sealed class SubagentBook
                         Id = childId,
                         Title = spec.Description,
                         State = StateOf(state),
-                        Text = state == SubagentReportStates.Failed ? null : body,
-                        Reason = state == SubagentReportStates.Failed ? body : null,
+                        Limit = limit,
+                        Text = text,
+                        Reason = reason,
                         Told = told.Count > 0 ? told : null,
                     },
                     spec.Attended),
@@ -390,6 +398,14 @@ internal sealed class SubagentBook
 
         await PublishAsync(plugin, spec.Subject, link.ParentKey, CancellationToken.None);
     }
+
+    // What the turn had written when it failed, as its record holds it; null when it wrote nothing or left no record.
+    private static string? WrittenIn(HarnessTurn turn, IReadOnlyList<ConversationEntry> history) =>
+        history.LastOrDefault(e => e.Turn is not null)?.Turn is { } last
+        && (turn.Request.Resume || last.MessageId == turn.Request.MessageId)
+        && !string.IsNullOrWhiteSpace(last.Final)
+            ? last.Final
+            : null;
 
     // ---- stopping -----------------------------------------------------------------------------
 

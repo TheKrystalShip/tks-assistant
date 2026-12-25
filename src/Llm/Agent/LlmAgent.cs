@@ -158,6 +158,8 @@ public class LlmAgent : ILlmAgent
         var freeRounds = 0;
         // Set by a round holding a result that closes the turn: the next request is sent with tools disabled.
         var closeNext = false;
+        // Which limit the turn has met: the guard's, once it closed a round, until a later round of calls goes unclosed.
+        string? metLimit = null;
         // A summary that could not be written is not tried again by the next round of this turn; an
         // overflow still tries it.
         var summaryFailed = false;
@@ -493,6 +495,7 @@ public class LlmAgent : ILlmAgent
                     Publish(turn, working, tools, turnStart, measured);
 
                     closeNext = closedByGuard || outputs.Any(o => o.Closes);
+                    metLimit = closedByGuard ? TurnLimits.LoopGuard : null;
 
                     // A round of nothing but repeats the tools did nothing for spends no step, a few times a turn.
                     if (turn.Steps is not null && outputs.All(o => o.Repeat) && freeRounds < MaxFreeRounds)
@@ -527,7 +530,7 @@ public class LlmAgent : ILlmAgent
                         var haltTurnId = await PersistTurnAsync(
                             turn, log, startedAt, trajectory, iterationsRun, TurnOutcome.CapHit, haltReply, usage, null, thinking.ToString());
                         recorded = true;
-                        yield return AgentEvent.Final(haltReply, usage, haltTurnId, TurnOutcome.CapHit);
+                        yield return AgentEvent.Final(haltReply, usage, haltTurnId, TurnOutcome.CapHit, TurnLimits.LoopGuard);
                         yield break;
                     }
 
@@ -655,7 +658,7 @@ public class LlmAgent : ILlmAgent
                     var emptyTurnId = await PersistTurnAsync(turn, log, startedAt, trajectory, iterationsRun, TurnOutcome.Empty, emptyReply, usage, null, thinking.ToString());
                     recorded = true;
                     yield return AgentEvent.Token(emptyReply);
-                    yield return AgentEvent.Final(emptyReply, usage, emptyTurnId, TurnOutcome.Empty);
+                    yield return AgentEvent.Final(emptyReply, usage, emptyTurnId, TurnOutcome.Empty, metLimit);
                     yield break;
                 }
 
@@ -683,7 +686,7 @@ public class LlmAgent : ILlmAgent
                 // A conversation near its budget has its next summary written while it is idle.
                 if (!turn.Ephemeral)
                     _ = _fitter.PrepareAheadAsync(turn.Plugin, turn.ConversationId, turn.PromptFamily ?? IBackendScheduler.DefaultFamily, usage);
-                yield return AgentEvent.Final(text, usage, turnId);
+                yield return AgentEvent.Final(text, usage, turnId, limit: metLimit);
                 yield break;
             }
 
@@ -693,7 +696,7 @@ public class LlmAgent : ILlmAgent
             {
                 var keptTurnId = await PersistTurnAsync(turn, log, startedAt, trajectory, iterationsRun, TurnOutcome.CapHit, kept, null, null, thinking.ToString());
                 recorded = true;
-                yield return AgentEvent.Final(kept, null, keptTurnId, TurnOutcome.CapHit);
+                yield return AgentEvent.Final(kept, null, keptTurnId, TurnOutcome.CapHit, TurnLimits.Steps);
                 yield break;
             }
 
@@ -752,7 +755,7 @@ public class LlmAgent : ILlmAgent
 
             var cappedTurnId = await PersistTurnAsync(turn, log, startedAt, trajectory, iterationsRun, TurnOutcome.CapHit, cappedText, closing.Usage, null, thinking.ToString());
             recorded = true;
-            yield return AgentEvent.Final(cappedText, closing.Usage, cappedTurnId, TurnOutcome.CapHit);
+            yield return AgentEvent.Final(cappedText, closing.Usage, cappedTurnId, TurnOutcome.CapHit, TurnLimits.Steps);
         }
         finally
         {

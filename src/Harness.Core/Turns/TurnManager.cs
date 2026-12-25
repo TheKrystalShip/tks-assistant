@@ -1481,7 +1481,10 @@ internal sealed class TurnManager : IDisposable
                 stoppedBy.Message = HookText.BrokenFor(fault with { Title = stoppedBy.Hook?.Title ?? fault.Title });
             }
             else if (frame is TurnFinalFrame)
+            {
+                turn.Limit = agentEvent.Limit;
                 _hooks?.Worked(turn.Plugin);
+            }
 
             if (frame is StepEndedFrame step)
             {

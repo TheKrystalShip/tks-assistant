@@ -1183,9 +1183,12 @@ set to the prompt on a follow-up. A call that is refused is a failed call whose 
   parent's, and a call of one in a child is a failed call whose text says the child may not.
 - **A report** is held in the parent's inbox, queued, each time the child goes idle (no turn of it runs or waits and its
   inbox is empty): the turn ended, failed or was stopped. Its text is OpenCode's
-  `<background-result kind="subagent" sessionID="..." state="completed|error|cancelled" description="...">` message holding
-  the child's whole last answer, uncut, or OpenCode's `Subagent completed without a text response.`,
-  `Subagent failed` or `Subagent cancelled` when it has none; when the person wrote to the child since its last report, the
+  `<background-result kind="subagent" sessionID="..." state="completed|partial|error|cancelled" description="...">` message
+  holding the child's whole last answer, uncut, or OpenCode's `Subagent completed without a text response.` or
+  `Subagent cancelled` when it has none. A run that a limit ended (§6.3) is `partial`: the text opens by saying that it is part
+  of the work, which limit ended it, the step limit or the loop guard, and that a follow-up with the same `sessionID` goes on
+  with the work. A run that failed or was interrupted is `error`: the reason, then what the child had written by then. When
+  the person wrote to the child since its last report, the
   text opens with those messages. Its source is
   `{ kind: "subagent-report", title: <description>, attended?, reports: [{ id, title, state, limit?, text?, reason?, told? }] }`,
   a list for one report as for many: `id` is the child's conversation id, `title` its description, `state` one of the states a
@@ -1389,6 +1392,9 @@ the turn.
   tool result at that share of the steps ends with `LlmAgent:BudgetWarningNote`, once a turn. A round whose every
   call repeated one the conversation already holds, which the tool answered without doing anything (`skill` of
   a skill already loaded), is not counted, twice a turn at most.
+- **A sub-agent's parent is told of either** (§5.10): the turn's end carries which limit it met inside the harness, whatever
+  its `outcome`, so a turn a surface follows, which the guard closes and the model then answers as `ok`, is reported as part
+  of the work too.
 - **A step cut off at its token limit.** A step that stops on `finish_reason: length` stands as written and
   is followed by `LlmAgent:OutputLimitNote`; the reply is the text of every such step and the one that
   finished. A third in a row fails the turn (`LlmAgent:OutputLimitContinuations`, 2).
