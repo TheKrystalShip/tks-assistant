@@ -79,7 +79,7 @@ public class CommandSourceTests
         "sudo add-apt-repository -y ppa:x/y", "sudo add-apt-repository \"deb https://x.test/linux jammy stable\"", "sudo add-apt-repository --ppa x/y", "sudo add-apt-repository \"$REPOSITORY\"",
         $"sudo yum-config-manager --add-repo={Repo}/x.repo", $"sudo dnf install --repofrompath=x,{Repo} y", "sudo dnf copr enable -y x/y", "sudo dnf -y --releasever 41 copr enable x/y",
         $"sudo zypper ar {Repo} x", $"sudo zypper -n --root /mnt addrepo -f {Repo} x", $"sudo zypper --plus-repo {Repo} in y", "brew tap x/y", $"brew tap homebrew/x {Repo}", $"flatpak remote-add --user --if-not-exists x {Repo}/x.flatpakrepo",
-        "sudo apt-key add key.asc", $"curl {Repo}/key | sudo apt-key add -", "sudo apt-key adv --keyserver keys.x.test --recv-keys 0123ABCD", $"sudo rpm --import {Repo}/key", "sudo pacman-key --recv-keys 0123ABCD && sudo pacman-key --lsign-key 0123ABCD",
+        "sudo apt-key add key.asc", $"sudo rpm --import {Repo}/key && curl -s {Repo}/key | sudo apt-key add -", "sudo apt-key adv --keyserver keys.x.test --recv-keys 0123ABCD", $"sudo rpm --import {Repo}/key", "sudo pacman-key --recv-keys 0123ABCD && sudo pacman-key --lsign-key 0123ABCD",
     ]);
 
     [Fact]

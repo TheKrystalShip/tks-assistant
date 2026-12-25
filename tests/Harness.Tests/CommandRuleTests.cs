@@ -353,7 +353,6 @@ public class CommandRuleTests
     [InlineData("curl -LO https://x.test/x.rpm && rpm -qip x.rpm && rpm -K x.rpm && rpm -i --test x.rpm && dnf install --downloadonly ./x.rpm")]
     [InlineData("curl -LO https://x.test/x.pkg.tar.zst && pacman -Up x.pkg.tar.zst && pacman -Qip x.pkg.tar.zst")]
     [InlineData("curl -LO https://x.test/x.tgz && tar xzf x.tgz && sudo dpkg -i x/x.deb")]
-    [InlineData("sudo rpm --import https://x.test/key.asc && curl -s https://x.test/key.asc | sudo apt-key add -")]
     [InlineData("curl -LO https://x.test/x.deb && apt install --help && dpkg -R debs")]
     public void Installing_a_package_that_was_there_or_from_a_repository_does_not(string command) => Met(command).Should().BeEmpty();
 
