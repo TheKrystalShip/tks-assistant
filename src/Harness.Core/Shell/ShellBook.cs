@@ -42,6 +42,10 @@ internal sealed partial class ShellBook : IDisposable
         public ShellRecord Record { get; } = record;
         public ShellProcess Process { get; } = process;
         public bool Background { get; set; }
+
+        /// <summary>The marks that stood in the project's files before the command ran.</summary>
+        public IReadOnlyList<MarkedLine> Marked { get; init; } = [];
+
         public volatile bool Quiet;
     }
 
@@ -173,7 +177,7 @@ internal sealed partial class ShellBook : IDisposable
                         id, scope.Plugin, scope.Subject, scope.DisplayName, scope.ConversationId, scope.ProfileHash, scope.Zone, scope.Attended,
                         command, _clock.GetUtcNow()),
                     ShellProcess.Start(id, command, directory, Path.Combine(FolderOf(scope), id + ".log"), timeout, _options.MaxOutputBytes,
-                        _secrets.VariablesFor(command, directory), _secrets));
+                        _secrets.VariablesFor(command, directory), _secrets)) { Marked = marked };
             }
             catch (Exception ex)
             {
@@ -229,8 +233,6 @@ internal sealed partial class ShellBook : IDisposable
         var (end, code) = await ended;
         var state = running.Process.TakeState();
         var result = ResultOf(running, end, code, state?.Pipe);
-        if (_secrets.Marked.Except(marked).ToList() is { Count: > 0 } written)
-            result = result with { Text = $"{result.Text}\n{ShellTool.Marked(written)}" };
         var now = state?.Directory ?? directory;
         if (now != directory || gone is not null)
         {
@@ -413,9 +415,13 @@ internal sealed partial class ShellBook : IDisposable
             ShellEnd.Stopped => $"Stopped after {time}. Anything it did before that remains.",
             _ => ShellExit.Line(running.Record.Command, code, pipe),
         };
+        // What is shown is read with the project's files as they are now, and so are the marks in them.
+        var text = $"{Shown(running.Process.Output)}\n{how}";
+        if (_secrets.Marked.Except(running.Marked).ToList() is { Count: > 0 } written)
+            text += "\n" + ShellTool.Marked(written);
         return new ToolResultPost
         {
-            Text = $"{Shown(running.Process.Output)}\n{how}",
+            Text = text,
             Outcome = end == ShellEnd.Exited ? $"exit {code}, {ran}" : $"stopped after {ran}",
         };
     }

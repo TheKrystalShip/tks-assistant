@@ -337,7 +337,7 @@ public class AlwaysAskTests
     {
         await using var fx = WithScript("listed");
         var project = fx.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<HarnessOptions>>().Value.Shell.WorkingDirectory;
-        await File.WriteAllTextAsync(Path.Combine(project, ".env"), "TARGET=/etc/invented-folder\n");
+        await File.WriteAllTextAsync(Path.Combine(project, ".env"), "TARGET=/etc/invented-folder-7\n");
 
         (await AskOfAsync(fx, "rm -rf \"$TARGET\""))!.Title.Should().Be("Delete [secret TARGET]");
     }

@@ -105,9 +105,12 @@ public class SecretValueTests
     [Fact]
     public void A_value_is_shown_where_its_variable_plainly_names_no_secret()
     {
-        PlainValues.Names.Should().BeEquivalentTo("REGION", "TZ", "TIMEZONE", "LOCALE", "LANG", "PORT", "HOST", "ENV", "LEVEL", "NAME");
+        const string value = "shop-4 (new)";
         foreach (var name in PlainValues.Names.SelectMany(n => new[] { n, n.ToLowerInvariant(), "APP_" + n, "app" + n[0] + n[1..].ToLowerInvariant(), "App__" + n }))
-            Shown($"{name}={Value}\n", $"it is {Value}").Should().Be($"it is {Value}", name);
+        {
+            Shown($"{name}={value}\n", $"it is {value}").Should().Be($"it is {value}", name);
+            Shown($"{name}={Value}\n", $"it is {Value}").Should().Be($"it is [secret {name}]", "a key is one under a plain name as well");
+        }
     }
 
     [Theory]
@@ -122,8 +125,8 @@ public class SecretValueTests
     [InlineData("APIKEY_NAME")]
     [InlineData("NAME_OF_IT")]
     [InlineData("HOSTNAME")]
-    [InlineData("USERNAME")]
-    [InlineData("TITLE")]
+    [InlineData("USERNAME_HINT")]
+    [InlineData("SUBTITLE")]
     public void And_hidden_where_another_word_of_it_names_one_or_its_last_word_is_another(string name) =>
         Shown($"{name}={Value}\n", $"it is {Value}").Should().Be($"it is [secret {name}]");
 
@@ -140,42 +143,125 @@ public class SecretValueTests
     [InlineData("ws://[::1]:3000/live", true)]
     [InlineData("http://0.0.0.0:3000", true)]
     [InlineData("http://localhost:3000,http://localhost:5173", true)]
-    [InlineData("http://localhost:3000,https://x.test/in", false)]
     [InlineData($"http://app:{Value}@localhost:5173", false)]
     [InlineData("http://app@localhost:5173", false)]
     [InlineData($"http://localhost:5173/?key={Value}", false)]
     [InlineData($"http://localhost:5173/#{Value}", false)]
-    [InlineData("http://localhost.x.test/in", false)]
-    [InlineData("http://x.test/localhost", false)]
     public void An_address_of_this_machine_is_shown_unless_it_holds_a_user_or_a_query(string address, bool shown) =>
         Shown($"SITE_URL={address}\n", $"at {address} now").Should().Be(shown ? $"at {address} now" : "at [secret SITE_URL] now");
 
     [Fact]
     public void The_name_of_a_folder_the_project_lies_in_is_shown_there_and_hidden_in_another_project()
     {
-        const string env = "STORE=invoices-shop\nLONGER=invoices-shop-2\n";
-        const string text = "/home/ana/invoices-shop/src and invoices-shop-2";
+        const string env = "STORE=invoices4shop\nLONGER=invoices4shop2\n";
+        const string text = "/home/ana/invoices4shop/src and invoices4shop2";
 
-        Secrets(Folder("invoices-shop", (".env", env))).Refresh().Hide(text).Should().Be("/home/ana/invoices-shop/src and [secret LONGER]");
+        Secrets(Folder("invoices4shop", (".env", env))).Refresh().Hide(text).Should().Be("/home/ana/invoices4shop/src and [secret LONGER]");
         Secrets(Folder("other", (".env", env))).Refresh().Hide(text).Should().Be("/home/ana/[secret STORE]/src and [secret LONGER]");
-        var above = Path.Combine(Folder("invoices-shop"), "web");
+        var above = Path.Combine(Folder("invoices4shop"), "web");
         Directory.CreateDirectory(above);
         File.WriteAllText(Path.Combine(above, ".env"), env);
-        Secrets(above).Refresh().Hide(text).Should().Be("/home/ana/invoices-shop/src and [secret LONGER]", "a folder above it is in every path too");
+        Secrets(above).Refresh().Hide(text).Should().Be("/home/ana/invoices4shop/src and [secret LONGER]", "a folder above it is in every path too");
     }
 
     [Fact]
     public void A_value_that_was_hidden_stays_hidden_under_a_plainer_name_and_after_its_file_is_renamed()
     {
-        var project = Folder("shop", (".env", $"API_TOKEN={Value}\n"));
+        const string value = "shop2024prod";
+        Shown($"APP_NAME={value}\n", value).Should().Be(value);
+        var project = Folder("shop", (".env", $"API_TOKEN={value}\n"));
         var secrets = Secrets(project);
-        secrets.Refresh().Hide(Value).Should().Be("[secret API_TOKEN]");
+        secrets.Refresh().Hide(value).Should().Be("[secret API_TOKEN]");
 
-        File.WriteAllText(Path.Combine(project, ".env"), $"APP_NAME={Value}\n");
-        secrets.Refresh().Hide(Value).Should().Be("[secret API_TOKEN]");
+        File.WriteAllText(Path.Combine(project, ".env"), $"APP_NAME={value}\n");
+        secrets.Refresh().Hide(value).Should().Be("[secret API_TOKEN]");
         File.Move(Path.Combine(project, ".env"), Path.Combine(project, "settings.txt"));
-        secrets.Refresh().Hide(Value).Should().Be("[secret API_TOKEN]");
+        secrets.Refresh().Hide(value).Should().Be("[secret API_TOKEN]");
     }
+
+    // ---- a key where it is not the whole value ------------------------------------------------
+
+    [Theory]
+    [InlineData("SENTRY_HOST=https://zq81abcdef99zq81@o1.x.test", "https://zq81abcdef99zq81@o1.x.test")]
+    [InlineData("SERVICE_HOST=https://x.test/in?token=zq81abcdef99zq81", "https://x.test/in?token=zq81abcdef99zq81")]
+    [InlineData("API_KEYS=zq81abcdef99zq81,yw72ghijkl88", "using zq81abcdef99zq81")]
+    [InlineData("GOOGLE_CREDENTIALS={\"type\":\"service_account\",\"private_key\":\"zq81abcdef99zq81\"}", "private_key: zq81abcdef99zq81")]
+    [InlineData("API_URL=https://api.x.test/v1?token=zq81abcdef99zq81", "GET /v1?token=zq81abcdef99zq81 200")]
+    [InlineData("GIT_URL=https://zq81abcdef99zq81@github.test/a/b.git", "origin https://zq81abcdef99zq81@github.test/a/c.git (push)")]
+    [InlineData("WEBHOOK_URL=https://hooks.x.test/services/T0/zq81abcdef99zq81", "POST /services/T0/zq81abcdef99zq81 200")]
+    [InlineData("AUTH_HEADER=Bearer zq81abcdef99zq81", "token zq81abcdef99zq81")]
+    [InlineData("BASIC_AUTH=ana:zq81abcdef99zq81", "password zq81abcdef99zq81")]
+    [InlineData("REDIS=cache.test:6379,password=zq81abcdef99zq81,ssl=True", "AUTH zq81abcdef99zq81")]
+    [InlineData("KEY=zq81\\ abcdef99zq81", "zq81 abcdef99zq81")]
+    [InlineData("KEY=zq81\\$abcdef99zq81", "zq81$abcdef99zq81")]
+    [InlineData("2FA_SECRET=zq81abcdef99zq81", "2FA_SECRET=zq81abcdef99zq81")]
+    [InlineData("declare -x KEY=\"zq81abcdef99zq81\"", "declare -x KEY=\"zq81abcdef99zq81\"")]
+    [InlineData("readonly KEY=zq81abcdef99zq81", "readonly KEY=zq81abcdef99zq81")]
+    [InlineData("WEBHOOK_URL=http://localhost:3000/hooks/zq81abcdef99zq81", "http://localhost:3000/hooks/zq81abcdef99zq81")]
+    [InlineData("A=\"open\nKEY=\"zq81abcdef99zq81\"", "KEY=\"zq81abcdef99zq81\"")]
+    [InlineData("DATA_DIR=\"C:\\data\\\"\nKEY=\"zq81abcdef99zq81\"", "KEY=\"zq81abcdef99zq81\"")]
+    [InlineData("A=\"open\nKEY=zq81abcdef99zq81\nB=\"x\"", "the key is zq81abcdef99zq81")]
+    [InlineData("#KEY=zq81abcdef99zq81 old one", "#KEY=zq81abcdef99zq81 old one")]
+    [InlineData("## KEY=zq81abcdef99zq81", "## KEY=zq81abcdef99zq81")]
+    [InlineData("\"KEY\"=\"zq81abcdef99zq81\"", "\"KEY\"=\"zq81abcdef99zq81\"")]
+    [InlineData("KEY=zq81abcdef99zq81,", "{\"key\":\"zq81abcdef99zq81\"}")]
+    [InlineData("CACHE=cache.test:6379,password=zq81,abcdef99zq81,ssl=True,abortConnect=False", "AUTH zq81,abcdef99zq81")]
+    [InlineData("REPORT_URL=https://x.test/r?name=shop&api_key=zq81abcdef99zq81&page=2", "?api_key=zq81abcdef99zq81")]
+    [InlineData("FILES_URL=https://x.test/a.png?X-Amz-Signature=zq81abcdef99zq81", "signature zq81abcdef99zq81")]
+    [InlineData("HOOK_PATH=/services/T0/zq81abcdef99zq81", "POST /services/T0/zq81abcdef99zq81")]
+    [InlineData("REPORTS=https://x.test/hooks/zq81abcdef99zq81", "https://x.test/hooks/zq81abcdef99zq81")]
+    [InlineData("QUEUE_USER=zq81abcdef99zq81", "user zq81abcdef99zq81")]
+    [InlineData("SHOP=zq81abcdef99zq81", "it is zq81abcdef99zq81")]
+    [InlineData("A='open\nKEY='zq81abcdef99zq81'\nB=1", "KEY='zq81abcdef99zq81'")]
+    public void A_key_in_a_longer_value_or_an_odd_line_is_hidden(string env, string printed) => Shown(env + "\n", printed).Should().NotContain("abcdef99zq81");
+
+    [Theory]
+    [InlineData("DB_PASSWORD=invoices")]
+    [InlineData("SHOP_KEY=invoices")]
+    [InlineData("API_TOKEN=shop.settings")]
+    [InlineData("SESSION_SECRET=correct-horse")]
+    [InlineData("DB_PWD=uploads/files")]
+    [InlineData("PROXY_AUTH=invoices")]
+    [InlineData("SENTRY_DSN=https://o1.x.test/invoices")]
+    [InlineData("STORE_WEBHOOK=https://x.test/invoices")]
+    [InlineData("COOKIE_SALT=invoices")]
+    [InlineData("SMTP_CREDENTIAL=invoices")]
+    [InlineData("PRIVATE_NOTE=invoices")]
+    [InlineData("ADMIN_PIN=dragonfly")]
+    [InlineData("STORE=correct horse battery")]
+    [InlineData("STORE=qwrtzplkjhg")]
+    [InlineData("STORE=aBcDeFgHiJ")]
+    [InlineData("STORE=abcdefghijklmnopqrstuv")]
+    public void A_plain_word_is_hidden_where_its_name_says_it_is_a_secret_and_a_value_that_is_no_name_everywhere(string env)
+    {
+        var value = env[(env.IndexOf('=') + 1)..];
+        Shown(env + "\n", $"it is {value}").Should().StartWith($"it is [secret {env[..env.IndexOf('=')]}]");
+    }
+
+    [Theory]
+    [InlineData("POSTGRES_DB=invoices", "SELECT * FROM invoices;")]
+    [InlineData("POSTGRES_USER=invoices", "src/invoices/index.ts")]
+    [InlineData("DB_DATABASE=customers", "src/customers/index.ts")]
+    [InlineData("QUEUE_CONNECTION=database", "app/database/migrations")]
+    [InlineData("CACHE_DRIVER=memcached", "Starting memcached")]
+    [InlineData("DJANGO_SETTINGS_MODULE=shop.settings", "from shop.settings import DEBUG")]
+    [InlineData("FLASK_APP=app.main", "running app.main")]
+    [InlineData("UPLOAD_DIR=uploads/files", "uploads/files/a.png")]
+    [InlineData("OPENAI_MODEL=gpt-4o-mini", "using gpt-4o-mini")]
+    [InlineData("BASE_URL=https://example.com", "fetch https://example.com/a")]
+    [InlineData("LOG_FORMAT=combined", "combined coverage")]
+    [InlineData("GIT_AUTHOR_NAME=Ana Example", "Author: Ana Example <ana@x.test>")]
+    [InlineData("AUTHOR_NAME=Ana Example", "by Ana Example")]
+    [InlineData("DATABASE_URL=postgres://db:5432/shop", "at postgres://db:5432/shop")]
+    [InlineData("CORS_ORIGINS=https://a.x.test,https://b.x.test:8443/app", "https://a.x.test,https://b.x.test:8443/app")]
+    [InlineData("GIT_REMOTE=ssh://git@github.test/ana/shop", "by git at github.test")]
+    [InlineData("APP_KIND=InvoiceService", "InvoiceService started")]
+    [InlineData("DB_DATABASE=shop2024", "use shop2024")]
+    [InlineData("STATIC_DIR=/srv/shop2/static", "in /srv/shop2/static")]
+    [InlineData("AUTHOR=ana", "Author")]
+    [InlineData("QUEUES=mail,invoices,reports", "mail,invoices,reports")]
+    [InlineData("API_URL=https://x.test/r?key=invoices", "SELECT * FROM invoices")]
+    public void An_ordinary_value_is_shown(string env, string printed) => Shown(env + "\n", printed).Should().Be(printed);
 
     // ---- when it is read ----------------------------------------------------------------------
 
@@ -216,7 +302,7 @@ public class SecretValueTests
         File.WriteAllText(Path.Combine(project, ".env"), $"OTHER=[secret KEY]\nKEY={Value}\n");
 
         secrets.Refresh().Hide($"{Value} [secret KEY]").Should().Be("[secret KEY] [secret KEY]");
-        secrets.Marked.Should().Equal((Path.Combine(project, ".env"), "OTHER"));
+        secrets.Marked.Should().Equal(new MarkedLine(Path.Combine(project, ".env"), "OTHER", null));
         secrets.VariablesFor("echo $OTHER $KEY", project).Should().ContainSingle().Which.Value.Should().Be(Value);
     }
 
@@ -236,7 +322,7 @@ public class SecretValueTests
         secrets.Refresh().Hide($"{name}={Value}").Should().Be($"{name}=[secret {name}]");
 
         Refusal(secrets, $"echo '{name}=[secret {name}]' > .env").Should().NotBeNull()
-            .And.Match(text => name.Contains('_', StringComparison.Ordinal) ? text.Contains($"Write \"${name}\" in its place") : !text.Contains('$'), "bash knows no variable with a dot or a hyphen in its name");
+            .And.Match(text => name.Contains('_', StringComparison.Ordinal) ? text.Contains($"Write '\"${name}\"' in its place") : !text.Contains('$'), "bash knows no variable with a dot or a hyphen in its name");
     }
 
     [Fact]

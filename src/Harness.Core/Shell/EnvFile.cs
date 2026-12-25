@@ -77,10 +77,14 @@ internal static partial class EnvFile
     /// The variables <paramref name="text"/> sets, in its order. One in a comment that is an assignment and nothing else is among
     /// them: it was a value once, and may still be one elsewhere.
     /// </summary>
-    public static IReadOnlyList<EnvVariable> Read(string text)
+    public static IReadOnlyList<EnvVariable> Read(string text) => Read(text.TrimStart('\uFEFF').Replace("\r\n", "\n", StringComparison.Ordinal), MostWithin);
+
+    // How many times an assignment is read within the value of another.
+    private const int MostWithin = 3;
+
+    private static List<EnvVariable> Read(string text, int within)
     {
         var variables = new List<EnvVariable>();
-        text = text.TrimStart('\uFEFF').Replace("\r\n", "\n", StringComparison.Ordinal);
         var (at, starts, commented) = (0, true, false);
         while (at < text.Length)
         {
@@ -102,16 +106,23 @@ internal static partial class EnvFile
             {
                 var written = text[(from + 1)..close];
                 variables.Add(new EnvVariable(name, quote == '"' ? Unescaped(written) : written, written, commented));
+                // Where the value runs over a line that is an assignment itself, its quote may be one left open, closed by the next one's.
+                if (within > 0 && AnotherLine(text, from, close) is >= 0 and var line)
+                    variables.AddRange(Read(text[line..EndOfLine(text, close)], within - 1).Select(v => v with { Unset = true }));
                 (at, starts) = (close + 1, false);
                 continue;
             }
 
-            var line = text[from..end];
-            var bare = Remark().Match(line) is { Success: true } remark ? line[..remark.Index] : line;
+            var rest = text[from..end];
+            var bare = Remark().Match(rest) is { Success: true } remark ? rest[..remark.Index] : rest;
             var read = Bare(bare, set.Groups["export"].Success, out var length);
-            // Words after an "=" in a comment are a sentence about the variable.
+            // Words after an "=" in a comment are a sentence about the variable, or an old value with a remark behind it.
             if (commented && read.Count > 0 && read[0].Contains(' ', StringComparison.Ordinal))
+            {
+                if (read[0].Split(' ')[0] is var old && old.Any(char.IsAsciiDigit))
+                    variables.Add(new EnvVariable(name, old, old, Unset: true));
                 (at, starts) = (end + 1, true);
+            }
             else
             {
                 variables.AddRange(read.Select((value, i) => new EnvVariable(name, value, value, commented || i > 0)));
@@ -140,12 +151,25 @@ internal static partial class EnvFile
         if (exported && whole.IndexOf(' ', StringComparison.Ordinal) is > 0 and var word)
             read.Add(whole[..word]);
 
+        // A shell takes a backslash away, and what it stands before as it is.
+        if (whole.Contains('\\', StringComparison.Ordinal))
+            read.Add(Escape().Replace(whole, "$1"));
+
         // Some end it at a "#" with no blank before it, and a quote that nothing closes is no part of the value to all.
         if (whole.IndexOf('#', StringComparison.Ordinal) is > 0 and var remark)
             read.Add(whole[..remark]);
         if (whole.Length > 0 && whole[0] is '"' or '\'' or '`')
             read.Add(whole[1..].Trim());
         return [.. read.Where(r => r.Length > 0).Distinct(StringComparer.Ordinal)];
+    }
+
+    // Where the first line begins that lies in the value and sets a variable; -1 for none.
+    private static int AnotherLine(string text, int from, int close)
+    {
+        for (var at = EndOfLine(text, from) + 1; at <= close; at = EndOfLine(text, at) + 1)
+            if (Assignment().IsMatch(text[at..EndOfLine(text, at)]))
+                return at;
+        return -1;
     }
 
     private static int EndOfLine(string text, int from) => text.IndexOf('\n', from) is >= 0 and var end ? end : text.Length;
@@ -184,7 +208,7 @@ internal static partial class EnvFile
         return text.ToString();
     }
 
-    [GeneratedRegex(@"^\s*(?<comment>#\s*)?(?<export>export\s+)?(?<name>[A-Za-z_][A-Za-z0-9_.-]*)\s*=[ \t]*")]
+    [GeneratedRegex(@"^\s*(?<comment>#[#\s]*)?(?<export>(?:export|readonly|declare|typeset|set)\s+(?:-\w+\s+)*)?(?<quote>[""']?)(?<name>[A-Za-z0-9_][A-Za-z0-9_.-]*)\k<quote>\s*=[ \t]*")]
     private static partial Regex Assignment();
 
     // One behind another on the same line.
@@ -193,6 +217,9 @@ internal static partial class EnvFile
 
     [GeneratedRegex(@";(?=\s*(?<export>export\s)|\s|$)|\s(?=\s*(?<export>export\s+)?[A-Za-z_][A-Za-z0-9_]*=)")]
     private static partial Regex NextCommand();
+
+    [GeneratedRegex(@"\\(.)")]
+    private static partial Regex Escape();
 
     [GeneratedRegex(@"\s#")]
     private static partial Regex Remark();

@@ -220,7 +220,7 @@ public class SecretTests
     [Fact]
     public void What_is_no_assignment_sets_nothing()
     {
-        EnvFile.Read("# KEY = is what the shop calls it\nnot a line\n=x\n1A=b\nEMPTY=\n").Should().BeEmpty();
+        EnvFile.Read("# KEY = is what the shop calls it\nnot a line\n=x\n-A=b\nEMPTY=\n").Should().BeEmpty();
     }
 
     [Fact]
@@ -490,9 +490,9 @@ public class SecretTests
             .Should().Contain(string.Concat(words.Select((w, i) => $"W{i}={w}\n")) + "UPPER=Production\nLONGER=[secret LONGER]\n");
     }
 
-    private const string Bucket = "invented-shop-files";
-    private const string EnvWithBucket = $"BUCKET={Bucket}\nSHOP_KEY={Key}\n";
-    private const string ExampleWithBucket = "BUCKET=invented-shop-files\nSHOP_KEY=your-key-here\n";
+    private const string Bucket = "invented-shop-7-files";
+    private const string EnvWithBucket = $"SHARE={Bucket}\nSHOP_KEY={Key}\n";
+    private const string ExampleWithBucket = "SHARE=invented-shop-7-files\nSHOP_KEY=your-key-here\n";
 
     // What a command that prints the project's .env file shows.
     private static async Task<string> EnvAsReadAsync(string project)
@@ -510,7 +510,7 @@ public class SecretTests
         Commit(project, Path.Combine(folder, ".env.example"));
 
         // A project may be one folder of a larger repository.
-        (await EnvAsReadAsync(Path.Combine(project, folder))).Should().Contain($"BUCKET={Bucket}\nSHOP_KEY={Mark}\nOTHER=[secret OTHER]\n");
+        (await EnvAsReadAsync(Path.Combine(project, folder))).Should().Contain($"SHARE={Bucket}\nSHOP_KEY={Mark}\nOTHER=[secret OTHER]\n");
     }
 
     [Fact]
@@ -533,11 +533,11 @@ public class SecretTests
         await using (var fx = new HarnessFixture(Settings(project)))
         {
             Results(await TurnAsync(fx, await fx.RegisterAsync(Profiles.Kgsm()), (ShellTool.Name, Args("cp .env .env.example; cat .env.example")))).Single()
-                .Should().Contain($"BUCKET={Bucket}\nSHOP_KEY={Mark}\n");
+                .Should().Contain($"SHARE={Bucket}\nSHOP_KEY={Mark}\n");
         }
 
         // A harness that starts with the copy lying there.
-        (await EnvAsReadAsync(project)).Should().Contain($"BUCKET={Bucket}\nSHOP_KEY={Mark}\n");
+        (await EnvAsReadAsync(project)).Should().Contain($"SHARE={Bucket}\nSHOP_KEY={Mark}\n");
     }
 
     [Theory]
@@ -552,7 +552,7 @@ public class SecretTests
         else if (which == "not in the commit")
             Commit(project, "notes.txt");
 
-        (await EnvAsReadAsync(project)).Should().Contain($"BUCKET=[secret BUCKET]\nSHOP_KEY={Mark}\n");
+        (await EnvAsReadAsync(project)).Should().Contain($"SHARE=[secret SHARE]\nSHOP_KEY={Mark}\n");
     }
 
     [Fact]
@@ -650,7 +650,7 @@ public class SecretTests
 
         refused.Data.GetProperty("refused").GetBoolean().Should().BeTrue();
         refused.Str("outcome").Should().Be("it holds a hidden value");
-        refused.Str("text").Should().Contain($"Nothing was run: {Mark} stands for a hidden value").And.Contain("Write \"$SHOP_KEY\" in its place");
+        refused.Str("text").Should().Contain($"Nothing was run: {Mark} stands for a hidden value").And.Contain("Write '\"$SHOP_KEY\"' in its place");
         (await File.ReadAllTextAsync(Path.Combine(project, ".env"))).Should().Contain(Key);
     }
 

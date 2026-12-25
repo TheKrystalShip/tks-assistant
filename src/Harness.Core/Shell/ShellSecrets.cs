@@ -16,6 +16,10 @@ namespace TheKrystalShip.Harness.Shell;
 /// <param name="Value">The key.</param>
 public sealed record HarnessKey(string Setting, string Value);
 
+/// <summary>A line of a project's <c>.env</c> file that holds a mark in a value's place.</summary>
+/// <param name="Value">The value the file had there before; null for one that was never read.</param>
+internal sealed record MarkedLine(string File, string Name, string? Value);
+
 /// <summary>What else of this host's settings is a key, beside those of the core: a host registers one for its own.</summary>
 public interface IHarnessKeys
 {
@@ -60,13 +64,15 @@ internal sealed partial class ShellSecrets
     // is first read, so that nothing written later can show one that was hidden.
     private readonly Dictionary<(string Name, string Value), bool> _decided = [];
     private readonly List<(string Name, string Value)> _hidden = [];
+    // What each file set a hidden variable to when it was last read with a value there.
+    private readonly Dictionary<(string File, string Name), string> _had = [];
     private volatile Known _known = new(SecretSet.Empty, [], []);
     private bool _toldOfMore;
     private long _next;
 
     // The values as they were last read, the variables behind those of the project's files, each with its file, and the lines of those
     // files that hold a mark in a value's place.
-    private sealed record Known(SecretSet Set, IReadOnlyList<(string File, EnvVariable Variable)> Project, IReadOnlyList<(string File, string Name)> Marked);
+    private sealed record Known(SecretSet Set, IReadOnlyList<(string File, EnvVariable Variable)> Project, IReadOnlyList<MarkedLine> Marked);
 
     public ShellSecrets(
         IOptions<HarnessOptions> options, IOptions<LlamaCppOptions> model, IOptions<WebSearchOptions> search, IEnumerable<IHarnessKeys> more,
@@ -143,11 +149,13 @@ internal sealed partial class ShellSecrets
             project.RemoveAll(marked.Contains);
             Decide([.. project.Select(v => v.Variable)], files);
             project.RemoveAll(v => !_decided[(v.Variable.Name, v.Variable.Value)]);
+            foreach (var (file, variable) in project.Where(v => !v.Variable.Unset))
+                _had[(file, variable.Name)] = variable.Value;
             if (!project.SequenceEqual(_known.Project) || marked.Count + _known.Marked.Count > 0)
             {
                 // The names the files give now come first: a value that has another name than it had is had by the new one.
                 var set = project.SequenceEqual(_known.Project) ? _known.Set : new SecretSet(_fixed.Concat(project.SelectMany(v => Named(v.Variable))).Concat(_hidden));
-                _known = new Known(set, project, [.. marked.Where(v => !v.Variable.Unset).Select(v => (v.File, v.Variable.Name)).Distinct()]);
+                _known = new Known(set, project, [.. marked.Where(v => !v.Variable.Unset).Select(v => new MarkedLine(v.File, v.Variable.Name, _had.GetValueOrDefault((v.File, v.Variable.Name)))).Distinct()]);
             }
 
             var took = Stopwatch.GetTimestamp() - began;
@@ -157,13 +165,15 @@ internal sealed partial class ShellSecrets
     }
 
     /// <summary>The lines of the project's <c>.env</c> files that hold a mark where a value belongs, as they were last read.</summary>
-    public IReadOnlyList<(string File, string Name)> Marked => _known.Marked;
+    public IReadOnlyList<MarkedLine> Marked => _known.Marked;
 
     private static (string Name, string Value)[] Named(EnvVariable variable) => [(variable.Name, variable.Written), (variable.Name, variable.Value)];
 
-    // The variables, and the password inside each whose value holds one: a program may print it alone, or in an address of its own.
-    private static List<EnvVariable> WithPasswords(IEnumerable<EnvVariable> variables) =>
-        [.. variables.SelectMany(v => (EnvVariable[])[v, .. Addresses.Passwords(v.Value).Select(p => new EnvVariable(v.Name + Inside, p.Read, p.Written, Unset: true))])];
+    // The variables, and the password inside each whose value holds one: a program may print it alone, or in an address of its own. Of a
+    // variable that is named a secret, so is each long random part; those stand last, since a value goes by the first name it has.
+    private static List<EnvVariable> WithPasswords(IReadOnlyList<EnvVariable> variables) =>
+        [.. variables.SelectMany(v => (EnvVariable[])[v, .. Addresses.Passwords(v.Value).Select(p => new EnvVariable(v.Name + Inside, p.Read, p.Written, Unset: true))]),
+            .. variables.Where(v => PlainValues.NamesASecret(v.Name)).SelectMany(v => PlainValues.Keys(v.Value).Select(k => new EnvVariable(v.Name + Inside, k, k, Unset: true)))];
 
     // Whether each value read for the first time is hidden: not one that is plainly no secret, nor one that an example of the project
     // shows under the same name, as the project's last commit holds that example. In the folder it may be a copy of the .env file itself.
@@ -207,16 +217,19 @@ internal sealed partial class ShellSecrets
     /// <summary>
     /// The answer to a call of the shell or of a file tool that would write a mark where the value belongs; null for any other.
     /// </summary>
-    public ToolOutput? RefusalFor(LlmToolCall call) =>
-        (call.Name.Name switch
+    public ToolOutput? RefusalFor(LlmToolCall call)
+    {
+        var command = call.Name.Name == ShellTool.Name ? call.GetString("command") : null;
+        return (call.Name.Name switch
         {
-            ShellTool.Name => WhyNot(ShellTool.Name, call.GetString("command")),
+            ShellTool.Name => WhyNot(ShellTool.Name, command),
             FileTools.Write => WhyNot(FileTools.Write, call.GetString("content")),
             FileTools.Edit => WhyNot(FileTools.Edit, call.GetString("old_string"), call.GetString("new_string")),
             _ => null,
         }) is { } refusal
             ? ToolOutput.Failure(refusal) with { Refused = true, TurnedAway = true, Outcome = Outcome }
             : null;
+    }
 
     private string? WhyNot(string tool, params string?[] texts)
     {
@@ -241,20 +254,43 @@ internal sealed partial class ShellSecrets
         if (given.Count == 0)
             return $"{opening} Nothing sets {string.Join(" or ", usable)} now, so no command is given {(one ? "it" : "them")}. Leave {(one ? "it" : "them")} out.";
 
-        var variables = string.Join(" and ", given.Select(n => $"\"${n}\""));
         if (parts.Count > 0)
             opening += string.Concat(parts.Select(p => $" {SecretSet.Mark(p)} is the password inside the value of {p[..^Inside.Length]}, so use that value whole."));
         var several = given.Where(n => GivenTo(n).Select(v => v.Value).Distinct(StringComparer.Ordinal).Count() > 1).ToList();
-        return $"{opening} Write {variables} in {(given.Count == 1 ? "its" : "their")} place, in double quotes: the command is given the value. "
+        var command = texts[0]!;
+        var written = usable.GroupBy(n => MarkPlaces.Of(command, command.IndexOf(SecretSet.Mark(n), StringComparison.Ordinal)))
+            .Select(g => (Place: g.Key, Names: g.Select(n => parts.Contains(n) ? n[..^Inside.Length] : n).Where(given.Contains).Distinct(StringComparer.Ordinal).ToList()))
+            .Where(g => g.Names.Count > 0)
+            .Select(g => InPlace(g.Place, g.Names));
+        return $"{opening} {string.Join(" ", written)} The command is given the value. "
             + (several.Count == 0 ? "" : $"More than one file gives {string.Join(" and ", several)}, so load the one you mean first, in the same command: set -a; . ./.env; set +a. ")
             + "To change something else in a file that holds it, change only that line, with sed -i.";
     }
 
-    // What each of the project's files sets the variable to, the last line that sets it counting as it does for a program.
-    private List<(string Folder, string Value)> GivenTo(string name) =>
-        [.. _known.Project.Where(v => v.Variable.Name == name && !v.Variable.Unset)
+    // How the variables are written where the marks stand, so that what is said here, done to the letter, gives the value.
+    private static string InPlace(MarkPlace place, List<string> names)
+    {
+        var (its, stands, it) = names.Count == 1 ? ("its", "it stands", "it") : ("their", "they stand", "them");
+        string All(Func<string, string> written) => string.Join(" and ", names.Select(written));
+        return place switch
+        {
+            MarkPlace.Single => $"Write {All(n => $"'\"${n}\"'")} in {its} place, with each of these quotes: {stands} in single quotes, which keep a variable as text, so close them before {it} and open them again behind {it}.",
+            MarkPlace.Document => $"Write {All(n => $"${n}")} in {its} place, without quotes, since {stands} in a here-document.",
+            MarkPlace.QuotedDocument => $"Write {All(n => $"${n}")} in {its} place, without quotes, and leave out the quotes around the word that ends the here-document, which keep a variable as text.",
+            _ => $"Write {All(n => $"\"${n}\"")} in {its} place, in double quotes.",
+        };
+    }
+
+    // What each of the project's files sets the variable to, the last line that sets it counting as it does for a program; and where a
+    // mark took the value's place, what the file had there.
+    private List<(string Folder, string Value)> GivenTo(string name)
+    {
+        var known = _known;
+        var set = known.Project.Where(v => v.Variable.Name == name && !v.Variable.Unset).Select(v => (v.File, v.Variable.Value)).ToList();
+        return [.. known.Marked.Where(m => m.Name == name && m.Value is not null && !set.Exists(s => s.File == m.File)).Select(m => (m.File, Value: m.Value!)).Concat(set)
             .GroupBy(v => v.File, StringComparer.Ordinal)
-            .Select(g => (Path.GetDirectoryName(g.Key)!, g.Last().Variable.Value))];
+            .Select(g => (Path.GetDirectoryName(g.Key)!, g.Last().Value))];
+    }
 
     // The value a command run in the folder is meant to have: the one there is, or that of the nearest file above it.
     private static string? ValueIn(List<(string Folder, string Value)> given, string directory)

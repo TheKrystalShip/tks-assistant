@@ -77,10 +77,12 @@ public static class ShellTool
             $"To stop it, run: stop {id}");
 
     /// <summary>What the model reads after a command that wrote marks into the project's <c>.env</c> files, where values belong.</summary>
-    public static string Marked(IReadOnlyList<(string File, string Name)> written) =>
-        string.Join('\n', written.GroupBy(w => w.File, w => w.Name).Select(f =>
-            $"{f.Key} now holds a mark, not a value, for {string.Join(" and ", f)}: it was copied from text in which the value is hidden. "
-            + "Put the line back as it was, or tell the user that the value must be entered again."));
+    internal static string Marked(IReadOnlyList<MarkedLine> written) =>
+        string.Join('\n', written.GroupBy(w => (w.File, IsKnown: w.Value is not null), w => w.Name).Select(f =>
+            $"{f.Key.File} now holds a mark, not a value, for {string.Join(" and ", f)}: it was copied from text in which the value is hidden. "
+            + (f.Key.IsKnown
+                ? $"Put the line back as it was, with {string.Join(" and ", f.Select(n => $"\"${n}\""))} in double quotes where the mark stands: a command is given the value."
+                : "Tell the user that the value must be entered again.")));
 
     /// <summary>What opens a report, before the output.</summary>
     public static string Ended(string id) =>
