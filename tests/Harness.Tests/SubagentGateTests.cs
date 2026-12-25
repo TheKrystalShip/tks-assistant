@@ -77,8 +77,10 @@ public class SubagentGateTests
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
 
+        // The promise alone: with none launched, a reply that says some were is taken back for that first.
+        const string promise = "I'll let you know as soon as they finish.";
         var frames = await SayAsync(
-            fx, hash, "p1", Steps.Call(Todos("pending")), Steps.Say(Promise), Steps.Call(Todos("completed")), Steps.Say(Promise),
+            fx, hash, "p1", Steps.Call(Todos("pending")), Steps.Say(promise), Steps.Call(Todos("completed")), Steps.Say(promise),
             Steps.Say("Ask me again later."));
 
         GatesOf(frames).Should().Equal(TurnGates.Todo, "unbacked-follow-up");
