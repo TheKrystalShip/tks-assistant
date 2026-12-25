@@ -3,6 +3,16 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 20.0.2, Harness.Native 15.0.1: a saved entry shown in part says that it goes on
+
+- **An excerpt of a longer entry says that the entry goes on**, also where the words found stand inside its text, and an entry of at most 240 characters is shown whole. The assistant reads the
+  rest instead of saying that it is not there: of 36 questions whose answer stood outside the excerpt it answers 35, and 24 before.
+
+## TheKrystalShip.Harness 20.0.1: an agent is there as soon as the front is
+
+- **After a start, an agent is available as soon as the front answers**, and no longer half a minute later: a definition nobody answered for is read again after a second, then twice as long
+  each time, up to `Assistant:DefinitionRetry`.
+
 ## TheKrystalShip.Harness 20.0.0, Harness.Native 15.0.0, Llm 38.0.0, Agent 12.5.0, Agent.Contracts 15.0.0, Assistant.Front 4.5.0: one answer when all are in
 
 - **The reports of several sub-agents are told in one answer.** They wait until no sub-agent of the conversation works any more, ten minutes at most, and start one turn together.
@@ -13,6 +23,8 @@ a heading names the package it belongs to.
 - **A turn that handed its work to sub-agents ends on the reply that says so.** The to-do gate sent it on to finish what only the sub-agents could, and the model made the results up; the check on promises then took back "I'll let you know".
 - **A turn sent on to finish its to-do list does not tell its answer twice**, and ends after 3 seconds of silence, not 12, where the answer stands and only the list was left to mark.
 - **A follow-up finds its memory.** "And the phone number?" is searched once more, read together with the person's message before it (`Harness:MemoryFollowUps`, on). Embedding engine 0.3.0.
+- **An entry found by its title shows the start of its text**, and a cut start says that the entry goes on and which key reads the rest. Shown with nothing under it, it read as an entry
+  that holds nothing: "I have an entry for the wifi, but no password in it".
 - **Text from outside cannot end the element it is quoted in.** A web page could, with an encoded closing tag, and what followed read as the harness's own words; so could a command's output, a sub-agent's report and a saved note.
 - A message whose accents arrive as separate marks is read as the same words as any other.
 - The suite: a turn with `reports` lets the sub-agents work until none does, `noGate` fails a turn that a check sent back, and `tools/suite/elsewhere.sh` runs a suite against another computer's graphics card.

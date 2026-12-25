@@ -10,6 +10,7 @@ using TheKrystalShip.Llm.Models;
 using EmbeddingPriority = TheKrystalShip.Embedding.EmbeddingPriority;
 using ITextEmbedder = TheKrystalShip.Embedding.ITextEmbedder;
 using TheKrystalShip.Harness.Embedding;
+using TheKrystalShip.Harness.Person;
 
 namespace TheKrystalShip.Harness.Tests;
 
@@ -94,6 +95,88 @@ public class MemorySearchRulesTests
 
         var flat = string.Join(' ', body.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         message.Should().Contain("- key flat: Holiday flat (saved ").And.Contain("\n  " + flat[..240] + "…\n");
+    }
+
+    private const string Wifi = "Network Turia_5G, password naranja-lunes-88. The router is behind the television.";
+
+    /// <summary>What <c>recall</c> answers the model for <paramref name="query"/>.</summary>
+    private static async Task<string> RecallAsync(HarnessFixture fx, string query)
+    {
+        await TurnAsync(fx, "Look it up.", Steps.Call(("recall", $$"""{"query":"{{query}}"}""")), Steps.Say("Done."));
+        return fx.Scheduler.Requests.Last().Messages.Last(m => m.Role == LlmRole.Tool).Content;
+    }
+
+    [Fact]
+    public async Task An_entry_found_by_its_title_is_shown_with_the_start_of_its_text()
+    {
+        await using var fx = new HarnessFixture();
+        var paper = string.Join(' ', Enumerable.Range(1, 60).Select(i => $"clause{i}"));
+        await PutAsync(fx, "wifi", "Seaside flat", Wifi);
+        await PutAsync(fx, "lease", "Lease of the seaside flat as we got it on the day we met at the bar by the sea to go over it all and to put our names on it", paper);
+
+        var message = await MessageAsync(fx, "What about the seaside flat?");
+        var recalled = await RecallAsync(fx, "seaside flat");
+
+        foreach (var shown in new[] { message, recalled })
+            shown.Should().Contain("- key wifi: Seaside flat (saved ").And.Contain(")\n  " + Wifi + "\n")
+                .And.Contain(")\n  " + paper[..240] + "…\n  (cut here: the entry goes on. To read the rest, call the 'recall' tool with its key, lease.)\n");
+    }
+
+    [Fact]
+    public async Task An_entry_found_by_words_inside_a_long_text_says_that_it_goes_on()
+    {
+        await using var fx = new HarnessFixture();
+        await PutAsync(fx, "lease", "Papers of the agency", "Signed with Amparo Llorens. " + string.Join(' ', Enumerable.Range(1, 60).Select(i => $"clause{i}")));
+
+        var message = await MessageAsync(fx, "What did I agree with Amparo?");
+        var recalled = await RecallAsync(fx, "Amparo");
+
+        foreach (var shown in new[] { message, recalled })
+            shown.Should().MatchRegex(@"\)\n  Signed with Amparo Llorens\. clause1 [^\n]*…\n  \(cut here: the entry goes on\. To read the rest, call the 'recall' tool with its key, lease\.\)\n");
+    }
+
+    [Fact]
+    public void A_text_of_at_most_an_excerpts_length_is_shown_whole()
+    {
+        var entry = new MemoryRecord("bike", "Bicycle", $"Tyre to change.\n{new string('x', 224)}", DateTimeOffset.UnixEpoch, null, "kgsm");
+        var text = entry.Body.Replace('\n', ' ');
+        text.Length.Should().Be(RecallTool.ExcerptChars);
+
+        RecallTool.Excerpt(new MemoryMatch(entry, "Tyre to…"), cut: true).Should().Be(text);
+        RecallTool.Excerpt(new MemoryMatch(entry with { Body = entry.Body + "y" }, "Tyre to…"), cut: true).Should().StartWith("Tyre to…\n  (cut here");
+    }
+
+    [Fact]
+    public void A_passage_of_a_longer_entry_says_that_the_entry_goes_on_and_a_whole_text_says_nothing()
+    {
+        var entry = new MemoryRecord("rules", "House rules", $"Quiet after {new string('t', 240)}.\n\nThe pool opens at ten.", DateTimeOffset.UnixEpoch, null, "kgsm");
+
+        RecallTool.Excerpt(new MemoryMatch(entry, "The pool opens at ten.")).Should()
+            .Be("The pool opens at ten.\n  (cut here: the entry goes on. To read the rest, call the 'recall' tool with its key, rules.)");
+        RecallTool.Excerpt(new MemoryMatch(entry, entry.Body)).Should().Be(entry.Body.Replace("\n\n", " "));
+    }
+
+    [Fact]
+    public async Task An_entry_with_no_text_says_that_it_has_none()
+    {
+        await using var fx = new HarnessFixture();
+        await PutAsync(fx, "plain", "The seaside flat has a green door", "");
+        await PutAsync(fx, "twice", "The seaside flat is on the third floor", "The seaside flat is on the third floor");
+
+        var message = await MessageAsync(fx, "What about the seaside flat?");
+        var recalled = await RecallAsync(fx, "seaside flat");
+
+        foreach (var shown in new[] { message, recalled })
+            shown.Split("\n  (no text: the line above is all of it)\n").Should().HaveCount(3);
+    }
+
+    [Fact]
+    public void An_entry_of_files_alone_names_them_and_a_private_one_says_nothing_below_its_line()
+    {
+        var entry = new MemoryRecord("k", "Rent letter", "", DateTimeOffset.UnixEpoch, null, "kgsm", Files: [new MemoryFile("f1", TurnAttachment.Document, "rent.pdf", "application/pdf", 9)]);
+
+        RecallTool.Excerpt(new MemoryMatch(entry, "Rent letter")).Should().Be("(no text; it holds rent.pdf)");
+        RecallTool.Excerpt(new MemoryMatch(entry with { Private = true }, "Rent letter")).Should().BeNull();
     }
 
     [Fact]
