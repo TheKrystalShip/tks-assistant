@@ -33,10 +33,16 @@ Any other line is the assistant's reply.
 | `holds` | patterns a right answer matches, every one of them |
 | `old` | a pattern of the value that was corrected |
 
-## The held-out set
+## The other two sets
 
-`../held-out/` has the same form and was written after the instruction of `SummaryOnPrefix` was: an allotment, a building's president, a half marathon, a great-grandfather, bees. An instruction that was improved by
-reading the answers of one set is judged by the other, and a change of the instruction that comes from reading the held-out answers needs a new one.
+Both have the same form.
+
+- **`../held-out/` decides.** Eight conversations (a dinghy, a hip operation, a choir's concert, a novel, mugs sold by post, a handball team, a public exam, solar panels) written by an author who saw this page, the check
+  and two conversations of this set, and neither an instruction for a summary nor any result.
+- **`../second-set/`** has five (an allotment, a building's president, a half marathon, a great-grandfather, bees), written by the author of the instruction of `SummaryOnPrefix` after the instruction was.
+
+An instruction that is improved by reading the answers of a set is judged by another, and an author who knows the instruction does not write the set that judges it. Once the held-out answers have been used to change an
+instruction, a new set takes their place.
 
 `summary-check check` holds a set to its own rules: the turns a question names hold its answer, and the part that is kept does not. For a number only what was said is looked at in the kept part, since a page of
 figures holds nearly any number.

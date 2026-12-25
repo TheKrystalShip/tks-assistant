@@ -1,0 +1,89 @@
+<fetched_page url="https://www.opolugo.example/academias" title="Academies">
+Academies that prepare for public posts
+In euros a month. Entrance is paid once. Places in a group as each academy states them.
+
+Ask three things before you sign: how many of last time's group passed, whether the notes belong to you afterwards, and whether you can leave from one month to the next. An academy that promises a post is lying.
+
+Academy | For | Days | At | A month | Entrance | Where | Places
+Lembrar | archives | Mon Wed | 17:00 | 151 | 30 | Monforte | 16
+Lembrar | nursing | Mon Wed | 20:00 | 103 | 30 | Lugo | 10
+Centro Rúa Nova | tax office | Mon Wed | 20:00 | 114 | 30 | Monforte | 16
+Academia Ancares | caretakers | Mon Wed | 20:00 | 156 | 45 | online | 17
+Centro Rúa Nova | town clerks | Tue Thu | 19:30 | 101 | 45 | Lugo | 18
+Centro Rúa Nova | police | Tue Thu | 19:30 | 108 | 30 | Lugo | 10
+Academia Ancares | tax office | Mon Wed | 20:00 | 147 | 30 | Monforte | 17
+Academia Miño | post office | Sat | 10:00 | 151 | 0 | Lugo | 5
+Opobur | police | Mon Wed | 17:00 | 109 | 0 | Lugo | 6
+Aula Dez | archives | Mon Wed | 17:00 | 147 | 60 | online | 17
+Academia Miño | police | Mon Wed | 17:00 | 105 | 45 | online | 8
+Academia Miño | libraries | Fri | 17:00 | 153 | 30 | online | 9
+Academia Ancares | tax office | Mon Wed | 17:00 | 156 | 30 | Lugo | 22
+Lembrar | libraries | Mon Wed | 20:00 | 122 | 45 | Lugo | 5
+Aula Dez | libraries | Sat | 10:00 | 152 | 0 | Monforte | 15
+Academia Miño | tax office | Tue Thu | 19:30 | 88 | 60 | Monforte | 15
+Lembrar | caretakers | Mon Wed | 17:00 | 150 | 45 | online | 12
+Academia Miño | post office | Sat | 10:00 | 106 | 30 | Monforte | 22
+Aula Dez | tax office | Mon Wed | 17:00 | 149 | 60 | Lugo | 12
+Lembrar | town clerks | Tue Thu | 19:30 | 126 | 30 | Lugo | 22
+Centro Rúa Nova | teachers | Tue Thu | 19:30 | 127 | 45 | online | 17
+Centro Rúa Nova | teachers | Fri | 17:00 | 133 | 0 | online | 19
+Opobur | town clerks | Sat | 10:00 | 91 | 0 | Lugo | 11
+Academia Miño | libraries | Sat | 10:00 | 126 | 60 | Lugo | 11
+Aula Dez | libraries | Tue Thu | 19:30 | 150 | 60 | Lugo | 18
+Opobur | teachers | Mon Wed | 17:00 | 81 | 30 | Monforte | 19
+Opobur | nursing | Fri | 17:00 | 156 | 45 | Lugo | 23
+Opobur | libraries | Mon Wed | 17:00 | 137 | 30 | Monforte | 8
+Lembrar | post office | Mon Wed | 20:00 | 101 | 45 | online | 18
+Lembrar | caretakers | Tue Thu | 19:30 | 98 | 0 | Monforte | 6
+Academia Miño | caretakers | Mon Wed | 20:00 | 151 | 45 | online | 13
+Centro Rúa Nova | tax office | Mon Wed | 20:00 | 151 | 45 | Lugo | 10
+Opobur | police | Fri | 17:00 | 147 | 0 | Lugo | 24
+Lembrar | town clerks | Mon Wed | 17:00 | 134 | 45 | online | 7
+Aula Dez | nursing | Tue Thu | 19:30 | 154 | 60 | Lugo | 20
+Academia Ancares | archives | Mon Wed | 17:00 | 101 | 0 | Lugo | 15
+Academia Miño | tax office | Mon Wed | 17:00 | 156 | 60 | Lugo | 20
+Lembrar | archives | Mon Wed | 17:00 | 105 | 30 | Lugo | 12
+Opobur | nursing | Mon Wed | 17:00 | 143 | 45 | online | 23
+Academia Ancares | tax office | Fri | 17:00 | 145 | 45 | Lugo | 6
+Centro Rúa Nova | nursing | Sat | 10:00 | 125 | 30 | Lugo | 9
+Academia Ancares | nursing | Mon Wed | 20:00 | 101 | 30 | Lugo | 8
+Lembrar | nursing | Tue Thu | 19:30 | 133 | 60 | online | 5
+Centro Rúa Nova | tax office | Tue Thu | 19:30 | 88 | 60 | Lugo | 19
+Academia Ancares | nursing | Sat | 10:00 | 108 | 30 | Monforte | 18
+Lembrar | town clerks | Fri | 17:00 | 105 | 60 | online | 21
+Academia Miño | police | Fri | 17:00 | 156 | 60 | Lugo | 9
+Academia Ancares | post office | Sat | 10:00 | 122 | 45 | Monforte | 7
+Academia Ancares | police | Fri | 17:00 | 81 | 0 | Lugo | 19
+Opobur | police | Mon Wed | 17:00 | 110 | 45 | Lugo | 16
+Academia Ancares | teachers | Sat | 10:00 | 159 | 30 | Lugo | 5
+Academia Miño | caretakers | Fri | 17:00 | 92 | 30 | Monforte | 24
+Lembrar | tax office | Fri | 17:00 | 93 | 30 | online | 15
+Opobur | caretakers | Mon Wed | 20:00 | 87 | 30 | Lugo | 20
+Centro Rúa Nova | teachers | Sat | 10:00 | 129 | 0 | Lugo | 5
+Centro Rúa Nova | tax office | Sat | 10:00 | 84 | 30 | Lugo | 19
+Aula Dez | caretakers | Mon Wed | 17:00 | 145 | 30 | Lugo | 5
+Academia Ancares | teachers | Sat | 10:00 | 134 | 0 | Monforte | 11
+Academia Ancares | town clerks | Sat | 10:00 | 136 | 30 | Lugo | 9
+Academia Miño | nursing | Tue Thu | 19:30 | 126 | 45 | Monforte | 15
+Centro Rúa Nova | caretakers | Sat | 10:00 | 149 | 0 | Lugo | 10
+Academia Miño | nursing | Sat | 10:00 | 84 | 45 | Lugo | 11
+Academia Ancares | tax office | Tue Thu | 19:30 | 91 | 60 | Lugo | 19
+Centro Rúa Nova | caretakers | Mon Wed | 17:00 | 128 | 0 | online | 20
+Academia Ancares | nursing | Mon Wed | 20:00 | 152 | 60 | online | 12
+Academia Miño | nursing | Fri | 17:00 | 140 | 60 | Lugo | 21
+Opobur | libraries | Tue Thu | 19:30 | 140 | 30 | Lugo | 18
+Centro Rúa Nova | archives | Mon Wed | 17:00 | 89 | 60 | Monforte | 7
+Aula Dez | police | Sat | 10:00 | 100 | 60 | online | 20
+Academia Miño | libraries | Tue Thu | 17:00 | 95 | 30 | Monforte | 12
+Lembrar | town clerks | Mon Wed | 20:00 | 150 | 60 | Lugo | 9
+Lembrar | libraries | Sat | 10:00 | 158 | 45 | Lugo | 20
+Aula Dez | police | Tue Thu | 19:30 | 140 | 30 | online | 14
+Academia Miño | tax office | Mon Wed | 17:00 | 157 | 45 | online | 22
+Academia Miño | nursing | Tue Thu | 19:30 | 118 | 0 | Lugo | 11
+Aula Dez | tax office | Fri | 17:00 | 131 | 0 | online | 23
+Opobur | tax office | Sat | 10:00 | 115 | 60 | Lugo | 11
+Aula Dez | archives | Tue Thu | 19:30 | 98 | 30 | Lugo | 23
+Academia Miño | post office | Mon Wed | 17:00 | 153 | 60 | online | 17
+Lembrar | tax office | Mon Wed | 20:00 | 96 | 60 | Lugo | 9
+Centro Rúa Nova | post office | Mon Wed | 20:00 | 132 | 0 | Lugo | 19
+</fetched_page>

@@ -1,0 +1,119 @@
+Rules for lending, provincial library
+In force since 1 January. Asked in the test in the wording of this paper.
+
+Art. 1. The card is free and valid for five years. Children get one with a signature of a parent.
+Art. 2. Not lent: what is older than 1958, what is unique, the reference shelves, and the local collection.
+Art. 3. A loan is made longer once or twice, as long as nobody else is waiting for it.
+Art. 4. Whoever brings a thing back late is blocked for as many days as the last column says, for each thing and each day, at most 90.
+Art. 5. What is lost or spoilt is replaced by the same edition, or by one the library names.
+Art. 6. A thing that is waited for is kept at the desk for three days.
+
+Thing | Card | At once | Days | Made longer | Can be reserved | Blocked for late
+novel | child card | 1 | 14 | 1 | yes | 2 a day
+novel | youth card | 5 | 21 | 1 | yes | 2 a day
+novel | adult card | 5 | 7 | 0 | yes | 1 a day
+novel | reading club | 3 | 14 | 1 | no | 2 a day
+novel | school | 6 | 21 | 2 | yes | 1 a day
+novel | other library | 3 | 28 | 0 | yes | 1 a day
+novel | home service | 5 | 7 | 1 | no | 2 a day
+novel | visitor card | 2 | 28 | 2 | yes | 1 a day
+children's book | child card | 2 | 21 | 1 | no | 2 a day
+children's book | youth card | 10 | 28 | 1 | no | 2 a day
+children's book | adult card | 2 | 21 | 1 | yes | 2 a day
+children's book | reading club | 2 | 14 | 1 | yes | 2 a day
+children's book | school | 3 | 21 | 0 | yes | 1 a day
+children's book | other library | 2 | 7 | 0 | no | 1 a day
+children's book | home service | 2 | 7 | 0 | no | 1 a day
+children's book | visitor card | 3 | 28 | 0 | no | 2 a day
+comic | child card | 5 | 21 | 1 | yes | 1 a day
+comic | youth card | 6 | 7 | 0 | yes | 2 a day
+comic | adult card | 6 | 14 | 1 | yes | 1 a day
+comic | reading club | 1 | 28 | 1 | yes | 1 a day
+comic | school | 3 | 28 | 2 | no | 1 a day
+comic | other library | 5 | 21 | 2 | yes | 1 a day
+comic | home service | 5 | 14 | 1 | no | 2 a day
+comic | visitor card | 1 | 28 | 1 | yes | 1 a day
+film | child card | 5 | 28 | 0 | yes | 1 a day
+film | youth card | 5 | 28 | 1 | yes | 1 a day
+film | adult card | 6 | 28 | 0 | yes | 1 a day
+film | reading club | 3 | 21 | 1 | yes | 1 a day
+film | school | 2 | 10 | 1 | yes | 1 a day
+film | other library | 6 | 10 | 1 | yes | 2 a day
+film | home service | 1 | 7 | 2 | yes | 2 a day
+film | visitor card | 5 | 7 | 0 | no | 1 a day
+music record | child card | 6 | 14 | 2 | no | 2 a day
+music record | youth card | 10 | 21 | 2 | no | 1 a day
+music record | adult card | 6 | 10 | 1 | yes | 1 a day
+music record | reading club | 5 | 21 | 0 | yes | 2 a day
+music record | school | 3 | 28 | 1 | no | 2 a day
+music record | other library | 2 | 21 | 0 | yes | 1 a day
+music record | home service | 2 | 21 | 2 | yes | 1 a day
+music record | visitor card | 2 | 14 | 2 | yes | 1 a day
+journal | child card | 2 | 21 | 1 | yes | 2 a day
+journal | youth card | 5 | 10 | 1 | yes | 1 a day
+journal | adult card | 1 | 28 | 1 | yes | 2 a day
+journal | reading club | 2 | 7 | 0 | yes | 1 a day
+journal | school | 6 | 10 | 1 | no | 2 a day
+journal | other library | 3 | 10 | 0 | yes | 1 a day
+journal | home service | 3 | 21 | 1 | yes | 1 a day
+journal | visitor card | 2 | 14 | 2 | yes | 1 a day
+travel guide | child card | 2 | 28 | 2 | yes | 2 a day
+travel guide | youth card | 10 | 28 | 0 | no | 1 a day
+travel guide | adult card | 6 | 28 | 2 | yes | 1 a day
+travel guide | reading club | 1 | 7 | 2 | no | 1 a day
+travel guide | school | 2 | 21 | 0 | no | 1 a day
+travel guide | other library | 6 | 10 | 0 | yes | 1 a day
+travel guide | home service | 5 | 7 | 1 | yes | 1 a day
+travel guide | visitor card | 5 | 10 | 1 | yes | 1 a day
+dictionary | child card | 3 | 21 | 2 | yes | 1 a day
+dictionary | youth card | 3 | 10 | 1 | yes | 2 a day
+dictionary | adult card | 3 | 10 | 2 | yes | 1 a day
+dictionary | reading club | 5 | 28 | 0 | no | 1 a day
+dictionary | school | 10 | 28 | 1 | no | 2 a day
+dictionary | other library | 3 | 10 | 0 | no | 1 a day
+dictionary | home service | 10 | 10 | 1 | no | 1 a day
+dictionary | visitor card | 2 | 21 | 0 | yes | 1 a day
+e-reader | child card | 1 | 7 | 0 | yes | 1 a day
+e-reader | youth card | 2 | 10 | 0 | yes | 1 a day
+e-reader | adult card | 5 | 28 | 1 | yes | 1 a day
+e-reader | reading club | 5 | 10 | 0 | yes | 2 a day
+e-reader | school | 2 | 21 | 2 | yes | 1 a day
+e-reader | other library | 10 | 21 | 2 | yes | 1 a day
+e-reader | home service | 6 | 21 | 2 | no | 1 a day
+e-reader | visitor card | 6 | 7 | 1 | no | 1 a day
+map | child card | 5 | 28 | 1 | no | 2 a day
+map | youth card | 2 | 10 | 1 | yes | 1 a day
+map | adult card | 2 | 21 | 1 | yes | 2 a day
+map | reading club | 1 | 10 | 2 | no | 2 a day
+map | school | 2 | 10 | 1 | yes | 1 a day
+map | other library | 6 | 28 | 1 | yes | 1 a day
+map | home service | 2 | 28 | 1 | yes | 1 a day
+map | visitor card | 10 | 21 | 0 | yes | 1 a day
+language course | child card | 5 | 28 | 0 | yes | 2 a day
+language course | youth card | 2 | 7 | 1 | no | 1 a day
+language course | adult card | 3 | 28 | 1 | no | 1 a day
+language course | reading club | 6 | 10 | 1 | no | 1 a day
+language course | school | 3 | 10 | 0 | yes | 1 a day
+language course | other library | 10 | 21 | 0 | no | 2 a day
+language course | home service | 3 | 7 | 1 | no | 2 a day
+language course | visitor card | 3 | 7 | 1 | yes | 1 a day
+board game | child card | 6 | 14 | 2 | yes | 1 a day
+board game | youth card | 1 | 7 | 2 | yes | 2 a day
+board game | adult card | 1 | 7 | 2 | yes | 2 a day
+board game | reading club | 1 | 7 | 2 | yes | 2 a day
+board game | school | 5 | 28 | 1 | yes | 1 a day
+board game | other library | 2 | 7 | 0 | yes | 1 a day
+board game | home service | 5 | 28 | 0 | yes | 2 a day
+board game | visitor card | 5 | 21 | 1 | yes | 2 a day
+large print | child card | 1 | 14 | 2 | yes | 1 a day
+large print | youth card | 5 | 10 | 1 | yes | 1 a day
+large print | adult card | 1 | 14 | 2 | yes | 1 a day
+large print | reading club | 6 | 10 | 1 | yes | 1 a day
+large print | school | 1 | 14 | 2 | no | 2 a day
+large print | other library | 5 | 14 | 0 | yes | 2 a day
+large print | home service | 3 | 7 | 1 | yes | 2 a day
+large print | visitor card | 1 | 14 | 1 | yes | 2 a day
+audiobook | child card | 10 | 21 | 1 | yes | 1 a day
+audiobook | youth card | 10 | 10 | 1 | yes | 2 a day
+audiobook | adult card | 1 | 7 | 1 | yes | 2 a day
+audiobook | reading club | 10 | 14 | 0 | yes | 1 a day

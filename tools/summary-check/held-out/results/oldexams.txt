@@ -1,0 +1,113 @@
+<fetched_page url="https://www.opolugo.example/bibliotecas/exames" title="What was asked">
+Library assistants: what was asked in 2016, 2019 and 2022
+Counted by former candidates from the published tests. Right is the share of all candidates who answered well.
+
+Topic | 2016 | 2019 | 2022 | Together | Right | Mostly asks for
+1 | 1 | 2 | 1 | 4 | 42% | names
+2 | 2 | 3 | 1 | 6 | 87% | which is not true
+3 | 2 | 1 | 2 | 5 | 71% | dates
+4 | 5 | 5 | 6 | 16 | 80% | dates
+5 | 1 | 3 | 3 | 7 | 31% | definitions
+6 | 2 | 2 | 1 | 5 | 43% | dates
+7 | 2 | 2 | 1 | 5 | 52% | order of steps
+8 | 3 | 2 | 1 | 6 | 64% | order of steps
+9 | 1 | 1 | 2 | 4 | 39% | definitions
+10 | 1 | 1 | 3 | 5 | 32% | articles of a law
+11 | 3 | 2 | 3 | 8 | 48% | names
+12 | 1 | 2 | 1 | 4 | 63% | which is not true
+13 | 1 | 3 | 1 | 5 | 59% | which is not true
+14 | 3 | 3 | 3 | 9 | 77% | definitions
+15 | 2 | 1 | 3 | 6 | 61% | definitions
+16 | 2 | 3 | 3 | 8 | 77% | names
+17 | 2 | 2 | 2 | 6 | 56% | which is not true
+18 | 3 | 1 | 1 | 5 | 41% | names
+19 | 6 | 5 | 5 | 16 | 43% | order of steps
+20 | 2 | 3 | 2 | 7 | 44% | names
+21 | 1 | 3 | 3 | 7 | 85% | names
+22 | 6 | 5 | 6 | 17 | 50% | which is not true
+23 | 2 | 2 | 1 | 5 | 39% | dates
+24 | 3 | 2 | 1 | 6 | 76% | dates
+25 | 3 | 3 | 2 | 8 | 83% | dates
+26 | 3 | 2 | 1 | 6 | 66% | articles of a law
+27 | 2 | 2 | 3 | 7 | 62% | dates
+28 | 3 | 3 | 2 | 8 | 55% | dates
+29 | 3 | 1 | 2 | 6 | 56% | dates
+30 | 1 | 2 | 1 | 4 | 82% | names
+31 | 0 | 1 | 0 | 1 | 63% | names
+32 | 2 | 3 | 3 | 8 | 75% | order of steps
+33 | 2 | 3 | 2 | 7 | 79% | which is not true
+34 | 2 | 3 | 1 | 6 | 69% | names
+35 | 3 | 3 | 3 | 9 | 69% | definitions
+36 | 1 | 0 | 0 | 1 | 42% | articles of a law
+37 | 1 | 3 | 3 | 7 | 86% | articles of a law
+38 | 2 | 1 | 3 | 6 | 88% | dates
+
+Year | Places | Came | Passed the test | Lowest of the passed | Lowest with a post
+2004 | open | 265 | 75 | 42.45 | 61.31
+2004 | disability | 329 | 63 | 44.12 | 67.19
+2007 | open | 329 | 46 | 44.55 | 55.28
+2007 | disability | 197 | 63 | 46.30 | 56.65
+2010 | open | 256 | 123 | 40.00 | 64.08
+2010 | disability | 253 | 62 | 41.81 | 66.04
+2013 | open | 372 | 85 | 42.98 | 58.49
+2013 | disability | 348 | 105 | 45.34 | 63.28
+2016 | open | 335 | 59 | 41.87 | 61.82
+2016 | disability | 330 | 91 | 46.86 | 65.11
+2019 | open | 395 | 72 | 44.66 | 55.61
+2019 | disability | 285 | 62 | 47.84 | 58.36
+2022 | open | 417 | 54 | 42.48 | 64.58
+2022 | disability | 236 | 89 | 45.47 | 59.87
+
+Questions that were disputed
+Year | Question | What came of it | Topic
+2022 | question 40 | struck out, not in the topics | topic 30
+2022 | question 68 | struck out, two answers right | topic 9
+2019 | question 21 | complaint refused | topic 29
+2016 | question 10 | struck out, two answers right | topic 20
+2019 | question 32 | struck out, not in the topics | topic 14
+2019 | question 32 | struck out, not in the topics | topic 13
+2022 | question 74 | struck out, two answers right | topic 9
+2016 | question 74 | struck out, not in the topics | topic 38
+2022 | question 49 | struck out, not in the topics | topic 30
+2016 | question 50 | complaint refused | topic 12
+2022 | question 23 | complaint refused | topic 22
+2016 | question 34 | answer corrected | topic 16
+2022 | question 78 | answer corrected | topic 21
+2019 | question 12 | answer corrected | topic 4
+2016 | question 65 | struck out, not in the topics | topic 28
+2019 | question 27 | complaint refused | topic 25
+2022 | question 22 | struck out, not in the topics | topic 15
+2019 | question 49 | struck out, two answers right | topic 16
+2019 | question 77 | struck out, two answers right | topic 8
+2022 | question 60 | complaint refused | topic 25
+2019 | question 41 | struck out, two answers right | topic 25
+2019 | question 47 | answer corrected | topic 9
+2019 | question 74 | complaint refused | topic 27
+2019 | question 39 | struck out, two answers right | topic 27
+2019 | question 62 | complaint refused | topic 38
+2016 | question 46 | complaint refused | topic 35
+2019 | question 65 | answer corrected | topic 32
+2019 | question 73 | struck out, two answers right | topic 10
+2019 | question 75 | complaint refused | topic 13
+2016 | question 35 | complaint refused | topic 25
+2016 | question 15 | complaint refused | topic 1
+2016 | question 66 | complaint refused | topic 21
+2016 | question 22 | complaint refused | topic 20
+2016 | question 68 | struck out, two answers right | topic 34
+2022 | question 47 | complaint refused | topic 18
+2016 | question 32 | complaint refused | topic 1
+2022 | question 33 | complaint refused | topic 3
+2016 | question 35 | answer corrected | topic 23
+2022 | question 13 | complaint refused | topic 8
+2019 | question 12 | struck out, two answers right | topic 21
+2016 | question 17 | complaint refused | topic 13
+2022 | question 8 | answer corrected | topic 30
+2022 | question 9 | complaint refused | topic 10
+2022 | question 50 | answer corrected | topic 33
+2022 | question 55 | struck out, not in the topics | topic 2
+2022 | question 21 | complaint refused | topic 5
+2019 | question 49 | answer corrected | topic 32
+2019 | question 68 | answer corrected | topic 24
+2019 | question 20 | struck out, two answers right | topic 21
+2019 | question 7 | struck out, not in the topics | topic 5
+</fetched_page>

@@ -1,0 +1,68 @@
+<fetched_page url="https://www.maosaobra.example/plataformas" title="What the platforms take">
+Selling crafts: what the platforms take
+In euros. The fee is a share of the price with postage. Card is what the bank takes.
+
+On a marketplace people look for a thing and find you by chance. An own shop looks the way you want, and nobody comes unless you bring them. Most makers begin on a marketplace and open a shop of their own beside it later.
+
+Name | Kind | A month | Fee | A listing sold | Card | Pays after | Photos checked
+Banca Aberta | own shop | 19 | 0% | 0 | 2.4% | 3 days | yes
+Praça do Sul | own shop | 15 | 0% | 0 | 1.4% | 14 days | yes
+Feira Central | marketplace | 0 | 9% | 0.20 | in the fee | 30 days | yes
+Tenda Azul | marketplace | 0 | 8% | 0.30 | in the fee | 30 days | yes
+Feira do Sul | own shop | 39 | 0% | 0 | 1.9% | 14 days | yes
+Tenda Livre | marketplace | 0 | 8% | 0.20 | in the fee | 14 days | no
+Tenda Real | marketplace | 0 | 5% | 0.30 | in the fee | 30 days | no
+Tenda do Sul | own shop | 25 | 0% | 0 | 1.9% | 7 days | no
+Banca Aberta | marketplace | 0 | 9% | 0.20 | in the fee | 30 days | no
+Banca das Mãos | own shop | 25 | 0% | 0 | 1.9% | 7 days | yes
+Mercado do Sul | own shop | 15 | 0% | 0 | 1.4% | 30 days | no
+Banca Real | own shop | 15 | 0% | 0 | 2.9% | 14 days | yes
+Banca do Sul | own shop | 19 | 0% | 0 | 1.4% | 14 days | no
+Feira Livre | own shop | 39 | 0% | 0 | 2.4% | 3 days | yes
+Praça do Sul | marketplace | 0 | 15% | 0.20 | in the fee | 30 days | yes
+Bazar Central | marketplace | 0 | 6% | 0.30 | in the fee | 30 days | no
+Tenda Aberta | own shop | 39 | 0% | 0 | 1.4% | 30 days | yes
+Banca do Sul | own shop | 49 | 0% | 0 | 1.4% | 3 days | yes
+Praça do Sul | marketplace | 0 | 5% | 0.20 | in the fee | 7 days | yes
+Banca Azul | marketplace | 0 | 12% | 0.10 | in the fee | 14 days | yes
+Mercado Aberta | own shop | 29 | 0% | 0 | 1.9% | 7 days | yes
+Banca Livre | own shop | 19 | 0% | 0 | 1.9% | 14 days | yes
+Feira do Sul | own shop | 49 | 0% | 0 | 2.4% | 7 days | yes
+Feira Real | marketplace | 0 | 6% | 0.10 | in the fee | 3 days | no
+Bazar Azul | marketplace | 0 | 12% | 0.25 | in the fee | 14 days | no
+Banca Livre | own shop | 39 | 0% | 0 | 1.9% | 7 days | yes
+Mercado Livre | marketplace | 0 | 8% | 0.20 | in the fee | 30 days | no
+Mercado Livre | own shop | 9 | 0% | 0 | 2.9% | 3 days | yes
+Praça Aberta | marketplace | 0 | 8% | 0.20 | in the fee | 3 days | yes
+Bazar Aberta | own shop | 49 | 0% | 0 | 2.9% | 30 days | no
+Banca Real | own shop | 19 | 0% | 0 | 2.4% | 14 days | yes
+Feira das Mãos | marketplace | 0 | 15% | 0.30 | in the fee | 14 days | no
+Mercado Azul | own shop | 15 | 0% | 0 | 1.4% | 3 days | yes
+Mercado Real | own shop | 29 | 0% | 0 | 2.9% | 14 days | no
+Praça das Mãos | own shop | 25 | 0% | 0 | 1.4% | 3 days | no
+Feira Aberta | own shop | 25 | 0% | 0 | 2.9% | 14 days | no
+Praça do Sul | own shop | 25 | 0% | 0 | 1.9% | 3 days | no
+Bazar Aberta | marketplace | 0 | 10% | 0.30 | in the fee | 7 days | yes
+Feira do Sul | own shop | 49 | 0% | 0 | 1.9% | 30 days | yes
+Praça Azul | own shop | 29 | 0% | 0 | 2.4% | 14 days | no
+Banca Central | marketplace | 0 | 9% | 0.10 | in the fee | 14 days | no
+Praça do Sul | marketplace | 0 | 10% | 0.20 | in the fee | 14 days | yes
+Feira Livre | marketplace | 0 | 8% | 0.25 | in the fee | 14 days | no
+Feira Aberta | marketplace | 0 | 8% | 0.30 | in the fee | 14 days | no
+Praça das Mãos | marketplace | 0 | 15% | 0.10 | in the fee | 7 days | no
+Feira Nova | marketplace | 0 | 6.5% | 0.20 | in the fee | 7 days | yes
+Feira Real | marketplace | 0 | 5% | 0.20 | in the fee | 3 days | yes
+Lojinha | own shop | 29 | 0% | 0 | 1.9% | 3 days | no
+Banca Azul | own shop | 39 | 0% | 0 | 1.4% | 3 days | no
+Feira Livre | own shop | 29 | 0% | 0 | 2.9% | 7 days | no
+Praça Livre | own shop | 15 | 0% | 0 | 1.9% | 3 days | yes
+Tenda das Mãos | marketplace | 0 | 5% | 0.30 | in the fee | 14 days | yes
+Tenda Azul | own shop | 15 | 0% | 0 | 2.4% | 14 days | no
+Praça das Mãos | marketplace | 0 | 5% | 0.20 | in the fee | 14 days | no
+Tenda das Mãos | marketplace | 0 | 9% | 0.25 | in the fee | 7 days | no
+Tenda Central | own shop | 49 | 0% | 0 | 1.9% | 7 days | no
+Mercado Real | marketplace | 0 | 9% | 0.25 | in the fee | 14 days | no
+Mercado Central | marketplace | 0 | 15% | 0.20 | in the fee | 30 days | no
+Banca das Mãos | marketplace | 0 | 9% | 0.30 | in the fee | 3 days | no
+Tenda Azul | marketplace | 0 | 12% | 0.10 | in the fee | 3 days | yes
+</fetched_page>

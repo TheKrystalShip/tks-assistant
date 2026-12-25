@@ -1,0 +1,70 @@
+# n01 The old dinghy
+@ 2026-02-08 17:20
+> got my uncle Donal's old wooden dinghy, a GP14 from 1969. been under a tarp behind his shed for 11 years. is it worth doing up or is it firewood
+Worth it if the rot is local. Press a blunt screwdriver into the wood along the keel, the transom and under the decks: sound ply resists, rotten ply lets it in. Write down every soft place before you buy anything.
+> soft in two places. bottom corner of the transom on the left, big as my hand, and along the bilge by the centreboard case, 40 cm or so. the rest is hard as nails
+Two local repairs, so not firewood. The wood has to be dry before any glue goes near it: under 15% water. A pin meter for 20 euros tells you.
+> my daughter Aoife turns 13 on the 6th of june and wants to launch it that day. I have evenings and sundays in the garage till then
+Nearly seventeen weeks. Four to strip and dry, five for the repairs, five for paint and varnish, and the rest for rigging and for what goes wrong.
+> the timber yard has these, which
+! webfetch {"url":"https://www.lagantimber.example/marine-ply"} < ply.txt
+Take 6 mm marked BS 1088, okoume or sapele. The page says that the boards sold as exterior may have gaps inside, and those hold water. One full sheet does both patches and leaves room for one mistake.
+> got the sapele, 94 euro. the lad in the yard, Cormac, says he'll cut the scarfs on the machine if I bring a template
+Let him. A scarf of 8 to 1 in 6 mm ply is 48 mm long, and a machine cuts it truer than a first try with a plane. Make the template of cardboard and write OUTSIDE on the outside.
+> glue: my neighbour has half a tin of polyester resin going free. use that?
+No, epoxy. Polyester grips wood badly and lets go once the hull flexes or the wood swells. His tin is fine for the bumper of a car.
+> epoxy then. it's 7 degrees in the garage mind you
+Too cold for the usual hardener. Buy the fast one, hang a tent of plastic sheet over the patch with an oil radiator inside, and keep it at 15 degrees for a whole day.
+> thing is I got a bad rash off resin at work years ago, both arms up to the elbow
+Then do not touch it at all. That kind of allergy stays, and each time it comes back faster. Somebody else mixes and spreads it, with nitrile gloves, and you keep out until it is hard, the sanding dust included.
+> Tadhg will do it, the brother in law. saturday 14 march. he's handy but impatient
+Good. Have everything cut and tried dry by the Friday, and lay out gloves, kitchen scales and clamps for him. Impatience shows in the mixing: two full minutes, scraping the sides of the pot.
+> Donal rang. he says her sail number is 8127, there's a certificate in some tin or other, and the mast is in a barn in Carlingford with a man called Peadar Quigg
+The number helps: the class association can tell you who built her and when. Ring Mr. Quigg before you drive, and ask whether the boom and the rudder are there too.
+> got it all off Peadar, mast, boom, rudder. wouldn't take anything for the 11 years. mast is spruce with a crack near the top, 20 cm, along the grain
+Along the grain is good news: open it a little, work glue in and bind it with tape. Put it on Tadhg's list for the same day.
+> a fella on the small ads has an aluminium mast for 150. tempted
+It would save you the varnish every winter. But it needs its own step and other fittings, and your crack is an hour's work.
+> no, wooden one stays. Donal planed that mast himself in 1971, he wants to see it up again
+Then it stays, and he should be there when it goes up.
+> meter says 22 in the bilge, 14 everywhere else
+Not the bilge yet. Tarp off, a fan on it, and no heater: quick heat dries the skin and cracks it. Measure every Sunday in the same spot.
+> 14 in the bilge now! but Tadhg has a christening on the 14th, he can only do the 21st
+21 March, then. Use the week to strip the rest of the varnish and to order the paint.
+> paint. this is the chandler's list
+! webfetch {"url":"https://www.skerrieschandlery.example/paint"} < paint.txt
+One-part enamel, by brush. The page says that the hardener of the two-part ones holds isocyanates and that nobody with an allergy to resins should work with them, so those are not for you. A tin of 750 ml covers about 9 square metres once, and the outside of the hull is about 8.
+> Aoife wants the hull yellow so the rescue boat sees her
+A good reason. By the list yellow needs three coats, so three tins, and it hides scratches better than a dark colour.
+> it's glued! both patches and the mast. but the first pot never went hard, Tadhg did the hardener by eye. we scraped it all off again with a hot air gun. he weighed the second one and that's like rock
+That is how it goes with epoxy: a little off, and it stays soft for good. Let him wipe the place with acetone before anything goes on top, since you should not touch the soft rest either.
+> scrap the yellow. she saw a photo of one in dark green with a cream deck. that's final, she says
+Dark green hull, cream deck. Green covers in two coats. If the yellow tins are still closed the shop may swap them.
+> swapped, no charge. now the trailer: the plate says 1974, lights dead, tyres cracked. what does the law want
+! webfetch {"url":"https://www.roadpages.example/trailers/light"} < trailer.txt
+By that page, up to 750 kg it needs no brakes and no test, whatever its age. It does need working lights, the number plate of your car, mudguards, a chain in case the coupling opens, and tyres without deep cracks. So: lights and tyres.
+> light board 34 euro, two tyres 58. greased the bearings too
+Spin each wheel by hand and listen: a rumble means a bearing to replace. After the first ten kilometres stop and feel the hubs; warm is fine, hot is not.
+> where do we sail. the harbour club is 240 for a family, the one at Lough Derra 165
+The lake, for a first summer: no tide, no ferries, and a shore on every side she can drift to. The harbour can come later.
+> the lake it is. filled in their form. a Sinéad Boyle does the members, she needs proof of insurance by the 20th of may
+Ask for a certificate of third party cover on one page, with the boat's name and number on it. Most insurers send it the same day.
+> two offers. Fastnet Mutual 58 a year but no racing. Dunmore 71 with racing. Aoife will want to race, I know her
+Then Dunmore at 71. A claim from a race that was not covered costs more than thirteen euros a year.
+> varnish on the mast went cloudy white overnight!!
+That is damp that settled on it before it was dry. Rub it back with fine paper and do it again on a dry morning, never after four in the afternoon.
+> better now. just saw the centreboard bolt is bent, the half inch one. it needs a new one
+In bronze or A4 stainless, half an inch thick and as long as the old one, with a rubber washer on each side. Galvanised rusts inside the case, where nobody sees it.
+> bronze, haven't ordered it yet. oh and the name. she was called Kittiwake, Aoife says she's Biscuit now
+Biscuit on the stern, and the bronze bolt still to order.
+@ 2026-05-10 11:15
+> rigging day. never set one of these up. the class has a guide
+! webfetch {"url":"https://www.gp14pages.example/tuning"} < rigging.txt
+Go by the row for 7 to 10 knots and for the two of you together, and leave everything else for another summer. First the jib, then the shrouds, then the mainsail. Mark each rope with a pen where it was right, and next time you are done in twenty minutes.
+> the jib sheet rubs against the shroud when it's in tight
+Lead it inside the shroud and not outside. If it still touches, move the lead a hand's width toward the bow.
+> when is there least wind on the lake? she's nervous about the first go
+! webfetch {"url":"https://www.derralake.example/weather/june"} < lakewind.txt
+In the morning. In all three Junes on that page nine o'clock has the least and three in the afternoon the most. Be on the water by half past nine and off it by noon, on the north side under the trees.
+> and if we go over
+Practise it on purpose, in warm shallow water, in the first week. Both of you, twice, with somebody on the shore. After that it frightens nobody.

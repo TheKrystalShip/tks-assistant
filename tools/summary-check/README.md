@@ -4,7 +4,7 @@ A long conversation is folded: the turns before the newest are written into a su
 and then the person asks for things whose answers stood only in the folded part: names, numbers, decisions, corrections, what is still open. A second measurement runs one long turn that has to be cleared
 to fit, and the turns after it. The harness runs in process with its own loop, store, fitter and compactor, against a real model server. It is run by hand; no product runs this code.
 
-What came out is in [`RESULTS.md`](RESULTS.md); the conversations and their labels are in [`set/`](set/README.md), and five more in `held-out/`, for judging an instruction that was written while reading the first.
+What came out is in [`RESULTS.md`](RESULTS.md); the conversations and their labels are in [`set/`](set/README.md), and in `second-set/` and `held-out/`. The held-out one judges an instruction: its author knew neither the instruction nor a result.
 
 ## Running it
 
