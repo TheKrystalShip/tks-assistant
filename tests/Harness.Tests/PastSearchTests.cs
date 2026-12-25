@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -246,6 +247,19 @@ public class PastSearchTests
         }
 
         fx.Scheduler.Asides.Should().BeEmpty();
+
+        // Each finds what they said themselves, and that alone.
+        fx.Scheduler.AsideText = "1, 2, 3";
+        foreach (var (subject, agent, profile, name) in new[] { (Bo, "kgsm", hash, "Nadia"), (Una, "movies", other, "Oskar") })
+        {
+            await SayAsync(fx, profile, $"s-{agent}", $"the plumber for the boiler is {name}", "told", agent: agent, subject: subject);
+            await EmbedAsync(fx, subject, agent);
+            var found = await SayAsync(fx, profile, $"f-{agent}", "who was the boiler plumber?", "after", agent: agent, subject: subject,
+                before: Search("""{"query":"boiler plumber Ramon Vidal"}"""));
+            ResultOf(found).Should().Contain(name).And.NotContain("84 euros");
+            LastMessage(fx).Should().Contain(name).And.NotContain("Ramon Vidal");
+            fx.Scheduler.Asides.Last().Messages.Single().Content.Should().Contain(name).And.NotContain("Ramon Vidal");
+        }
     }
 
     [Fact]
@@ -422,12 +436,23 @@ public class PastSearchTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task What_a_past_conversation_said_is_shown_before_it_goes_to_the_web(bool beside)
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task What_a_past_conversation_said_is_shown_before_it_goes_to_the_web(bool beside, bool stored)
     {
         await using var fx = Harness();
         var hash = await PastAsync(fx);
+        if (!stored)
+        {
+            // The turn goes on when its steps cannot be written, and what stands beside its message is then nowhere but in it.
+            await using var connection = new SqliteConnection($"Data Source={Path.Combine(fx.Root, "state.db")}");
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = "CREATE TRIGGER broken BEFORE INSERT ON conversation_entries WHEN NEW.kind = 'started' BEGIN SELECT RAISE(ABORT, 'no room'); END";
+            await command.ExecuteNonQueryAsync();
+        }
+
         fx.Scheduler.AsideText = beside ? "1" : null;
         ModelStep fetch = Steps.Call(("webfetch", """{"url":"https://example.test/84"}"""));
         fx.Scheduler.Enqueue(beside ? [fetch, Steps.Say("ok")] : [Search("""{"query":"boiler plumber"}"""), fetch, Steps.Say("ok")]);
