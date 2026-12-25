@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -102,7 +103,10 @@ public static class FrontHost
             // The page is files alone: a path that is no file goes on to the routes, and one that is neither is a 404.
             var page = new PhysicalFileProvider(Path.GetFullPath(options.PageDirectory));
             app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = page });
-            app.UseStaticFiles(new StaticFileOptions { FileProvider = page });
+            // A file of a type the server has no name for is not served, and the page's voice detector is one.
+            var types = new FileExtensionContentTypeProvider();
+            types.Mappings[".onnx"] = "application/octet-stream";
+            app.UseStaticFiles(new StaticFileOptions { FileProvider = page, ContentTypeProvider = types });
         }
         MapRoutes(app);
         return app;

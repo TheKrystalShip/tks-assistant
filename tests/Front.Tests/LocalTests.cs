@@ -210,6 +210,7 @@ public class LocalTests
         Directory.CreateDirectory(Path.Combine(page, "assets"));
         File.WriteAllText(Path.Combine(page, "index.html"), "<!doctype html><p>the chat</p>");
         File.WriteAllText(Path.Combine(page, "assets", "app.js"), "export {};");
+        File.WriteAllText(Path.Combine(page, "assets", "silero_vad.onnx"), "a model");
         try
         {
             // The test server answers as localhost, so the page's origin is http://localhost.
@@ -231,6 +232,8 @@ public class LocalTests
             (await index.Content.ReadAsStringAsync()).Should().Contain("the chat");
             script.StatusCode.Should().Be(HttpStatusCode.OK);
             fx.Harness.Calls.Single(c => c.Path == "/turns").Agent.Should().Be("galley");
+            // The voice detector's model, without which a page never hears that the person talks over the assistant.
+            (await fx.Client().GetAsync("/assets/silero_vad.onnx")).StatusCode.Should().Be(HttpStatusCode.OK);
             (await fx.Client().GetAsync("/no-such-file.js")).StatusCode.Should().Be(HttpStatusCode.NotFound);
             (await fx.Client(origin: "https://evil.test").GetAsync("/")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         }

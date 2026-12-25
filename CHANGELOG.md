@@ -3,6 +3,11 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Assistant.Front 4.3.1: a page the front serves hears the person talk over the assistant
+
+- **The front serves a page's `.onnx` files.** The voice detector's model was a 404, so a voice session on the front's own page listened with no detector:
+  nothing lowered the assistant's voice when the person spoke over it, and nothing judged where a sentence ends.
+
 ## TheKrystalShip.Harness 19.10.0, Harness.Native 14.9.0, Agent.Contracts 14.3.0, Assistant.Front 4.3.0: what a person deletes is gone
 
 - **An agent may erase what is deleted** (`Assistant:Agents:<id>:EraseDeleted`): a conversation goes with its files, pictures, sub-agents, monitors,
