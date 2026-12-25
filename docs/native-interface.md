@@ -255,8 +255,11 @@ it only when another comes a second time.
 
 `describe` says what the engine reads with: the path of the model file it loaded (whose tokenizer counts the
 prompt's tokens), a fingerprint that changes with the model and the reasoning choice, which change the text a
-request renders to, and `heldTokens`: the engine's own count of the conversation it holds (`getTokenCount()`, the
-messages it prefilled and every token it decoded), omitted when it holds none or is answering. `render` opens a scratch conversation from the request's conversation (its instruction, tools and
+request renders to, `heldTokens`: the engine's own count of the conversation it holds (`getTokenCount()`, the
+messages it prefilled and every token it decoded), omitted when it holds none or is answering, and `open`: whether a
+conversation is open in the engine. A host that lets its model go, or puts an opening off to the first message, answers
+`open` false until the next `open`: `conversations.warm` then has the conversation read again, where it skips one that the engine
+still holds. A host that omits `open` is taken to hold what it was sent. `render` opens a scratch conversation from the request's conversation (its instruction, tools and
 history, with constrained decoding left off, which only a send needs), renders what the engine would prefill for the
 request's last message (the whole prompt, since nothing is prefilled yet), and closes it; with no last message it
 renders the conversation's opening. The open conversation is untouched, and the host runs `render` on the engine's

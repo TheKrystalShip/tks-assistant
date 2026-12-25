@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -16,6 +17,7 @@ using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Assistant;
 using TheKrystalShip.Harness.Callers;
 using TheKrystalShip.Harness.Speech;
+using TheKrystalShip.Hosting;
 using TheKrystalShip.Llm.Context;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
@@ -107,21 +109,26 @@ internal sealed class FixedClock : TimeProvider
 }
 
 /// <summary>
-/// The harness over a scripted model, on a test server, with a prompts directory and a database of its own.
+/// The harness over a scripted model, on a test server, with a prompts directory and a database of its own. One that is
+/// <c>listening</c> is served by the program's own server on a socket in its root, whose stop waits for the requests that are open:
+/// for an hour, so a stop that ends waited for none it should not have.
 /// </summary>
 internal sealed class HarnessFixture : IAsyncDisposable
 {
 
     private readonly WebApplication _app;
+    private readonly string? _socket;
 
     public HarnessFixture(
         IReadOnlyDictionary<string, string?>? settings = null,
         string model = "test-model",
         Action<WebApplicationBuilder>? configure = null,
-        FakeSpeechBackend? speech = null)
+        FakeSpeechBackend? speech = null,
+        bool listening = false)
     {
         Speech = speech;
         Root = Path.Combine(Path.GetTempPath(), "harness-" + Guid.NewGuid().ToString("N"));
+        _socket = listening ? Path.Combine(Root, "h.sock") : null;
         PromptsDirectory = Path.Combine(Root, "prompts");
         Directory.CreateDirectory(PromptsDirectory);
         File.WriteAllText(Path.Combine(PromptsDirectory, "base.generic.md"), "BASE-DEFAULT");
@@ -162,7 +169,11 @@ internal sealed class HarnessFixture : IAsyncDisposable
 
         _app = HarnessHost.Build([], builder =>
         {
-            builder.WebHost.UseTestServer();
+            if (_socket is null)
+                builder.WebHost.UseTestServer();
+            else
+                builder.WebHost.UseUrls("http://unix:" + _socket);
+            builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromHours(1));
             builder.Logging.ClearProviders();
             builder.Configuration.AddInMemoryCollection(configuration);
 
@@ -212,7 +223,7 @@ internal sealed class HarnessFixture : IAsyncDisposable
     /// <summary>A client of the harness, acting for <paramref name="agent"/>; null names none.</summary>
     public HttpClient Client(string? agent = "kgsm")
     {
-        var client = _app.GetTestClient();
+        var client = _socket is null ? _app.GetTestClient() : LocalAddress.Client("unix:" + _socket, Timeout.InfiniteTimeSpan);
         if (agent is not null)
             client.DefaultRequestHeaders.Add(AgentScope.AgentHeader, agent);
         return client;
@@ -307,6 +318,9 @@ internal sealed class HarnessFixture : IAsyncDisposable
     /// </summary>
     public void Abandon(string turnId, string plugin = "kgsm") =>
         Services.GetRequiredService<TheKrystalShip.Harness.LocalHarness>().Find(plugin, turnId)!.CancelAbandoned();
+
+    /// <summary>Stops the harness as its host does; the task ends when it has stopped.</summary>
+    public Task StopAsync() => _app.StopAsync();
 
     public async ValueTask DisposeAsync()
     {

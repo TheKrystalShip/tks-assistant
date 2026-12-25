@@ -6,10 +6,12 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
@@ -18,6 +20,7 @@ using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Assistant.Front.Identity;
 using TheKrystalShip.Assistant.Front.Harness;
 using TheKrystalShip.Assistant.Front.Relay;
+using TheKrystalShip.Hosting;
 
 namespace TheKrystalShip.Assistant.Front.Tests;
 
@@ -367,7 +370,31 @@ internal sealed class FakeHarness : HttpMessageHandler
     private static HttpResponseMessage Json(string json) => new() { Content = new StringContent(json, Encoding.UTF8, "application/json") };
 }
 
-/// <summary>The front on a test server, with a fake identity provider and a fake harness behind it.</summary>
+/// <summary>A clock the tests move, which keeps the waits it was asked for.</summary>
+internal sealed class WaitedClock(DateTimeOffset start) : FakeTimeProvider(start)
+{
+    private readonly List<TimeSpan> _waits = [];
+
+    /// <summary>How long each timer was to wait, in the order they were made.</summary>
+    public IReadOnlyList<TimeSpan> Waits
+    {
+        get { lock (_waits) return [.. _waits]; }
+    }
+
+    public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+    {
+        var timer = base.CreateTimer(callback, state, dueTime, period);
+        lock (_waits)
+            _waits.Add(dueTime);
+        return timer;
+    }
+}
+
+/// <summary>
+/// The front on a test server, with a fake identity provider and a fake harness behind it. One that is <c>listening</c> is served by
+/// the program's own server on a socket in its root, whose stop waits for the requests that are open: for an hour, so a stop that ends
+/// waited for none it should not have.
+/// </summary>
 internal sealed class FrontFixture : IAsyncDisposable
 {
     public const string GalleyAudience = "galley-api";
@@ -376,12 +403,16 @@ internal sealed class FrontFixture : IAsyncDisposable
     public const string KgsmOrigin = "https://kgsm.test";
 
     private readonly WebApplication _app;
+    private readonly string? _socket;
 
     public FrontFixture(
-        IReadOnlyDictionary<string, string?>? settings = null, Action<WebApplicationBuilder>? configure = null, FakeHarness? harness = null)
+        IReadOnlyDictionary<string, string?>? settings = null, Action<WebApplicationBuilder>? configure = null, FakeHarness? harness = null,
+        bool listening = false)
     {
         Harness = harness ?? new FakeHarness();
         Root = Path.Combine(Path.GetTempPath(), "front-" + Guid.NewGuid().ToString("N"));
+        if (listening)
+            _socket = Path.Combine(Directory.CreateDirectory(Root).FullName, "f.sock");
         Auth = new FakeAuth(Clock);
         var configuration = new Dictionary<string, string?>
         {
@@ -404,7 +435,11 @@ internal sealed class FrontFixture : IAsyncDisposable
 
         _app = FrontHost.Build([], builder =>
         {
-            builder.WebHost.UseTestServer();
+            if (_socket is null)
+                builder.WebHost.UseTestServer();
+            else
+                builder.WebHost.UseUrls("http://unix:" + _socket);
+            builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromHours(1));
             builder.Logging.ClearProviders();
             builder.Logging.AddProvider(Logs);
             builder.Configuration.AddInMemoryCollection(configuration);
@@ -424,7 +459,7 @@ internal sealed class FrontFixture : IAsyncDisposable
 
     public string Root { get; }
 
-    public FakeTimeProvider Clock { get; } = new(new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero));
+    public WaitedClock Clock { get; } = new(new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero));
 
     public FakeAuth Auth { get; }
 
@@ -440,7 +475,7 @@ internal sealed class FrontFixture : IAsyncDisposable
     /// <summary>A client of the front that presents <paramref name="site"/> as its bearer token.</summary>
     public HttpClient Client(SiteToken? site = null, string? origin = null)
     {
-        var client = _app.GetTestClient();
+        var client = _socket is null ? _app.GetTestClient() : LocalAddress.Client("unix:" + _socket, Timeout.InfiniteTimeSpan);
         if (site is not null)
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", site.Token);
         if (origin is not null)
