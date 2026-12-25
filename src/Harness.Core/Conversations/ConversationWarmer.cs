@@ -6,6 +6,7 @@ using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Llm.Backends;
 using TheKrystalShip.Llm.Backends.Scheduling;
+using TheKrystalShip.Llm.Context;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 
@@ -25,11 +26,16 @@ namespace TheKrystalShip.Harness.Conversations;
 /// conversation with a turn running is not warmed, and the scheduler never lets a warm-up stand ahead of a request
 /// (<see cref="IBackendScheduler.WarmConversationAsync"/>).
 /// </para>
+/// <para>
+/// What the next request would be sent without to fit the window (<see cref="ContextFitter"/>) is left out here too, or the
+/// prefix read would not be the one it opens with. A conversation the next turn has to fold first is not warmed.
+/// </para>
 /// </remarks>
 internal sealed class ConversationWarmer(
     ContextBreakdowns breakdowns,
     IConversationStore store,
     IBackendScheduler scheduler,
+    ContextFitter fitter,
     IOptions<SchedulerOptions> scheduling,
     IOptions<LlmBackendOptions> backend,
     IHostApplicationLifetime lifetime,
@@ -53,20 +59,34 @@ internal sealed class ConversationWarmer(
         if (running)
             return Answer<ConversationWarming>.Of(new ConversationWarming { Warming = false });
 
-        var preferences = await store.GetPreferencesAsync(plugin, ConversationKeys.Of(subject, conversationId), cancellationToken);
+        var key = ConversationKeys.Of(subject, conversationId);
+        var preferences = await store.GetPreferencesAsync(plugin, key, cancellationToken);
         var options = new LlmRequestOptions { Think = preferences.Think ?? backend.Value.Think };
-        Start(registered, view.Messages, view.Tools, options);
+        Start(registered, key, view, options);
         return Answer<ConversationWarming>.Of(new ConversationWarming { Warming = true });
     }
 
-    private void Start(
-        RegisteredProfile registered, IReadOnlyList<LlmMessage> messages, IReadOnlyList<LlmToolDefinition> tools, LlmRequestOptions options) =>
+    private void Start(RegisteredProfile registered, string key, AgentRequestView view, LlmRequestOptions options) =>
         _ = Task.Run(async () =>
         {
             try
             {
+                List<LlmMessage> messages = [.. view.Messages];
+                var fitted = await fitter.ClearAsync(
+                    new ContextFitRequest
+                    {
+                        Plugin = registered.Plugin, ConversationId = key, Family = registered.Family, Messages = messages, Tools = view.Tools,
+                        TurnStart = messages.Count, AllowSummary = false, Think = options.Think == true,
+                    },
+                    lifetime.ApplicationStopping);
+                if (!fitted.Answerable)
+                {
+                    logger.LogInformation("A conversation of {Plugin} was not warmed: its next turn makes room in it first", registered.Plugin);
+                    return;
+                }
+
                 var result = await scheduler.WarmConversationAsync(
-                    registered.Family, messages, tools, options, lifetime.ApplicationStopping);
+                    registered.Family, messages, view.Tools, options, lifetime.ApplicationStopping);
                 if (result.IsFailure)
                     logger.LogWarning("Warming a conversation of {Plugin} failed: {Error}", registered.Plugin, result.Error);
                 else if (!result.Value)

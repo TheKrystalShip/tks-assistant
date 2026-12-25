@@ -196,6 +196,29 @@ public sealed class LiteRtLmClientTests
         engine.Sent[^1].Text.Should().Be("for a gardener?");
     }
 
+    [Theory]
+    [InlineData(true, 2)]
+    [InlineData(false, 1)]
+    public async Task TheNextTurn_OpensTheConversationAgain_OnlyWhenAResultTheEngineHoldsWasClearedToMakeRoom(bool cleared, int opens)
+    {
+        var engine = new ScriptedEngine(Answer.Calls(new LiteRtLmToolCall("recall", "{}")), Answer.Text("On 13 February."), Answer.Text("0117 496 0144."));
+        var client = Client(engine);
+        var asked = LlmMessage.User("when does it end?");
+        var call = Calls(Call("recall", "{}", "call_a"));
+        var result = LlmMessage.Tool(new Tool("recall"), "The whole policy.", "call_a");
+        await Stream(client, [LlmMessage.System("S"), asked], options: OpensAt(1));
+        await Stream(client, [LlmMessage.System("S"), asked, call, result], options: OpensAt(1));
+
+        var replayed = cleared ? result with { Content = "[recall] (17 chars result)", Cleared = true } : result;
+        await Stream(
+            client, [LlmMessage.System("S"), asked, call, replayed, LlmMessage.Assistant("On 13 February."), LlmMessage.User("and the number?")], options: OpensAt(5));
+
+        engine.Opens.Should().HaveCount(opens);
+        engine.Sent[^1].Text.Should().Be("and the number?");
+        if (cleared)
+            engine.Opens[^1].Messages.SelectMany(m => m.ToolResponses ?? []).Should().ContainSingle().Which.Content.Should().Contain("17 chars result");
+    }
+
     [Fact]
     public async Task ARetryOfTheTurnTheEngineHolds_OrAnEarlierMessageChanged_OpensTheConversationAgain()
     {
@@ -441,6 +464,7 @@ public sealed class LiteRtLmClientTests
     // LiteRT-LM's own words, for a message that no longer fits the open conversation and for one that was read whole.
     [Theory]
     [InlineData("Status Code: 8. Message: Prefill input length exceeds available state entries (remaining capacity: 366).", null)]
+    [InlineData("Status Code: 8. Message: Not enough space left in the context window for the input: 8034 tokens in the context + 356 input tokens >= 8192 max number of tokens.", 8390)]
     [InlineData("RESOURCE_EXHAUSTED: Input token ids are too long. Exceeding the maximum number of tokens allowed: 8350 >= 8192 [type.googleapis.com/odml.litert_lm.ContextLimitReached='']", 8350)]
     public async Task AMessageThatNoLongerFits_IsARequestTooLargeForTheWindow(string words, int? promptTokens)
     {

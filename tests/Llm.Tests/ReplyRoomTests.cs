@@ -146,6 +146,35 @@ public sealed class ReplyRoomTests
         Outputs(messages)[^1].Should().Be("0117 496 0144");
     }
 
+    // Words, which nothing clears: only a summary makes room, and what stays behind it has to fit beside the opening.
+    [Theory]
+    [MemberData(nameof(Windows))]
+    public async Task AHistoryThatLeavesNoRoom_IsFoldedToATailThatFits_NotToAFifthOfTheWindow(int window)
+    {
+        var messages = new List<LlmMessage> { LlmMessage.System(Text(window, 0.8, 's')) };
+        for (var i = 0; i < 4; i++)
+            messages.AddRange([LlmMessage.User(Text(window, 0.03, 'q')), LlmMessage.Assistant(Text(window, 0.02, 'r'))]);
+        var turnStart = messages.Count;
+        messages.Add(LlmMessage.User(Text(window, 0.03, 'n')));
+
+        await FitAsync(window, messages, turnStart);
+
+        // 95 percent of the window less the opening, the message and a summary.
+        await _compactor.Received(1).CompactAsync(
+            TestTurns.Plugin, Conversation, "tests-family", Arg.Is<int>(tail => tail > window * 0.05 && tail < window * 0.07), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [MemberData(nameof(Windows))]
+    public async Task AHistoryThatLeavesRoom_KeepsATailOfAFifth(int window)
+    {
+        var messages = new List<LlmMessage> { LlmMessage.System(Text(window, 0.8, 's')), LlmMessage.User(Text(window, 0.08, 'q')), LlmMessage.Assistant("r"), LlmMessage.User("n") };
+
+        await FitAsync(window, messages, 3);
+
+        await _compactor.Received(1).CompactAsync(TestTurns.Plugin, Conversation, "tests-family", (int)(window * 0.2), Arg.Any<CancellationToken>());
+    }
+
     [Theory]
     [MemberData(nameof(Windows))]
     public async Task ASizeThatIsOnlyEstimated_TakesNothingFromTheRunningTurn(int window)

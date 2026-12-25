@@ -308,8 +308,13 @@ public sealed class LiteRtLmClient(
         && baseline.Count < turnStart
         && Enumerable.Range(0, baseline.Count).All(i => LiteRtLmWire.Same(baseline[i], history[i]))
         && LiteRtLmWire.Same(opened, history[baseline.Count])
+        && !ClearedSinceSent(history.GetRange(baseline.Count, turnStart - baseline.Count))
         // A recorded turn replays one person's message, the one it opens with; another means another turn came between.
         && !history.Skip(baseline.Count + 1).Take(turnStart - baseline.Count - 1).Any(m => m.Role == LlmRole.User);
+
+    // Whether a result of the held turn was cleared after the engine read it: going on would keep what was cleared to make room.
+    private bool ClearedSinceSent(List<LlmMessage> replayed) =>
+        replayed.Any(m => m is { Cleared: true, ToolCallId: { } id } && _held!.Any(h => h.ToolCallId == id && !h.Cleared));
 
     // Where the turn's own messages begin among the history the engine is sent: the index in the request, less the
     // leading system messages and the empty model messages the history passes over.

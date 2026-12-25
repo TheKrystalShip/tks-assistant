@@ -3,7 +3,12 @@ using System.Net.Http.Json;
 
 using FluentAssertions;
 
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Conversations;
+using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 
 namespace TheKrystalShip.Harness.Tests;
@@ -70,6 +75,48 @@ public class ConversationWarmingTests
         warm.Messages.Where(m => m.Role == LlmRole.System).Should().Equal(turnRequest.Messages.Where(m => m.Role == LlmRole.System));
         warm.Messages.Should().Contain(m => m.Role == LlmRole.User && m.Content.Contains("hello"));
         warm.Messages[^1].Should().Be(LlmMessage.Assistant("Hello there."));
+    }
+
+    private sealed class SetWindow : ILlmContextWindow
+    {
+        public int Current { get; set; } = 1_000_000;
+
+        public Task<int> GetAsync(CancellationToken cancellationToken = default) => Task.FromResult(Current);
+    }
+
+    // What the next request leaves out to fit is left out of what is read ahead, or it would be read twice.
+    [Fact]
+    public async Task On_AWarmUpLeavesOut_WhatTheNextRequestIsSentWithoutToMakeRoom()
+    {
+        var window = new SetWindow();
+        await using var fx = new HarnessFixture(On, configure: b => b.Services.Replace(ServiceDescriptor.Singleton<ILlmContextWindow>(window)));
+        await fx.RegisterAsync(Profiles.Kgsm(Profiles.Tool("a")));
+        await fx.Services.GetRequiredService<IConversationStore>().AppendTurnAsync("kgsm", new ConversationTurnRecord
+        {
+            ConversationId = ConversationKeys.Of(Una, "c1"),
+            StartedAt = fx.Clock.GetUtcNow(),
+            CompletedAt = fx.Clock.GetUtcNow(),
+            UserPrompt = "when does it end?",
+            SystemPromptHash = "h",
+            Tools = [new RecordedToolCall(new Tool("a"), ToolArguments.Empty, "", 1, CallId: "call_a", Read: new string('p', 9_000))],
+            Iterations = 1,
+            Outcome = TurnOutcome.Ok,
+            Think = false,
+            Final = "On 13 February.",
+        });
+
+        await WarmAsync(fx, "c1");
+        (await fx.Scheduler.ConversationWarmedAsync(TimeSpan.FromSeconds(10))).Should().BeTrue();
+        fx.Scheduler.ConversationWarmups.TryDequeue(out var whole).Should().BeTrue();
+        whole.Messages.Single(m => m.Role == LlmRole.Tool).Content.Should().HaveLength(9_000);
+
+        // A window the whole request just fills.
+        window.Current = (await fx.Services.GetRequiredService<ContextBreakdowns>().ReadAsync("kgsm", Una, "c1", default)).Value!.Tokens!.Value;
+        await WarmAsync(fx, "c1");
+        (await fx.Scheduler.ConversationWarmedAsync(TimeSpan.FromSeconds(10))).Should().BeTrue();
+        fx.Scheduler.ConversationWarmups.TryDequeue(out var fitted).Should().BeTrue();
+        fitted.Messages.Single(m => m.Role == LlmRole.Tool).Content.Should().Contain("9,000 chars result");
+        fitted.Messages.Should().HaveCount(whole.Messages.Count);
     }
 
     [Fact]

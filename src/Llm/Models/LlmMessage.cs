@@ -42,6 +42,12 @@ public record LlmMessage(LlmRole Role, string Content)
     public bool HoldsSkill { get; init; }
 
     /// <summary>
+    /// Whether a tool message stands shorter than the call answered, to fit the window: as a one-line account, as a reference to
+    /// a newer copy, or cut. A backend that keeps a conversation open still holds the whole.
+    /// </summary>
+    public bool Cleared { get; init; }
+
+    /// <summary>
     /// Images shown to the model beside <see cref="Content"/>, on a turn that carries any.
     /// </summary>
     /// <remarks>

@@ -75,6 +75,9 @@ public sealed record ContextFit(
 /// <param name="PerImage">The tokens an image in the request counts as; 0 when it carries none the model reads.</param>
 public sealed record ContextClearing(int Window, int Budget, int Estimate, int Cleared, bool NeedsSummary, int PerImage = 0)
 {
+    /// <summary>Whether the request leaves the model the least room to answer (<see cref="ContextOptions.LeastReplyFraction"/>).</summary>
+    public bool Answerable { get; init; } = true;
+
     internal ContextFit ToFit(int turnStart) => new(turnStart, Estimate, Budget, Cleared, false, false);
 }
 
@@ -279,7 +282,7 @@ public sealed class ContextFitter
         var needsSummary = (request.Overflowed || estimate > budget) && request.AllowSummary && request.TurnStart > Lead(messages, request.TurnStart);
         // The running turn's own results give way only when no summary is left to make the room.
         var made = await MakeRoomAsync(request, request.TurnStart, window, perImage, ofTheTurn: !needsSummary, cancellationToken);
-        return new ContextClearing(window, budget, made.Tokens, cleared + made.Cleared, needsSummary, perImage);
+        return new ContextClearing(window, budget, made.Tokens, cleared + made.Cleared, needsSummary, perImage) { Answerable = made.Tokens <= Most(window) };
     }
 
     /// <summary>The most tokens a request may hold and still leave the model room to answer.</summary>
@@ -379,7 +382,7 @@ public sealed class ContextFitter
                 if (shorter.Length >= messages[i].Content.Length)
                     continue;
                 chars -= messages[i].Content.Length - shorter.Length;
-                messages[i] = messages[i] with { Content = shorter };
+                messages[i] = messages[i] with { Content = shorter, Cleared = true };
                 cut++;
             }
 
@@ -439,6 +442,8 @@ public sealed class ContextFitter
         var cleared = clearing.Cleared;
         int chars;
         var tail = (int)(window * _options.TailFraction);
+        if (!clearing.Answerable)
+            tail = Math.Min(tail, await TailRoomAsync(request, window, clearing.PerImage, cancellationToken));
         var summarized = false;
         var failed = false;
         var turnStart = request.TurnStart;
@@ -486,6 +491,19 @@ public sealed class ContextFitter
         return new ContextFit(turnStart, made.Tokens, budget, cleared + made.Cleared, summarized, failed);
     }
 
+    /// <summary>
+    /// What is left for turns behind a summary, in a request that leaves no room to answer: the window less the reply's least, the
+    /// request without its history, and the summary. The prompt and the tools of a small window can leave less than the share
+    /// a tail otherwise takes, and a tail that does not fit folds nothing.
+    /// </summary>
+    private async Task<int> TailRoomAsync(ContextFitRequest request, int window, int perImage, CancellationToken cancellationToken)
+    {
+        var lead = Lead(request.Messages, request.TurnStart);
+        List<LlmMessage> own = [.. request.Messages.Take(lead), .. request.Messages.Skip(request.TurnStart)];
+        var size = await MeasureAsync(request, own, TokenCalibration.Characters(own, request.Tools), perImage, cancellationToken);
+        return Math.Max(0, Most(window) - size.Tokens - (int)(window * _options.SummaryFraction));
+    }
+
     /// <summary>The reference a tool result repeated byte for byte stands as, Hermes Agent's words.</summary>
     internal const string DuplicateOutput = "[Duplicate tool output — same content as a more recent call]";
 
@@ -508,7 +526,7 @@ public sealed class ContextFitter
                 continue;
 
             chars -= message.Content.Length - DuplicateOutput.Length;
-            messages[i] = message with { Content = DuplicateOutput };
+            messages[i] = message with { Content = DuplicateOutput, Cleared = true };
             replaced++;
         }
 
@@ -540,7 +558,7 @@ public sealed class ContextFitter
                 continue;
 
             chars -= message.Content.Length - account.Length;
-            messages[i] = message with { Content = account };
+            messages[i] = message with { Content = account, Cleared = true };
             cleared++;
         }
 

@@ -287,6 +287,9 @@ each request whether the request fits and, when it does not, what to drop.
   results, cut to one length from the longest down with the line to read on from. In a small window the prompt and the tools can
   take more than the budget by themselves, and this is what makes room there. The running turn's results give way only when
   the request was counted or refused, never for an estimate.
+  The tail behind a summary is then no longer than what is left beside the prompt, the tools and the turn. A cleared result is
+  marked (`LlmMessage.Cleared`), so a backend that keeps a conversation open opens it again without it, and a warm-up reads
+  the conversation as cleared.
 - **The summary** is OpenCode's: its template (Objective, Requirements, Decisions, Work State with
   Completed, Active and Blocked, Next Move, Relevant Records, Important Context) and rules, its update
   prompt when a previous summary is given, with its rewrite of a checkpoint in an earlier format, and
