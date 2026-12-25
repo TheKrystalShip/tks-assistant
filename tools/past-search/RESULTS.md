@@ -18,7 +18,8 @@ and `changed-7`.
 
 ## The ways
 
-Every way starts from the engine's best twenty: a turn as an item, opened by what the person wrote just before it and titled as its conversation is, searched as a message is (`before`, `message`). "First" and
+Every way starts from the engine's best twenty: a turn as an item, opened by what the person wrote just before it and titled as its conversation is, searched as a message is (`before`, `message`). That search
+takes twelve by words and twelve by meaning, so "twenty" is at most twenty: 12 to 20 turns, 19 at the median. "First" and
 "three" are turns; "conversation" counts the right conversation among the first three, each scored by its best turn.
 
 | Way | First, of 54 | Three | Conversation | Offered with no answer, of 20 | Ordinary, of 30 | Median, 95th | Tokens read, written | Card |
