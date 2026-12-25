@@ -98,8 +98,8 @@ public static partial class UnmadeChangeClaim
     // What a finished change is called in a reply.
     private const string Done =
         "added|applied|assigned|backed up|built|changed|configured|copied|created|deleted|disabled|drafted|edited|enabled|"
-        + "filled|generated|granted|imported|installed|kicked|launched|made|moved|prepared|registered|removed|renamed|"
-        + "replaced|reported|restarted|restored|saved|scheduled|sent|set up|set|started|stopped|submitted|switched|"
+        + "filled|generated|granted|imported|installed|kept|kicked|launched|made|moved|prepared|registered|remembered|removed|renamed|"
+        + "replaced|reported|restarted|restored|saved|scheduled|sent|set up|set|started|stopped|stored|submitted|switched|"
         + "turned|updated|uploaded|written|wrote";
 
     [GeneratedRegex(@"\b(?:(?:I'?ve|I have|I)\s+(?:just\s+|now\s+|also\s+|successfully\s+)?(?:" + Done + @")"

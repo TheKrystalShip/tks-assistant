@@ -24,8 +24,9 @@ internal sealed record SubagentScope(
 /// <summary>
 /// The conversations' sub-agents (decision 0146, after OpenCode's): started by the model with <c>subagent</c>, each a
 /// conversation of the same person and agent whose first input is its task. Each time its run goes idle its parent's inbox
-/// gains a report holding its whole last answer, which wakes the parent when no turn of it runs. The person opens, messages
-/// and stops a sub-agent like any conversation; stopping a parent's turn stops its sub-agents.
+/// gains a report holding its whole last answer; the reports wait there until none of the parent's sub-agents works any more
+/// (<see cref="WaitingReports"/>) and wake the parent together. The person opens, messages and stops a sub-agent like any
+/// conversation; stopping a parent's turn stops its sub-agents.
 /// </summary>
 internal sealed class SubagentBook
 {
@@ -42,6 +43,10 @@ internal sealed class SubagentBook
 
     // The sub-agents whose stop came with their parent's turn, which is not told of it.
     private readonly ConcurrentDictionary<string, bool> _stoppedWithParent = new(StringComparer.Ordinal);
+
+    // The turns that have ended and whose end is not yet reported, each with its conversation: a sub-agent works until its
+    // report is held.
+    private readonly ConcurrentDictionary<string, string> _ending = new(StringComparer.Ordinal);
 
     internal SubagentBook(
         IConversationStore store, PersonEvents events, TurnManager turns, ProfileRegistry registry, TimeProvider clock,
@@ -250,16 +255,23 @@ internal sealed class SubagentBook
         if (report is null || inputWaits == true)
             return info with { State = SubagentStates.Working, FollowUp = report is null ? null : true };
 
-        return report.State switch
+        info = info with { State = StateOf(report.State) };
+        return info.State switch
         {
-            SubagentReportStates.Completed => info with { State = SubagentStates.Reported, ReportedAt = report.At },
-            SubagentReportStates.Stopped => info with
-            {
-                State = SubagentStates.Stopped, StoppedAt = report.At, ParentTold = report.ParentTold ? true : null,
-            },
-            _ => info with { State = SubagentStates.Failed, Reason = report.Reason, ReportedAt = report.ParentTold ? report.At : null },
+            SubagentStates.Reported or SubagentStates.Partial => info with { ReportedAt = report.At, Limit = report.Limit, Steps = report.Steps },
+            SubagentStates.Stopped => info with { StoppedAt = report.At, ParentTold = report.ParentTold ? true : null },
+            _ => info with { Reason = report.Reason, ReportedAt = report.ParentTold ? report.At : null },
         };
     }
+
+    // The state a surface shows for how a run ended.
+    private static string StateOf(string reported) => reported switch
+    {
+        SubagentReportStates.Completed => SubagentStates.Reported,
+        SubagentReportStates.Partial => SubagentStates.Partial,
+        SubagentReportStates.Stopped => SubagentStates.Stopped,
+        _ => SubagentStates.Failed,
+    };
 
     // Tells the person's surfaces where the parent's sub-agents stand.
     private async Task PublishAsync(string plugin, string subject, string parentKey, CancellationToken cancellationToken) =>
@@ -287,7 +299,57 @@ internal sealed class SubagentBook
             }
         });
 
+    /// <summary>
+    /// The conversation's sub-agents that still work, oldest first: one with a task or a message waiting, a turn that runs or
+    /// waits on the person, a turn the harness left unfinished (<paramref name="unfinished"/>, conversations as the store keys
+    /// them), or an end that is not reported yet. The others' reports wait for these.
+    /// </summary>
+    internal async Task<IReadOnlyList<SubagentSpec>> AtWorkAsync(
+        string plugin, string parentKey, IReadOnlySet<string> unfinished, CancellationToken cancellationToken) =>
+        [.. (await _store.ListSubagentsAsync(plugin, parentKey, null, cancellationToken)).Select(l => l.Spec)
+            .Where(s => _turns.Occupied(plugin, s.ChildKey) || _ending.Values.Contains(Cache(plugin, s.ChildKey)) || unfinished.Contains(s.ChildKey))];
+
+    /// <summary>The names of the conversation's sub-agents that still work, for the turn that tells the others' reports.</summary>
+    internal async Task<IReadOnlyList<string>> StillWorkingAsync(string plugin, string parentKey, CancellationToken cancellationToken) =>
+        [.. (await AtWorkAsync(plugin, parentKey, await UnfinishedAsync(plugin, cancellationToken), cancellationToken)).Select(s => s.Description)];
+
+    /// <summary>
+    /// Whether a sub-agent will bring the assistant back to the conversation: one still works, or the report of one that has
+    /// ended waits to be told. One that ends between the two reads has put its report there first.
+    /// </summary>
+    internal async Task<bool> WillReportAsync(string plugin, string parentKey, CancellationToken cancellationToken) =>
+        (await AtWorkAsync(plugin, parentKey, await UnfinishedAsync(plugin, cancellationToken), cancellationToken)).Count > 0
+        || _turns.HoldsReport(plugin, parentKey);
+
+    /// <summary>
+    /// Each wait of reports in the inboxes, with whether another sub-agent of the conversation still works: the agent
+    /// <paramref name="plugin"/>'s, or every agent's for null. <paramref name="unfinished"/> is the agent's conversations with a
+    /// turn left unfinished, read here when null.
+    /// </summary>
+    internal async Task<IReadOnlyList<(ReportWait Wait, bool OthersWork)>> WaitsAsync(
+        string? plugin, IReadOnlySet<string>? unfinished, CancellationToken cancellationToken)
+    {
+        var waits = new List<(ReportWait, bool)>();
+        foreach (var agent in _turns.ReportWaits().Where(w => plugin is null || w.Plugin == plugin).GroupBy(w => w.Plugin))
+        {
+            var left = unfinished ?? await UnfinishedAsync(agent.Key, cancellationToken);
+            foreach (var conversation in agent.GroupBy(w => w.ConversationKey))
+            {
+                var others = (await AtWorkAsync(agent.Key, conversation.Key, left, cancellationToken)).Count > 0;
+                waits.AddRange(conversation.Select(w => (w, others)));
+            }
+        }
+
+        return waits;
+    }
+
+    private async Task<IReadOnlySet<string>> UnfinishedAsync(string plugin, CancellationToken cancellationToken) =>
+        (await _store.ListUnfinishedAsync(plugin, cancellationToken)).Select(u => u.ConversationId).ToHashSet(StringComparer.Ordinal);
+
     // ---- reports ------------------------------------------------------------------------------
+
+    /// <summary>Called before a turn that has ended leaves its lane: its conversation works until <see cref="TurnEndedAsync"/> is through.</summary>
+    internal void Ending(HarnessTurn turn) => _ending[turn.Id] = Cache(turn.Plugin, turn.ConversationKey);
 
     /// <summary>
     /// Called when a turn has ended and left its lane. A sub-agent with nothing running or waiting is idle: its end is
@@ -313,6 +375,10 @@ internal sealed class SubagentBook
         {
             _logger.LogWarning(ex, "Could not report the end of sub-agent turn {Turn}", turn.Id);
         }
+        finally
+        {
+            _ending.TryRemove(turn.Id, out _);
+        }
     }
 
     private async Task ReportAsync(HarnessTurn turn, SubagentLink link)
@@ -333,50 +399,74 @@ internal sealed class SubagentBook
             told.AddRange(entry.Turn.Steers?.Select(s => s.Text.Trim()).Where(t => t.Length > 0) ?? []);
         }
 
-        var outcome = turn.Outcome;
-        var (state, wire, body) = outcome switch
+        var (limit, steps) = turn.Outcome == TurnEndOutcomes.Ok ? (turn.Limit, turn.StepsTaken) : (null, null);
+        // What the parent reads of the end, what the sub-agent wrote, and why it failed.
+        var (state, wire, text, reason) = turn.Outcome switch
         {
-            TurnEndOutcomes.Ok => (SubagentReportStates.Completed, "completed",
-                string.IsNullOrWhiteSpace(turn.FinalText) ? SubagentTools.NoText : turn.FinalText),
-            TurnEndOutcomes.Cancelled => (SubagentReportStates.Stopped, "cancelled",
-                string.IsNullOrWhiteSpace(turn.FinalText) ? "Subagent cancelled" : turn.FinalText),
-            _ => (SubagentReportStates.Failed, "error", string.IsNullOrWhiteSpace(turn.FailedWith) ? "Subagent failed" : turn.FailedWith),
+            TurnEndOutcomes.Ok => (
+                limit is null ? SubagentReportStates.Completed : SubagentReportStates.Partial,
+                limit is null ? "completed" : "partial",
+                string.IsNullOrWhiteSpace(turn.FinalText) ? SubagentTools.NoText : turn.FinalText, (string?)null),
+            TurnEndOutcomes.Cancelled => (SubagentReportStates.Stopped, "cancelled", null, null),
+            _ => (SubagentReportStates.Failed, "error", WrittenIn(turn, history),
+                string.IsNullOrWhiteSpace(turn.FailedWith) ? "Subagent failed" : turn.FailedWith),
         };
 
         var withParent = state == SubagentReportStates.Stopped && _stoppedWithParent.TryRemove(spec.ChildKey, out _);
         var now = _clock.GetUtcNow();
-        await _store.RecordSubagentReportAsync(
-            plugin, spec.ChildKey,
-            new SubagentReport(state, now, through, state == SubagentReportStates.Failed ? body : null, !withParent),
-            CancellationToken.None);
-
+        // The report is in the inbox before the sub-agent is recorded as idle: a harness that ends between the two has it to tell.
         if (!withParent)
         {
-            var text = new StringBuilder();
+            var body = new StringBuilder();
+            if (limit is not null)
+                body.Append(SubagentTools.PartOfTheWork(limit)).Append("\n\n");
             if (told.Count > 0)
             {
-                text.Append("The person wrote to this subagent since its last report:\n");
+                body.Append("The person wrote to this subagent since its last report:\n");
                 foreach (var wrote in told)
-                    text.Append("- ").Append(wrote.ReplaceLineEndings(" ")).Append('\n');
-                text.Append('\n');
+                    body.Append("- ").Append(wrote.ReplaceLineEndings(" ")).Append('\n');
+                body.Append('\n');
             }
 
-            text.Append(body);
+            body.Append(state == SubagentReportStates.Stopped ? SubagentTools.Cancelled
+                : reason is null ? text
+                : text is null ? reason
+                : $"{reason}\n\n{SubagentTools.WrittenBefore}\n{text}");
             var parentId = ConversationKeys.IdOf(spec.Subject, link.ParentKey);
             _turns.HoldInput(
                 plugin, spec.Subject, spec.DisplayName, spec.Zone, parentId, $"report_{childId}_{now.ToUnixTimeMilliseconds()}",
-                SubagentTools.Report(childId, wire, spec.Description, text.ToString()),
-                new InputSource
-                {
-                    Kind = InputSources.SubagentReport, Id = childId, Title = spec.Description, Attended = spec.Attended,
-                    Told = told.Count > 0 ? told : null,
-                    Text = body,
-                },
+                SubagentTools.Report(childId, wire, spec.Description, body.ToString()),
+                SourceShapes.Of(
+                    InputSources.SubagentReport,
+                    new SourceReport
+                    {
+                        Id = childId,
+                        Title = spec.Description,
+                        State = StateOf(state),
+                        Limit = limit,
+                        Steps = steps,
+                        Text = text,
+                        Reason = reason,
+                        Told = told.Count > 0 ? told : null,
+                    },
+                    spec.Attended),
                 spec.ProfileHash, joinsRun: false);
         }
 
+        await _store.RecordSubagentReportAsync(
+            plugin, spec.ChildKey,
+            new SubagentReport(state, now, through, reason, !withParent, limit, steps),
+            CancellationToken.None);
         await PublishAsync(plugin, spec.Subject, link.ParentKey, CancellationToken.None);
     }
+
+    // What the turn had written when it failed, as its record holds it; null when it wrote nothing or left no record.
+    private static string? WrittenIn(HarnessTurn turn, IReadOnlyList<ConversationEntry> history) =>
+        history.LastOrDefault(e => e.Turn is not null)?.Turn is { } last
+        && (turn.Request.Resume || last.MessageId == turn.Request.MessageId)
+        && !string.IsNullOrWhiteSpace(last.Final)
+            ? last.Final
+            : null;
 
     // ---- stopping -----------------------------------------------------------------------------
 
@@ -413,6 +503,8 @@ internal sealed class SubagentBook
                 }
 
                 await PublishAsync(plugin, parent.Request.Person.Subject, parent.ConversationKey, CancellationToken.None);
+                // One that had only its task waiting ends here, with no turn whose end would say so.
+                _turns.WorkMayStart(plugin);
             }
             catch (Exception ex)
             {

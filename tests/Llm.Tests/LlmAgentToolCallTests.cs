@@ -265,6 +265,7 @@ public class LlmAgentToolCallTests
 
         events[^1].Kind.Should().Be(AgentEventKind.Final);
         events[^1].Text.Should().Be("Here is what I found.");
+        events[^1].Limit.Should().Be(TurnLimits.Steps);
         events.Where(e => e.Kind == AgentEventKind.Token).Select(e => e.Text)
             .Should().Equal("Here is what I found.");
 

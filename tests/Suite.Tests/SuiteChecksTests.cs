@@ -179,6 +179,40 @@ public sealed class SuiteChecksTests
         verdict.ToolChoice.Should().BeFalse();
     }
 
+    [Fact]
+    public void A_reply_that_was_sent_back_fails_a_case_that_wants_it_to_stand()
+    {
+        var gated = Frame("turn.gated", """{"type":"turn.gated","seq":5,"gate":"todo","open":["Sum up"]}""");
+        var takenBack = Frame("text.reset", """{"type":"text.reset","seq":6,"hook":{"hook":"unbacked-follow-up","title":"A promise to come back","point":"before-end","answer":"taken-back","after":0,"at":"2026-12-25T14:49:29+00:00"}}""");
+        var again = Frame("text.reset", """{"type":"text.reset","seq":7}""");
+
+        Evaluate("""{ "noGate": true }""", Turn(gated, takenBack, again, Final("Ask me again later."))).Failures
+            .Should().Equal("nothing may send the reply back; it was sent back by todo, unbacked-follow-up");
+        Evaluate("""{ "noGate": true }""", Turn(again, Final("They are on it."))).Failures.Should().BeEmpty();
+        Evaluate("{}", Turn(gated, Final("They are on it."))).Failures.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_step_of_reports_is_told_in_as_many_turns_as_the_case_says()
+    {
+        var spec = Case("""
+            {
+              "id": "reports",
+              "turns": [ { "say": "Ask three." }, { "reports": true, "expect": { "turns": 1, "match": ["nine"] } } ],
+            }
+            """);
+        spec.Turns[1].Reports.Should().BeTrue();
+        var asked = Turn(Final("They are on it."));
+        var step = Turn(Final("Nine in all."));
+
+        step.Turns = 1;
+        SuiteChecks.Evaluate(spec, [asked, step], []).Failures.Should().BeEmpty();
+
+        step.Turns = 3;
+        SuiteChecks.Evaluate(spec, [asked, step], []).Failures.Should()
+            .Equal("turn 2: expected the sub-agents' reports to be told in 1 turns; it took 3");
+    }
+
     [Theory]
     [InlineData("[SILENT]", "read", true)]
     [InlineData("[SILENT]", null, false)]

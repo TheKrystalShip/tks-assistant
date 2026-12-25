@@ -93,6 +93,21 @@ public class PageTests
     }
 
     [Fact]
+    public async Task A_paper_said_to_be_kept_with_nothing_called_is_sent_back_to_be_kept()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Keeping with { Tools = [] });
+        fx.Scheduler.Enqueue(
+            Steps.Say("I've saved the receipt for your Bosch dishwasher."),
+            Steps.LoadSkill("papers"), Steps.Call(("keep", """{"title":"Bosch dishwasher","text":"Total 549.00 EUR"}""")), Steps.Say("Kept now."));
+
+        await using var stream = await fx.OpenTurnAsync(hash);
+        await stream.ReadToEndAsync();
+
+        (await ListAsync(fx)).Should().ContainSingle(m => m.Summary == "Bosch dishwasher");
+    }
+
+    [Fact]
     public async Task An_agent_with_no_skill_that_lists_it_is_not_offered_it()
     {
         await using var fx = new HarnessFixture();

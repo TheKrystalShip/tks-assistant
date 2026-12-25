@@ -345,6 +345,15 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
     /// <summary>The reply the turn ended with; null while it runs or when it ended without one.</summary>
     public string? FinalText { get; private set; }
 
+    /// <summary>
+    /// Which limit ended the turn before its work was done, one of <see cref="Llm.Models.TurnLimits"/>; null when none did.
+    /// Such a turn ended with a reply, and its <see cref="Outcome"/> is <c>ok</c>. It is known once the end is published.
+    /// </summary>
+    public string? Limit { get; set; }
+
+    /// <summary>With the limit <see cref="Llm.Models.TurnLimits.Steps"/>: how many steps the turn took.</summary>
+    public int? StepsTaken { get; set; }
+
     // ---- the log ------------------------------------------------------------------------------
 
     /// <summary>

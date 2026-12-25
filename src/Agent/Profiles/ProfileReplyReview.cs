@@ -34,8 +34,8 @@ public static class ProfileReplyReview
     /// <param name="observed">Told of every fault and what was done about it, for the host's log and record.</param>
     /// <param name="deferredLook">Whether the host holds replies to the deferred-look check.</param>
     /// <param name="watching">
-    /// Whether a monitor stands in the turn's conversation, for a harness that offers monitors; with it the unbacked
-    /// follow-up check is asked.
+    /// Whether something will bring the assistant back to the turn's conversation, for a harness that offers monitors: one that
+    /// stands, or work that reports when it ends. With it the unbacked follow-up check is asked.
     /// </param>
     /// <param name="on">Whether a check is asked, by its name; null asks every one.</param>
     public static Func<string, ReplyReview> Create(
@@ -52,8 +52,9 @@ public static class ProfileReplyReview
         var guards = profile.Guards ?? new ProfileGuards();
         var checks = new List<ReplyCheck>();
 
-        // Whether a change was made is asked first: a reply misreporting one has nothing worth reviewing the rest of.
-        if (profile.Tools.Any(t => t.Class is ToolClasses.Write or ToolClasses.Reversible) || profile.Mount is { Writable: true })
+        // Whether a change was made is asked first: a reply misreporting one has nothing worth reviewing the rest of. An agent with the
+        // person's memory has the harness's tools that write it, whatever tools it has of its own.
+        if (profile.Memory != false || profile.Tools.Any(t => t.Class is ToolClasses.Write or ToolClasses.Reversible) || profile.Mount is { Writable: true })
             checks.Add(ReplyChecks.UnmadeChange());
 
         checks.Add(ReplyChecks.UnreadResults());

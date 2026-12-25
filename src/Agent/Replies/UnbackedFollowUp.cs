@@ -8,11 +8,12 @@ namespace TheKrystalShip.Agent.Replies;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Once a reply is sent the assistant stops running, and only a monitor wakes it again. A small model writes the promise
+/// Once a reply is sent the assistant stops running, and only a monitor, or work of the conversation that reports when it ends (a
+/// sub-agent, a command in the background), wakes it again. A small model writes the promise
 /// from the request as readily as it makes the monitor, and the person then waits for a message that never comes.
 /// </para>
 /// <para>
-/// <b>Only a promise to tell, watch or act later is caught,</b> and only while no monitor stands in the conversation. An act is
+/// <b>Only a promise to tell, watch or act later is caught,</b> and only while none of those will wake it. An act is
 /// promised for later when it hangs on something that happens outside the conversation ("I'll read each step as you move to
 /// it"); one that hangs on the person's next words ("I'll import it once you confirm") is not, since those words start a turn.
 /// A promise to look now ("I'll check the logs") is the deferred-look check's, and what the person may do ("let me know

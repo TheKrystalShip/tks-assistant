@@ -185,8 +185,13 @@ public sealed class LocalHarness
     /// on it is held there (<see cref="Admittance.Held"/>) for that turn or the next; on any other it is delivered at once,
     /// and starts its turn.
     /// </summary>
-    internal async Task<Answer<Admittance>> AdmitAsync(
-        string plugin, TurnRequest request, CancellationToken cancellationToken, ProvisionalGate? provisional = null)
+    internal Task<Answer<Admittance>> AdmitAsync(
+        string plugin, TurnRequest request, CancellationToken cancellationToken, ProvisionalGate? provisional = null) =>
+        AdmitAsync(plugin, request, null, cancellationToken, provisional);
+
+    // <paramref name="steered"/> is the person's message that has the turn of a queued input start and goes into it.
+    private async Task<Answer<Admittance>> AdmitAsync(
+        string plugin, TurnRequest request, TurnRequest? steered, CancellationToken cancellationToken, ProvisionalGate? provisional = null)
     {
         if (TurnProblems(request) is { Count: > 0 } problems)
             return Answer<Admittance>.Refused(HarnessErrors.BadRequest, problems: problems);
@@ -200,13 +205,16 @@ public sealed class LocalHarness
             is not { } profile)
             return Answer<Admittance>.Refused(HarnessErrors.ProfileUnknown);
 
-        // A queued input's turn is the input's message, as the inbox holds it.
+        var asked = request;
+        // A queued input's turn is the input's message, as the inbox holds it, or the reports told together with it.
         InboxRow? queued = null;
+        IReadOnlyList<InboxRow> taking = [];
         if (request.InputId is { } inputId)
         {
             if (_turns.QueuedInput(plugin, inputId) is not { } input)
                 return Answer<Admittance>.Refused(HarnessErrors.InputUnknown);
             queued = input.Row;
+            taking = _turns.TakenWith(queued);
             request = input.Request with
             {
                 ProfileHash = request.ProfileHash,
@@ -223,26 +231,45 @@ public sealed class LocalHarness
                 if (_turns.Monitors is not { } monitors
                     || await monitors.TellAsync(plugin, queued.Subject, queued.ConversationId, queued.MessageId, cancellationToken) is not { } telling)
                 {
-                    _turns.Delivered(plugin, queued);
+                    _turns.Discard(plugin, queued);
                     return Answer<Admittance>.Refused(HarnessErrors.NothingToTell);
                 }
 
                 request = request with { Prompt = telling.Text };
                 queued = queued with { Source = telling.Source };
             }
+            else if (WaitingReports.Joins(queued))
+            {
+                var working = WaitingReports.IsSubagents(queued)
+                    ? await _subagents.StillWorkingAsync(plugin, queued.ConversationKey, cancellationToken)
+                    : [];
+                request = request with { Prompt = WaitingReports.TextOf(taking, working) };
+                queued = queued with { Source = WaitingReports.SourceOf(taking) };
+            }
+
+            // A message steered into the turn is answered there as in a turn of its own.
+            if (steered is not null)
+                request = request with
+                {
+                    Speak = steered.Speak,
+                    SpeechFormat = steered.SpeechFormat,
+                    Switches = steered.Switches,
+                    MayDraw = steered.MayDraw,
+                    MayManageKnowledge = steered.MayManageKnowledge,
+                };
         }
 
-        var started = await StartAsync(plugin, request, profile, queued is null, cancellationToken, queued?.Source, provisional);
-        if (queued is not null && started.Value is { Held: null })
-            _turns.Delivered(plugin, queued);
-        return started;
+        var started = await StartAsync(plugin, request, profile, queued is null, cancellationToken, queued?.Source, provisional, taking);
+        // What it was to start on changed as it started: a wake gained an occurrence, or one of several commands' ends was cancelled.
+        return started.Refusal is { Error: HarnessErrors.InputUnknown } && asked.InputId is { } still && _turns.QueuedInput(plugin, still) is not null
+            ? await AdmitAsync(plugin, asked, steered, cancellationToken, provisional)
+            : started;
     }
 
     private async Task<Answer<Admittance>> StartAsync(
         string plugin, TurnRequest request, RegisteredProfile profile, bool fromPerson, CancellationToken cancellationToken,
-        InputSource? source = null, ProvisionalGate? provisional = null)
+        InputSource? source = null, ProvisionalGate? provisional = null, IReadOnlyList<InboxRow>? taking = null)
     {
-
         var key = ConversationKeys.Of(request.Person.Subject, request.ConversationId);
         if (request.Resume)
         {
@@ -288,14 +315,36 @@ public sealed class LocalHarness
             return HeldAnswer(request, steered with { Taking = _turns.Hold(plugin, request, 0)?.Taking });
         }
 
+        // Reports of the conversation's sub-agents wait for the others: the message ends the wait. Their turn starts now, and the
+        // message waits behind it or goes into it, so what it asks is answered by one who has read them. Answers to a question
+        // go first, since another turn between would let the question lapse.
+        if (!rewinding && fromPerson && request.Answers is not { Count: > 0 } && _turns.ReportWaiting(plugin, key) is { } report)
+        {
+            await AdmitAsync(
+                plugin,
+                new TurnRequest
+                {
+                    MessageId = report.MessageId,
+                    ProfileHash = request.ProfileHash,
+                    ConversationId = request.ConversationId,
+                    Person = request.Person,
+                    InputId = report.Id,
+                },
+                request.Delivery == InputDeliveries.Steer ? request : null, cancellationToken);
+            if (_turns.Hold(plugin, request, request.Attachments?.Count ?? 0) is { } behind)
+                return HeldAnswer(request, behind);
+        }
+
         var attached = await AttachmentAdmission.ClaimAsync(
             plugin, request, _attachments, _conversations, _images, _calibration, _options.Attachments, cancellationToken);
         if (attached.Refusal is { } refusal)
             return Answer<Admittance>.Refused(refusal);
 
-        var admission = _turns.Admit(plugin, request, profile, attached.Value!, source: source, provisional: provisional);
+        var admission = _turns.Admit(plugin, request, profile, attached.Value!, source: source, provisional: provisional, taking: taking);
         if (admission.QueueFull)
             return Answer<Admittance>.Refused(HarnessErrors.QueueFull);
+        if (admission.Gone)
+            return Answer<Admittance>.Refused(HarnessErrors.InputUnknown);
 
         // The turns ahead of a rewind's turn are stopped once it is admitted, so a request that is refused stops nothing.
         if (rewinding && admission.Created)
@@ -361,18 +410,23 @@ public sealed class LocalHarness
             });
         }
 
+        var idle = (await _subagents.WaitsAsync(plugin, leftUnfinished, cancellationToken))
+            .Where(w => !w.OthersWork).Select(w => w.Wait.ConversationKey).ToHashSet(StringComparer.Ordinal);
         var queued = new List<QueuedWork>();
-        foreach (var r in _turns.Due(plugin, leftUnfinished))
+        foreach (var rows in _turns.Due(plugin, leftUnfinished, idle))
+        {
+            var first = rows[0];
             queued.Add(new QueuedWork
             {
-                InputId = r.Id,
-                Subject = r.Subject,
-                DisplayName = r.DisplayName,
-                ConversationId = r.ConversationId,
-                MessageId = r.MessageId,
-                ProfileHash = r.ProfileHash,
-                Source = r.Source,
+                InputId = first.Id,
+                Subject = first.Subject,
+                DisplayName = first.DisplayName,
+                ConversationId = first.ConversationId,
+                MessageId = first.MessageId,
+                ProfileHash = first.ProfileHash,
+                Source = WaitingReports.Joins(first) ? WaitingReports.SourceOf(rows) : first.Source,
             });
+        }
 
         return new PluginWork
         {
@@ -391,6 +445,21 @@ public sealed class LocalHarness
             // A conversation with an unfinished turn resumes it first; what is queued on it is due after.
             Queued = queued,
         };
+    }
+
+    /// <summary>
+    /// When queued work falls due by time alone, the agent <paramref name="plugin"/>'s or, for null, any agent's: the end of the
+    /// nearest wait of sub-agents' reports for the others. Null when nothing waits for a time. Whoever starts the work reads
+    /// <see cref="WorkAsync"/> again then.
+    /// </summary>
+    public async Task<DateTimeOffset?> NextWorkAsync(string? plugin = null, CancellationToken cancellationToken = default)
+    {
+        var now = _turns.Now;
+        DateTimeOffset? next = null;
+        foreach (var (wait, othersWork) in await _subagents.WaitsAsync(plugin, null, cancellationToken))
+            if (othersWork && wait.Until > now && (next is null || wait.Until < next))
+                next = wait.Until;
+        return next;
     }
 
     /// <summary>What a person's conversation's inbox holds, oldest first.</summary>
@@ -1532,15 +1601,24 @@ public sealed class LocalHarness
     // ---- the clocks and the signals -----------------------------------------------------------
 
     /// <summary>
-    /// One round of what the hosted harness's notice clock does on a timer: says on the person's stream that each notice that is
-    /// due is. Answers when the next notice falls due, or null when none does. An embedding app that runs no clock of its own
-    /// calls it when it opens and at the time it answered.
+    /// One round of what the hosted harness does on a timer: says on the person's stream that each notice that is due is, and says
+    /// that work may be waiting (<see cref="WorkChanged"/>) when a wait of sub-agents' reports has ended since the last round.
+    /// Answers when the next of either falls due, or null when none does. An embedding app that runs no clock of its own calls it
+    /// when it opens and at the time it answered.
     /// </summary>
-    public Task<DateTimeOffset?> TickClocksAsync(CancellationToken cancellationToken = default)
+    public async Task<DateTimeOffset?> TickClocksAsync(CancellationToken cancellationToken = default)
     {
         var now = _turns.Now;
-        return Task.FromResult(_notices.PublishDue(now));
+        var since = new DateTimeOffset(Interlocked.Exchange(ref _ticked, now.UtcTicks), TimeSpan.Zero);
+        foreach (var plugin in _turns.ReportWaits().Where(w => w.Until > since && w.Until <= now).Select(w => w.Plugin).Distinct())
+            _turns.WorkMayStart(plugin);
+
+        var next = await NextWorkAsync(null, cancellationToken);
+        return _notices.PublishDue(now) is { } notice && (next is null || notice < next) ? notice : next;
     }
+
+    // When the clocks last ran a round, in UTC ticks; 0 before the first.
+    private long _ticked;
 
     /// <summary>
     /// What changed since the last call, waiting up to <paramref name="wait"/> when nothing has yet: an embedding app's way of

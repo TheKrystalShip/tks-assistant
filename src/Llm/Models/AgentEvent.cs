@@ -116,6 +116,19 @@ public sealed record AgentEvent(
     /// <summary>On <see cref="AgentEventKind.Interrupted"/>, the hook that broke and stopped the turn; null for any other cause.</summary>
     public Hooks.HookFault? Hook { get; init; }
 
+    /// <summary>
+    /// On <see cref="AgentEventKind.Final"/>, which limit ended the turn before the model was done: one of
+    /// <see cref="TurnLimits"/>. Null on a turn the model ended itself. A turn the loop guard closed has it whatever its
+    /// <see cref="Outcome"/>, since the model answers once more there with its tools disabled.
+    /// </summary>
+    public string? Limit { get; init; }
+
+    /// <summary>
+    /// On <see cref="AgentEventKind.Final"/> with <see cref="TurnLimits.Steps"/>: how many model requests the turn made, those
+    /// before a restart it was resumed after among them.
+    /// </summary>
+    public int? Steps { get; init; }
+
     /// <summary>The hook that stopped the call or took the reply back, as it is recorded; null when none did.</summary>
     public HookRun? StoppedBy { get; init; }
 
@@ -152,8 +165,10 @@ public sealed record AgentEvent(
     /// — rating it, linking to it — instead of inferring which turn "the last one" was; it is <c>0</c>
     /// when the turn could not be persisted, which a surface reads as "not addressable".
     /// </summary>
-    public static AgentEvent Final(string text, LlmUsage? usage = null, long turnId = 0, TurnOutcome outcome = TurnOutcome.Ok) =>
-        new(AgentEventKind.Final, Text: text, Usage: usage, TurnId: turnId, Outcome: outcome);
+    public static AgentEvent Final(
+        string text, LlmUsage? usage = null, long turnId = 0, TurnOutcome outcome = TurnOutcome.Ok, string? limit = null,
+        int? steps = null) =>
+        new(AgentEventKind.Final, Text: text, Usage: usage, TurnId: turnId, Outcome: outcome) { Limit = limit, Steps = steps };
 
     /// <summary>A stop gate sent the reply back over what is still <paramref name="open"/>.</summary>
     public static AgentEvent Gated(string gate, IReadOnlyList<string> open) => new(AgentEventKind.Gated, Text: gate, Items: open);

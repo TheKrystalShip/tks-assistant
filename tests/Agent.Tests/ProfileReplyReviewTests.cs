@@ -94,11 +94,13 @@ public sealed class ProfileReplyReviewTests
     }
 
     [Fact]
-    public void AProfileWhoseToolsOnlyRead_IsNotCheckedForAChangeNotMade()
+    public void AProfileWhoseToolsOnlyRead_IsCheckedForAChangeNotMade_WhileItHasTheMemorysTools()
     {
         var profile = Profile();
         profile.Tools = [.. profile.Tools.Where(t => t.Class is not (ToolClasses.Write or ToolClasses.Reversible))];
+        ProfileReplyReview.Checks(profile).Select(c => c.Name).Should().StartWith(ReplyChecks.UnmadeChangeName);
 
+        profile.Memory = false;
         ProfileReplyReview.Checks(profile).Select(c => c.Name).Should().NotContain(ReplyChecks.UnmadeChangeName);
     }
 
@@ -107,6 +109,7 @@ public sealed class ProfileReplyReviewTests
     {
         var profile = Profile();
         profile.Tools = [.. profile.Tools.Where(t => t.Class is not (ToolClasses.Write or ToolClasses.Reversible))];
+        profile.Memory = false;
         profile.Mount = new AgentMount { Path = "/servers", Writable = true };
 
         ProfileReplyReview.Checks(profile).Select(c => c.Name).Should().StartWith(ReplyChecks.UnmadeChangeName);

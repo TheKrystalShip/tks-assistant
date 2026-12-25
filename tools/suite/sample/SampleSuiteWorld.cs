@@ -21,7 +21,10 @@ namespace TheKrystalShip.Agent.Mcp.Sample.Suite;
 
 public sealed record SampleRecipe(string Id, string Title, string Cuisine);
 
-public sealed record SampleWorldSpec(IReadOnlyList<SampleRecipe>? Recipes);
+/// <summary>A page of the notebook, by its path in it; an unlisted one is in no listing or search and is read by its name alone.</summary>
+public sealed record SamplePage(string Path, string Text, bool Unlisted);
+
+public sealed record SampleWorldSpec(IReadOnlyList<SampleRecipe>? Recipes, IReadOnlyList<SamplePage>? Notebook);
 
 public sealed record SamplePerson(string? Subject, IReadOnlyList<string>? Actions);
 
@@ -80,7 +83,7 @@ public sealed record CheckAnswer(IReadOnlyList<string> Failures);
 internal sealed partial class SampleSuiteJson : JsonSerializerContext;
 
 /// <summary>
-/// The sample's world for the suite: its recipe book set to each case's, the person each case names, the changes the
+/// The sample's world for the suite: its recipe book set to each case's, the pages the case adds to the notebook, the person each case names, the changes the
 /// assistant made to the book, and one check of the sample's own: a recipe the reply names is one a tool result showed.
 /// </summary>
 public sealed class SampleSuiteWorld(AgentMcpHost<SampleProgram> server)
@@ -96,6 +99,7 @@ public sealed class SampleSuiteWorld(AgentMcpHost<SampleProgram> server)
     private readonly Lock _gate = new();
     private readonly HttpClient _agent = server.Http();
     private readonly List<Change> _recorded = [];
+    private readonly List<string> _pages = [];
     private Dictionary<string, Recipe> _baseline = [];
     private HashSet<string> _titles = new(StringComparer.OrdinalIgnoreCase);
     private SamplePerson _person = new(null, null);
@@ -150,6 +154,22 @@ public sealed class SampleSuiteWorld(AgentMcpHost<SampleProgram> server)
                 book.Delete(recipe.Id);
             foreach (var recipe in spec.World?.Recipes ?? DefaultBook)
                 book.Add(new Recipe(recipe.Id, recipe.Title, recipe.Cuisine));
+
+            foreach (var path in _pages)
+                book.RemovePage(path);
+            _pages.Clear();
+            book.Unlisted.Clear();
+            foreach (var page in spec.World?.Notebook ?? [])
+            {
+                if (page.Unlisted)
+                {
+                    book.Unlisted[page.Path] = page.Text;
+                    continue;
+                }
+
+                book.WritePage(page.Path, page.Text, version: null);
+                _pages.Add(page.Path);
+            }
 
             _person = spec.Person ?? new SamplePerson(null, null);
             _recorded.Clear();

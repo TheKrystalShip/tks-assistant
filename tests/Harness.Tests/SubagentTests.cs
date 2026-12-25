@@ -81,11 +81,13 @@ public class SubagentTests
         fx.Scheduler.Enqueue(Steps.Say(answer));
         await RunChildAsync(fx, hash, childId);
 
-        await Eventually.Holds(() => Harness(fx).InboxOf("kgsm", Una, "c1").Inputs.Count == 1, "the report is held");
+        await Harness(fx).TurnsIdleAsync();
         var report = Harness(fx).InboxOf("kgsm", Una, "c1").Inputs.Single();
         report.Text.Should().StartWith($"<background-result kind=\"subagent\" sessionID=\"{childId}\" state=\"completed\" description=\"Backups\">")
             .And.Contain(answer).And.EndWith("</background-result>");
-        (report.Source!.Kind, report.Source.Id, report.Delivery).Should().Be((InputSources.SubagentReport, childId, InputDeliveries.Queue));
+        (report.Source!.Kind, report.Source.Title, report.Delivery).Should().Be((InputSources.SubagentReport, "Backups", InputDeliveries.Queue));
+        report.Source.Reports.Should().ContainSingle().Which.Should().BeEquivalentTo(
+            new SourceReport { Id = childId, Title = "Backups", State = SubagentStates.Reported, Text = answer });
         (await Harness(fx).WorkAsync("kgsm")).Queued.Should().Contain(q => q.ConversationId == "c1");
         var child = (await ChildrenAsync(fx)).Single();
         (child.State, child.ReportedAt).Should().Match<(string, DateTimeOffset?)>(x => x.Item1 == SubagentStates.Reported && x.Item2 != null);
@@ -100,7 +102,7 @@ public class SubagentTests
             .GetProperty("card").GetProperty("id").GetString()!;
         fx.Scheduler.Enqueue(Steps.Say("Two servers have no backup."));
         await RunChildAsync(fx, hash, childId);
-        await Eventually.Holds(() => Harness(fx).InboxOf("kgsm", Una, "c1").Inputs.Count == 1, "the report is held");
+        await Harness(fx).TurnsIdleAsync();
 
         var report = (await Harness(fx).WorkAsync("kgsm")).Queued.Single(q => q.ConversationId == "c1");
         fx.Scheduler.Enqueue(Steps.Say("Noted."));
@@ -111,7 +113,9 @@ public class SubagentTests
         using var client = fx.Client();
         var history = (await client.GetFromJsonAsync(HarnessRoutes.Conversation(Una, "c1"), Json.ConversationHistory))!;
         var source = history.Entries.Select(e => e.Turn?.Source).Last(x => x is not null)!;
-        (source.Kind, source.Id, source.Text).Should().Be((InputSources.SubagentReport, childId, "Two servers have no backup."));
+        source.Kind.Should().Be(InputSources.SubagentReport);
+        source.Reports.Should().ContainSingle().Which.Should().BeEquivalentTo(
+            new SourceReport { Id = childId, Title = "Backups", State = SubagentStates.Reported, Text = "Two servers have no backup." });
     }
 
     [Fact]

@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Llm.Files;
 using TheKrystalShip.Llm.Models;
 
 namespace TheKrystalShip.Harness.Subagents;
@@ -60,9 +61,27 @@ public static class SubagentTools
     /// <summary>OpenCode's text for a sub-agent that went idle without writing a reply.</summary>
     public const string NoText = "Subagent completed without a text response.";
 
+    /// <summary>OpenCode's text for a sub-agent that was stopped.</summary>
+    public const string Cancelled = "Subagent cancelled";
+
+    /// <summary>How the report of a sub-agent that a limit ended opens; the parent decides what comes of the rest.</summary>
+    public static string PartOfTheWork(string limit) =>
+        "This is only part of the work. "
+        + (limit == SubagentLimits.LoopGuard
+            ? "The subagent went on repeating the same calls and was ended before it was done."
+            : "The subagent reached its limit of steps before it was done.")
+        + " A follow-up with this sessionID goes on with the work.";
+
+    /// <summary>What reports told before every sub-agent is idle open with: who has not reported.</summary>
+    public static string StillWorking(IEnumerable<string> descriptions) =>
+        $"Still working, and not in what follows: {string.Join(", ", descriptions)}. Each sends its report when it goes idle.";
+
+    /// <summary>What stands between why a sub-agent failed and what it had written by then.</summary>
+    public const string WrittenBefore = "Before that it had written:";
+
     /// <summary>The report the parent reads, in OpenCode's form.</summary>
     public static string Report(string sessionId, string state, string description, string body) =>
-        $"<background-result kind=\"subagent\" sessionID=\"{sessionId}\" state=\"{state}\" description=\"{Attribute(description)}\">\n{body}\n</background-result>";
+        $"<background-result kind=\"subagent\" sessionID=\"{sessionId}\" state=\"{state}\" description=\"{Attribute(description)}\">\n{Enclosed.In("background-result", body)}\n</background-result>";
 
     // A description sits inside a quoted attribute.
     private static string Attribute(string text) =>

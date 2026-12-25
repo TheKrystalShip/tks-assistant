@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Llm.Models;
+using TheKrystalShip.Llm.Files;
 
 namespace TheKrystalShip.Harness.Shell;
 
@@ -81,6 +82,15 @@ public static class ShellTool
         $"The background command {id} did not finish: the assistant's service restarted and the command was stopped. "
         + "Run it again if its result is still needed, or tell the person.";
 
+    /// <summary>What a person reads of a command the harness's own end took with it, before what it had printed.</summary>
+    public const string CutShort = "It did not finish: the assistant's service restarted and the command was stopped.";
+
+    /// <summary>What a person reads of a report whose <paramref name="body"/> opens with a sentence for the model.</summary>
+    public static string ForPerson(string id, string body) =>
+        body.StartsWith(Ended(id) + "\n", StringComparison.Ordinal) ? body[(Ended(id).Length + 1)..]
+        : body.StartsWith(CutOff(id) + "\n", StringComparison.Ordinal) ? CutShort + body[CutOff(id).Length..]
+        : body;
+
     /// <summary>
     /// What the model is told of the machine before the conversation: where its commands run. The working directory of the
     /// moment, once a command changed it, is in that command's result and in the reminder.
@@ -96,7 +106,7 @@ public static class ShellTool
 
     /// <summary>The report of a background command, in the form a sub-agent's has.</summary>
     public static string Report(string id, string state, string command, string body) =>
-        $"<background-result kind=\"shell\" id=\"{id}\" state=\"{state}\" command=\"{Line(command).Replace('"', '\'')}\">\n{body}\n</background-result>";
+        $"<background-result kind=\"shell\" id=\"{id}\" state=\"{state}\" command=\"{Line(command).Replace('"', '\'')}\">\n{Enclosed.In("background-result", body)}\n</background-result>";
 
     /// <summary>A command on one short line.</summary>
     public static string Line(string command)

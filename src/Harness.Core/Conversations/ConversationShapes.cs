@@ -121,7 +121,7 @@ internal static class ConversationShapes
             : [],
         Unattended = turn.Unattended,
         Silent = turn.Unattended == true && SilentReply.Is(turn.Final) ? true : null,
-        Source = turn.Source is { } source ? new InputSource { Kind = source.Kind, Id = source.Id, Title = source.Title, Told = source.Told, Text = source.Text } : null,
+        Source = turn.Source is { } source ? SourceShapes.Of(source, turn.UserPrompt) : null,
         Outcome = turn.Outcome switch
         {
             TurnOutcome.CapHit => "capHit",

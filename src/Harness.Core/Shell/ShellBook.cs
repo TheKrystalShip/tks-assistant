@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Harness.Subagents;
 using TheKrystalShip.Harness.Tools;
 using TheKrystalShip.Harness.Turns;
@@ -328,7 +329,9 @@ internal sealed partial class ShellBook : IDisposable
         _turns.HoldInput(
             record.Plugin, record.Subject, record.DisplayName, record.Zone, record.ConversationId, "shell_" + record.Id,
             ShellTool.Report(record.Id, state, record.Command, body),
-            new InputSource { Kind = InputSources.Shell, Id = record.Id, Title = ShellTool.Line(record.Command), Attended = record.Attended, Text = body },
+            SourceShapes.Of(
+                InputSources.Shell, new SourceReport { Id = record.Id, Title = ShellTool.Line(record.Command), Text = ShellTool.ForPerson(record.Id, body) },
+                record.Attended),
             record.ProfileHash, joinsRun: false);
 
     private async Task<ToolResultPost> StopAsync(string id, SubagentScope scope)

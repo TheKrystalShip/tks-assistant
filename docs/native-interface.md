@@ -53,7 +53,7 @@ request could not be read.
 | Method | Request | Reply | Protocol |
 |---|---|---|---|
 | `profiles.register` | `{ plugin, profile: PluginProfile }` | `{ hash }` | registers the agent's profile in process (`docs/harness-protocol.md` §3); an agent with a server has its definition read from it instead |
-| `turns.start` | `{ plugin, request: TurnRequest }` | `{ turnId, held? }` | `POST /turns`, with `mayManageKnowledge` always set (the phone's one person is its operator); a request with `resume` continues the conversation's unfinished turn, and one with `continue` picks up its last turn (`docs/harness-protocol.md` §5.6). `held` is the `input.held` frame of a message the conversation's inbox holds, and `turnId` then the turn taking input there (§5.7) |
+| `turns.start` | `{ plugin, request: TurnRequest }` | `{ turnId, held? }` | `POST /turns`, with `mayManageKnowledge` always set (the phone's one person is its operator); a request with `resume` continues the conversation's unfinished turn, and one with `continue` picks up its last turn (`docs/harness-protocol.md` §5.6). `held` is the `input.held` frame of a message the conversation's inbox holds, and `turnId` then the turn taking input there (§5.7). A message to a conversation no turn runs on is held too while reports of its sub-agents wait: `turnId` is the turn that tells them, which the message has started, and the message's own turn comes from `work` after it |
 | `turns.follow` | `{ plugin, turnId, after }` | `{ reader }` | `GET /turns/{turnId}/events?after=` |
 | `turns.next` | `{ reader, waitMs }` | `{ frames: [{ seq, event, json }], finished }` | the stream's next frames |
 | `turns.close` | `{ reader }` | `{}` | the stream closed |
@@ -103,7 +103,7 @@ request could not be read.
 | `person.read` | `{ plugin, subject }` | `{ person: PersonProfile }` | `GET /people/{subject}/profile` |
 | `person.write` | `{ plugin, subject, key, write: PersonFactWrite }` | `{ fact: PersonFact }` | `PUT /people/{subject}/profile/{key}` |
 | `person.clear` | `{ plugin, subject, key }` | `{}` | `DELETE /people/{subject}/profile/{key}` |
-| `work` | `{ plugin }` | `{ work: PluginWork, polls: [MonitorPoll] }` | what the agent's conversations hold for the host to start: running turns, unfinished conversations and due queued messages, a monitor's wake among them (`docs/harness-protocol.md` §7.1), and the monitors' polls now due, each `{ plugin, monitorId, subject, conversationId, tool, arguments, zone }`, which the app calls as the person and answers with `monitors.answer`; the harness over HTTP starts this work itself |
+| `work` | `{ plugin }` | `{ work: PluginWork, polls: [MonitorPoll] }` | what the agent's conversations hold for the host to start: running turns, unfinished conversations and due queued messages, a monitor's wake and sub-agents' reports among them (`docs/harness-protocol.md` §7.1; reports told together are one entry, whose `source.reports` lists them), and the monitors' polls now due, each `{ plugin, monitorId, subject, conversationId, tool, arguments, zone }`, which the app calls as the person and answers with `monitors.answer`; the harness over HTTP starts this work itself |
 | `monitors.answer` | `{ plugin, monitorId, result: WorkCheckPost, at? }` | `{}` | what the app's call of a monitor's poll returned: the harness wakes the conversation when it meets the monitor's condition, and sets the next poll; `at` is the time it answers as, the harness's now when absent |
 | `monitors.round` | `{ plugin, at }` | `{ polls: [MonitorPoll], nextAt? }` | one round of the monitors as of `at`, for a behaviour suite whose clock stands still: clocks and ends due by then fire, and the polls due are handed out |
 | `monitors.list` | `{ plugin, subject, conversationId? }` | `{ monitors: MonitorList }` | `GET /people/{subject}/monitors`, or `GET /people/{subject}/conversations/{id}/monitors` when it names a conversation; a monitor's change is heard as `clock.changed` |
@@ -114,13 +114,13 @@ request could not be read.
 | `hooks.set` | `{ plugin, subject, name, on }` | `{ hooks: HookList }` | `PUT /hooks/{name}`: from each conversation's next turn; an unknown hook is `not-found` |
 | `hooks.write` | `{ plugin, subject, hook: HookWrite, name? }` | `{ hooks: HookList }` | `POST /hooks`, or with `name` `PUT /hooks/{name}/text`; a hook that could not work is `bad-request` with the reason, and every one is where `Harness:Hooks:Scripts` is off |
 | `hooks.remove` | `{ plugin, subject, name }` | `{ hooks: HookList }` | `DELETE /hooks/{name}`: one the person wrote; the harness's own is `bad-request` |
-| `clock.tick` | `{}` | `{ nextAt? }` | one round of the hosted harness's monitor and notice clocks as of now: fires the monitors' times and ends that are due as queued wakes (a time that passed while nothing ran fires once, late) and holds their due polls for `work`, says each due notice is due, and answers when the next monitor or notice falls due; absent when none does |
+| `clock.tick` | `{}` | `{ nextAt? }` | one round of the hosted harness's monitor and notice clocks as of now: fires the monitors' times and ends that are due as queued wakes (a time that passed while nothing ran fires once, late) and holds their due polls for `work`, says each due notice is due, signals `work.changed` when a wait of sub-agents' reports has ended, and answers when the next monitor, notice or end of such a wait falls due; absent when none does |
 | `signals.next` | `{ waitMs }` | `{ signals: [{ type, plugin?, subject?, noticeId?, kind?, conversationId?, turnId? }] }` | what changed since the last call (below); waits up to `waitMs` when nothing has |
 | `notices.list` | `{ plugin, subject }` | `{ notices: NoticeList }` | `GET /people/{subject}/notices`: what the harness owes the person that is due now (decision 0148) |
 | `notices.told` | `{ plugin, subject, noticeId }` | `{}` | `PUT /people/{subject}/notices/{id}/told`; a notice the person does not have is `not-found` |
 | `inbox.list` | `{ plugin, subject, conversationId }` | `{ inbox: ConversationInbox }` | `GET /people/{subject}/conversations/{id}/inbox` |
-| `inbox.change` | `{ plugin, subject, conversationId, inputId, delivery }` | `{}` | `PATCH .../inbox/{inputId}`; an input the inbox no longer holds is `input-unknown` |
-| `inbox.cancel` | `{ plugin, subject, conversationId, inputId }` | `{}` | `DELETE .../inbox/{inputId}` |
+| `inbox.change` | `{ plugin, subject, conversationId, inputId, delivery }` | `{}` | `PATCH .../inbox/{inputId}`; an input the inbox no longer holds is `input-unknown`, and a sub-agent's report stays as it is |
+| `inbox.cancel` | `{ plugin, subject, conversationId, inputId }` | `{}` | `DELETE .../inbox/{inputId}`; a sub-agent's report stays |
 | `voice.open` | `{ plugin, subject, open: VoiceOpen }` | `{ session: VoiceSession }` | `PUT /people/{subject}/voice`: opens the person's voice session, or moves it (`docs/harness-protocol.md` §12.1) |
 | `voice.get` | `{ plugin, subject }` | `{ session }` | `GET /people/{subject}/voice`; none open is `voice-closed` |
 | `voice.close` | `{ plugin, subject }` | `{}` | `DELETE /people/{subject}/voice` |
@@ -187,8 +187,8 @@ between uses, so a timer in it would be the wrong shape. The app drives the same
 
   | `type` | When | The app |
   |---|---|---|
-  | `work.changed` (`plugin`) | a turn ended, or a wake was held in an inbox | reads `work` and starts what is queued |
-  | `clock.changed` | a monitor was made, looked, woke or ended, or a notice with a time ahead was made | calls `clock.tick` and arms the alarm for `nextAt` |
+  | `work.changed` (`plugin`) | a turn ended, a wake was held in an inbox, or a wait of reports ended | reads `work` and starts what is queued |
+  | `clock.changed` | a monitor was made, looked, woke or ended, a notice with a time ahead was made, or a sub-agent's report began to wait | calls `clock.tick` and arms the alarm for `nextAt` |
   | `notice.due` (`plugin`, `subject`, `noticeId`, `kind`, `conversationId`, `turnId`) | a notice became due | calls `notices.list`, tells what is due, then `notices.told` |
   | `voice.opened` (`plugin`, `subject`, `conversationId`, `sessionId`, `session`) | the person's voice session opened | shows the voice overlay |
   | `voice.closed` (`plugin`, `subject`, `conversationId`, `sessionId`, `reason`) | it ended: `button`, `spoken` or `moved` | closes the overlay |
@@ -213,7 +213,10 @@ between uses, so a timer in it would be the wrong shape. The app drives the same
   `Harness:Monitor:PollTimeout`.
 - **Sub-agents** run through the same calls. The `subagent` tool puts each child's task in its own conversation's inbox,
   which `work` lists as queued input; the app starts its turn with `turns.start` and `inputId`. A child's end puts a report
-  in its parent's inbox, which wakes the parent through `work` when no turn of it runs. The app has one model engine: turns
+  in its parent's inbox. The reports are due in `work` once none of the parent's children works any more, or ten minutes after
+  the first (`docs/harness-protocol.md` §5.10), which `clock.tick` answers as `nextAt`: the alarm rings for it as for a
+  monitor. The one entry of `work` starts the turn that tells them all; `source` on its `turn.admitted` lists every report,
+  those that came since `work` was read included, where an inbox row holds one. The app has one model engine: turns
   that run at once take it one at a time, in the order they ask, and none is refused as busy (`Llm:Scheduler:MaxQueuePerSlot`
   is raised for it). The engine's one conversation is reopened when the turn it serves changes, so alternating turns cost a
   prompt read each time they switch.

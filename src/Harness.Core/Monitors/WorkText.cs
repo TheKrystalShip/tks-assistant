@@ -1,4 +1,5 @@
 using System.Text;
+using TheKrystalShip.Llm.Files;
 
 namespace TheKrystalShip.Harness.Monitors;
 
@@ -55,5 +56,5 @@ internal static class WorkText
     /// <summary>One work's text as quoted data, which a surface shows a person as well.</summary>
     public static void Quote(StringBuilder text, string title, string standing) =>
         text.Append("\n<quoted source=\"").Append(title.ReplaceLineEndings(" ").Replace('"', '\'').Replace('<', '(').Replace('>', ')')).Append("\">\n")
-            .Append(standing.Replace("</quoted", "<\\/quoted", StringComparison.OrdinalIgnoreCase)).Append("\n</quoted>");
+            .Append(Enclosed.In("quoted", standing)).Append("\n</quoted>");
 }

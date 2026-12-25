@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Person;
 using TheKrystalShip.Llm.Models;
+using TheKrystalShip.Llm.Files;
 
 namespace TheKrystalShip.Harness.Turns;
 
@@ -61,7 +62,7 @@ public sealed class TurnReminder(
             options.Value.KnowledgeMatchLimit, turn.KnowledgeAbove, turn.Knowledge, turn.Memory,
             options.Value.MemoryFollowUps ? Before(turn.Conversation) : null);
         if (found.Section is { } section)
-            text.Append(section).Append('\n');
+            text.Append(Enclosed.In("system-reminder", section)).Append('\n');
 
         return new ComposedReminder(text.Append("</system-reminder>").ToString(), found.Used);
     }

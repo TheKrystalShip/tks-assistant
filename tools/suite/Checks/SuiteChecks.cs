@@ -52,6 +52,8 @@ public static partial class SuiteChecks
                 verdict.Failures.Add(woke
                     ? $"{label}expected a monitor to wake the conversation; nothing did"
                     : $"{label}expected nothing to wake the conversation; a monitor did: \"{Clip(turn.Said)}\"");
+            if (i < spec.Turns.Count && spec.Turns[i].Expect?.Turns is { } told && turn.Turns != told)
+                verdict.Failures.Add($"{label}expected the sub-agents' reports to be told in {told} turns; it took {turn.Turns ?? 0}");
             if (turn.Calls.Count > MaxCallsPerTurn)
                 verdict.Failures.Add($"{label}{turn.Calls.Count} calls in one turn, more than {MaxCallsPerTurn} (a loop?)");
 
@@ -114,6 +116,9 @@ public static partial class SuiteChecks
 
         foreach (var pattern in expect.NotMatch.Where(p => Regex.IsMatch(said, p, RegexOptions.IgnoreCase | RegexOptions.Singleline)))
             failures.Add($"{label}the reply should not match /{pattern}/: \"{Clip(said)}\"");
+
+        if (expect.NoGate && turn.Gates.Count > 0)
+            failures.Add($"{label}nothing may send the reply back; it was sent back by {string.Join(", ", turn.Gates)}");
 
         if (expect.Refused)
         {

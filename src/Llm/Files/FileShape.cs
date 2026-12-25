@@ -38,7 +38,7 @@ public static class FileShape
     /// <summary><paramref name="text"/> inside the element that marks what a tool quotes from outside, its closing tag escaped so the text cannot end it.</summary>
     public static string Quoted(string source, string text) =>
         $"<quoted source=\"{source.Replace("\"", "'", StringComparison.Ordinal)}\">\n"
-        + text.Replace("</quoted", "<\\/quoted", StringComparison.OrdinalIgnoreCase)
+        + Enclosed.In("quoted", text)
         + "\n</quoted>";
 
     /// <summary>

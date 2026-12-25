@@ -210,12 +210,39 @@ public sealed record ConversationTurnRecord
 }
 
 /// <summary>What started a turn that no person's message started.</summary>
-/// <param name="Kind">What kind of thing it was: <c>monitor</c>, <c>subagent</c>, <c>subagent-report</c>.</param>
+/// <param name="Kind">What kind of thing it was: <c>monitor</c>, <c>subagent</c>, <c>subagent-report</c>, <c>shell</c>, <c>work</c>.</param>
 /// <param name="Id">Its id in the conversation: the monitor's.</param>
-/// <param name="Title">Its name as a person reads it: the monitor's description.</param>
-/// <param name="Told">On a sub-agent's report: what the person wrote to the sub-agent since its last report.</param>
-/// <param name="Text">On a sub-agent's task, its prompt; on its report, its whole last answer, or why it failed or stopped.</param>
-public sealed record TurnSource(string Kind, string Id, string Title, IReadOnlyList<string>? Told = null, string? Text = null);
+/// <param name="Title">Its name as a person reads it: the monitor's description, or the titles of <paramref name="Reports"/>.</param>
+/// <param name="Told">What the person wrote to the sub-agent, on a record that holds its one report in its own fields.</param>
+/// <param name="Text">On a sub-agent's task, its prompt; on a record that holds its one report in its own fields, the report's text.</param>
+/// <param name="Reports">The reports that started the turn, oldest first; null on every other source.</param>
+/// <param name="Times">How many times a monitor fired, on a wake that tells more than one; null on every other source.</param>
+/// <param name="Unread">How many of those the wake only counted; null when it quoted them all.</param>
+public sealed record TurnSource(
+    string Kind, string Id, string Title, IReadOnlyList<string>? Told = null, string? Text = null,
+    IReadOnlyList<TurnReport>? Reports = null, int? Times = null, int? Unread = null);
+
+/// <summary>A report that started a turn: a sub-agent's, or the end of a command that ran in the background.</summary>
+/// <param name="Id">The sub-agent's conversation id, or the command's id.</param>
+/// <param name="Title">The sub-agent's description, or the command on one line.</param>
+/// <param name="State">How a sub-agent's run ended, as a surface names it; null on a command's.</param>
+/// <param name="Limit">Which limit ended a run that was cut short: one of <see cref="TurnLimits"/>.</param>
+/// <param name="Text">What the sub-agent wrote, or how the command ended and its output.</param>
+/// <param name="Reason">Why the sub-agent failed.</param>
+/// <param name="Told">What the person wrote to the sub-agent since its last report.</param>
+/// <param name="Steps">How many steps a run took that the step limit ended.</param>
+public sealed record TurnReport(
+    string Id, string Title, string? State, string? Limit, string? Text, string? Reason, IReadOnlyList<string>? Told, int? Steps = null);
+
+/// <summary>The limits that end a turn before its work is done.</summary>
+public static class TurnLimits
+{
+    /// <summary>The turn took the most steps it may take.</summary>
+    public const string Steps = "steps";
+
+    /// <summary>The loop guard ended the turn: the model went on repeating itself.</summary>
+    public const string LoopGuard = "loop-guard";
+}
 
 /// <summary>
 /// A stop gate that sent the reply back and kept the turn going: <see cref="Gate"/> is one of <see cref="TurnGates"/>,

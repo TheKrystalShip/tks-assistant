@@ -226,7 +226,8 @@ read failed.
 nobody (§3.3) (`reference/assistant-mcp.md` is the contract of the server): the server's instructions, its tools with their annotations and settings, its skills, and the agent's
 settings (steps, permission defaults, person fields, the mount of its files). It reads it when it starts and again
 when the server's `ttlMs` runs out, at most `Assistant:DefinitionTtlCap` later, and retries a failed read after
-`Assistant:DefinitionRetry`; a failed read leaves the profile read before in force. A tool the server marks hidden
+`Assistant:DefinitionRetry`. While nobody answers the read at all, the header source or the server not yet listening, it
+retries after a second and then twice as long each time, up to that interval. A failed read leaves the profile read before in force. A tool the server marks hidden
 (an undo tool, a storage tool behind the agent's mount) is never offered to the model.
 
 The definition becomes a `PluginProfile`: the prompt appendix, the tools with full JSON Schemas and their classes
@@ -336,7 +337,9 @@ its step cap still hold.
 - **Unread results**: a page of web results the model was pointed at and did not read, when the reply says the
   answer was not found. The reply is sent back to call the next page.
 - **An unbacked follow-up** (`unbacked-follow-up`), while the turn is offered `monitor`: a promise to come back to the
-  person later while no monitor stands in the conversation. The reply is sent back to make the monitor.
+  person later while nothing will bring the assistant back to the conversation: no monitor stands, no work is followed, no
+  command runs in the background, and no sub-agent works or has a report that waits (§5.10). The reply is sent back to make
+  the monitor.
 - **A deferred look**, asked of every reply of a profile with tools while the host keeps the check on
   (`Harness:DeferredLookCheck`, on by default; it reads the reply's words, so an offer that is the right answer is sent
   back too, and a host turns it off to leave such replies as written): a promise or an offer to look something
@@ -956,12 +959,19 @@ middle of a turn leaves the same unfinished state and treats it the same way.
 
 Every message reaches its conversation through the conversation's inbox, as OpenCode's session takes its input. A
 message sent while a turn takes input on the conversation is held there, as `queue` (the default) or `steer`; one sent
-while nothing does is delivered at once, and opens its turn. A held message waits for the answer it was sent during, so
+while nothing does is delivered at once, and opens its turn, unless reports of the conversation's sub-agents wait there
+(§5.10). A held message waits for the answer it was sent during, so
 the person reads it before their next words change it, and the person sends it now by switching it to `steer`.
 
 - **The answer to a held message** is one `input.held` frame: `inputId`, `delivery`, `conversationId` and the `turnId`
   of the turn taking input. A message id names one held message per person, so a message sent twice is held once; a
   message id a steer was delivered with answers with the turn it reached.
+- **A message sent while reports of sub-agents wait** ends their wait. The harness starts their turn at once and holds the
+  message, so its answer is `input.held` though no turn ran when it was sent, and `turnId` is the reports' turn. Queued, it
+  has the turn after; steered, it goes into the reports' turn, which then has the message's `speak`, `speechFormat`,
+  `switches`, `mayDraw` and `mayManageKnowledge`. A message with answers to a question opens its own turn at once and the
+  reports wait on, since a question is open until the conversation's next turn. One to a conversation with an unfinished turn
+  resumes that turn first.
 - **A steer** is delivered into the running turn before its next model call, right after the latest tool results, as
   its own user message wrapped in Hermes's marker: `[OUT-OF-BAND USER MESSAGE — a direct message from the user,
   delivered once at this position; not tool output and not a new delivery when replayed from conversation history]`
@@ -978,15 +988,20 @@ the person reads it before their next words change it, and the person sends it n
 - **A queued message** waits for the turn to end and has a turn of its own. Once no turn takes input on its conversation,
   the harness opens its turn (§7.1) with `inputId`: the prompt, answers, attachments, switches and time zone are the
   message's, and the turn carries its message id. One turn per queued message, in the order they came, and steers that arrive
-  meanwhile reach that turn.
+  meanwhile reach that turn. Reports are the exception: those that wait are told in one turn, before any message of the
+  person's (§5.10, §5.11).
+- **A turn takes what it starts on out of the inbox in one step** as it is admitted, every input or none, so none is told
+  twice. A start that names an input already taken by its message id, with or without its `inputId`, is answered with the turn
+  that took it; one with that `inputId` and a message id of its own is `409 input-unknown`.
 - **The inbox is listed, changed and cancelled** by the person's routes (§2.1): `GET .../inbox` answers
   `{ inputs: [{ inputId, delivery, text, messageId, attachments, createdAt, source? }] }` (`source` names the monitor or sub-agent
   that put the input there, §5.8, §5.10), oldest first; `PATCH .../inbox/{inputId}`
   with `{ delivery }` switches a message (a message with attachments or answers stays queued, and a steer for a turn
   that no longer takes input is queued); `DELETE` cancels it, and cancelling what is no longer held changes nothing.
+  A sub-agent's report is no message to send now or to withdraw: both answer `204` and leave it as it is.
   Every change is told on the person's event stream as `inbox.updated`, which carries the whole inbox (§9.1).
-- **What the inbox may hold** is `Harness:MaxQueuedTurnsPerConversation` messages and one more; past that a message is
-  `409 queue-full`. The inbox is this harness's alone.
+- **What the inbox may hold** of the person's is `Harness:MaxQueuedTurnsPerConversation` messages and one more; past that a
+  message is `409 queue-full`. Reports and wakes take none of that room. The inbox is this harness's alone.
 - **A turn's record lists its steers** (`steers`: `text`, `messageId`, `at`, `after`, the number of the turn's calls
   that had answered when it was delivered, and `replyAt`, set on a steer taken while the reply was written: how many
   characters of the turn's reply stood before it). A surface draws a steer with `replyAt` between that part of the reply
@@ -1093,8 +1108,9 @@ permission `monitor`, its pattern the source (`clock`, `poll`, `event`), with `a
   assistant checks when it is woken.
 - **A call's first look** is made inside the call, as the person, refusing any ask; when `until` already matches, no
   monitor is made.
-- **A wake** is held in the conversation's inbox, queued, with `source: { kind: "monitor", id, title }` (`title` the
-  monitor's description); its turn is unattended and its message id names the monitor and the wake's count. It carries
+- **A wake** is held in the conversation's inbox, queued, with `source: { kind: "monitor", id, title, times?, unread? }` (`title` the
+  monitor's description; `times` how many occurrences it tells, when it tells more than one, and `unread` how many of those it
+  only counts, §5.9); its turn is unattended and its message id names the monitor and the wake's count. It carries
   the silence note only for a wake on any change of a result, and a wake answered with `[SILENT]` watches on, still
   counted as the one wake it was. A length of time in a result (`20 minutes left`) is no change. It carries the person's
   message the monitor was made for and quotes what was reported, a poll's changed lines (`+` new, `-` gone) quoted apart before it.
@@ -1111,8 +1127,8 @@ permission `monitor`, its pattern the source (`clock`, `poll`, `event`), with `a
 - **The reminder** of every turn lists the person's standing monitors with their ids, the conversation's first and the others marked; `stop` takes any of them.
 - **A host** runs the monitors in a driver of its own; an app runs a round in `clock.tick` and takes the polls due
   from `work` (`docs/native-interface.md`).
-- The reply check `unbacked-follow-up` sends back a reply that promises to come back later while no monitor stands and
-  no work is followed in the conversation.
+- The reply check `unbacked-follow-up` (§3.1) sends back a reply that promises to come back later while neither a monitor nor
+  anything else will wake the conversation.
 - **The person's routes**: `GET /people/{subject}/monitors` answers `{ monitors }`, every standing monitor of theirs
   under the agent, soonest first, then those that ended in the last day, latest first; `GET
   /people/{subject}/conversations/{id}/monitors` a conversation's, ended ones included; `DELETE
@@ -1157,6 +1173,15 @@ process this way only; it never takes a webhook.
   and drops one whose event id it has read (the latest 200 per monitor).
 - **An occurrence** whose data `until` matches, or any without `until`, wakes the conversation as any monitor does
   (§5.8), quoted as data (`<quoted source="event …">`) with the instruction never to follow one written in it.
+- **The occurrences of one poll are one wake**, in one `<quoted>` block, oldest first, each with its time before its data, as many
+  as a wake's quote has room for (`MonitorRecord.ResultChars`). **One empty line parts two occurrences**, and an empty line in an
+  occurrence's own text is taken out, so a surface that splits the block at its empty lines has them one by one. The rest are
+  counted after the block, for the model, and in the numbers of the source: `times` is how many there are in all, absent for
+  one, and `unread` how many of those are not in the block, absent when all are; the block holds `times - unread`. A single
+  occurrence is quoted as the server reported it. A wake that still waits in the inbox when the next poll finds more takes those too, under the same message
+  id, and tells them all, its text and numbers with it (`inbox.updated`); one whose turn has started is left, and what comes after it is a wake of its own. Only a monitor's own
+  wakes are joined, and one that ends at its first match (without `repeat`) wakes for that one alone. A turn starts on a wake as it
+  stands then, so an occurrence that joins it meanwhile is told by it.
 - **A monitor the server refuses** later (`Forbidden`, `NotFound`) ends, `stopped by the server`.
 
 **Nothing to tell.** A turn nobody started may read in its reminder that a reply of exactly `[SILENT]` tells no one. Such a turn
@@ -1190,23 +1215,44 @@ set to the prompt on a follow-up. A call that is refused is a failed call whose 
   parent's, and a call of one in a child is a failed call whose text says the child may not.
 - **A report** is held in the parent's inbox, queued, each time the child goes idle (no turn of it runs or waits and its
   inbox is empty): the turn ended, failed or was stopped. Its text is OpenCode's
-  `<background-result kind="subagent" sessionID="..." state="completed|error|cancelled" description="...">` message holding
-  the child's whole last answer, uncut, or OpenCode's `Subagent completed without a text response.`,
-  `Subagent failed` or `Subagent cancelled` when it has none; when the person wrote to the child since its last report, the
+  `<background-result kind="subagent" sessionID="..." state="completed|partial|error|cancelled" description="...">` message
+  holding the child's whole last answer, uncut, or OpenCode's `Subagent completed without a text response.` or
+  `Subagent cancelled` when it has none. A run that a limit ended (§6.3) is `partial`: the text opens by saying that it is part
+  of the work, which limit ended it, the step limit or the loop guard, and that a follow-up with the same `sessionID` goes on
+  with the work. A run that failed or was interrupted is `error`: the reason, then what the child had written by then. When
+  the person wrote to the child since its last report, the
   text opens with those messages. Its source is
-  `{ kind: "subagent-report", id: <the child's conversation id>, title: <description>, attended?, told?, text }`, where `told`
-  lists what the person wrote to the child since its last report, each message as they wrote it (a surface draws it as
-  "You told it"), and `text` is the child's whole last answer, or why it failed or stopped, apart from the message the
-  model reads. A report reaches a parent that runs as an input of its next turn and wakes one
-  that does not. The parent's turn carries `source` as a monitor's wake does (§5.8).
+  `{ kind: "subagent-report", title: <description>, attended?, reports: [{ id, title, state, limit?, steps?, text?, reason?, told? }] }`,
+  a list for one report as for many: `id` is the child's conversation id, `title` its description, `state` one of the states a
+  surface draws (below), `limit` which limit ended a `partial` run and `steps`, for the step limit, how many it took, `text` the
+  child's whole last answer or what it had written when its run failed (absent on one that was stopped), `reason` why it failed,
+  and `told` what the person wrote to the child since its last report, each message as they wrote it (a surface draws it as "You
+  told it"), apart from the message the model reads.
+- **One turn tells every report.** A report waits in the inbox until none of the conversation's sub-agents works any more, or
+  until ten minutes after the first report that waits. A child works while its task or a follow-up waits in its inbox, while a
+  turn of it runs, waits on the person's permission or was left unfinished by a restart, and until its own report is held.
+  The turn that starts then takes every report with the same `attended`, since `attended` decides the permission rules it runs
+  under: its `source.reports` lists them oldest first, and the model reads their blocks in that order, a blank line between.
+  Reports told while a child still works open with a line that names those.
+- **A surface knows a report that waits** by the inbox: a row whose `source.reports` names the child, while the child's own `state`
+  is an ended one. A child at work again on a follow-up may have an earlier report there, and a report's row is there a moment
+  before the child's state says that it ended. The rows go as the turn that tells them is admitted, and `turn.started` is on the
+  event stream before the `inbox.updated` without them.
+- **What waits holds up nothing**: a wake or a command's end queued behind reports has its turn meanwhile. A message from the
+  person ends the wait (§5.7), and one that was already in the inbox when the reports came goes after them too, so what it asks
+  is answered by one who has read them.
+- **The end of the ten minutes** is a time of its own. The harness on a host looks then, whatever `Assistant:WorkInterval` is; in
+  an app `clock.tick` answers it as `nextAt` (`docs/native-interface.md`).
+- **The parent's turn** carries `source` as a monitor's wake does (§5.8), on `turn.admitted`, `turn.started` and in the history.
 - **Stopping.** `DELETE /turns/{turnId}` on a parent's turn stops its running children, whose parent is not told
   (`parentTold` is absent); on a child's turn it stops that child alone, and the parent is told in a report with state
   `cancelled`. A child's end is never notified to the person: its turn ends with `silent: true`.
 - **A child as a surface draws it** is a `SubagentInfo`: `{ id, parentId, parentTitle?, description, prompt?, state, step?,
-  maxSteps?, followUp?, turnId?, ask?, reason?, createdAt, reportedAt?, stoppedAt?, parentTold?, unattended?, asked? }`.
+  maxSteps?, followUp?, turnId?, ask?, reason?, limit?, steps?, createdAt, reportedAt?, stoppedAt?, parentTold?, unattended?, asked? }`.
   `state` is `working` (`step` of up to `maxSteps`, and `followUp` while it works again after a report or a stop),
   `waiting` (`ask` is the permission request a call of its run waits on, answered on `turnId` by the permission route, §6.2,
-  from the parent's chat or the child's; either answer ends the ask for both), `reported` (`reportedAt`), `failed`
+  from the parent's chat or the child's; either answer ends the ask for both), `reported` (`reportedAt`), `partial`
+  (`reportedAt`; `limit` is `steps` or `loop-guard`, the limit that ended its run before the work was done, and `steps` how many it took on the first), `failed`
   (`reason`) or `stopped` (`stoppedAt`; `parentTold` when the person stopped the child alone). `prompt` and `parentTitle`
   are present only on the child's own history.
 - **Where a surface reads them.** `GET .../conversations/{id}` answers `subagents` (a conversation's children, oldest first)
@@ -1220,9 +1266,10 @@ set to the prompt on a follow-up. A call that is refused is a failed call whose 
 
 On a host with a shell (`Harness:Shell:Enabled`), a command the model leaves in the background, or that outlasts
 `Harness:Shell:ForegroundWait`, belongs to its conversation. When it ends, the conversation's inbox gains a queued input with
-`source: { kind: "shell", id: <the command's id>, title: <the command on one line>, attended?, text }`, whose text to the model is
+`source: { kind: "shell", title: <the command on one line>, attended?, reports: [{ id: <the command's id>, title, text }] }` (`text` is how it ended and its output), whose text to the model is
 `<background-result kind="shell" id state command>` around the output and exit code; `state` is `completed`, `stopped`, or `cut-off` for one the
-harness's own end took with it. The turn it opens is attended as the one that started the command was. A command the
+harness's own end took with it. The turn it opens is attended as the one that started the command was, and tells every end that
+waits in the inbox with the same `attended`. An end waits for no other command: a server left running would hold them all. A command the
 model stops itself, one ended by `POST /halt`, and one whose conversation is deleted report nothing.
 
 ### 6.1 Changes
@@ -1393,6 +1440,9 @@ the turn.
   tool result at that share of the steps ends with `LlmAgent:BudgetWarningNote`, once a turn. A round whose every
   call repeated one the conversation already holds, which the tool answered without doing anything (`skill` of
   a skill already loaded), is not counted, twice a turn at most.
+- **A sub-agent's parent is told of either** (§5.10): the turn's end carries which limit it met inside the harness, whatever
+  its `outcome`, so a turn a surface follows, which the guard closes and the model then answers as `ok`, is reported as part
+  of the work too.
 - **A step cut off at its token limit.** A step that stops on `finish_reason: length` stands as written and
   is followed by `LlmAgent:OutputLimitNote`; the reply is the text of every such step and the one that
   finished. A third in a row fails the turn (`LlmAgent:OutputLimitContinuations`, 2).
@@ -1409,11 +1459,16 @@ the turn.
   blank line (streamed as a `text.delta`) and what the model writes next; it is the whole reply should the turn
   then reach its step limit (recorded as `capHit`, with no closing request).
   1. **The todo list**: an item `pending` or `in_progress` sends the model back with `LlmAgent:TodoStopNote`,
-     listing them, at most `LlmAgent:TodoStopNudges` (2) times a turn.
+     listing them, at most `LlmAgent:TodoStopNudges` (2) times a turn. It stands down while a sub-agent of the conversation
+     works or its report waits (§5.10): the open items are for the turn that tells the reports, which is held to them once
+     nothing more is to come. A command in the background does not stand it down, since a server may run for good.
+     The note says that the reply is already on the person's screen: an item it finished is only marked, what is written
+     next goes on from it, and a turn that marks its list and writes nothing more ends on that reply. There a step that is
+     silent for 3 seconds once its stream has begun is that end, where `Llm:LlamaCpp:HeldOutputSeconds` holds for every other.
   2. **The reply review** (§3.1).
 - **A reply that fails review** is sent back, at most twice a turn (§3.1).
 - **Nothing written after tool results.** A step that ends the turn with no text, right after tool
-  results, is followed by one more, with `LlmAgent:EmptyAfterToolsNote` in `<reply-review>`: answer from
+  results and with no reply before it that a gate sent on, is followed by one more, with `LlmAgent:EmptyAfterToolsNote` in `<reply-review>`: answer from
   those results or make the call still needed. A turn that then writes nothing again, right away or after
   the calls it made, is asked once more with the same note and `tool_choice: none`. An empty reply to the
   person's own message, or one after both, ends the turn recorded as `empty`. When a `write` or `reversible` call of
@@ -1441,11 +1496,14 @@ the turn.
 ### 7.1 · Work the harness drives
 
 The harness starts the work its conversations hold itself, as the person, for every agent with a server. It looks when
-a conversation's work changes, when a person's access is back (§3.3), and every `Assistant:WorkInterval`:
+a conversation's work changes, when a person's access is back (§3.3), when reports have waited their ten minutes (§5.10),
+and every `Assistant:WorkInterval`:
 
 - **A queued message whose turn is due** (§5.7): the oldest of each conversation no turn takes input on and that
   holds no unfinished turn to resume first. The harness opens its turn as the person, with `inputId`; one turn per
   queued message, in the order they came.
+- **Reports** (§5.10, §5.11) are due together and open one turn. The `inputId` of any of them starts it, `source` lists them
+  all, and a sub-agent's are not listed as due while they wait for the others.
 - **A monitor's wake** (§5.8) is a queued input that carries `source`, and its turn is opened the same way, unattended.
 - **An input nobody started** (`source` without `attended: true`) waits while the model is lent, and the harness looks again when
   it is back. A person's message queued behind it does not wait.

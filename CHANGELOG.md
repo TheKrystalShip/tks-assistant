@@ -3,6 +3,33 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 20.0.1: an agent is there as soon as the front is
+
+- **After a start, an agent is available as soon as the front answers**, and no longer half a minute later: a definition nobody answered for is read again after a second, then twice as long
+  each time, up to `Assistant:DefinitionRetry`.
+
+## TheKrystalShip.Harness 20.0.0, Harness.Native 15.0.0, Llm 38.0.0, Agent 12.5.0, Agent.Contracts 15.0.0, Assistant.Front 4.5.0: one answer when all are in
+
+- **The reports of several sub-agents are told in one answer.** They wait until no sub-agent of the conversation works any more, ten minutes at most, and start one turn together.
+  A message of the person's ends the wait and is answered by one who has read them. A waiting report can be neither sent now nor cancelled.
+- **Partial work is called partial.** A sub-agent that the step limit or the loop guard ended has the state `partial` with its `limit`, and with `steps` where it ran out of them; a follow-up goes on with the work.
+- **What one poll of a monitor finds is one wake**, in one quote, with how many `times` it fired and how many are `unread`.
+- **Breaking:** a source carries its reports in `reports`, one for each sub-agent or command that ended. `told` and `text` are gone from the reports' source; records already stored are still read.
+- **A turn that handed its work to sub-agents ends on the reply that says so.** The to-do gate sent it on to finish what only the sub-agents could, and the model made the results up; the check on promises then took back "I'll let you know".
+- **A turn sent on to finish its to-do list does not tell its answer twice**, and ends after 3 seconds of silence, not 12, where the answer stands and only the list was left to mark.
+- **A follow-up finds its memory.** "And the phone number?" is searched once more, read together with the person's message before it (`Harness:MemoryFollowUps`, on). Embedding engine 0.3.0.
+- **An entry found by its title shows the start of its text**, and a cut start says that the entry goes on and which key reads the rest. Shown with nothing under it, it read as an entry
+  that holds nothing: "I have an entry for the wifi, but no password in it".
+- **Text from outside cannot end the element it is quoted in.** A web page could, with an encoded closing tag, and what followed read as the harness's own words; so could a command's output, a sub-agent's report and a saved note.
+- A message whose accents arrive as separate marks is read as the same words as any other.
+- The suite: a turn with `reports` lets the sub-agents work until none does, `noGate` fails a turn that a check sent back, and `tools/suite/elsewhere.sh` runs a suite against another computer's graphics card.
+
+## TheKrystalShip.Harness 19.12.1, Harness.Native 14.11.1, Agent 12.4.1: "I've saved it" is held to every agent with a memory
+
+- **A change claimed and not made is caught for an agent with no tool of its own that changes anything**, while it has the person's memory: `remember`, `keep` and
+  `monitor` are the harness's, and the check was left out where only they could have made the change. The personal assistant said a receipt was saved, and
+  nothing was. "I've kept", "stored" and "remembered" are claims too.
+
 ## TheKrystalShip.Harness 19.12.0, Harness.Native 14.11.0, Llm 37.1.0, Agent 12.4.0, Agent.Contracts 14.5.0, Agent.Mcp.Core 1.7.0, Agent.Mcp 3.9.0, Agent.Mcp.Testing 1.4.0: papers kept for years
 
 - **`keep` puts a paper on a page of the person's memory**, for an agent whose skill lists it: the facts, the file that came with the message, and how long a cover
