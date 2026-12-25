@@ -42,6 +42,12 @@ public static class HarnessRoutes
     /// <summary><c>DELETE</c>: removes a saved approval.</summary>
     public static string Approval(string subject, string id) => $"{Permissions(subject)}/{Uri.EscapeDataString(id)}";
 
+    /// <summary>
+    /// <c>PUT</c>: whether a rule of <see cref="AlwaysAskRules"/> that may be switched off for a project asks there
+    /// (<see cref="AlwaysAskPost"/>).
+    /// </summary>
+    public static string AlwaysAsk(string subject, string rule) => $"{Permissions(subject)}/always/{Uri.EscapeDataString(rule)}";
+
     /// <summary><c>GET</c>: the notices of a person that are due (<see cref="NoticeList"/>).</summary>
     public static string Notices(string subject) => $"/people/{Uri.EscapeDataString(subject)}/notices";
 

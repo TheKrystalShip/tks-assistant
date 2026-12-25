@@ -669,6 +669,7 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
             Edits = post.Edits is { Count: > 0 } edits ? edits : null,
             Notification = post.Notification,
             Reasked = post.Reasked,
+            Rule = post.Rule,
         };
 
         string effect;
