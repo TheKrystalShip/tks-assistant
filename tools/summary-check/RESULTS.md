@@ -45,7 +45,7 @@ By conversation and by kind, the held-out set folded once, three seeds together:
 - **A value the person corrected** comes back as the old one now and then: once in 36 answers folded once, never in 36 folded twice, and twice and never with OpenCode's words.
 - **A summary written over a summary** loses no more of the oldest part. The older half of what is folded is folded first, the conversation goes on, and then all of it is folded over that summary. Of the 66 answers that lie in the older half, 51 are right, against 55 folded
   once (36 against 32 with OpenCode's words). Each of the two has half as much to fold, which may make up for the detail that passes through both.
-- **What an assistant has done, and what it was refused, is not in these sets.** OpenCode's rules name it and the harness's words do not.
+- **What an assistant has done, and what it was refused, is not in these sets.** The harness's words name it in a line of their own, and these runs were made without that line.
 
 ## What a summary costs
 
