@@ -42,6 +42,8 @@ internal sealed partial class CommandRules
         if (_asOne)
             return null;
         Spend();
+        if (_ofDisk)
+            return 0;
         var way = _taken.Count < _given.Length ? _given[_taken.Count] : 0;
         _taken.Add((way, of));
         return way;
@@ -89,10 +91,13 @@ internal sealed partial class CommandRules
         var printed = Walk(branches.First, scope, input);
         if (scope.Gone != Gone.No)
             return printed;
-        var went = _went;
+        var went = branches.IsCase ? null : _went;
+        var chosen = Chosen(branches, scope);
         var ways = new List<Way>();
         for (var i = went == false ? 1 : 0; i < (went == true ? 1 : branches.Branches.Count); i++)
         {
+            if (chosen?.Contains(i) == false)
+                continue;
             var there = CopyOf(scope);
             var said = Walk(branches.Branches[i], there, input);
             ways.Add(new Way(there, printed, said, _went));
@@ -101,6 +106,25 @@ internal sealed partial class CommandRules
         if (went != true && !branches.Whole)
             ways.Add(new Way(scope, printed, "", true));
         return Settled(ways, scope);
+    }
+
+    // The branches of a "case" that a script of the disk may take, up to the first it does take; null where that is not looked at.
+    private List<int>? Chosen(BashBranches branches, Scope scope)
+    {
+        if (!_ofDisk || branches is not { Patterns: { } patterns, First: BashTest { Words: [var word] } })
+            return null;
+        var subject = ValueOf(word, scope);
+        var chosen = new List<int>();
+        for (var i = 0; i < patterns.Count; i++)
+        {
+            var answers = patterns[i].Select(p => IsAsSaid(subject, string.Concat(p.Parts.Select(part => ValueOf(part, scope))))).ToList();
+            if (answers.Exists(a => a != false))
+                chosen.Add(i);
+            if (answers.Contains(true))
+                break;
+        }
+
+        return chosen;
     }
 
     // One turn of a loop, with the ways through it that left for the next one.

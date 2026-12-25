@@ -14,6 +14,9 @@ internal class CommandDisk
     /// <summary>The names of the files in a folder; null for one with more than <paramref name="most"/>, or that cannot be read.</summary>
     public virtual IReadOnlyList<string>? FilesIn(string folder, int most) => null;
 
+    /// <summary>The text of a file; null for one that is longer than <paramref name="most"/>, holds no text, or cannot be read.</summary>
+    public virtual string? Script(string path, int most) => null;
+
     /// <summary>The path with every link on the way to it followed.</summary>
     public virtual string Real(string path) => path;
 }
@@ -36,6 +39,22 @@ internal sealed class HostDisk : CommandDisk
         {
             var names = Directory.EnumerateFiles(folder).Take(most + 1).Select(f => Path.GetFileName(f)).ToList();
             return names.Count > most ? null : names;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    public override string? Script(string path, int most)
+    {
+        try
+        {
+            // A pipe or a device has no length, and reading one may wait for ever.
+            if (new FileInfo(path) is not { Exists: true, Length: > 0 and var length } || length > most)
+                return null;
+            var text = File.ReadAllText(path);
+            return text.Contains('\0', StringComparison.Ordinal) ? null : text;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

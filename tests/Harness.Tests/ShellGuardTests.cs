@@ -301,6 +301,35 @@ public class ShellGuardTests
         (await AskOfAsync(fx, "python3 get.py"))!.Rule.Should().Be(AlwaysAskRules.Unclear);
     }
 
+    // ---- a script on the disk -----------------------------------------------------------------------
+
+    [Fact]
+    public async Task A_script_an_earlier_command_wrote_is_read_when_another_runs_it()
+    {
+        await using var fx = Fixture(Folder(), "listed");
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+
+        await TurnAsync(fx, hash, Steps.Call((ShellTool.Name, Args("cat > ship.sh <<'E'\ncase \"$1\" in push) git push ;; esac\nE\nchmod +x ship.sh"))));
+
+        (await AskOfAsync(fx, "./ship.sh push"))!.Should().Match<PermissionAskPost>(a => a.Rule == AlwaysAskRules.Push && a.Title == "Push to a remote" && a.Summary == "./ship.sh push");
+        (await AskOfAsync(fx, "./ship.sh build")).Should().BeNull();
+    }
+
+    // A pipe's end never comes while nothing writes to it.
+    [Fact]
+    public async Task What_is_no_text_is_not_read()
+    {
+        var project = Folder();
+        await using var fx = Fixture(project, "listed");
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        await TurnAsync(fx, hash, Steps.Call((ShellTool.Name, Args("mkfifo pipe.sh"))));
+        await File.WriteAllBytesAsync(Path.Combine(project, "tool"), [0x7f, (byte)'E', (byte)'L', (byte)'F', 0, .. "\ngit push\n"u8]);
+        Directory.CreateDirectory(Path.Combine(project, "folder.sh"));
+
+        foreach (var command in new[] { "bash pipe.sh", "./tool", "bash folder.sh", "bash /dev/zero", "bash none.sh" })
+            (await AskOfAsync(fx, command)).Should().BeNull(command);
+    }
+
     // ---- hooks and sub-agents ---------------------------------------------------------------------
 
     [Fact]

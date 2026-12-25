@@ -21,7 +21,7 @@ internal sealed partial class CommandRules
         "true", ":", "echo", "printf", "export", "declare", "typeset", "local", "readonly", "unset", "set", "shopt", "trap",
     };
 
-    private static readonly HashSet<string> Deciding = new(StringComparer.Ordinal) { "cd", "pushd", "test", "[", "eval", "command", "builtin" };
+    private static readonly HashSet<string> Deciding = new(StringComparer.Ordinal) { "cd", "pushd", "test", "[", "eval", "command", "builtin", "getopts" };
 
     private static readonly HashSet<string> Worded = new(StringComparer.Ordinal) { "date", "hostname", "uname", "nproc", "uuidgen", "wc" };
 
@@ -73,6 +73,12 @@ internal sealed partial class CommandRules
             // One this command wrote is read as it was written, where it is for a shell.
             if (_files.TryGetValue(Resolved(words[0], scope), out var text) && text != Fetched && (!text.StartsWith("#!", StringComparison.Ordinal) || text.Split('\n')[0].Contains("sh", StringComparison.Ordinal)))
                 return Shell("bash", [words[0], .. args], scope, input);
+            if (text is null && !Rehearsed(args))
+            {
+                var inside = CopyOf(scope).Apart();
+                (inside.Itself, inside.Arguments, inside.Strict) = (words[0], args, false);
+                RunsScript(words[0], inside, loaded: false);
+            }
         }
         else if (scope.Functions.TryGetValue(name, out var body))
         {
@@ -122,17 +128,69 @@ internal sealed partial class CommandRules
         return printed;
     }
 
-    // What "test" answers where the command alone decides it: whether a text is empty, and that a folder is there.
+    // What "test" answers where the command alone decides it: whether a text is empty, that a folder is there, and in a script of the
+    // disk, whose arguments are known, whether two texts or numbers are the same.
     private bool? Answer(List<string> words, Scope scope) => words switch
     {
+        _ when words.IndexOf("||") is >= 0 and var or => Either(Answer(words[..or], scope), Answer(words[(or + 1)..], scope)),
+        _ when words.IndexOf("&&") is >= 0 and var and => !Either(!Answer(words[..and], scope), !Answer(words[(and + 1)..], scope)),
         ["!", .. var rest] => !Answer(rest, scope),
         ["-z", var text] when !BashMarks.Unsure(text) => text.Length == 0,
         ["-n", var text] when !BashMarks.Unsure(text) => text.Length > 0,
         [var text, "=" or "==", ""] when !BashMarks.Unsure(text) => text.Length == 0,
         [var text, "!=", ""] when !BashMarks.Unsure(text) => text.Length > 0,
         ["-d", var folder] when IsThere(Resolved(folder, scope), scope) => true,
+        _ when !_ofDisk => null,
+        [var text] when !BashMarks.Unsure(text) => text.Length > 0,
+        [var one, "=" or "==", var other] => IsAsSaid(one, other),
+        [var one, "!=", var other] => !IsAsSaid(one, other),
+        [var one, var by, var other] when int.TryParse(one, out var a) && int.TryParse(other, out var b) => by switch
+        {
+            "-eq" => a == b,
+            "-ne" => a != b,
+            "-gt" => a > b,
+            "-ge" => a >= b,
+            "-lt" => a < b,
+            "-le" => a <= b,
+            _ => null,
+        },
         _ => null,
     };
+
+    // What "(( ))" answers in a script of the disk where it asks of one number, or compares two; a name there is that variable's value.
+    private bool? Counted(string sum, Scope scope)
+    {
+        if (!_ofDisk || Sum().Match(sum) is not { Success: true } read || Number(read.Groups["one"].Value) is not { } one)
+            return null;
+        var by = read.Groups["by"].Value;
+        if (by.Length > 0 && Number(read.Groups["other"].Value) is null)
+            return null;
+        var other = by.Length > 0 ? Number(read.Groups["other"].Value)!.Value : 0;
+        var answer = by switch
+        {
+            "==" => one == other,
+            ">" => one > other,
+            ">=" => one >= other,
+            "<" => one < other,
+            "<=" => one <= other,
+            _ => one != other,
+        };
+        return answer != read.Groups["not"].Success;
+
+        int? Number(string word) => int.TryParse(char.IsAsciiDigit(word[0]) ? word : Lookup(word, scope) is { Length: > 0 } value ? value : "0", out var number) ? number : null;
+    }
+
+    [GeneratedRegex(@"^\s*(?<not>!(?!=))?\s*(?<one>\w+)\s*(?:(?<by>[=!<>]=|[<>])\s*(?<other>\w+)\s*)?$")]
+    private static partial Regex Sum();
+
+    private static bool? Either(bool? one, bool? other) => one == true || other == true ? true : one == false && other == false ? false : null;
+
+    // Whether a text is what another says, which may be a pattern; null where that is not known.
+    private static bool? IsAsSaid(string text, string said) =>
+        BashMarks.Unsure(text) || BashMarks.Unsure(said) || IsPattern(text) ? null
+        : !IsPattern(said) ? BashMarks.Written(text) == BashMarks.Written(said)
+        : !PathPattern.NamesMayMeet(text, said) ? false
+        : said.Contains(BashMarks.Bracket) ? null : true;
 
     private string Does(string name, List<string> args, Scope scope, string? input)
     {
@@ -238,6 +296,12 @@ internal sealed partial class CommandRules
                 return "";
             case "popd":
                 (scope.Directory, scope.Unplaced) = (Unknown, true);
+                return "";
+            case "getopts":
+                // Where no option is left it fails, which ends the loop it stands in.
+                _went = scope.Arguments is { } options && !options.Exists(IsOption) ? false : null;
+                if (args.Count > 1)
+                    scope.Variables[args[1]] = Unknown;
                 return "";
             case "read" or "mapfile" or "readarray":
                 Read(name, args, scope, input);

@@ -177,7 +177,7 @@ internal sealed class BashParser
         if (Now == '(')
         {
             if (At("((") && TryArithmetic(2) is { } sum)
-                return Redirected(redirects => new BashGroup(new BashTest([sum]), false, redirects));
+                return Redirected(redirects => new BashGroup(new BashTest([sum], Counts: true), false, redirects));
             Step();
             var body = List();
             Expect(')');
@@ -194,12 +194,13 @@ internal sealed class BashParser
             case "if":
                 return If();
             case "while" or "until":
+                var until = PeekWord() == "until";
                 _at += 5;
                 var condition = List();
                 Keyword("do");
                 var loop = List();
                 Keyword("done");
-                return Redirected(redirects => new BashWhile(condition, loop, redirects));
+                return Redirected(redirects => new BashWhile(condition, until, loop, redirects));
             case "for" or "select":
                 return For();
             case "case":
@@ -261,7 +262,7 @@ internal sealed class BashParser
             if (!AtEnd && Now == ';')
                 Step();
             var counted = Body();
-            return Redirected(redirects => new BashWhile(new BashTest([counts]), counted, redirects));
+            return Redirected(redirects => new BashWhile(new BashTest([counts], Counts: true), false, counted, redirects));
         }
 
         var name = Word().Bare ?? throw Fault("the loop's name is missing");
@@ -301,29 +302,40 @@ internal sealed class BashParser
         Gap();
         Keyword("in");
         var branches = new List<BashNode>();
-        var whole = false;
+        var patterns = new List<IReadOnlyList<BashWord>>();
+        var (whole, on) = (false, false);
+        var through = new List<int>();
         for (Gap(); PeekWord() != "esac"; Gap())
         {
             if (AtEnd)
                 throw Fault("the case does not end");
             if (Now == '(')
                 Step();
+            var choices = new List<BashWord>();
             for (Blank(); !AtEnd && Now != ')'; Blank())
             {
                 if (Now == '|')
                     Step();
                 else
-                    whole |= Word().Bare is [BashMarks.Star];
+                    choices.Add(Word());
             }
 
             Expect(')');
+            whole |= choices.Exists(c => c.Bare is [BashMarks.Star]);
+            patterns.Add(choices);
             branches.Add(List());
+            // With ";&" the next branch runs as well, with ";;&" the patterns behind it are tried too.
+            if (At(";&"))
+                through.Add(branches.Count - 1);
+            on |= At(";;&");
             if (!AtEnd && Now == ';')
                 _at += At(";;&") ? 3 : 2;
         }
 
         Keyword("esac");
-        return Redirected(redirects => new BashBranches(new BashTest([subject]), branches, whole, redirects));
+        foreach (var i in Enumerable.Reverse(through).Where(i => i + 1 < branches.Count))
+            branches[i] = new BashSequence([branches[i], branches[i + 1]]);
+        return Redirected(redirects => new BashBranches(new BashTest([subject]), branches, whole, redirects, IsCase: true, on ? null : patterns));
     }
 
     private BashNode Test()
@@ -339,10 +351,19 @@ internal sealed class BashParser
                 throw Fault("the test does not end");
             if (PeekWord() == "]]")
                 break;
-            if (Now is '(' or ')' or '<' or '>' or '&' or '|' or ';')
+            if (At("&&") || At("||"))
+            {
+                words.Add(new BashWord([new BashText(_text[_at..(_at + 2)], false)]));
+                _at += 2;
+            }
+            else if (Now is '(' or ')' or '<' or '>' or '&' or '|' or ';')
+            {
                 Step();
+            }
             else
+            {
                 words.Add(Word());
+            }
         }
 
         _at += 2;

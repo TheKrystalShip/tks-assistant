@@ -28,20 +28,22 @@ internal sealed record BashGroup(BashNode Body, bool Apart, IReadOnlyList<BashRe
 /// <summary><c>for</c> and <c>select</c>; <paramref name="Words"/> is null for one over the script's own arguments.</summary>
 internal sealed record BashFor(string Name, IReadOnlyList<BashWord>? Words, BashNode Body, IReadOnlyList<BashRedirect> Redirects) : BashNode;
 
-/// <summary><c>while</c>, <c>until</c> and a <c>for</c> that counts.</summary>
-internal sealed record BashWhile(BashNode Condition, BashNode Body, IReadOnlyList<BashRedirect> Redirects) : BashNode;
+/// <summary><c>while</c>, <c>until</c>, which goes on as long as its condition fails, and a <c>for</c> that counts.</summary>
+internal sealed record BashWhile(BashNode Condition, bool Until, BashNode Body, IReadOnlyList<BashRedirect> Redirects) : BashNode;
 
 /// <summary>
 /// <c>if</c> and <c>case</c>: what always runs first, then branches of which one may run, and with <paramref name="Whole"/> one does.
-/// The first branch of an <c>if</c> is the one that runs where <paramref name="First"/> succeeds.
+/// The first branch of an <c>if</c> is the one that runs where <paramref name="First"/> succeeds; those of a <c>case</c> have their
+/// <paramref name="Patterns"/>, null for one in which more than one branch may run.
 /// </summary>
-internal sealed record BashBranches(BashNode First, IReadOnlyList<BashNode> Branches, bool Whole, IReadOnlyList<BashRedirect> Redirects) : BashNode;
+internal sealed record BashBranches(
+    BashNode First, IReadOnlyList<BashNode> Branches, bool Whole, IReadOnlyList<BashRedirect> Redirects, bool IsCase = false, IReadOnlyList<IReadOnlyList<BashWord>>? Patterns = null) : BashNode;
 
 /// <summary>A function; nothing in it runs until it is called.</summary>
 internal sealed record BashFunction(string Name, BashNode Body) : BashNode;
 
-/// <summary>What stands in <c>[[ ]]</c> or <c>(( ))</c>, which runs only the commands substituted into it.</summary>
-internal sealed record BashTest(IReadOnlyList<BashWord> Words) : BashNode;
+/// <summary>What stands in <c>[[ ]]</c>, or with <paramref name="Counts"/> in <c>(( ))</c>, which runs only the commands substituted into it.</summary>
+internal sealed record BashTest(IReadOnlyList<BashWord> Words, bool Counts = false) : BashNode;
 
 /// <summary>
 /// <c>NAME=value</c>; <paramref name="Value"/> is null for an array, whose parts are <paramref name="Items"/>. <paramref name="Index"/>

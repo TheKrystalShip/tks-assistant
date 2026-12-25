@@ -48,8 +48,9 @@ internal sealed record CommandFinding(string Rule, string Title, string? Folder 
 /// <remarks>
 /// The rules for a download that is run, a disk that is written and a folder that is deleted, and the options of the commands
 /// that run another (<see cref="Wrappers"/>), are after OpenHands' <c>policy_rails.py</c>, whose notice is in
-/// <c>THIRD-PARTY-NOTICES.txt</c>. A script in a file is not opened, and neither is the code of another language or an archive:
-/// what is in them passes by, and so does what a program of this machine prints to be run, as <c>ssh-agent -s</c> does.
+/// <c>THIRD-PARTY-NOTICES.txt</c>. A shell script that lies on the disk is read where it is run by its name, and only what is
+/// found in it counts. The code of another language and an archive are not opened: what is in them passes by, and so does what a
+/// program of this machine prints to be run, as <c>ssh-agent -s</c> does.
 /// </remarks>
 internal sealed partial class CommandRules
 {
@@ -77,9 +78,9 @@ internal sealed partial class CommandRules
     private int _steps;
     private int _nested;
 
-    private CommandRules(CommandPlace place, int[] ways, bool asOne, int spent)
+    private CommandRules(CommandPlace place, int[] ways, bool asOne, int spent, bool ofDisk = false)
     {
-        (_place, _given, _asOne, _steps) = (place, ways, asOne, spent);
+        (_place, _given, _asOne, _steps, _ofDisk) = (place, ways, asOne, spent, ofDisk);
         _homes = [.. new[] { place.Home, place.Disk.Real(place.Home) }.Select(h => h.TrimEnd('/')).Distinct()];
         _projects = [.. new[] { place.Project, place.Disk.Real(place.Project) }.Select(p => p.TrimEnd('/')).Distinct()];
         _others = [.. place.Downloaded.Others.Where(o => !IsPattern(o))];
@@ -94,16 +95,18 @@ internal sealed partial class CommandRules
             return CommandReading.Unclear;
 
         var (found, made, ran) = (new List<CommandFinding>(), new List<string>(), new List<string>());
+        var scripts = new List<(string Path, bool Loaded, Scope Scope)>();
         var ways = new Stack<int[]>([[]]);
         var spent = 0;
         for (var read = 0; ways.TryPop(out var way); read++)
         {
             var asOne = read == MostWays || spent > MostSteps / 2;
             var rules = new CommandRules(place, way, asOne, spent);
-            var whole = rules.Reads(command);
+            var whole = rules.Reads(command, new Scope { Directory = place.Directory });
             found.AddRange(rules._found);
             made.AddRange(rules._made.Where(m => rules._files.GetValueOrDefault(m) == Fetched));
             ran.AddRange(rules._ran);
+            scripts.AddRange(rules._scripts);
             spent = rules._steps;
             if (asOne || !whole)
                 break;
@@ -112,17 +115,18 @@ internal sealed partial class CommandRules
                     ways.Push([.. rules._taken.Take(at).Select(t => t.Way), other]);
         }
 
+        Scripts(place, scripts, found, ran);
         return new CommandReading([.. found.Distinct()], [.. made.Distinct()], [.. ran.Distinct()]);
     }
 
     // Reads the command for one of its ways; answers whether it came to the end.
-    private bool Reads(string command)
+    private bool Reads(string command, Scope scope)
     {
         try
         {
             foreach (var download in _place.Downloaded.Made)
                 Note(download, Fetched);
-            Script(command, new Scope { Directory = _place.Directory }, null);
+            Script(command, scope, null);
             for (var i = 0; i < _atEnd.Count; i++)
                 Script(_atEnd[i].Script, CopyOf(_atEnd[i].Scope).Back(), null);
             return true;
@@ -136,7 +140,11 @@ internal sealed partial class CommandRules
 
     private void Found(string rule, string title, string? folder = null) => _found.Add(new CommandFinding(rule, title, folder));
 
-    private void Unclear() => _found.Add(CommandFinding.Unclear);
+    private void Unclear()
+    {
+        if (!_ofDisk)
+            _found.Add(CommandFinding.Unclear);
+    }
 
     // ---- what the reading takes ---------------------------------------------------------------
 
@@ -279,38 +287,26 @@ internal sealed partial class CommandRules
             && Functions.Count == other.Functions.Count && Functions.All(f => other.Functions.TryGetValue(f.Key, out var body) && ReferenceEquals(body, f.Value))
             && (Arguments is null ? other.Arguments is null : other.Arguments is not null && Arguments.SequenceEqual(other.Arguments));
 
-        /// <summary>Takes in that <paramref name="other"/> may have run or not: what differs is not known. Whether anything did.</summary>
-        public bool Join(Scope other)
+        /// <summary>Takes in that <paramref name="other"/> may have run or not: what differs is not known.</summary>
+        public void Join(Scope other)
         {
-            var differs = false;
             foreach (var name in Variables.Keys.Union(other.Variables.Keys).ToList())
             {
-                if (Variables.TryGetValue(name, out var mine) && other.Variables.TryGetValue(name, out var theirs) && mine == theirs)
-                    continue;
-                differs |= mine != Unknown;
-                Variables[name] = Unknown;
+                if (!Variables.TryGetValue(name, out var mine) || !other.Variables.TryGetValue(name, out var theirs) || mine != theirs)
+                    Variables[name] = Unknown;
             }
 
             foreach (var (name, items) in other.Arrays.Where(a => !Arrays.TryGetValue(a.Key, out var mine) || !mine.SequenceEqual(a.Value)).ToList())
-            {
-                differs |= !Arrays.TryGetValue(name, out var mine) || mine is not [Unknown];
                 Arrays[name] = items is [Unknown] ? items : [Unknown];
-            }
 
             foreach (var (name, body) in other.Functions)
-                differs |= Functions.TryAdd(name, body);
+                Functions.TryAdd(name, body);
             if (Arguments is not null && (other.Arguments is null || !Arguments.SequenceEqual(other.Arguments)))
-                (Arguments, differs) = (null, true);
+                Arguments = null;
             if (Directory != other.Directory)
-            {
-                differs |= Directory != Unknown;
                 Directory = Unknown;
-            }
-
-            differs |= (other.Sourced && !Sourced) || (other.Unplaced && !Unplaced);
             Sourced |= other.Sourced;
             Unplaced |= other.Unplaced;
-            return differs;
         }
     }
 
@@ -392,6 +388,9 @@ internal sealed partial class CommandRules
                 scope.Functions[function.Name] = function.Body;
                 _went = true;
                 return "";
+            case BashTest { Counts: true } sum:
+                _went = Counted(string.Concat(sum.Words.Select(w => ValueOf(w, scope))), scope);
+                return "";
             case BashTest test:
                 // Nothing is split there, so an empty value is a word as well.
                 _went = Answer([.. test.Words.SelectMany(w => Fields(w, scope) is { Count: > 0 } fields ? fields : [""])], scope);
@@ -453,7 +452,7 @@ internal sealed partial class CommandRules
 
             Rejoined(scope, left, Gone.Break);
         }
-        else
+        else if (!Turns(loop, scope, input, left, ref printed))
         {
             // What one turn changes is not known in the next, and what the next makes of that not in the one after.
             for (var turn = 0; turn < 3; turn++)
@@ -461,11 +460,10 @@ internal sealed partial class CommandRules
                 var before = CopyOf(scope);
                 Walk(loop.Condition, scope, input);
                 printed = Both(printed, Turn(loop.Body, scope, input));
-                var changed = scope.Back().Join(before);
-                foreach (var other in left)
-                    changed |= scope.Join(other);
+                scope.Back().Join(before);
+                left.ForEach(scope.Join);
                 left.Clear();
-                if (!changed)
+                if (scope.IsAs(before))
                     break;
             }
         }
@@ -473,6 +471,28 @@ internal sealed partial class CommandRules
         (scope.OfTurn, scope.OfLoop) = outer;
         _went = null;
         return printed;
+    }
+
+    // The turns of a loop whose condition is known, as one over a script's own arguments is; false for one that goes on past it.
+    private bool Turns(BashWhile loop, Scope scope, string? input, List<Scope> left, ref string printed)
+    {
+        for (var turn = 0; _ofDisk && turn < MostTurns / 4; turn++)
+        {
+            var going = CopyOf(scope);
+            Walk(loop.Condition, going, input);
+            if (_went is not { } went)
+                return false;
+            scope.Take(going);
+            if (went != loop.Until)
+                printed = Both(printed, Turn(loop.Body, scope, input));
+            if (went == loop.Until || scope.Gone != Gone.No)
+            {
+                Rejoined(scope, left, Gone.Break);
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool Reads(BashNode node) => node switch
@@ -690,7 +710,7 @@ internal sealed partial class CommandRules
                 return Printed(substitution.Script, scope, null).TrimEnd('\n');
             case BashArithmetic sum:
                 ValueOf(sum.Inside, scope);
-                return "1";
+                return Number;
             case BashProcess process:
                 var path = $"/dev/fd/{100 + _opened++}";
                 var printed = Printed(process.Script, scope, process.Reads ? null : Unknown);
@@ -718,7 +738,7 @@ internal sealed partial class CommandRules
         if (variable.Index is not null)
             ValueOf(variable.Index, scope);
         if (variable.Operator is "#" or "#[" && variable.Operand is { Parts.Count: 0 })
-            return "1";
+            return Number;
         string Operand() => variable.Operand is null ? "" : ValueOf(variable.Operand, scope);
         if (variable.Operator.Contains('['))
         {
@@ -767,15 +787,21 @@ internal sealed partial class CommandRules
 
     private static bool Patterned(string text) => BashMarks.Unsure(text) || text.AsSpan().IndexOfAny('*', '?', '[') >= 0;
 
+    // A number that only the run makes known. What a command does seldom turns on it, so one stands for all, but in a script of the
+    // disk, whose tests are answered.
+    private string Number => _ofDisk ? Unknown : "1";
+
     private string Lookup(string name, Scope scope)
     {
         if (name.Length > 0 && char.IsAsciiDigit(name[0]))
             return name == "0" ? scope.Itself
                 : scope.Arguments is null ? Unknown
                 : int.TryParse(name, out var index) && index <= scope.Arguments.Count ? scope.Arguments[index - 1] : "";
+        if (name == "#" && scope.Arguments is not null)
+            return scope.Arguments.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
         // "$$", "$?" and their like are numbers.
         if (name.Length == 1 && !char.IsAsciiLetter(name[0]) && name != "_")
-            return "1";
+            return Number;
 
         if (scope.Variables.TryGetValue(name, out var value))
             return value;
@@ -783,8 +809,8 @@ internal sealed partial class CommandRules
         {
             "PWD" => scope.Directory,
             "HOME" => _place.Home,
-            "RANDOM" or "SECONDS" or "LINENO" or "UID" or "EUID" or "PPID" or "BASHPID" => "1",
-            "HOSTNAME" or "HOSTTYPE" or "OSTYPE" or "MACHTYPE" or "BASH" or "BASH_VERSION" => "word",
+            "RANDOM" or "SECONDS" or "LINENO" or "UID" or "EUID" or "PPID" or "BASHPID" => Number,
+            "HOSTNAME" or "HOSTTYPE" or "OSTYPE" or "MACHTYPE" or "BASH" or "BASH_VERSION" => _ofDisk ? Unknown : "word",
             "OLDPWD" or "REPLY" or "_" or "BASH_SOURCE" or "FUNCNAME" or "PIPESTATUS" or "OPTARG" => Unknown,
             _ => scope.Arrays.TryGetValue(name, out var items) ? items.FirstOrDefault() ?? "" : scope.Sourced ? OfMachine : _place.Variable(name) ?? "",
         };

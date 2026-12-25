@@ -87,6 +87,13 @@ public class CommandWayTests
             .Contain(new CommandFinding(Push, "Push to a remote"), "the folder is not the one that was there");
     }
 
+    [Fact]
+    public void A_folder_a_loop_goes_on_to_is_not_known_in_its_next_turn()
+    {
+        foreach (var command in new[] { "while a; do git push; cd ..; done", "while a; do git push; until cd build; do sleep 1; done; done" })
+            CommandRules.Of(command, Place()).Met.Should().Equal(new CommandFinding(Push, "Push to a remote", "/work/app"), new CommandFinding(Push, "Push to a remote"));
+    }
+
     // ---- what is set on one way ---------------------------------------------------------------
 
     [Theory]
@@ -111,6 +118,10 @@ public class CommandWayTests
     [InlineData("(exit 1); rm -rf ~", Delete)]
     [InlineData("trap 'rm -rf ~' EXIT; exit 0", Delete)]
     [InlineData("exit; :\nrm -rf ~ | cat", "")]
+    [InlineData("case $x in a) D=~;& b) rm -rf \"$D\";; esac", Delete)]
+    [InlineData("case $x in a) D=~;; b) rm -rf \"$D\";; esac", "")]
+    [InlineData("while a; do rm -rf \"$D\"; while b; do D=~; done; done", Unclear)]
+    [InlineData("while a; do rm -rf \"$D\"; for i in 1 2; do D=~; done; done", Unclear)]
     public void What_is_set_or_run_on_one_way_alone_holds_there(string command, string rules)
     {
         // The first of them is certain either way: an empty variable is known to be empty.

@@ -138,7 +138,8 @@ internal sealed partial class CommandRules
     private void MayRunDownload(string file, Scope scope)
     {
         Unclear();
-        Ran(Resolved(file, scope));
+        if (!_ofDisk)
+            Ran(Resolved(file, scope));
     }
 
     private void RunsIfDownload(string file, Scope scope)
@@ -475,8 +476,13 @@ internal sealed partial class CommandRules
             return Script(content, scope, null);
         else if (MayBeDownload(file, scope))
             MayRunDownload(file, scope);
-        else if (Named(BashMarks.Written(file)[(file.LastIndexOf('/') + 1)..]) && !Rehearsed(args))
-            Publishes();
+        else if (!Rehearsed(args))
+        {
+            if (Named(BashMarks.Written(file)[(file.LastIndexOf('/') + 1)..]))
+                Publishes();
+            RunsScript(file, scope, loaded: true);
+        }
+
         return OfMachine;
     }
 

@@ -489,6 +489,8 @@ internal sealed partial class CommandRules
             RunsDownload(args[0], scope);
         else if (!IsOfMachine(content))
             Returned(scope, () => Script(content, scope, null));
+        else
+            RunsScript(args[0], scope, loaded: true);
         scope.Sourced = true;
         return "";
     }
