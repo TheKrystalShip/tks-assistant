@@ -59,6 +59,12 @@ public sealed class TurnResult
     /// <summary>What sent the reply back before the turn ended, in order: a stop gate (<c>todo</c>) or a reply check, by its name.</summary>
     public List<string> Gates { get; } = [];
 
+    /// <summary>What the search of past conversations put beside the message, each by its title and what was said.</summary>
+    public List<string> Beside { get; } = [];
+
+    /// <summary>The past conversations the answer shows it drew on, each by its title and what was said.</summary>
+    public List<string> Past { get; } = [];
+
     /// <summary>The reply.</summary>
     public string Reply { get; set; } = "";
 

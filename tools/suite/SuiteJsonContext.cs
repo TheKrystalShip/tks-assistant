@@ -37,7 +37,13 @@ public sealed record AskedQuestion(string Question, string? Header, IReadOnlyLis
 
 public sealed record AskedOption(string Label);
 
-public sealed record FinalData(string Text, UsageData? Usage);
+public sealed record FinalData(string Text, UsageData? Usage, IReadOnlyList<PastData>? Past = null);
+
+/// <summary>The turns the search of past conversations put beside the message.</summary>
+public sealed record PastFoundData(IReadOnlyList<PastData> Turns);
+
+/// <summary>A turn of a past conversation: beside the message, or shown under the answer that drew on it.</summary>
+public sealed record PastData(string Title, string? Said);
 
 public sealed record UsageData(int PromptTokens, int? CachedTokens, int ResponseTokens);
 
@@ -67,6 +73,7 @@ public sealed record AgentData(string Id, string? ProfileHash, string? Problem);
 [JsonSerializable(typeof(AskedData))]
 [JsonSerializable(typeof(QuestionData))]
 [JsonSerializable(typeof(FinalData))]
+[JsonSerializable(typeof(PastFoundData))]
 [JsonSerializable(typeof(ErrorData))]
 [JsonSerializable(typeof(AgentsData))]
 [JsonSerializable(typeof(WorldHealth))]

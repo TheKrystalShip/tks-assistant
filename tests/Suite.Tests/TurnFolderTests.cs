@@ -1,3 +1,4 @@
+using TheKrystalShip.Assistant.Suite.Report;
 using TheKrystalShip.Assistant.Suite.Turns;
 
 using static TheKrystalShip.Assistant.Suite.Tests.Recorded;
@@ -28,6 +29,21 @@ public sealed class TurnFolderTests
         turn.Calls.Select(c => (c.Tool, c.Arguments, c.Result, c.Failed, c.Card, c.Order)).Should().Equal(
             ("server_status", """{"server":"Ketchup"}""", "running", false, "server-status", 4),
             ("start_server", """{"server":"Ketchup"}""", "Failed: nothing was done.", true, null, 5));
+    }
+
+    [Fact]
+    public void What_stood_beside_the_message_and_what_the_answer_shows_of_the_past_are_kept_apart()
+    {
+        const string leak = """{"conversationId":"c1","recordId":7,"title":"Leak","at":"2026-10-14T14:00:00Z","said":"Marek is coming"}""";
+        const string gone = """{"conversationId":"c2","recordId":9,"title":"Hall","at":"2026-10-15T14:00:00Z"}""";
+        var turn = Turn(
+            Frame("past.found", $$"""{"type":"past.found","seq":2,"turns":[{{leak}},{{gone}}]}"""),
+            Frame("turn.final", $$"""{"type":"turn.final","seq":3,"text":"Marek.","recordId":12,"outcome":"ok","past":[{{leak}}]}"""));
+
+        turn.Beside.Should().Equal("Leak: \"Marek is coming\"", "Hall");
+        turn.Past.Should().Equal("Leak: \"Marek is coming\"");
+        Turn(Final("Hello.")).Past.Should().BeEmpty();
+        SuiteReport.Excerpt(new CaseOutcome { Turns = [turn] }).Should().Contain("  beside it: Hall").And.Contain("  shows: Leak: \"Marek is coming\"");
     }
 
     [Fact]

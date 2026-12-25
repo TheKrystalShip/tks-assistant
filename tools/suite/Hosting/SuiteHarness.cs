@@ -50,14 +50,18 @@ public sealed class SuiteHarness : IAsyncDisposable
 {
     private readonly WebApplication _app;
     private readonly string _root;
-    private SuiteHarness(WebApplication app, string root, HarnessSetup setup)
+    private SuiteHarness(WebApplication app, string root, HarnessSetup setup, SuiteClock clock)
     {
         _app = app;
         _root = root;
         Setup = setup;
+        Clock = clock;
     }
 
     public HarnessSetup Setup { get; }
+
+    /// <summary>What the harness takes for now.</summary>
+    public SuiteClock Clock { get; }
 
     /// <summary>Builds and starts the harness; its definition of the agent is read in the background.</summary>
     public static async Task<SuiteHarness> StartAsync(HarnessSetup setup, CancellationToken cancellationToken)
@@ -102,8 +106,10 @@ public sealed class SuiteHarness : IAsyncDisposable
         // The settings are the host's command line, read before it chooses its services: the embedding model is one
         // the host registers only when it is configured.
         var arguments = settings.Where(s => s.Value is not null).Select(s => $"--{s.Key}={s.Value}").ToArray();
+        var clock = new SuiteClock();
         var app = HarnessHost.Build(arguments, builder =>
         {
+            builder.Services.AddSingleton<TimeProvider>(clock);
             builder.WebHost.UseTestServer();
             builder.Logging.ClearProviders();
             builder.Logging.AddSimpleConsole(o => o.SingleLine = true);
@@ -111,7 +117,7 @@ public sealed class SuiteHarness : IAsyncDisposable
             builder.Logging.AddFilter("Microsoft", LogLevel.Error);
         });
         await app.StartAsync(cancellationToken);
-        return new SuiteHarness(app, root, setup);
+        return new SuiteHarness(app, root, setup, clock);
     }
 
     /// <summary>
@@ -159,8 +165,8 @@ public sealed class SuiteHarness : IAsyncDisposable
     }
 
     /// <summary>
-    /// Reads the pictures <paramref name="subject"/>'s memory holds and embeds its entries, which the harness's sweeps do while the model
-    /// is idle.
+    /// Reads the pictures <paramref name="subject"/>'s memory holds and embeds its entries and what was said in their conversations, which
+    /// the harness's sweeps do while the model is idle.
     /// </summary>
     public async Task ReadMemoryAsync(string subject, CancellationToken cancellationToken)
     {
@@ -170,10 +176,24 @@ public sealed class SuiteHarness : IAsyncDisposable
             if ((await harness.ReadMemoryAsync(Setup.Agent, subject, entry.Key, cancellationToken)).Refusal is { } refusal)
                 throw new InvalidOperationException($"The kept entry '{entry.Summary}' could not be read: {refusal.Message}");
         await harness.EmbedMemoriesAsync(Setup.Agent, subject, 100, cancellationToken);
+        await harness.IndexPastConversationsAsync(Setup.Agent, subject, 100, cancellationToken);
     }
 
-    /// <summary>Stops every monitor <paramref name="subject"/> has standing: the next case is the same person's and starts with none.</summary>
-    public async Task StopMonitorsAsync(string subject, CancellationToken cancellationToken)
+    /// <summary>
+    /// Ends what an earlier case of the same person's left standing: the monitors, which this one's reminder would name, and the
+    /// conversations, which the search of past conversations would find.
+    /// </summary>
+    public async Task ClearAsync(string subject, CancellationToken cancellationToken)
+    {
+        await StopMonitorsAsync(subject, cancellationToken);
+        var harness = _app.Services.GetRequiredService<LocalHarness>();
+        await harness.TurnsIdleAsync();
+        foreach (var conversation in (await harness.ListConversationsAsync(Setup.Agent, subject, true, cancellationToken)).Value!.Conversations)
+            if (await harness.DeleteConversationAsync(Setup.Agent, subject, conversation.Id, cancellationToken) is { } refusal)
+                throw new InvalidOperationException($"The conversation '{conversation.Id}' of an earlier case could not be deleted: {refusal.Message}");
+    }
+
+    private async Task StopMonitorsAsync(string subject, CancellationToken cancellationToken)
     {
         var book = _app.Services.GetRequiredService<TheKrystalShip.Harness.Monitors.MonitorBook>();
         foreach (var monitor in await book.OfPersonAsync(Setup.Agent, subject, cancellationToken))

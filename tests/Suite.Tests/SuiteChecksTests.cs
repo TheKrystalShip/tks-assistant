@@ -126,6 +126,19 @@ public sealed class SuiteChecksTests
     }
 
     [Fact]
+    public void An_answer_shows_the_past_conversation_it_drew_on_only_where_the_case_expects_one()
+    {
+        var shows = Turn(Frame("turn.final", """{"type":"turn.final","seq":9,"text":"Marek.","recordId":4,"outcome":"ok","past":[{"conversationId":"c1","recordId":7,"title":"Leak","at":"2026-10-14T14:00:00Z"}]}"""));
+        var shown = (bool past, TurnResult turn) => Evaluate(past ? """{ "past": true }""" : """{ "past": false }""", turn).Failures;
+
+        shown(true, shows).Should().BeEmpty();
+        shown(false, Replying("Marek.")).Should().BeEmpty();
+        Evaluate("{}", shows).Failures.Should().BeEmpty();
+        shown(true, Replying("Marek.")).Should().Equal("the answer shows no past conversation: \"Marek.\"");
+        shown(false, shows).Should().Equal("the answer shows a past conversation where none was expected: Leak");
+    }
+
+    [Fact]
     public void An_empty_reply_fails_unless_the_turn_ended_on_a_question()
     {
         Evaluate("{}", Replying("")).Failures.Should().Equal("the reply is empty");

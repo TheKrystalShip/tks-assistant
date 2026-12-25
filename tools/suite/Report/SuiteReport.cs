@@ -168,6 +168,8 @@ public static class SuiteReport
         foreach (var turn in outcome.Turns)
         {
             text.Append("person: ").AppendLine(SuiteChecks.Clip(turn.Say, 300));
+            foreach (var beside in turn.Beside)
+                text.Append("  beside it: ").AppendLine(SuiteChecks.Clip(beside, 200));
             foreach (var call in turn.Calls.OrderBy(c => c.Order))
                 text.Append("  ").Append(call.Tool).Append(' ').Append(SuiteChecks.Clip(call.Arguments, 200))
                     .Append(call.Failed ? " [failed]" : "").Append(" -> ").AppendLine(SuiteChecks.Clip(call.Result, 260));
@@ -178,6 +180,8 @@ public static class SuiteReport
             if (turn.Error is not null)
                 text.Append("  error: ").AppendLine(turn.Error);
             text.Append("reply: ").AppendLine(SuiteChecks.Clip(turn.Reply, 600));
+            foreach (var past in turn.Past)
+                text.Append("  shows: ").AppendLine(SuiteChecks.Clip(past, 200));
         }
 
         foreach (var change in outcome.Changes)

@@ -191,6 +191,10 @@ public sealed class TurnFolder(TurnResult result, int order)
                 _deltas.Clear();
                 break;
 
+            case FrameTypes.PastFound:
+                result.Beside.AddRange(JsonSerializer.Deserialize(data, context.PastFoundData)!.Turns.Select(LineOf));
+                break;
+
             case FrameTypes.ToolStarted:
             {
                 var started = JsonSerializer.Deserialize(data, context.ToolStartedData)!;
@@ -239,6 +243,7 @@ public sealed class TurnFolder(TurnResult result, int order)
                 result.PromptTokens = final.Usage?.PromptTokens;
                 result.CachedTokens = final.Usage?.CachedTokens;
                 result.ResponseTokens = final.Usage?.ResponseTokens;
+                result.Past.AddRange((final.Past ?? []).Select(LineOf));
                 break;
             }
 
@@ -254,6 +259,8 @@ public sealed class TurnFolder(TurnResult result, int order)
 
         return null;
     }
+
+    private static string LineOf(PastData turn) => turn.Said is { } said ? $"{turn.Title}: \"{said}\"" : turn.Title;
 
     // A card is the product's own shape; its kind is read when it is an object that names one.
     private static string? KindOf(RawJson card)
