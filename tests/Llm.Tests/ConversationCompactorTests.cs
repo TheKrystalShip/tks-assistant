@@ -205,6 +205,46 @@ public sealed class ConversationCompactorTests : IDisposable
     }
 
     [Fact]
+    public async Task AFailedSummary_IsTriedOnceMore_OnAShorterInput()
+    {
+        for (var i = 0; i < 6; i++)
+            SeedTurn($"question {i} " + new string('q', 1_000), $"answer {i} " + new string('a', 1_000));
+        var asked = new List<string>();
+        _llm.ChatAsync(
+                Arg.Any<IReadOnlyList<LlmMessage>>(), Arg.Any<IReadOnlyList<LlmToolDefinition>?>(),
+                Arg.Any<LlmRequestOptions?>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                asked.Add(call.Arg<IReadOnlyList<LlmMessage>>()[^1].Content);
+                return asked.Count == 1 ? Result.Failure<LlmResponse>("the server gave up") : Result.Success(LlmResponse.Text("## Objective\nPart " + asked.Count));
+            });
+
+        var result = await Create().CompactAsync(Plugin, Conversation, Family);
+
+        result.IsSuccess.Should().BeTrue();
+        var said = asked.Select(a => a.Split("</conversation>")[0].Split("<conversation>")[^1].Length).ToList();
+        asked.Should().HaveCount(3, "the halves are folded one after the other");
+        said.Skip(1).Should().OnlyContain(length => length < said[0] * 0.6);
+        Enumerable.Range(0, 6).Should().OnlyContain(i => asked.Skip(1).Any(a => a.Contains($"question {i} ", StringComparison.Ordinal)));
+        asked[2].Should().Contain("Part 2");
+        CheckpointCount().Should().Be(1);
+    }
+
+    [Fact]
+    public async Task ASummaryThatFailsTwice_IsLeft()
+    {
+        SeedTurn("is terraria up?", "Yes, terraria-1 is running.");
+        SeedTurn("how much RAM is it using?", "About 1.2 GB.");
+        ScriptModel(Result.Failure<LlmResponse>("model down"));
+
+        var result = await Create().CompactAsync(Plugin, Conversation, Family);
+
+        result.IsFailure.Should().BeTrue();
+        _calls.Should().Be(2);
+        CheckpointCount().Should().Be(0);
+    }
+
+    [Fact]
     public async Task EmptyModelSummary_Fails_AndAddsNoCheckpoint()
     {
         SeedTurn("a", "b");

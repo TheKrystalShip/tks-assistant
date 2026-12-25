@@ -1,0 +1,83 @@
+SKARVOY, draft 1, chapter by chapter
+Day 1 is the day he is found. Words counted by the program, notes are mine.
+
+No | Title | Seen by | Day | When | Where | Words | State | Note
+1 | The Slip | Runa | 1 | morning | church | 2,930 | rewritten | -
+2 | Coffee for Six | Runa | 1 | night | north side | 2,800 | first draft | -
+3 | The Knee | Runa | 1 | night | village | 2,690 | first draft | knee hurt on the pier steps
+4 | One Constable | Runa | 2 | evening | Runa’s house | 2,390 | first draft | -
+5 | A Call from the Mainland | Jonna | 2 | night | Runa’s house | 2,970 | first draft | Anders phones
+6 | Nets | Runa | 2 | morning | Runa’s house | 2,680 | first draft | -
+7 | The Other Ferry | Runa | 2 | evening | at sea | 2,500 | first draft | -
+8 | What the Priest Said | Runa | 3 | night | village | 2,970 | half rewritten | priest lies about the key
+9 | Candles | Runa | 3 | night | Runa’s house | 2,750 | rewritten | false trail, priest
+10 | The Boat Shed | the constable | 3 | noon | at sea | 2,320 | rewritten | -
+11 | Low Voices | Runa | 3 | morning | lighthouse | 2,500 | half rewritten | -
+12 | Another Call | Runa | 4 | evening | north side | 2,610 | rewritten | Anders phones again
+13 | Rope | Runa | 4 | night | lighthouse | 3,380 | rewritten | -
+14 | Crates | Runa | 4 | evening | Runa’s house | 3,150 | first draft | smuggling
+15 | The Widow's Kitchen | the constable | 4 | morning | harbour | 3,750 | half rewritten | -
+16 | Diesel | Runa | 5 | noon | north side | 2,750 | rewritten | smuggling, ends here
+17 | The Dog on the Pier | Runa | 5 | morning | at sea | 3,800 | first draft | the dog dies
+18 | Fog Signal | Runa | 5 | evening | church | 3,760 | first draft | -
+19 | The Lighthouse Stairs | Runa | 5 | noon | north side | 3,780 | first draft | Runa runs up the stairs
+20 | Old Maps | Jonna | 6 | morning | at sea | 3,650 | first draft | -
+21 | The Choir Loft | Runa | 6 | evening | Runa’s house | 3,560 | half rewritten | -
+22 | The Third Call | Runa | 6 | night | harbour | 3,860 | first draft | Anders phones, brings up the letter
+23 | Magnet Fishing | Runa | 6 | morning | harbour | 2,330 | rewritten | finds the handle
+24 | The Log | Runa | 7 | noon | lighthouse | 2,970 | half rewritten | too long
+25 | A Coat in the Hall | Jonna | 7 | evening | village | 2,910 | first draft | -
+26 | Shallow Ground | Runa | 7 | night | harbour | 2,710 | first draft | -
+27 | The Harbourmaster | Runa | 7 | noon | lighthouse | 2,880 | first draft | -
+28 | The Skerry | Runa | 8 | noon | harbour | 2,330 | half rewritten | how does the boat get back?
+29 | Engines Off | Runa | 8 | night | harbour | 2,390 | first draft | -
+30 | Two Lamps | the constable | 8 | evening | harbour | 2,300 | first draft | -
+31 | What Jonna Kept | Runa | 8 | evening | at sea | 2,760 | half rewritten | -
+32 | The Letter | Runa | 9 | noon | lighthouse | 2,300 | first draft | Anders gives her the letter
+33 | Ebb | Runa | 9 | night | north side | 2,490 | half rewritten | -
+34 | The Last Crossing | Runa | 9 | night | church | 2,530 | rewritten | epilogue?
+
+All chapters: 98,450 words
+
+Day 1, who is where, so that nobody is in two places
+Hour | Who | Where | Seen by
+7:00 | Runa | pier | the constable
+7:00 | Siv | at home | two fishermen
+7:00 | Eskil | boat shed | nobody
+7:00 | the priest | church | the postwoman
+9:00 | Runa | school | the postwoman
+9:00 | Siv | shop | half the village
+9:00 | Eskil | church | Jonna
+9:00 | the priest | shop | Jonna
+11:00 | Runa | pier | Jonna
+11:00 | Siv | at home | half the village
+11:00 | Eskil | harbour | half the village
+11:00 | the priest | boat shed | the postwoman
+13:00 | Runa | boat shed | half the village
+13:00 | Siv | boat shed | two fishermen
+13:00 | Eskil | church | Jonna
+13:00 | the priest | at home | Jonna
+15:00 | Runa | shop | Jonna
+15:00 | Siv | boat shed | nobody
+15:00 | Eskil | harbour | half the village
+15:00 | the priest | harbour | Jonna
+17:00 | Runa | church | the postwoman
+17:00 | Siv | at home | half the village
+17:00 | Eskil | school | the postwoman
+17:00 | the priest | pier | half the village
+19:00 | Runa | harbour | two fishermen
+19:00 | Siv | boat shed | the constable
+19:00 | Eskil | on the hill | two fishermen
+19:00 | the priest | boat shed | half the village
+21:00 | Runa | harbour | half the village
+21:00 | Siv | harbour | two fishermen
+21:00 | Eskil | on the hill | two fishermen
+21:00 | the priest | shop | two fishermen
+
+Who is who: Runa Falk, detective. Osk Tveit, ferryman, dead. Siv, brings coffee, wife of the harbourmaster. Jonna, eleven, fishes with a magnet. Eskil, Runa's brother, repairs engines. Anders, was married to Runa. The priest, has a key to the boat shed. The constable, no name yet. The dog, three different names in three chapters, choose one.
+
+Things to look up: tides in October. Who runs a murder case on an island. How long blood stays on galvanised metal in salt water. What a ferryman earns. If a light buoy can be moved by one person with a small boat, and how far. Fog, how it is signalled when there is no horn. What the inside of a lighthouse smells like. When a ferry has to write in its log and who may read it.
+
+What must not change: it is always October. Nobody on the island locks a door until chapter 25. The last ferry leaves at 18:40, and whoever misses it stays the night. The harbour has eleven boats and everybody knows the sound of each. Runa never says that she is afraid. There is no love story, and there will be none.
+
+Readers of draft 1 said: slow in the middle. Too many people with a secret. The coffee is good. The harpoon is not.

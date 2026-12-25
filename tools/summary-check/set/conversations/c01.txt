@@ -1,0 +1,64 @@
+# c01 The small bathroom
+@ 2026-10-03 10:12
+> I want to redo the small bathroom before Christmas. New shower tray, tiles, a narrower basin. I have about 5000 euros for all of it. Where do I start?
+Measure the room first, then ask two or three plumbers for a written quote on the same list of work, so the prices compare. The order of the work is: take out the old tray and tiles, move pipes, waterproof, tile, then fit the basin and the screen. Eleven weeks is enough if somebody can start by mid November.
+> ok measured. long wall 241 cm, wall behind the door 182, ceiling 236. the tray now is 70x90
+With a door wall of 182 cm, a 70 x 100 tray fits along it and leaves 82 cm for the basin and the door's swing. A basin 40 cm deep keeps the passage clear.
+> what do trays cost, can you check this shop https://www.banysgirones.example/trays
+! webfetch {"url":"https://www.banysgirones.example/trays"} < trays.txt
+A 70 x 100 resin tray there runs from about 139 to 312 euros. The cheapest in stock in white is the Lisa line. Extra-flat ones cost roughly 60 euros more than the ones with a lip.
+> my neighbour on the second floor, Carme, had hers done last year and was very happy with a man called Ferran Oliu. She pays him for everything. She'll send me his number
+Good, that is one. Ask him to quote for the same list as the others: tray, waterproofing, about 14 square metres of tiles, moving the basin's drain, and taking the rubble away.
+> two came to look today. Marta Quiles from Instal·lacions Quiles, and Ferran. Marta says 3480 with VAT, 9 working days, rubble not included, that would be 220 more. Ferran says 3900 with VAT with the rubble, 7 days, but he can't start before the 23rd of November
+Marta: 3,700 euros with the rubble, 9 working days. Ferran: 3,900 with the rubble, 7 working days, from 23 November, so he would finish on 1 December. The difference is 200 euros. Neither price has the tiles, the tray, the basin or the screen in it, I suppose?
+> right, only work and pipes. materials are mine
+Then with 5,000 euros in all you have 1,300 left for materials with Marta and 1,100 with Ferran. That is tight but possible with a tray around 200, tiles at 20 to 25 euros a square metre and a simple screen.
+> bad news, the boiler repair was 700 euros so I only have 4300 now for the bathroom
+Then 600 euros remain for materials with Marta, and 400 with Ferran. With 400 you cannot buy tiles for 14 square metres, a tray and a screen. Either tile only the shower corner, which is about 6 square metres, or keep the present basin.
+> I'll keep the basin and tile only the shower corner. rest gets paint. and I go with Ferran, 200 euros more but Marta was vague about the waterproofing, she wanted to put the tiles straight on the old plaster
+That is a sound reason: without a membrane behind the tiles the wall gets wet. Ferran then, tiles in the shower corner only, paint for the rest, the present basin stays. Without the basin's drain to move, ask Ferran for a new figure.
+> he says 3650 then. And I measured again because the tray did not make sense: behind the door it's 178 not 182, there's a pipe box I forgot
+Noted: 178 cm behind the door. The 70 x 100 tray still fits and leaves 78 cm. Ferran at 3,650 leaves you 650 for materials.
+> tiles. I like the matt ones, white is so boring. here is their list https://www.banysgirones.example/tiles
+! webfetch {"url":"https://www.banysgirones.example/tiles"} < tiles.txt
+For 6 square metres, and a tenth more for cuts, you need 6.6. The matt ones on the list cost between 14 and 39 euros a square metre, so between 95 and 260 euros in all.
+> The Duna in sand, 20x20. What colour grout? My sister says white
+White grout goes yellow and grey with your hard water, most of all in the bottom rows. A pearl grey hides limescale and still looks light beside sand. Take an epoxy or an anti-mould one for the shower.
+> pearl grey then, epoxy. tell my sister haha
+Settled: Duna in sand, 20 x 20, with pearl grey epoxy grout.
+> Ferran asks if the water of the building can be shut on a Saturday, he needs it for one hour for the stopcock. I have to ask the administrator, the lady's name is Rosa Bardera, but her office is closed until Tuesday
+Write to her on Tuesday, then, and give her two Saturdays to choose from: 28 November and 5 December. She will have to put a notice in the hall a day or two before.
+> yes I'll do that. also need to find somewhere to shower that week, maybe the gym
+Many municipal pools sell a pass of ten entries, which covers seven working days. Ask whether the showers can be used without swimming.
+> the lamp over the mirror. can I put any lamp there? page with rules https://www.reglament-bt.example/banys
+! webfetch {"url":"https://www.reglament-bt.example/banys"} < zones.txt
+Over the basin and within 60 cm of the tray you are in zone 2: the lamp needs at least IPX4. Above 2.25 metres over the tray's floor the rules are looser. A lamp with a socket for a shaver is only allowed with a transformer inside.
+> the one I like is IP20, 45 euros, from my aunt's shop. so no
+No, IP20 is for dry rooms. Ask your aunt whether she can order the same maker's IP44 one.
+> she can, 58 euros, in two weeks. Her shop is Llums Pagès. ordered
+The IP44 lamp from Llums Pagès, 58 euros, in about two weeks. Of the 650 for materials 592 remain.
+> the electrician: my cousin Jordi would do it for a dinner. the fan too, there's no window
+Then a fan is not a luxury. For a room of this size, about 8 cubic metres, one that moves 80 to 100 cubic metres an hour and runs on for ten minutes after the light goes off.
+! webfetch {"url":"https://www.ventila.example/bany"} < fans.txt
+The quiet ones on that page are at 25 dB or less and cost from 40 to 95 euros.
+> does it go through the wall or in the ceiling? Ferran says ceiling, there's an old duct of 100
+In the ceiling, then, into the old duct, with a flap that keeps the neighbours' smells out. Buy a model for 100 mm.
+> Carme says that duct is shared with hers and she has a fan too. Is that a problem
+It can be: two fans on one duct blow into each other's bathroom. The flap helps, and it is better if the two are of about the same strength. Ask what hers moves.
+> hers is 95 m3/h. I'll take the Silenzi 95 then, 61 euros. 
+The Silenzi 95 at 61 euros: the same strength as Carme's. That leaves 531 for the tray, the tiles and the screen.
+> and the door opens inwards, hits the new tray by 3 cm. what can I do
+Hang it the other way round, so that it opens on the basin's side, turn it to open outwards into the corridor, or fit a sliding one on the wall. The first costs least, about an hour of work.
+> outwards. my mother uses a walker when she comes and that way she can get in
+Good reason: outwards also lets you help somebody who has fallen behind it. Tell Ferran before he starts, since the frame has to come off.
+@ 2026-10-10 18:40
+> now paint for the other walls. what do I need for a bathroom, is there a table of types somewhere
+! webfetch {"url":"https://www.pintures-nord.example/guide/humid-rooms"} < paints.txt
+For a room with steam take an acrylic enamel or a paint sold for humid rooms, satin rather than matt, since it can be wiped. The table there gives 10 to 12 square metres to a litre for each coat, and two coats.
+> how many litres is that for about 13 square metres of wall
+Two coats on 13 square metres are 26 square metres of paint, so 2.2 to 2.6 litres. A tin of 2.5 litres does it if the wall was painted before; buy a primer for the parts where new plaster shows.
+> and shower screens? https://www.banysgirones.example/screens fixed one, 100 long
+! webfetch {"url":"https://www.banysgirones.example/screens"} < screens.txt
+There are fixed panels for a 100 cm tray in 6 and 8 mm glass. The 8 mm ones feel firmer and do not need a bar to the ceiling; the 6 mm ones cost about a third less and come with one.
+> I'll go see them on Thursday, want to touch the glass before I buy
+Good idea. Look at the seal along the bottom as well, and ask whether the wall profile takes up a wall that is not quite straight; most take up 1 to 2 cm.

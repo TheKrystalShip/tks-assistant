@@ -1,0 +1,70 @@
+# c07 Bruna is ill
+@ 2026-10-22 08:14
+> Bruna, our dog, has been scratching her ears and shaking her head since the weekend. 11 years old, a mixed breed, 18 kilos
+That sounds like an ear infection, which needs a look inside by a vet, since the drops depend on the cause and some harm an ear whose drum is torn. Do not put anything in before that. Is she eating as usual?
+> eating less. Our vet Dr. Anglada is on holiday until the 2nd. the clinic offered a Dr. Prats on Friday at 9:30
+Take Friday. Write down before then since when, which ear, what she eats now, and whether she drinks more than usual.
+> back from the vet. It's otitis, yeast, in both ears, worse in the left. drops twice a day for 10 days and clean them before. Also she lost weight, 16.8 now, so she took blood
+Drops in both ears twice a day for ten days, so until 2 November if you start tonight. Has she said when the blood results come?
+> monday. here's the leaflet of the drops
+! read {"path":"/conversation/attachments/leaflet.txt"} < leaflet.txt
+It says to clean first, wait ten minutes, then put in the drops and rub the base of the ear for half a minute. Keep it below 25 degrees, and throw it away a month after it was opened. If she tilts her head or loses her balance, stop and call the vet.
+> results: her thyroid is low and kidneys "borderline". SDMA 16. I don't understand
+SDMA is an early sign of how the kidneys filter; many laboratories take up to 14 as normal, so 16 is slightly over. One value alone says little, and vets usually repeat it after some weeks with a urine sample. A low thyroid can explain that she is tired, but not usually that she loses weight. Ask about that.
+> I asked, dr Prats says the weight bothers her too, so an ultrasound on the 5th of november, 11:00, fasting 12 hours. water is ok
+Ultrasound on 5 November at 11:00: no food after 23:00 on the 4th, water allowed.
+> cost? they said 95 for the ultrasound, and we already paid 148 for the visit and blood
+That makes 243 euros so far. Do you have insurance for her?
+> yes! I forgot. it's with Mapaw, policy 7714-03, they pay 70% but only over 100 euros each time
+Then ask first how they count "each time": if the visit of the 23rd and the ultrasound are one illness, the hundred may be taken off once. Send the invoice for 148 now.
+> they say one illness = one deduction. so 243 minus 100 = 143, 70% = 100.10
+About 100 euros back, then, once the second invoice is in as well.
+> pills for the thyroid: levothyroxine, half a tablet of 0.4 in the morning and evening, one hour before food
+Half a tablet of 0.4 mg twice a day, an hour before she eats. They repeat the blood after four to six weeks to set the dose.
+> she vomited after the second day of pills. Dr Prats says go down to a quarter for a week, then half again
+A quarter of a tablet twice a day for a week, then a half again. Write down the day you go back up.
+> going up again on the 9th. ultrasound done: kidneys a bit small, nothing else, no tumour!!! She wants us on a kidney diet
+That is good news. A kidney diet has less phosphorus and less, but better, protein. Change over a week, mixing more of the new food in each day, or her stomach will complain again.
+> she hates the first one they gave us (the Renal in cans, chicken). won't touch it
+Warm it a little and try another texture; many dogs take the dry one of the same kind with warm water. There are several makers.
+> the dry one from Specific she eats! 230 grams a day in two portions for 17 kilos
+Good: 230 grams a day, in two portions.
+> my mother in law gives her cheese. every day. how do I tell her. her name is Assumpta and she's stubborn
+Tell her it comes from the vet: cheese is salt and phosphorus, which are just what Bruna's kidneys cannot take now. Give Assumpta something she may give instead, such as a piece of apple or a few pieces of the dry food out of a nice jar.
+> the apple trick worked haha. ok next control: blood + urine in the week of 7 december, I have to call to book it. not done
+Still to do: call the clinic for blood and urine in the week of 7 December.
+> the insurance wants a report from the vet and the chip number. where do I find the chip number
+On the passport's third page or on the paper from the day it was put in. A vet can also read it in a second.
+> 941000024417733. and they want it by email to siniestros@mapaw.example with the policy
+Send the vet's report, both invoices, the chip number and the policy in one message, and keep the answer that says they have it.
+> sent. reference S-55120. they say 15 working days
+Reference S-55120, fifteen working days: so in the first days of December at the latest.
+> we're away from the 27th to the 30th november, who can take care of her? pills twice, diet, drops no more. her usual pension doesn't do pills
+Somebody who has given a dog pills before. Some clinics take animals in for a few days, and there are carers who come to the house.
+! webfetch {"url":"https://www.cuidamascotas.example/girona"} < sitters.txt
+On that page those who give medicine ask between 18 and 35 euros a day for a visit twice a day, and more for staying the night.
+> found a girl, Aina, she studies to be a vet nurse, 22 a day, comes at 7:30 and 19:30
+Aina, 22 euros a day, at 7:30 and 19:30: four days are 88. The pill an hour before the food means that she either waits or leaves the food out in a feeder with a timer.
+> feeder with timer, my brother has one. I'll write her a page with everything, help me
+For Aina. Bruna, 11 years, chip and policy on the back. 7:30 and 19:30: half a tablet in a bit of apple, then set the feeder for an hour later with 115 grams of the dry kidney food. No cheese, no bones, nothing from the table. Fresh water, always. She walks slowly, twenty minutes. If she vomits twice in a day, does not drink, or falls: call the clinic, then us.
+> add: she's afraid of the lift, take the stairs. and the red harness not the blue, the blue rubs her
+Added: stairs, never the lift; the red harness, since the blue one rubs her.
+> also the clinic's emergency number is 972 555 140
+On the page: emergencies, 972 555 140.
+> thanks. and a ramp for the car, she can't jump in any more with her hips. what length for a boot at 68 cm
+For 68 centimetres a ramp of about 180 gives a slope an old dog can walk; at 120 it is as steep as a stair.
+! webfetch {"url":"https://www.gosivia.example/rampes"} < ramps.txt
+There are folding ones of 180 there that carry 60 kilos and more, between 59 and 139 euros. Take one with a rough surface.
+> bought one, 183 cm, 74 euros, arrives thursday. first inside the living room with treats right?
+Yes: flat on the floor first, then one end on a step, then the car. A few minutes a day, and never pulled up by the harness.
+@ 2026-11-15 19:58
+> which foods have lots of phosphorus, so I can give a list to the family
+! webfetch {"url":"https://www.gosinutricio.example/fosfor"} < phosphorus.txt
+Bones, offal, dried fish, egg yolk and all hard cheeses stand at the top. Boiled white rice, apple, courgette, carrot and egg white are low. Nothing with onion, garlic, grapes or raisins, which are poisonous to dogs whatever the kidneys do.
+> and dry foods for old dogs, is there a comparison, in case she gets tired of this one
+! webfetch {"url":"https://www.gosinutricio.example/comparativa-renal"} < dogfood.txt
+Look at the phosphorus per 100 grams of dry matter: the foods made for kidneys stand between 0.2 and 0.5, the ones for "senior" dogs often at 0.7 or more, which is hardly less than the usual ones.
+> she's lively again, wants to go up the hill with me on sunday
+Let her set the pace, take water, and turn back while she still wants to go on. An old dog hides that she is tired until the next day.
+> and her teeth? they smell
+The smell often comes from tartar at the back teeth. Cleaning it needs an anaesthetic, which with her kidneys is for the vet to weigh; ask at the next control. Until then brush with a paste for dogs, never with one for people.

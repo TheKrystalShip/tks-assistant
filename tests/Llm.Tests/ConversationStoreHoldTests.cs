@@ -86,6 +86,7 @@ public sealed class ConversationStoreHoldTests : IDisposable
             ("step", () => store.AppendTurnStepAsync("p", new TurnStep("l", "u:c", now, []))),
             ("end", () => store.AppendTurnAsync("p", Turn("l"))),
             ("checkpoint", () => store.AddCheckpointAsync("p", "u:c", "summary")),
+            ("cleared", () => store.AppendClearedAsync("p", "u:c", new ClearedContext([], ["f"]))),
             ("reset", () => store.ResetAsync("p", "u:c")),
             ("rating", () => store.SetTurnFeedbackAsync("p", "u:c", turn, TurnFeedbackRating.Up, null)),
             ("superseded", () => store.SupersedeTurnAsync("p", "u:c", "mk", "ml")),

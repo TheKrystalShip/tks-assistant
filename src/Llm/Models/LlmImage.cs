@@ -38,6 +38,9 @@ public sealed record LlmImage(string MimeType, Func<byte[]> Read, string? Name =
     /// </summary>
     public string? HiddenAs { get; init; }
 
+    /// <summary>The id of the attachment the image shows, for a picture of the person's; null for one a tool showed.</summary>
+    public string? Attachment { get; init; }
+
     /// <summary>An image whose bytes are already in hand.</summary>
     public LlmImage(string mimeType, byte[] bytes, string? name = null)
         : this(mimeType, () => bytes, name, bytes.Length)

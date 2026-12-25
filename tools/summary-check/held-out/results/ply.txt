@@ -1,0 +1,84 @@
+<fetched_page url="https://www.lagantimber.example/marine-ply" title="Plywood for boats">
+Plywood for boats and for outdoors
+Prices in euros with VAT, collected from the yard. We cut to size for 3 euros a cut.
+
+Boards marked BS 1088 are glued for boiling water and have no gaps in the inner layers. Boards sold as exterior have the same glue, but gaps and knots inside are allowed, and water gathers there. BS 6566 stands between the two.
+
+Wood | Thickness | Size mm | Standard | Layers | kg | Price | When
+okoume | 15 mm | 2440 x 1220 | BS 1088 | 5 | 25.5 | 166 | two days
+okoume | 6 mm | 2440 x 1220 | BS 1088 | 3 | 10.2 | 75 | two days
+pine | 4 mm | 2440 x 1220 | exterior | 3 | 6.8 | 27 | to order
+sapele | 9 mm | 2440 x 1220 | BS 1088 | 7 | 15.3 | 127 | two days
+meranti | 15 mm | 2440 x 1220 | BS 6566 | 3 | 25.5 | 138 | two days
+okoume | 6 mm | 2440 x 1220 | BS 1088 | 3 | 10.2 | 76 | two days
+larch | 12 mm | 2440 x 1220 | exterior | 7 | 20.4 | 73 | two days
+okoume | 6 mm | 1220 x 1220 | BS 1088 | 7 | 5.1 | 43 | to order
+okoume | 6 mm | 2440 x 1220 | BS 1088 | 5 | 8.1 | 71 | two days
+pine | 18 mm | 2440 x 1220 | exterior | 3 | 30.6 | 93 | two days
+okoume | 15 mm | 2440 x 1220 | BS 1088 | 7 | 25.5 | 157 | in the yard
+meranti | 15 mm | 2440 x 1220 | BS 6566 | 7 | 25.5 | 125 | to order
+birch | 12 mm | 1220 x 1220 | exterior | 3 | 10.2 | 50 | to order
+larch | 4 mm | 2440 x 1220 | exterior | 3 | 6.8 | 29 | two days
+okoume | 15 mm | 2440 x 1220 | BS 1088 | 5 | 25.5 | 155 | to order
+birch | 18 mm | 1220 x 1220 | exterior | 7 | 15.3 | 81 | to order
+pine | 18 mm | 1220 x 1220 | exterior | 5 | 15.3 | 56 | in the yard
+okoume | 18 mm | 2440 x 1220 | BS 1088 | 3 | 30.6 | 193 | to order
+larch | 15 mm | 1220 x 1220 | exterior | 7 | 12.8 | 53 | to order
+birch | 15 mm | 2440 x 1220 | exterior | 5 | 25.5 | 110 | to order
+pine | 12 mm | 2440 x 1220 | exterior | 7 | 20.4 | 69 | to order
+sapele | 4 mm | 2440 x 1220 | BS 1088 | 3 | 6.8 | 70 | in the yard
+larch | 9 mm | 1220 x 1220 | exterior | 5 | 7.6 | 32 | in the yard
+meranti | 9 mm | 1220 x 1220 | BS 6566 | 5 | 7.6 | 43 | two days
+pine | 6 mm | 1220 x 1220 | exterior | 3 | 5.1 | 21 | in the yard
+sapele | 18 mm | 2440 x 1220 | BS 1088 | 3 | 30.6 | 255 | to order
+larch | 9 mm | 2440 x 1220 | exterior | 5 | 15.3 | 56 | to order
+meranti | 6 mm | 1220 x 1220 | BS 6566 | 3 | 5.1 | 31 | to order
+meranti | 15 mm | 2440 x 1220 | BS 6566 | 3 | 25.5 | 139 | in the yard
+sapele | 4 mm | 1220 x 1220 | BS 1088 | 3 | 3.4 | 39 | two days
+birch | 6 mm | 2440 x 1220 | exterior | 3 | 10.2 | 58 | in the yard
+sapele | 4 mm | 2440 x 1220 | BS 1088 | 3 | 6.8 | 67 | in the yard
+birch | 4 mm | 1220 x 1220 | exterior | 7 | 3.4 | 21 | to order
+birch | 18 mm | 2440 x 1220 | exterior | 7 | 30.6 | 141 | two days
+okoume | 4 mm | 2440 x 1220 | BS 1088 | 7 | 6.8 | 54 | to order
+birch | 6 mm | 2440 x 1220 | exterior | 7 | 10.2 | 57 | two days
+sapele | 18 mm | 1220 x 1220 | BS 1088 | 5 | 15.3 | 138 | to order
+larch | 12 mm | 2440 x 1220 | exterior | 5 | 20.4 | 80 | in the yard
+pine | 6 mm | 1220 x 1220 | exterior | 5 | 5.1 | 22 | in the yard
+larch | 12 mm | 2440 x 1220 | exterior | 7 | 20.4 | 71 | to order
+sapele | 12 mm | 1220 x 1220 | BS 1088 | 3 | 10.2 | 102 | two days
+sapele | 6 mm | 2440 x 1220 | BS 1088 | 5 | 10.2 | 94 | in the yard
+okoume | 6 mm | 2440 x 1220 | BS 1088 | 7 | 10.2 | 70 | in the yard
+sapele | 12 mm | 2440 x 1220 | BS 1088 | 3 | 20.4 | 173 | two days
+birch | 6 mm | 1220 x 1220 | exterior | 7 | 5.1 | 28 | to order
+larch | 9 mm | 2440 x 1220 | exterior | 3 | 15.3 | 56 | to order
+meranti | 6 mm | 2440 x 1220 | BS 6566 | 3 | 10.2 | 64 | two days
+okoume | 9 mm | 2440 x 1220 | BS 1088 | 3 | 15.3 | 99 | two days
+sapele | 12 mm | 2440 x 1220 | BS 1088 | 3 | 20.4 | 165 | to order
+meranti | 15 mm | 2440 x 1220 | BS 6566 | 5 | 25.5 | 134 | two days
+okoume | 4 mm | 2440 x 1220 | BS 1088 | 3 | 6.8 | 55 | in the yard
+meranti | 18 mm | 2440 x 1220 | BS 6566 | 7 | 30.6 | 151 | in the yard
+larch | 4 mm | 2440 x 1220 | exterior | 7 | 6.8 | 30 | two days
+larch | 12 mm | 1220 x 1220 | exterior | 5 | 10.2 | 45 | in the yard
+birch | 4 mm | 2440 x 1220 | exterior | 3 | 6.8 | 38 | two days
+pine | 9 mm | 2440 x 1220 | exterior | 5 | 15.3 | 54 | in the yard
+meranti | 15 mm | 1220 x 1220 | BS 6566 | 5 | 12.8 | 71 | two days
+pine | 9 mm | 2440 x 1220 | exterior | 5 | 15.3 | 51 | in the yard
+pine | 12 mm | 2440 x 1220 | exterior | 3 | 20.4 | 62 | two days
+sapele | 12 mm | 1220 x 1220 | BS 1088 | 3 | 10.2 | 89 | to order
+okoume | 9 mm | 2440 x 1220 | BS 1088 | 7 | 15.3 | 101 | in the yard
+birch | 6 mm | 2440 x 1220 | exterior | 7 | 10.2 | 50 | to order
+larch | 15 mm | 2440 x 1220 | exterior | 7 | 25.5 | 93 | in the yard
+sapele | 18 mm | 1220 x 1220 | BS 1088 | 3 | 15.3 | 141 | in the yard
+birch | 18 mm | 2440 x 1220 | exterior | 7 | 30.6 | 132 | in the yard
+okoume | 18 mm | 2440 x 1220 | BS 1088 | 7 | 30.6 | 184 | two days
+sapele | 12 mm | 2440 x 1220 | BS 1088 | 5 | 20.4 | 166 | two days
+okoume | 18 mm | 1220 x 1220 | BS 1088 | 7 | 15.3 | 106 | two days
+sapele | 4 mm | 2440 x 1220 | BS 1088 | 7 | 6.8 | 72 | two days
+okoume | 9 mm | 1220 x 1220 | BS 1088 | 5 | 7.6 | 55 | to order
+meranti | 18 mm | 1220 x 1220 | BS 6566 | 7 | 15.3 | 90 | to order
+okoume | 4 mm | 2440 x 1220 | BS 1088 | 7 | 6.8 | 52 | in the yard
+meranti | 4 mm | 2440 x 1220 | BS 6566 | 3 | 6.8 | 44 | in the yard
+birch | 4 mm | 1220 x 1220 | exterior | 7 | 3.4 | 20 | two days
+okoume | 4 mm | 1220 x 1220 | BS 1088 | 7 | 3.4 | 29 | two days
+pine | 4 mm | 2440 x 1220 | exterior | 7 | 6.8 | 27 | to order
+</fetched_page>

@@ -1,0 +1,75 @@
+<fetched_page url="https://www.vols.example/bcn-lis?from=2026-10-09" title="Barcelona to Lisbon">
+Barcelona to Lisbon and back, 9 to 12 October
+Times are local. Lisbon is one hour behind. Prices in euros for one adult, one way.
+
+Flight | Day | Leaves | Lands | Stops | Bag | Price | Seats left
+AR5608 | Sat 10 Oct | 06:10 | 07:10 | direct | small bag only | 65 | 9
+TA1052 | Fri 9 Oct | 06:10 | 07:10 | direct | 23 kg | 68 | 7
+TA4812 | Sun 11 Oct | 06:05 | 07:05 | direct | small bag only | 56 | 7
+VO6389 | Sun 11 Oct | 06:45 | 07:45 | direct | 23 kg | 66 | 2
+VO3536 | Sun 11 Oct | 06:50 | 07:50 | direct | cabin bag | 63 | 1
+IB7575 | Sat 10 Oct | 06:35 | 07:35 | direct | cabin bag | 57 | 1
+VO4233 | Fri 9 Oct | 07:35 | 08:35 | via Madrid | 23 kg | 134 | 2
+AR4294 | Sat 10 Oct | 07:05 | 08:05 | direct | 23 kg | 164 | 7
+AR9215 | Sat 10 Oct | 07:20 | 08:20 | direct | small bag only | 150 | 7
+VO3604 | Sun 11 Oct | 07:20 | 08:20 | via Madrid | small bag only | 107 | 1
+TA6220 | Sun 11 Oct | 07:35 | 08:35 | via Madrid | cabin bag | 112 | 3
+IB6445 | Sat 10 Oct | 07:50 | 08:50 | via Madrid | small bag only | 125 | 4
+VO3851 | Sat 10 Oct | 08:05 | 09:05 | direct | cabin bag | 125 | 1
+AR3672 | Sun 11 Oct | 08:50 | 09:50 | via Madrid | cabin bag | 134 | 6
+TA5028 | Fri 9 Oct | 08:35 | 09:35 | via Madrid | cabin bag | 152 | 8
+VO5718 | Fri 9 Oct | 08:30 | 09:30 | direct | 23 kg | 165 | 5
+TA3795 | Sat 10 Oct | 08:00 | 09:00 | direct | small bag only | 157 | 3
+VO5132 | Fri 9 Oct | 09:10 | 10:10 | via Madrid | 23 kg | 165 | 8
+IB3520 | Sat 10 Oct | 09:00 | 10:00 | via Madrid | small bag only | 131 | 8
+IB3274 | Sun 11 Oct | 09:45 | 10:45 | via Madrid | small bag only | 165 | 3
+AR3062 | Sun 11 Oct | 09:55 | 10:55 | direct | small bag only | 105 | 6
+AR5213 | Sun 11 Oct | 09:50 | 10:50 | direct | cabin bag | 135 | 3
+AR2539 | Fri 9 Oct | 09:10 | 10:10 | direct | 23 kg | 116 | 8
+VO5609 | Fri 9 Oct | 10:10 | 11:10 | direct | 23 kg | 113 | 6
+TA3721 | Fri 9 Oct | 10:30 | 11:30 | direct | small bag only | 167 | 4
+VO1128 | Sat 10 Oct | 10:55 | 11:55 | direct | cabin bag | 109 | 7
+TA5143 | Sun 11 Oct | 10:45 | 11:45 | via Madrid | small bag only | 126 | 1
+TA6069 | Sun 11 Oct | 10:15 | 11:15 | direct | 23 kg | 153 | 9
+VO9326 | Sun 11 Oct | 10:35 | 11:35 | via Madrid | small bag only | 116 | 9
+TA2044 | Sun 11 Oct | 11:20 | 12:20 | direct | cabin bag | 141 | 6
+AR2763 | Fri 9 Oct | 11:05 | 12:05 | via Madrid | cabin bag | 144 | 8
+AR8714 | Sun 11 Oct | 11:40 | 12:40 | via Madrid | small bag only | 106 | 7
+VO1799 | Sun 11 Oct | 11:05 | 12:05 | direct | cabin bag | 132 | 4
+AR8470 | Fri 9 Oct | 11:20 | 12:20 | direct | small bag only | 155 | 6
+VO1613 | Sat 10 Oct | 12:35 | 13:35 | direct | small bag only | 133 | 6
+AR5295 | Fri 9 Oct | 12:55 | 13:55 | direct | small bag only | 131 | 7
+VO3652 | Sat 10 Oct | 12:20 | 13:20 | direct | small bag only | 152 | 7
+VO3872 | Fri 9 Oct | 12:55 | 13:55 | via Madrid | small bag only | 122 | 7
+VO3726 | Sun 11 Oct | 12:55 | 13:55 | direct | cabin bag | 163 | 6
+IB2343 | Fri 9 Oct | 12:25 | 13:25 | direct | 23 kg | 128 | 5
+TA5545 | Sun 11 Oct | 13:10 | 14:10 | direct | cabin bag | 129 | 7
+AR8548 | Sun 11 Oct | 13:35 | 14:35 | via Madrid | small bag only | 155 | 3
+IB2621 | Fri 9 Oct | 13:50 | 14:50 | direct | cabin bag | 153 | 6
+VO2226 | Sun 11 Oct | 13:50 | 14:50 | via Madrid | cabin bag | 151 | 7
+AR4935 | Fri 9 Oct | 13:45 | 14:45 | via Madrid | cabin bag | 160 | 2
+AR7071 | Fri 9 Oct | 14:20 | 15:20 | direct | cabin bag | 128 | 3
+VO6056 | Fri 9 Oct | 14:45 | 15:45 | direct | small bag only | 159 | 9
+AR1288 | Sun 11 Oct | 14:15 | 15:15 | via Madrid | cabin bag | 132 | 2
+TA1977 | Sat 10 Oct | 14:30 | 15:30 | via Madrid | 23 kg | 128 | 9
+AR6537 | Fri 9 Oct | 14:45 | 15:45 | direct | cabin bag | 166 | 6
+VO2163 | Sun 11 Oct | 14:20 | 15:20 | direct | cabin bag | 142 | 9
+IB5421 | Sat 10 Oct | 15:05 | 16:05 | direct | cabin bag | 128 | 1
+IB7544 | Fri 9 Oct | 15:45 | 16:45 | direct | cabin bag | 167 | 4
+AR4259 | Sun 11 Oct | 15:25 | 16:25 | direct | 23 kg | 136 | 9
+IB4589 | Fri 9 Oct | 15:30 | 16:30 | via Madrid | cabin bag | 114 | 6
+VO7037 | Sat 10 Oct | 15:45 | 16:45 | direct | cabin bag | 126 | 8
+VO4560 | Sun 11 Oct | 15:00 | 16:00 | via Madrid | 23 kg | 139 | 9
+IB7392 | Fri 9 Oct | 16:45 | 17:45 | direct | 23 kg | 118 | 6
+TA5344 | Sun 11 Oct | 16:00 | 17:00 | direct | small bag only | 149 | 3
+TA4708 | Sun 11 Oct | 16:10 | 17:10 | via Madrid | small bag only | 156 | 8
+VO4930 | Sat 10 Oct | 16:55 | 17:55 | via Madrid | cabin bag | 150 | 6
+TA1442 | Sat 10 Oct | 16:40 | 17:40 | via Madrid | cabin bag | 150 | 4
+TA9724 | Sun 11 Oct | 17:55 | 18:55 | direct | 23 kg | 117 | 5
+TA7951 | Sun 11 Oct | 17:05 | 18:05 | via Madrid | small bag only | 124 | 8
+IB4021 | Sat 10 Oct | 17:15 | 18:15 | direct | cabin bag | 131 | 8
+VO9811 | Sat 10 Oct | 17:35 | 18:35 | direct | cabin bag | 137 | 6
+IB3283 | Sun 11 Oct | 17:45 | 18:45 | direct | cabin bag | 160 | 7
+VO1061 | Sun 11 Oct | 17:10 | 18:10 | via Madrid | small bag only | 154 | 8
+TA8910 | Sun 11 Oct | 18:15 | 19:15 | direct | cabin bag | 166 | 6
+</fetched_page>

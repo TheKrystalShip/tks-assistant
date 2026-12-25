@@ -254,6 +254,7 @@ public sealed class ModelLendingTests
         await stream.NextAsync();
         world.Fx.Services.GetRequiredService<LocalHarness>().Cancel("kgsm", turn).Should().BeTrue();
         (await stream.ReadToEndAsync())[^1].Str("code").Should().Be("cancelled");
+        await Eventually.Holds(() => world.Lender.Reclaims == 1, "the card is asked for");
 
         await world.Lender.GiveBack();
 

@@ -106,7 +106,7 @@ public sealed class CompactionPolicyTests
         _requests.Single().Messages[1].Content.Should().NotContain("<conversation-checkpoint>")
             .And.Contain("You MUST summarize the conversation above into a structured summary")
             .And.Contain("## Objective").And.Contain("## Work State").And.Contain("## Relevant Records")
-            .And.Contain("Carry forward only user questions or requests that remain unanswered");
+            .And.Contain(ConversationCompactor.Template);
     }
 
     [Fact]

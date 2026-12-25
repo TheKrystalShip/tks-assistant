@@ -1,0 +1,73 @@
+# c02 Lisbon with the others
+@ 2026-08-21 21:05
+> we're going to Lisbon in October, five of us: me, Irene, Dani, Laura and Laura's brother Hugo. Thinking 9 to 12 October. what flights are there from Barcelona
+! webfetch {"url":"https://www.vols.example/bcn-lis?from=2026-10-09"} < flights.txt
+On Friday the 9th there are flights from early morning to late evening, about two hours each. The cheapest leave before 7:00 or after 21:00; the ones in the middle of the day cost roughly twice as much. Coming back on Monday the 12th is dear, because it is a public holiday.
+> Irene can't on the 9th, she works until 3 that day. And Monday the 12th prices are crazy. can we move to 16 to 19?
+Then nobody pays the holiday prices. Friday 16 October, after 18:00 so that Irene has time to get to the airport, and back on Monday the 19th.
+> booked! all five on the 18:55 on the 16th, back Monday 19th at 20:10. 94 euros each. reference is QX7TLM. Hugo paid, so we all owe him
+Then each of the other four owes Hugo 94 euros, 376 in all. The flight lands in Lisbon at 19:55 local time, since Portugal is an hour behind.
+> now where to sleep. Dani wants Bairro Alto
+! web_search {"query":"Lisbon where to stay group of five apartment Bairro Alto noise"}
+<search_results query="Lisbon where to stay group of five apartment Bairro Alto noise">
+1. Sleeping in Bairro Alto: lively until 3 - https://www.lisboanotes.example/bairro-alto - Bars close at 2 or 3, and the streets are narrow, so the sound carries up. Light sleepers do better in Estrela or Principe Real.
+2. Apartments for groups - https://www.lisboanotes.example/groups - A flat with three bedrooms in October costs from 160 to 260 euros a night in the centre.
+3. Lisbon's hills on foot - https://www.lisboanotes.example/hills - Graca and Alfama are steep; tram 28 is full by ten in the morning.
+</search_results>
+Bairro Alto is loud until 2 or 3 at night. Principe Real is ten minutes on foot from it and quiet. A flat with three bedrooms costs 160 to 260 euros a night in October.
+> Laura sleeps badly so no Bairro Alto. there's one in Graça for 171 a night and one in Estrela for 198. Hugo has a bad knee
+Graça is steep, and with Hugo's knee that counts every day. Estrela is flatter and tram 28 passes. Three nights are 594 euros there against 513 in Graça, so 16 euros more for each of you in all.
+> Estrela it is, because of the knee. The host is called Teresa Valadas, she wants a deposit of 150 in cash when we arrive
+Then have 150 euros in notes ready on the evening of the 16th, and ask her for a line in writing that says when she gives it back.
+> dinner on saturday, Irene is coeliac, and I mean really coeliac, not a fad. Dani doesn't eat fish
+So the place needs a real gluten-free kitchen and something other than fish. In Lisbon that rules out many of the small tascas, whose fryers are shared.
+> found one, Casa Moinho in Campo de Ourique, they say everything on the menu can be done without gluten. booked for 8 people at 21:00 because two friends of Irene's come and maybe Marc
+Eight at 21:00 on Saturday the 17th at Casa Moinho. That is you five, Irene's two friends, and Marc if he comes. Tell them Irene is coeliac again when you confirm, not only that somebody prefers it.
+> Marc isn't coming. so 7. and they moved us to 20:30
+Seven at 20:30, then.
+> do we want a day in Sintra? what are the trains
+! webfetch {"url":"https://www.comboios.example/rossio-sintra"} < sintra.txt
+Trains go from Rossio every 20 minutes or so and take 40 minutes. The palaces are up a hill, and the tourist bus from the station is slow by midday. Go before 9:00 or after 14:30.
+> Sunday 18th then, early train, and only the Pena palace, nothing else, Hugo's knee again. Tickets I have to buy online, I'll do that when I get paid at the end of the month
+Sunday the 18th, an early train, only the Pena palace. Buy the tickets with an hour on them, since the first entries sell out some days before. That is still to do.
+> also who has the spare key of Irene's flat, someone must feed the cat. she said her neighbour, Mr. Pons, but he is away that weekend so she'll ask her cousin Bea
+Then Bea feeds the cat, if she says yes. Mr. Pons is away.
+> Bea said yes. next: money. we make a common pot, 120 each at the start, Laura keeps it
+Six hundred euros in the pot, kept by Laura. That covers the deposit of 150 and the taxis if she has it in cash.
+> Irene's mum is worried about the airport, what's the way from the airport to Estrela at 8 in the evening
+! webfetch {"url":"https://www.lisboanotes.example/airport"} < airport.txt
+With five people and bags, one taxi for five or two cars: 15 to 25 euros for each car. The metro needs a change and a walk uphill at the end.
+> two taxis. Dani pays one and I pay the other, we take it out of the pot after
+Two taxis, paid by you and Dani and taken from the pot afterwards. Keep both receipts for Laura.
+> someone has to bring the first-aid stuff. Hugo needs his knee brace and Laura has an allergy to ibuprofen!!
+Then no ibuprofen for Laura, and note that many painkillers sold for colds contain it. Paracetamol is what to pack for everybody.
+> Irene brings it. she's a nurse. And fado? we want to hear fado one evening, where
+! webfetch {"url":"https://www.lisboanotes.example/fado"} < fado.txt
+The small houses in Alfama ask for a minimum spend of 20 to 40 euros a head and begin at about nine. The ones with dinner included run to 60 and more.
+> Friday we arrive late, Saturday is the dinner. so Sunday. the Tasca do Relógio has seats for 5 at 21:15, minimum 25 each. booked under Dani's name
+Fado on Sunday the 18th at 21:15, at the Tasca do Relógio, for five, booked in Dani's name, with a minimum of 25 euros each. You will have been to Sintra that morning, so rest in the afternoon.
+> Irene can't eat anything there probably. coeliac
+Ask them to set aside something sealed, or let her eat before and only drink there. The minimum can usually be drunk.
+> she'll eat before. Monday: the flight is at 20:10 and the flat has to be empty at 11
+Then you need somewhere for the bags from 11:00 until about 17:30. There are lockers near the big stations, and Teresa may keep them if you ask.
+> Teresa says she keeps them until 16:00 for free, after that no, she has other guests
+Until 16:00, then. From the flat to the airport is half an hour, so either go early or put the bags in lockers for the last two hours.
+> we'll go to the airport early, Hugo will be tired. Laura wants the tile museum on Monday
+It is closed on Mondays, as most museums there are.
+> ah! then saturday afternoon, tile museum. ok
+The tile museum on Saturday afternoon, then, between Belém in the morning and dinner at 20:30.
+> who sits where in the taxi etc no idea. last: Dani's passport expired, he has the ID card only
+Between Spain and Portugal the identity card is enough, as long as it is valid itself. Ask him to look at its date today.
+> valid until december 2026, ok!
+Then he is fine for October.
+@ 2026-09-02 22:10
+> what will the weather be like mid october, is there a table of the last years
+! webfetch {"url":"https://www.tempo.example/lisboa/october"} < weather.txt
+The middle of October there is mild: about 22 degrees by day and 15 at night, with rain on roughly one day in three. Take a light rain jacket and shoes that hold on wet cobbles.
+> and what to see on foot on Saturday morning, flat please
+! webfetch {"url":"https://www.lisboanotes.example/walks/flat"} < walks.txt
+The riverside is flat from Cais do Sodré to Praça do Comércio and on to the Fado museum, about 3 kilometres. Belém is flat too, and a tram or a train takes you there in a quarter of an hour.
+> Belém I think, for the tower and the cakes
+Go to Belém by train from Cais do Sodré before ten, see the tower from outside, then the monastery, whose queue is longest from eleven. The pastry shop has a second room at the back where the wait is shorter.
+> and should we rent bikes
+Along the river it is flat and there is a lane nearly all the way, so for Belém it makes sense. In the rest of the city the cobbles and tram rails make it unpleasant.

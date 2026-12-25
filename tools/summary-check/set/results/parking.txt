@@ -1,0 +1,58 @@
+<fetched_page url="https://www.ajuntament.example/tramits/zona-verda" title="The residents' zone">
+The residents' zone
+
+1. The holder is on the register of the town at an address inside the zone.
+2. The car is in the holder's name and pays its road tax in the town.
+3. No fine of the zone is unpaid.
+4. The card costs 36 euros a year and is asked for on the web or at the office. It takes ten days.
+5. One card a person, two a household.
+
+Streets
+Street | Zone | Places | Hours | Visitors | From
+Passeig del Alba north | B | 29 | all day | 2 h | September
+Passeig del Alba south | C | 27 | 9-20 | 1 h | July
+Plaça de Alba end | B | 26 | 9-14, 16-20 | none | September
+Passeig del Alba square | A | 65 | 9-14, 16-20 | none | September
+Carrer del Alba steps | D | 78 | all day | 2 h | July
+Plaça del Brisa north | B | 76 | 9-20 | 2 h | September
+Carrer de Brisa south | B | 63 | all day | 2 h | September
+Passeig del Brisa end | B | 75 | 9-20 | 2 h | September
+Plaça del Brisa square | D | 69 | 9-14, 16-20 | 1 h | July
+Carrer del Brisa steps | A | 12 | 9-20 | 2 h | July
+Carrer de Cala north | D | 71 | all day | none | now
+Carrer de Cala south | D | 44 | 9-20 | 1 h | September
+Carrer de Cala end | D | 75 | 9-14, 16-20 | 1 h | September
+Passeig del Cala square | C | 55 | all day | 2 h | September
+Plaça de Cala steps | B | 68 | all day | 1 h | July
+Plaça del Dama north | B | 18 | 9-20 | 1 h | now
+Plaça de Dama south | D | 41 | all day | none | September
+Passeig de Dama end | A | 68 | 9-14, 16-20 | 1 h | now
+Plaça del Dama square | A | 46 | 9-20 | none | now
+Carrer del Dama steps | D | 42 | 9-14, 16-20 | 2 h | July
+Passeig de Estel north | C | 10 | all day | none | July
+Carrer de Estel south | B | 54 | all day | 2 h | September
+Carrer del Estel end | B | 83 | 9-20 | 1 h | now
+Plaça del Estel square | A | 10 | 9-20 | 2 h | now
+Plaça de Estel steps | B | 41 | all day | 1 h | September
+Plaça del Faro north | C | 34 | 9-14, 16-20 | none | now
+Passeig del Faro south | D | 17 | 9-20 | none | now
+Carrer de Faro end | B | 70 | 9-14, 16-20 | 2 h | now
+Carrer del Faro square | C | 27 | 9-14, 16-20 | 1 h | now
+Carrer de Faro steps | A | 32 | all day | 1 h | July
+Passeig de Gavina north | B | 13 | 9-14, 16-20 | none | September
+Plaça de Gavina south | A | 52 | all day | none | September
+Passeig de Gavina end | D | 65 | all day | 2 h | July
+Plaça de Gavina square | C | 55 | 9-20 | 2 h | September
+Plaça de Gavina steps | D | 83 | all day | 1 h | July
+Plaça del Horta north | C | 41 | all day | 1 h | now
+Passeig del Horta south | D | 67 | 9-14, 16-20 | none | September
+Plaça del Horta end | B | 32 | all day | none | now
+Plaça de Horta square | A | 66 | all day | 1 h | July
+Plaça del Horta steps | C | 50 | all day | 1 h | September
+Carrer de Illa north | A | 50 | 9-14, 16-20 | none | September
+Plaça del Illa south | A | 30 | 9-14, 16-20 | none | now
+Plaça del Illa end | B | 88 | all day | 1 h | July
+Passeig del Illa square | D | 35 | 9-20 | 1 h | July
+Plaça de Illa steps | C | 64 | 9-20 | 1 h | now
+Plaça del Jonc north | A | 14 | 9-14, 16-20 | 1 h | September
+</fetched_page>

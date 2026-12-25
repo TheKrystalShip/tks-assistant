@@ -1,0 +1,66 @@
+# n06 The under-twelves
+@ 2026-02-23 21:30
+> I took over the girls' under twelve handball team, the old coach moved to Kiel. 13 girls, wed and fri at 17:00. I played myself but I never coached kids
+Keep the first month simple: the same start, the same end, a ball for everybody, short lines. And write down who came and who played how long. That saves you most of the talks with parents.
+> he left me this
+! read {"path":"/conversation/attachments/attendance.txt"} < attendance.txt
+Nele, Jule and Frieda hardly miss a day. Ida and Tomke only ever come on Fridays, so whatever everybody has to hear belongs there.
+> what are the rules at that age now? it's 25 years ago for me
+! webfetch {"url":"https://www.handballnord.example/jugend/e"} < rules.txt
+Two halves of 20 minutes, six and a goalkeeper, a ball of size 0. The defence is girl against girl from the middle line on; a zone is not allowed. And everybody on the sheet has to play.
+> nobody wants to be in goal. on friday Frieda cried
+Then nobody is the goalkeeper: every girl does one half, in the order of the list, and no girl twice before all have had it.
+> works!! the list hangs on the door, they tick it off themselves. another thing: Nele is allergic to nuts. the pen is in a red pouch in her sports bag. and Lotte is blind without her glasses
+Two grown-ups should have used a practice pen once. For Lotte there are straps that hold the glasses; the club may pay.
+> practised it with Henning, that's Nele's dad. now: there's a tournament at whitsun, in Kolding, friday to monday, 45 euros a girl. they sleep in a school on the floor. too early for them?
+Not for eleven year olds who know each other. You want three grown-ups, one of them a woman who sleeps in the same room.
+> parents' evening was all for it. Wiebke comes along, Tomke's mum, she's a nurse. and Henning
+Then the three of you should meet once before: who sleeps where, who has the money, who has the papers.
+> how do we get there, train or vans
+! webfetch {"url":"https://www.gruppenfahrt.example/flensburg/busse"} < vans.txt
+Two vans with nine seats hold you all, with two seats over for the bags. The cheapest there that may go abroad is 78 a day each, so 624 for the four days. Boosters are lent for nothing if you ask when you book.
+> the train is cheaper, but 13 girls, all the bags and the balls and a change in Padborg with six minutes? no thanks. vans
+Vans, then. Ask for the boosters now: most of the girls are under 150 cm.
+> booked at Fördevan. FV-30962. I fetch them on the thursday evening. Henning drives the second one
+FV-30962. Take a picture of both vans from all sides before you drive off, and of the clock with the kilometres.
+> the girls voted for a captain today. Mila, by a mile
+Give her three jobs, or it is only a word: the toss, the list on the door, and going to whoever is new.
+> shirts. Petersen, the bakery, gives us 400 if their name is on the front
+That covers a set. Get it in one line in writing: how much, by when, how large the name is.
+> Petersen has pulled out, they're closing a shop. now it's Lorenzen, the driving school. 350, and they want the back
+350 and the back, then. Ask for the logo as a file and not as a photo of their car.
+> white letters on dark blue. 16 shirts at 23.50
+376, so 26 are missing. Take them from the team's cash box, or leave out the names on the sleeves.
+> on training. I split them on wednesday, the good ones and the beginners. two of them cried and on friday Ida stayed at home
+At that age they hear only "not good enough". Mix them again, and give the strong ones a job: whoever throws well passes with somebody who does not yet.
+> did that, they love it. but bad news: Mila moves to Hamburg at the end of march
+Let her hand over herself, with a small present from the others. And twelve girls is still enough for a match, with five to swap.
+> second vote: Jule is captain now. Mila gave her the armband, everybody howled, me too
+Jule. Then tell the tournament that you come with twelve; ask whether they give back the 45.
+> they do, until the 10th of april. now Lotte's mother, Mrs. Dietz, writes me a whole page. Lotte plays too little
+Answer with the rule and not with Lotte: how long everybody plays at least, and that you write it down. Then she has nothing to argue with.
+> 10 minutes at least for every girl in every match, I told all the parents. Wiebke keeps the sheet
+Good. Show the sheet to whoever asks, but only the line of their own girl.
+> 19:4 on saturday. against us. they throw from the middle of the field and hope
+One rule for two weeks: nobody throws before she is at the dotted line. Count passes instead of goals: ten in a row is a point.
+> papers for Denmark. what do they need
+An identity card or a passport each, the insurance card, and a page signed by the parents that says the girl may go abroad with you, with your name and the days. Where the parents live apart, both sign.
+> got nine. missing are Ida, Frieda and Tomke
+Three to go, then. Ring them, do not write: slips get lost in sports bags. Set the 8th of May as the last day.
+> fridays the hall is closed for three weeks from the 10th of april, they do the floor. we can go to the Goethe school, 16:30
+Write it on the door and tell each family. Going there once together with the girls saves you ten calls.
+> there's a girl, Finja, 17, used to play here, she wants to help on wednesdays
+Take her. Give her one group and one exercise at first, always the same, and ask the club whether they pay for her course.
+> she's great with them. what do they eat in Kolding? two are vegetarian now, since last week
+Breakfast is usually part of the fee. For the evenings ask the organisers for a list of what is cooked, with what is in it: for Nele that matters more than for the other two.
+@ 2026-05-03 19:45
+> the plan has come. when do we play
+! read {"path":"/conversation/attachments/matchplan.txt"} < matchplan.txt
+Four times in the group. Saturday at 10:30 in hall B against Esbjerg Syd and at 14:30 in hall A against Aabenraa. Sunday at 9:00 in hall A against Odder and at 13:00 in hall B against Horsens. Be there twenty minutes before.
+> what do I do in the last two trainings
+! webfetch {"url":"https://www.kinderhandball.example/uebungen"} < drills.txt
+Nothing new, says that page, and it is right. "Pass and follow", "three against two" and "wing to wing", each a little faster than last week, then a game. In the very last one stop a little early, while they still want more.
+> what does each of them bring for sleeping
+A mat, a sleeping bag, a small pillow, and something warm for the feet, because school floors are cold. One torch for the whole room and no telephones after nine.
+> and if one of them wants to go home at night
+Sit with her in the corridor, with a light on and a cup of something warm, and wait a quarter of an hour before you ring anybody. Most of them are asleep by then. Tell the parents beforehand that you do it like this.

@@ -1,0 +1,71 @@
+# h02 The building's president
+@ 2026-10-20 20:10
+> since monday I'm the president of our building. it's by turns and it was mine, god help me. 14 flats and a shop, five floors
+It is mostly calling people and keeping papers. Who looks after the accounts?
+> an administrator, Neus Farrés. she only answers in the mornings
+Then collect your questions and send them to her early in one message.
+> first problem: the lift stops between floors. the company is Elevadors Roura, contract 30-7715
+Ask them for the reports of the last visits, and have them put a notice on it while it is not safe. Has anybody been stuck?
+> Mrs. Oller from 3-1, twenty minutes. they say the door motor must be changed, 4,860 plus VAT
+With VAT that is 5,880.60 euros. For such a sum get a second offer before the owners vote.
+> I have the second one. I send you both
+! read {"path":"/conversation/attachments/lift-offers.txt"} < lift.txt
+Ascensors Vila asks 3,950 with VAT, but their offer holds only together with a maintenance contract of five years. Roura's stands alone.
+> no. five years tied to somebody we don't know, I don't want that
+Then use it as an argument: tell Roura what the other asks, and see whether they come down.
+> they did! 4,200 with VAT in it, and two years of guarantee
+A good result: 4,200 all in, 1,680 less than at first. Have them send it in writing before the meeting.
+> meeting is on 12 november in the entrance hall, first call 19:00 and second 19:30
+The call has to reach every owner some days before, with the points to be voted. Put the lift first.
+> can flat 4-2 vote? he owes three quarters
+! webfetch {"url":"https://www.comunitats.example/llei/juntes"} < law.txt
+He may come and speak, but whoever owes payments when the meeting begins does not vote, unless he pays or disputes the debt in court before it.
+> it's 612 euros. poor man, Mr. Bassols, he lost his job. in the paper that hangs in the hall I don't want him to appear
+Understood: nothing about him or the debt on the paper in the hall. The owners get it in the call that is sent to them, as the law asks.
+> he offers 50 a month
+That clears it in a little over a year. Have Neus write it down as an agreement, so that nobody asks again each quarter.
+> next: Mrs. Oller wants solar panels on the roof. 18 panels, 23,000, and there's some subsidy
+Ask what the subsidy covers and until when. On a shared roof the owners have to agree, and it matters how old the roof is.
+> that's it, the roof has to be repaired first. so not this year, I told her
+Sensible: panels on a roof that will be opened again are paid for twice. Put it on the list for after the repair.
+> and there's a leak in 5-1. Mr. Kadri the roofer came and changed six tiles
+Then wait for the next rain, and have 5-1 take a picture of the stain with the date.
+> it rained and it still leaks
+Then it was not the tiles, or not only. Have him look at the gutter and at the joint with the chimney: water often comes in a metre away from the stain.
+> it was the gutter! full of leaves and a tennis ball. dry since then. 145 euros, with receipt
+Good. Have the gutters cleaned each November, and it will not come back.
+> the cleaning. 3-2 says a company is cheaper than Fatima. she takes 380 a month for two days a week
+! webfetch {"url":"https://www.netejes.example/comunitats/preus"} < cleaning.txt
+For a building of your size they ask between 290 and 450 a month, products included. So she is in the middle.
+> we stay with Fatima. she has the keys of three old people here and looks in on them, no company does that
+That is worth more than the difference. Tell 3-2 just that at the meeting.
+> how much is the lift for each flat? the shop says it doesn't pay
+! read {"path":"/conversation/attachments/bylaws.txt"} < bylaws.txt
+The bylaws leave the shop out of the costs of the lift. So 4,200 among 14 flats: 300 euros each.
+> in four payments, from january. better for everybody
+Four payments of 75 euros from January to April. Put it to the vote together with the offer.
+> the hall is freezing. we move the meeting to the library, the 19th, same time
+The 19th of November in the library, at 19:00 and 19:30. Send the call again with the new day and place, since the first one does not count any more.
+> sent. there's a bicycle on the stairs every day, it's Laia's from 2-2
+The stairs have to be free in a fire. Is there a room where it could go?
+> the room under the stairs, I gave her a key. solved. and the light goes out too fast, Mrs. Oller is afraid of falling
+Set the timer from 90 seconds to three minutes; the electrician does it in a moment. Lamps that sense somebody are the next step.
+> 28 euros each and we need 11
+That is 308 euros. Small enough for you to decide with Neus, large enough to mention it.
+> the insurance of the building ends 31 january, it's with Montseny
+Then ask for two other offers in December; most want notice a month before it ends.
+> somebody told me the owners already approved the roof in 2019. I have to ask Neus if she has the minutes of that meeting. remind me, I didn't do it yet
+Still to ask Neus: the minutes of 2019 with the vote on the roof. If it was approved then, you may only need the new price.
+> write me a note for whoever leaves rubbish bags in the hall, polite
+"Dear neighbours, the bags wait better in the container than in the hall: there they smell to all of us. Thank you." Hang it at eye level by the door.
+@ 2026-11-15 20:30
+> the intercom is old too. what is there now?
+! webfetch {"url":"https://www.porters.example/sistemes"} < intercoms.txt
+The simplest use the two wires you already have and only change the panel and the telephones. Those with video cost about twice as much, and those that ring a mobile need a line that somebody pays for.
+> and the front door doesn't close alone any more, which closer do I need
+! webfetch {"url":"https://www.ferreteria.example/tancaportes"} < closers.txt
+It goes by the width and weight of the door: for a metre and some 60 kilos take strength 4. One whose speed can be set at the end does not slam at night.
+> how do people do this for years
+They answer slowly and write everything down. And they are glad when the year is over.
+> 11 months to go haha
+Then hang a calendar beside the letter boxes.

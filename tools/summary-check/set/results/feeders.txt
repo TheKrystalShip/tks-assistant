@@ -1,0 +1,157 @@
+<fetched_page url="https://www.ocellsijardi.example/feeders" title="Feeders">
+Feeders for the garden and the window
+Euros with VAT.
+
+Feeder | For | Holds g | Tray | Squirrel guard | Price
+Finestra Plus | window | 350 | comes out | no | 31.00
+Vela 55 | branch | 1200 | fixed | yes | 73.00
+Xaloc 15 | pole | 1650 | none | yes | 51.50
+Cala 17 | branch | 600 | comes out | no | 77.50
+Gavina 31 | pole | 850 | none | no | 63.00
+Cala 28 | wall | 1050 | comes out | yes | 88.90
+Lluna 43 | pole | 1350 | fixed | yes | 63.00
+Neu 48 | wall | 100 | fixed | yes | 77.00
+Marina 51 | window | 1250 | none | no | 14.50
+Vela 53 | branch | 200 | fixed | yes | 44.00
+Estel 26 | pole | 1600 | comes out | no | 74.50
+Faro 45 | window | 350 | comes out | yes | 36.90
+Pinya 54 | window | 1550 | none | yes | 25.00
+Taronja 29 | branch | 350 | comes out | no | 52.50
+Cala 4 | pole | 1550 | comes out | yes | 44.90
+Lluna 6 | pole | 550 | fixed | no | 35.50
+Dama 34 | pole | 850 | comes out | no | 31.00
+Alba 41 | wall | 1550 | none | yes | 52.00
+Illa 31 | branch | 1100 | fixed | yes | 26.50
+Marina 44 | pole | 1350 | fixed | yes | 37.90
+Cala 14 | branch | 450 | comes out | no | 24.50
+Alba 29 | branch | 1250 | none | yes | 25.50
+Taronja 36 | pole | 1050 | none | no | 41.00
+Onada 14 | wall | 1050 | comes out | yes | 15.90
+Lluna 48 | wall | 1500 | none | yes | 43.90
+Gavina 3 | wall | 250 | comes out | no | 66.90
+Illa 50 | branch | 1650 | none | yes | 13.90
+Illa 39 | window | 350 | none | no | 35.90
+Cala 10 | wall | 1400 | comes out | no | 9.00
+Marina 14 | window | 800 | none | yes | 24.00
+Vela 51 | branch | 1500 | comes out | yes | 33.90
+Sorra 57 | branch | 400 | none | yes | 51.90
+Estel 37 | wall | 500 | comes out | yes | 14.50
+Xaloc 37 | window | 950 | fixed | yes | 17.00
+Jonc 44 | window | 400 | fixed | no | 29.00
+Neu 42 | wall | 550 | none | no | 13.00
+Jonc 25 | branch | 1600 | comes out | yes | 61.00
+Xaloc 11 | wall | 1500 | fixed | yes | 44.00
+Gavina 22 | window | 800 | fixed | no | 16.50
+Estel 17 | pole | 1550 | none | no | 16.50
+Jonc 6 | branch | 150 | fixed | no | 14.50
+Brisa 23 | window | 800 | comes out | no | 22.50
+Neu 54 | window | 650 | fixed | no | 31.50
+Gavina 44 | pole | 1350 | comes out | yes | 75.90
+Roca 20 | branch | 1400 | none | yes | 15.90
+Dama 46 | window | 1650 | fixed | no | 37.90
+Jonc 9 | pole | 1600 | comes out | yes | 65.90
+Cala 25 | window | 1600 | comes out | yes | 43.50
+Marina 54 | wall | 600 | comes out | yes | 77.90
+Onada 48 | wall | 650 | none | yes | 56.90
+Vela 7 | window | 600 | fixed | yes | 22.90
+Jonc 34 | branch | 350 | comes out | yes | 15.90
+Gavina 53 | wall | 450 | none | yes | 70.50
+Jonc 12 | branch | 650 | comes out | no | 63.50
+Brisa 11 | pole | 300 | none | no | 31.90
+Alba 1 | pole | 200 | comes out | no | 38.90
+Faro 47 | wall | 850 | none | yes | 50.00
+Vela 22 | pole | 1300 | fixed | yes | 82.50
+Jonc 19 | wall | 600 | none | yes | 10.50
+Dama 34 | wall | 650 | fixed | yes | 66.50
+Vela 14 | branch | 400 | comes out | no | 59.00
+Jonc 12 | branch | 1700 | none | no | 16.90
+Xaloc 23 | window | 650 | comes out | no | 14.00
+Brisa 25 | pole | 1700 | comes out | no | 28.00
+Marina 12 | window | 1650 | fixed | yes | 33.50
+Lluna 5 | wall | 1500 | fixed | yes | 53.50
+Brisa 52 | window | 1250 | fixed | no | 18.00
+Cala 51 | wall | 1300 | fixed | yes | 44.00
+Faro 54 | branch | 500 | none | no | 43.90
+Dama 57 | branch | 1200 | none | yes | 32.90
+Onada 43 | pole | 1000 | fixed | no | 27.50
+Sorra 34 | branch | 1450 | comes out | yes | 48.50
+Gavina 16 | pole | 600 | comes out | no | 19.50
+Taronja 18 | branch | 1200 | comes out | yes | 39.90
+Brisa 34 | window | 1000 | none | no | 19.50
+Lluna 49 | window | 1350 | fixed | no | 35.90
+Onada 5 | window | 900 | fixed | no | 18.50
+Gavina 10 | window | 800 | fixed | yes | 21.00
+Sorra 51 | branch | 1750 | none | no | 33.90
+Neu 53 | wall | 300 | comes out | no | 51.90
+Faro 6 | branch | 950 | comes out | yes | 53.90
+Brisa 26 | window | 600 | fixed | yes | 27.00
+Gavina 31 | window | 1300 | comes out | no | 25.50
+Sorra 40 | pole | 1700 | comes out | yes | 74.00
+Onada 10 | wall | 600 | none | no | 76.90
+Taronja 30 | window | 650 | comes out | no | 25.00
+Horta 4 | window | 500 | fixed | yes | 35.00
+Roca 6 | window | 250 | none | yes | 29.50
+Taronja 29 | window | 1250 | comes out | yes | 34.50
+Faro 4 | wall | 650 | fixed | yes | 10.00
+Dama 46 | window | 300 | comes out | no | 32.90
+Brisa 41 | window | 500 | none | yes | 45.50
+Illa 50 | window | 1650 | fixed | yes | 35.50
+Vela 39 | branch | 1100 | none | yes | 32.90
+Pinya 28 | pole | 200 | none | yes | 34.00
+Faro 29 | wall | 1100 | none | no | 23.50
+Illa 23 | pole | 900 | fixed | yes | 61.50
+Gavina 39 | pole | 150 | none | yes | 49.00
+Dama 27 | wall | 650 | none | no | 41.00
+Sorra 3 | window | 1250 | comes out | no | 20.50
+Faro 30 | window | 950 | comes out | no | 32.90
+Cala 36 | window | 1000 | none | yes | 14.00
+Roca 6 | branch | 150 | fixed | no | 42.90
+Roca 5 | branch | 1650 | fixed | no | 28.00
+Illa 35 | wall | 1150 | none | yes | 61.50
+Dama 16 | pole | 1300 | none | no | 21.00
+Illa 28 | wall | 1100 | fixed | no | 31.50
+Estel 46 | window | 1050 | comes out | no | 44.50
+Jonc 57 | window | 200 | fixed | yes | 28.50
+Lluna 40 | branch | 1550 | fixed | no | 50.50
+Marina 46 | wall | 250 | none | no | 77.90
+Neu 44 | branch | 1450 | fixed | no | 30.90
+Sorra 42 | wall | 1650 | fixed | no | 74.90
+Sorra 26 | window | 450 | comes out | yes | 20.00
+Roca 15 | pole | 700 | comes out | yes | 37.00
+Horta 41 | pole | 1650 | fixed | no | 65.00
+Marina 3 | branch | 200 | fixed | yes | 17.50
+Roca 26 | branch | 1750 | comes out | yes | 87.00
+Dama 45 | branch | 1050 | none | yes | 46.50
+Horta 12 | window | 1400 | comes out | no | 23.50
+Pinya 57 | pole | 1100 | fixed | yes | 44.50
+Illa 41 | wall | 1750 | fixed | yes | 77.50
+Gavina 27 | window | 1400 | none | yes | 42.00
+Alba 59 | pole | 1500 | fixed | no | 37.50
+Alba 19 | branch | 150 | none | no | 34.00
+Roca 39 | branch | 1700 | none | yes | 46.90
+Marina 31 | branch | 600 | comes out | yes | 15.50
+Brisa 33 | pole | 1100 | fixed | yes | 21.00
+Marina 41 | branch | 800 | none | yes | 61.50
+Alba 44 | window | 1600 | comes out | no | 36.90
+Neu 52 | wall | 1500 | comes out | no | 66.90
+Dama 7 | branch | 1500 | none | no | 14.00
+Xaloc 21 | window | 1500 | fixed | no | 20.90
+Brisa 2 | window | 500 | fixed | no | 18.00
+Cala 46 | window | 1200 | comes out | no | 20.00
+Lluna 36 | pole | 1400 | comes out | yes | 39.00
+Sorra 46 | window | 1700 | none | yes | 41.90
+Alba 35 | branch | 1000 | fixed | no | 22.90
+Horta 44 | window | 1350 | fixed | yes | 36.50
+Horta 9 | branch | 350 | none | no | 10.90
+Neu 43 | window | 900 | comes out | no | 19.50
+Lluna 23 | wall | 900 | none | no | 74.50
+Marina 41 | wall | 250 | fixed | yes | 64.00
+Horta 1 | pole | 1000 | fixed | yes | 53.00
+Neu 35 | window | 1100 | fixed | yes | 36.90
+Taronja 28 | branch | 1100 | fixed | yes | 47.90
+Jonc 30 | branch | 450 | fixed | no | 78.50
+Jonc 36 | pole | 550 | fixed | yes | 70.00
+Cala 34 | window | 150 | comes out | no | 36.00
+Marina 50 | window | 650 | comes out | yes | 39.90
+Gavina 29 | branch | 400 | none | yes | 41.50
+</fetched_page>

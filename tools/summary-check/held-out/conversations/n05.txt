@@ -1,0 +1,71 @@
+# n05 Mugs by post
+@ 2026-08-24 21:50
+> I make mugs and bowls at home in Caldas and sell them at fairs. want to sell online before christmas. I have a job 4 days a week so keep it simple
+In this order, then: where to sell, what a piece costs you, how it travels without breaking, and the papers. Photographs last. How many pieces do you sell a month?
+> 40 or so, 24 euros on average. what do the platforms take
+! webfetch {"url":"https://www.maosaobra.example/plataformas"} < platforms.txt
+At 40 pieces and 24 euros you turn over 960 a month. Of that the marketplace Feira Nova takes about 70. A shop of your own at Lojinha costs about 47, but nobody comes by there unless you bring them.
+> Feira Nova to begin with. my own shop when I get to 100 pieces a month, not before
+Good. Keep a list of who bought what from the first day: those are the people you bring along later.
+> name. Barro e Sal is gone on there. Casa do Forno?
+Look in the register of trademarks as well, not only on the platform. A name that is free there can still belong to somebody.
+> it does, a restaurant in Braga. ok: Forno Sete. my garage is number seven
+Short, easy to spell, and it has a story. Take the web address now, even if the shop comes later.
+> what do I ask for a mug? clay 1.10, glaze 0.60, the kiln 0.90 and 35 minutes of me
+2.60 for the material and the firing. At 15 euros an hour your time is 8.75, the platform takes about 2, and one in ten breaks or fails. At 24 there is room, but little for a wholesale price later.
+> 26 the mug and 32 the bowl. my mother says nobody pays that
+It is easier to go down in January than up in November.
+> couriers
+! webfetch {"url":"https://www.comparaenvios.example/pequenos"} < couriers.txt
+Up to 2 kg inside Portugal the cheapest is Rola at 4.35, but you queue at a counter, and they pay nothing for ceramics that break. Andorinha takes 5.90, collects at home and pays up to 100 euros.
+> Andorinha. I can't run to a counter every day
+Then put the 5.90 beside the price, not inside it: whoever buys three mugs pays it once.
+> did the stairs test. a parcel down 14 steps. with old newspaper crumpled up 2 handles out of 3 broke. bubble wrap none, but I can't stand all that plastic
+Look for shells of moulded pulp, like an egg box in the shape of a cup. They hold the cup in the air, so that nothing touches the handle.
+> found some! Polpa Norte in Aveiro, 0.68 each if I take 200. threw it five times, nothing
+136 euros for 200, then. Keep the drop as your test: one parcel down the stairs for each new kind of box.
+> somebody at the fair asked if my glazes are safe for food. had three of them tested, the lab's paper came
+! read {"path":"/conversation/attachments/lab.txt"} < lab.txt
+Blue and green are under the limits on all pieces. The red gives off 0.47 mg of cadmium a litre, and the paper names 0.3 as the limit for cups and bowls.
+> damn, my nicest one. red only on vases then
+Write "for decoration only" under those, and say it in the text as well. A vase like that gets a tea bag in it sooner than you think.
+> and the new white one isn't tested yet. 85 euros and three pieces, I'll send them when there's money
+Still open, then: the white glaze. Until the paper is there, no white cup goes to anybody.
+> a friend in Berlin says for Germany I must register my boxes?!
+! webfetch {"url":"https://www.versandhilfe.example/verpackung"} < packaging.txt
+That page says so: whoever sends parcels to private people there enters the packaging register, takes a contract with a recycling system and reports every year, from the first parcel on.
+> for three parcels a year? no Germany then. Portugal and Spain, that's it
+Then set exactly those two in the shop, or somebody orders from Hamburg and you have to refuse.
+> Dona Lurdes (my accountant) says I'm under the VAT limit but every sale needs an invoice out of a certified program
+Ask her which one her office uses: if it is the same, she can fetch the invoices herself at the end of the month.
+> a café in Coimbra wants 60 cups!!! Café Largo. what price for that many
+Shops usually pay between half and two thirds of the price on the street. Ask 16, and do not go under 14.
+> 15, and they pay half before I start
+900, then, and 450 now. Put in writing what happens if two of the cups arrive broken.
+> the 450 is here. they want them on the 20th of november
+Count back: glazed by the 10th, thrown by the end of October. Make eight more than you need.
+> the café again. 48 cups, not 60, the place is smaller than they thought. and the 27th is enough
+48 at 15 is 720. With the 450 they have paid, 270 are left, on delivery on 27 November.
+> the kiln. everything on the lowest shelf comes out too hot, six cups are stuck to it for good
+Put a cone on each shelf for two firings, and you will see by how much. Until then only raw pieces down there.
+> photos. on a white sheet it looks like a hospital. grey felt, light from the window on the left, that's how I want all of them
+Then mark the place of the felt and of the camera with tape on the table. In three months the pictures still match.
+> my niece Matilde packs on saturdays, 8 euros an hour. she's 17
+Ask Dona Lurdes what paper a seventeen year old needs, before the first Saturday. And let Matilde do the stairs test: she will enjoy it.
+> last thing. when do I stop taking orders. I want a christmas too
+Count back from what the courier promises, and take off a week for the kiln. The second Friday of December is a good day for it.
+> friday the 11th of december then. basta
+11 December. Write it on the shop's first page from the middle of November on.
+> and under every piece I press a 7 in a circle. my own stamp!
+Good: small, near the foot, before it is dry. Show it in one of the photographs.
+@ 2026-10-18 20:40
+> first weeks online are ok but I throw away too many pieces. this is my log
+! read {"path":"/conversation/attachments/kilnlog.txt"} < kilnlog.txt
+It is one shelf. At the bottom the peak is about twenty degrees above the others, and nearly all the seconds come from there. Leave the bottom shelf empty, or put it 5 cm higher and see.
+> and 20 degrees do that?
+Yes. The glaze is made for 1,230, and at 1,250 it gets thin and runs. A hold of 10 minutes there instead of 20 would help as well.
+> when must a parcel leave to be there on the 24th
+! webfetch {"url":"https://www.comparaenvios.example/natal-2026"} < lastdays.txt
+Inside mainland Portugal the firms name a day between the 18th and the 20th, for the islands the middle of the month. The page says itself that nobody pays when it comes late. Take off two days from whatever stands there.
+> write me two lines for the blue mug. not that poetic stuff
+"Thrown by hand, holds 30 cl, fits under most coffee machines. Goes in the dishwasher; the blue comes out a little different each time."

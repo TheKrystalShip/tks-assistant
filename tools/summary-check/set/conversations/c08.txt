@@ -1,0 +1,76 @@
+# c08 Looking for work
+@ 2026-09-01 10:20
+> I want to change jobs. I'm a lab technician at a printing ink maker, 9 years. Three offers I liked, can you help me compare them. This is the job board's list
+! webfetch {"url":"https://www.feina-lab.example/girona?role=technician"} < jobs.txt
+Tell me which three, and what counts for you: pay, the way there, hours, or what you would learn.
+> 1) Colorants Ter in Salt, quality control, 29,500. 2) Biolàctia in Vic, microbiology, 32,000 but shifts. 3) the university, technician for a research group, 27,800, contract for 2 years only
+The university pays least and ends after two years; Biolàctia pays most and has shifts and the longest way; Colorants Ter is nearest and closest to what you do now. If you want to learn something new, the last two do that.
+> what counts: my knees... no jokes: being home by 5 on wednesdays, that's when I have the choir. and at least 29,000
+Then the university falls out on pay, and Biolàctia only fits if the shifts leave Wednesdays free. Ask that before the interview, not after.
+> Biolàctia says shifts are weekly, mornings one week, afternoons the other. So every second wednesday no choir. That kills it
+Then Colorants Ter is what is left of the three, unless the university can move on pay.
+> the university wrote: 27,800 is fixed by the pay table but there is a supplement of 1,900 for the hazardous materials license, which I HAVE
+That makes 29,700 a year, over your 29,000. So the university is back in, with the two years as its weak side.
+> apply to both then. For Colorants the contact is Montse Gifre, for the uni Dr. Adrià Comas
+Two applications: Montse Gifre at Colorants Ter, and Dr. Adrià Comas at the university. Do you want one letter each?
+> yes, short. for the uni say I ran the viscosity bench and trained 3 people. For Colorants the same and that I introduced the new batch sheets that cut complaints from 14 a year to 5
+Dear Ms. Gifre, for nine years I have run the viscosity bench of an ink maker, trained three people on it, and brought in batch sheets that took complaints from 14 a year to 5. I would like to bring that to Colorants Ter. Dear Dr. Comas, for nine years I have run a viscosity bench and trained three people on it, and I hold the licence for hazardous materials. I would like to work with your group. Both can go as they are, with your name and number.
+> sent. my cv is old, look at it?
+! read {"path":"/conversation/attachments/cv.txt"} < cv.txt
+Three changes: put the last nine years first and the school last, replace the list of duties with what came of them, and take out the line about the fax. One page is enough.
+> interview at Colorants on the 17th of September at 8:30!! with Montse and the head of production, a Mr. Lluís Sabater
+Thursday 17 September at 8:30, with Montse Gifre and Lluís Sabater. For production, bring the batch sheets: that is his side.
+> what do I say when they ask how much I want
+Name a figure first and give a reason: 31,500, since you bring the sheets and need no training at the bench. That leaves room to meet at 30,500.
+> no I don't dare 31,500. 30,800
+30,800, then. Say it once and wait; do not explain it further.
+> how was it: good. they asked why I leave. I said the truth, that my boss retires and they won't replace him
+That is a good answer: it blames nobody.
+> THE UNI ALSO. interview on the 24th, 12:00, room 2.14 in the Montilivi campus
+Thursday 24 September at 12:00, room 2.14, Montilivi.
+> Colorants offers 30,200, start on 2 November, reply by the 30th of September
+30,200 is over what the advert said and under your 30,800. You hear from the university before the 30th if you ask them on the 24th when they decide.
+> uni decides on the 5th of october. too late?
+Ask Montse Gifre for a week more, until 7 October. People ask for that, and it is seldom refused.
+> she gave me until the 6th. I need to give notice here, how long, contract says 15 days, but the collective agreement a month?
+The agreement can ask for longer than the contract. Look at its chapter on leaving. If it is a month, giving notice by 2 October lets you start on 2 November.
+> I'll ask Pilar in personnel tomorrow, without saying why. to be checked
+Still to check with Pilar: 15 days or a month.
+> let me check something else meanwhile, the pension plan at my work, 4,100 euros in it. do I lose it if I leave
+! read {"path":"/conversation/attachments/pension.txt"} < pension.txt
+No. The rules you sent say that what is paid in stays yours after two years of service. You can leave it there, where it goes on being invested, or move it to another plan without tax.
+> leave it there. My colleague Fàtima says you can also ask for the holidays not taken: I have 9 days left
+Nine days not taken are paid out with your last wages if you do not take them before you go. Or take them at the end, and work nine days less.
+> take them! then my last day in the lab is earlier. If last day is friday 30th october, when do I stop
+Nine working days back from Friday 30 October, with the 12th a holiday but outside of them: the days off run from Tuesday 20 to Friday 30 October. Your last day in the lab is Monday the 19th.
+> so I tell them last day of work the 19th. who gets my bench? I'd like it to be Fàtima
+Say so when you give notice, and offer to write down the things only you know. That is what a manager is glad to hear.
+> list of what only I know: the old rheometer needs 20 min warm up, supplier for the standards is Quimivall (ask for Sergi), the drying oven reads 4 degrees too high
+Three lines worth writing down: the rheometer warms up for 20 minutes; the standards come from Quimivall, ask for Sergi; the drying oven shows 4 degrees too much.
+> what about my references, who do I name. my boss Mr. Tarrés says yes, he retires in december
+Mr. Tarrés, with his private number, since the office one stops being his in December. A second one from outside helps: a customer or a supplier.
+> then Sergi. haha. ok. And courses: Colorants pays one a year. which would be good for me, list
+! webfetch {"url":"https://www.formacio-lab.example/cursos"} < courses.txt
+For quality control the one on statistical process control is the one a head of production notices. The one on audits of ISO 9001 opens the way to leading a team later.
+> the statistics one. 40 hours, online, february. 380 euros. I'll ask Montse to put it in writing before I sign
+Good: the course, 380 euros, February, in the letter of the offer. What is not in it is a promise somebody else may not know of.
+> also in writing: wednesdays out at 16:30. with that I'm at the choir at 5
+Two things for the letter, then: the course and leaving at 16:30 on Wednesdays.
+> and the trial period? they say 6 months!! normal?
+! webfetch {"url":"https://www.convenis.example/quimica/periode-prova"} < trial.txt
+For a technician the agreement for the chemical industry allows up to six months for those with a degree and fewer for the other groups. Ask in which group they put you: it decides both that and your minimum pay.
+> group 5 it says in the offer. table says 3 months for that!
+Then ask for three months, and name the article and the group. It is a mistake more often than a trick.
+> she corrected it, 3 months. 
+Good. Three months, group 5.
+@ 2026-09-26 20:44
+> what are the commutes, train from my town to Salt and to Montilivi, here's the timetable page
+! webfetch {"url":"https://www.busostren.example/girona-lines"} < buses.txt
+To Montilivi there is a bus from the station every 15 minutes or so in the morning. To Salt the city line runs as often and takes longer. By car both are about twenty minutes outside the rush.
+> which one is better for the environment lol. and the bus pass?
+Both by train and bus come to about the same. A pass for the month that covers the zone pays from some twenty return trips on, so with five days a week it does.
+> and what would I pay in taxes with 30 thousand, there's a table
+! webfetch {"url":"https://www.renda-neta.example/taula"} < taxes.txt
+With about 30,000 a year and no children the table leaves roughly 1,840 to 1,900 euros a month in twelve payments. It depends on what you deduct and on the region.
+> ok. sleep on it
+Good. Write down in the morning, before you talk to anybody, which one you were glad to think of when you woke up.

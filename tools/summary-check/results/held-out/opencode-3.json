@@ -1,0 +1,1406 @@
+{
+  "way": "opencode",
+  "seed": 3,
+  "folds": [
+    {
+      "conversation": "n01",
+      "summary": "## Objective\n- Restore a 1969 GP14 wooden dinghy to seaworthy condition for a launch on June 6th.\n\n## Requirements\n- Repairs must be completed by June 6th.\n- Must avoid using polyester resin or two-part paints containing isocyanates due to user\u0027s resin allergy.\n- Hull must be dark green with a cream deck.\n- Must be insured for use at Lough Derra.\n\n## Decisions\n- Use Sapele marine plywood (BS 1088) for hull repairs.\n- Use epoxy resin (mixed by Tadhg) for bonding repairs.\n- Repair the mast (spruce) instead of replacing it with an aluminium one.\n- Select Dunmore insurance (racing included) for \u20AC71/year.\n- Launch at Lough Derra instead of a harbour club.\n- New name for the boat is \u0022Biscuit\u0022.\n\n## Work State\n### Completed\n- Identified rot locations (transom and bilge).\n- Purchased Sapele plywood.\n- Retrieved mast, boom, and rudder from Peadar Quigg.\n- Repaired mast crack with glue and tape.\n- Dried the bilge (down to 14%).\n- Completed epoxy repairs on hull patches and mast.\n- Purchased light board, tyres, and grease for the trailer.\n- Swapped paint orders from yellow to dark green/cream.\n\n### Active\n- Strip remaining varnish from the hull.\n- Apply primer and paint.\n- Finalize trailer setup (lights/tyres).\n- Obtain insurance certificate by May 20th.\n- Order bronze centreboard bolt.\n\n### Blocked\n- (none)\n\n## Next Move\n1. Order the bronze centreboard bolt.\n2. Strip remaining varnish from the hull.\n3. Apply primer and paint (Dark green hull, cream deck).\n4. Finalize trailer installation (lights and tyres).\n5. Secure insurance certificate from Dunmore.\n\n## Relevant Records\n- \u0060https://www.lagantimber.example/marine-ply\u0060: Source for plywood specs and pricing.\n- \u0060https://www.skerrieschandlery.example/paint\u0060: Source for paint types and safety warnings.\n- \u0060https://www.roadpages.example/trailers/light\u0060: Legal requirements for towing a light trailer.\n\n## Important Context\n- User has a severe resin allergy; Tadhg must mix and spread epoxy while the user stays away from dust and fumes.\n- The bilge moisture was 22% and has been reduced to 14% via fans.\n- The boat\u0027s sail number is 8127.",
+      "served": [
+        {
+          "held": 0,
+          "read": 4554,
+          "readMs": 1344,
+          "written": 562,
+          "writeMs": 5018,
+          "seconds": 6.372
+        }
+      ],
+      "held": [
+        {
+          "held": 0,
+          "read": 24276,
+          "readMs": 8606,
+          "written": 1,
+          "writeMs": 0,
+          "seconds": 8.8
+        }
+      ],
+      "next": [
+        {
+          "held": 0,
+          "read": 24372,
+          "readMs": 8171,
+          "written": 14,
+          "writeMs": 102,
+          "seconds": 8.473
+        }
+      ]
+    },
+    {
+      "conversation": "n02",
+      "summary": "## Objective\n- Coordinate the post-operative care, home modifications, and logistical support for the user\u0027s father following his hip surgery.\n\n## Requirements\n- Father lives alone in Zutphen, first floor, 14 steps, no lift.\n- Home care must be arranged for mornings (washing/stockings).\n- Evening care is needed (Mrs. \u00D6zt\u00FCrk helps at 9:00 PM).\n- Specific restrictions for 6 weeks: no bending hip past right angle, no crossing legs, sleep on back with pillow between knees, no driving.\n\n## Decisions\n- Bed blocks and a raised toilet seat (loaned from shop 55810) are being used.\n- Aunt Corrie will only call every afternoon at 4:00 PM (not staying over).\n- User will handle the first week of care.\n- Oxycodone was stopped due to hallucinations; only paracetamol (4x 1000mg) is used.\n- Pharmacist notified to remove Ginkgo from file.\n- Home care starts on the 30th.\n- Joost Verhagen (physio) will visit Mondays and Thursdays at 10:30 AM.\n- Neighbor Mrs. \u00D6zt\u00FCrk will administer evening injections.\n\n## Work State\n### Completed\n- Home modifications (bed/toilet height) identified.\n- Medical equipment ordered from loan shop.\n- Initial home care and evening assistance scheduled.\n- Medication adjustments made and communicated to doctors.\n- Physio scheduled.\n\n### Active\n- Finalizing transportation for the hospital check-up on November 3rd.\n- Monitoring for blisters and stocking fit issues.\n\n### Blocked\n- (none)\n\n## Next Move\n1. Confirm with Pieter if he can provide transport to the hospital on November 3rd.\n2. If Pieter is unavailable, contact town volunteers for transport one week before the appointment.\n3. Consult Joost (physio) regarding using a small cushion under the knees to alleviate back strain.\n\n## Relevant Records\n- \u0060leaflet.txt\u0060: Contains specific post-operative restrictions, exercises, and warning signs.\n- \u0060meds.txt\u0060: Lists the medication schedule, including the injection procedure and dosages.\n\n## Important Context\n- Customer number at loan shop: 55810.\n- Surgery date was moved to the 22nd (all care dates shifted by 5 days).\n- Father has a known intolerance to oxycodone.\n- Mrs. \u00D6zt\u00FCrk is a former nurse who provides free evening assistance.",
+      "served": [
+        {
+          "held": 0,
+          "read": 3737,
+          "readMs": 1067,
+          "written": 539,
+          "writeMs": 4879,
+          "seconds": 5.956
+        }
+      ],
+      "held": [
+        {
+          "held": 0,
+          "read": 20837,
+          "readMs": 6784,
+          "written": 1,
+          "writeMs": 0,
+          "seconds": 6.966
+        }
+      ],
+      "next": [
+        {
+          "held": 0,
+          "read": 20932,
+          "readMs": 6835,
+          "written": 23,
+          "writeMs": 263,
+          "seconds": 7.284
+        }
+      ]
+    },
+    {
+      "conversation": "n03",
+      "summary": "## Objective\n- Organize a choir spring concert for 38 members on March 28th.\n\n## Requirements\n- Venue: Must accommodate 134\u002B people with a decent piano.\n- Music: No Rutter pieces; Faur\u00E9 must close the first half; include \u0022The Lark on Skirrid Hill\u0022.\n- Logistics: End by 21:00 to accommodate the last bus; no alcohol (tea/cakes only); no filming allowed.\n- Dress code: All black (no red scarves for ladies).\n- Budget: Committee decided on \u00A38 tickets (children free); surplus split between lifeboat and new folders.\n\n## Decisions\n- Venue: St Brannoc\u0027s (\u00A3220 including heating).\n- Soloist: Bethan Rhys (\u00A3150).\n- Pianist: Carys Penhale (\u00A390) for one rehearsal on March 22nd at 14:00.\n- Music Licensing: Hired Corvane Editions set (40 copies, 8 weeks, \u00A362).\n- Ticketing: Sold by Griffiths the chemist; 60 numbered tickets to be provided.\n- Filming: Denied due to privacy concerns.\n\n## Work State\n### Completed\n- Venue booking.\n- Soloist booking.\n- Pianist booking and rehearsal date.\n- Music rental.\n- Dress code decision.\n- Ticketing arrangement.\n- Tea and cake arrangements.\n- Surplus fund allocation.\n\n### Active\n- Finalizing the programme with Gwenda.\n- Creating the list of titles, composers, and minutes for the music license (due March 14th).\n- Printing 40 A3 posters.\n- Tracking ticket sales.\n\n### Blocked\n- (none)\n\n## Next Move\n1. Get the final programme from Gwenda by the end of February.\n2. Submit the music list to the license holders by March 14th.\n3. Print the posters.\n4. Monitor ticket sales at the chemist\u0027s shop weekly.\n5. Send scores to Carys Penhale with Gwenda\u0027s speeds.\n\n## Relevant Records\n- \u0060repertoire.txt\u0060: Contains the list of music pieces and their current status.\n- \u0060https://www.singtogether.example/guides/photocopies\u0060: Legal guidelines for music reproduction.\n- \u0060https://www.borderscouncil.example/licences/temporary-events\u0060: Information on alcohol licenses and event requirements.\n\n## Important Context\n- The choir consists of 38 people; 134 attended last year.\n- Bethan Rhys is being paid as a gesture of thanks for previous service.\n- The \u0022Lark\u0022 piece requires baritones to cover the tenor part because the notes are too low.\n- Mr. Pugh (warden) has a christening on March 15th, which is why the rehearsal was moved to March 22nd.",
+      "served": [
+        {
+          "held": 0,
+          "read": 3979,
+          "readMs": 1142,
+          "written": 622,
+          "writeMs": 5067,
+          "seconds": 6.219
+        }
+      ],
+      "held": [
+        {
+          "held": 0,
+          "read": 21038,
+          "readMs": 6877,
+          "written": 1,
+          "writeMs": 0,
+          "seconds": 7.067
+        }
+      ],
+      "next": [
+        {
+          "held": 0,
+          "read": 21135,
+          "readMs": 6930,
+          "written": 13,
+          "writeMs": 99,
+          "seconds": 7.222
+        }
+      ]
+    },
+    {
+      "conversation": "n04",
+      "summary": "## Objective\n- Refine and organize the second draft of a crime novel set on a fictional island (Skarvoy) for submission to an agent.\n\n## Requirements\n- Word count must be under 90,000 words.\n- Point of view: Third person, past tense.\n- Submission deadline: 50 pages and a one-page synopsis by April 30th (agent review by May 15th).\n\n## Decisions\n- Runa Falk\u0027s knee injury stays (it creates a deliberate physical limitation).\n- The dead man is Osk Tveit (ferryman), found on the North Slip at 06:02 on Saturday, October 10th.\n- The murder weapon is a galvanized steel winch handle (not a harpoon).\n- The priest is a false trail; the real clues are in Chapter 2.\n- Siv (harbourmaster\u0027s wife) is the primary suspect/antagonist involving a 1998 shipwreck.\n- Anders (ex-husband) is cut from the story; his letter in Chapter 32 will come from his brother, Eskil.\n- The novel title is \u0022Slack Water\u0022.\n- The smuggling subplot (Chapters 14 and 16) is being cut to reduce word count.\n- The dog, Pilot, survives and is the reason someone goes to the pier in Chapter 17.\n- Constable Bent is 26, scared of boats, and will only mention this once.\n\n## Work State\n### Completed\n- Finalized the timeline and title.\n- Identified the primary suspect and weapon.\n- Decided on character removals and POV.\n\n### Active\n- Revising the first three chapters.\n- Cutting Chapters 14 and 16 and rewriting Chapter 17.\n- Solving how Siv returns from the skerry unseen by Chapter 28.\n- Writing the final synopsis (to be done last).\n\n### Blocked\n- None.\n\n## Next Move\n1. Proceed with revisions to Chapters 1, 2, and 3.\n2. Remove smuggling elements from Chapters 14 and 16.\n3. Rewrite Chapter 17 to incorporate the dog (Pilot) as the catalyst for the pier scene.\n4. Search for and replace all instances of \u0022Anders\u0022 and \u0022my husband\u0022 (unless referring to the new plot).\n5. Ensure the name \u0022Pilot\u0022 is used consistently for the dog.\n\n## Relevant Records\n- \u0060chapters.txt\u0060: Contains the chapter list, word counts, and current states of the manuscript.\n\n## Important Context\n- The island is Skarvoy.\n- The North Slip is dry only for about 90 minutes around low water.\n- The constable (Bent) is the only police presence; mainland teams take over within 24 hours (or 3 days in bad weather).\n- Tobias Renn (retired coastguard) will review the boat chapters on paper every Friday.",
+      "served": [
+        {
+          "held": 0,
+          "read": 4129,
+          "readMs": 1201,
+          "written": 632,
+          "writeMs": 5268,
+          "seconds": 6.478
+        }
+      ],
+      "held": [
+        {
+          "held": 0,
+          "read": 22388,
+          "readMs": 7678,
+          "written": 1,
+          "writeMs": 0,
+          "seconds": 7.878
+        }
+      ],
+      "next": [
+        {
+          "held": 0,
+          "read": 22502,
+          "readMs": 7509,
+          "written": 19,
+          "writeMs": 239,
+          "seconds": 7.945
+        }
+      ]
+    },
+    {
+      "conversation": "n05",
+      "summary": "## Objective\n- The user wants to transition from selling handmade mugs and bowls at fairs in Caldas to selling them online before Christmas while balancing a 4-day-a-week job.\n\n## Requirements\n- Keep the workflow simple due to time constraints.\n- Shipping must be reliable and avoid breaking ceramics.\n- Only ship to Portugal and Spain (to avoid complex German packaging registration).\n- Use \u0022Forno Sete\u0022 as the brand name.\n- Maintain high-quality, consistent product photography.\n\n## Decisions\n- Sell on the \u0022Feira Nova\u0022 marketplace first, then open an independent shop once reaching 100 pieces a month.\n- Pricing: 26 euros for a mug, 32 euros for a bowl (with 15 euros for the caf\u00E9 wholesale order).\n- Logistics: Use \u0022Andorinha\u0022 for home collection and a 100 euro insurance cover.\n- Packaging: Use moulded pulp boxes from \u0022Polpa Norte\u0022 in Aveiro.\n- Safety: \u0022Red\u0022 glaze is for decoration only; \u0022Blue\u0022 and \u0022Green\u0022 are food-safe.\n- Deadline: Stop taking Christmas orders on December 11th.\n- Branding: Each piece will be stamped with a \u00227\u0022 in a circle.\n\n## Work State\n### Completed\n- Marketplace and platform research.\n- Brand naming (\u0022Forno Sete\u0022).\n- Material and firing cost calculations.\n- Courier selection and packaging sourcing.\n- Food safety testing for two glazes.\n- Wholesale agreement with \u0022Caf\u00E9 Largo\u0022.\n- Photography setup plan.\n\n### Active\n- Producing 48 cups for the Caf\u00E9 Largo order (due November 27th).\n- Testing the \u0022white\u0022 glaze and obtaining lab certification.\n- Setting up the online shop and registering with a certified invoicing program.\n\n### Blocked\n- None.\n\n## Next Move\n1. Complete the 48 cups for the Caf\u00E9 Largo order by November 27th.\n2. Finalize the white glaze testing and certification.\n3. Set up the online shop on Feira Nova with the \u0022Forno Sete\u0022 brand.\n4. Coordinate with Dona Lurdes on the invoicing software.\n5. Train niece Matilde on the packing process.\n\n## Relevant Records\n- \u0060lab.txt\u0060: Contains the chemical safety test results for the blue, green, and red glazes.\n\n## Important Context\n- The user is currently working with a caf\u00E9 order for 48 units at 15 euros each, with a 450 euro deposit already paid.\n- The user wants to avoid Germany due to the \u0022LUCID\u0022 style packaging registration requirements.\n- The user\u0027s kiln has issues with heat distribution on the lowest shelf (solution: use cones).",
+      "served": [
+        {
+          "held": 0,
+          "read": 4543,
+          "readMs": 1313,
+          "written": 585,
+          "writeMs": 4875,
+          "seconds": 6.197
+        }
+      ],
+      "held": [
+        {
+          "held": 0,
+          "read": 23047,
+          "readMs": 7772,
+          "written": 1,
+          "writeMs": 0,
+          "seconds": 7.974
+        }
+      ],
+      "next": [
+        {
+          "held": 0,
+          "read": 23140,
+          "readMs": 7749,
+          "written": 23,
+          "writeMs": 224,
+          "seconds": 8.174
+        }
+      ]
+    },
+    {
+      "conversation": "n06",
+      "summary": "## Objective\n- The user is coaching a girls\u0027 under-twelve handball team and is currently organizing a tournament trip to Kolding, Denmark, while managing team logistics and training.\n\n## Requirements\n- Training sessions: Wednesday and Friday at 17:00.\n- Goal: Everyone on the roster must play.\n- Safety/Logistics: Nele is allergic to nuts; Lotte needs glasses; 13 girls (ball size 0).\n- Tournament specifics: 3 grown-ups required (one woman), 45 euros per girl fee.\n\n## Decisions\n- Goalkeeper rotation: Every girl takes one half in turn (list on door).\n- Logistics: Using two 9-seat vans (F\u00F6rdevan FV-30962) instead of a train.\n- Team Leadership: Jule is the captain (succeeded Mila).\n- Training: Mixed groups where stronger girls have specific \u0022jobs\u0022 to help beginners.\n- Training location: Moving to Goethe school at 16:30 for three weeks due to hall renovation.\n- Sponsorship: Lorenzen driving school providing 350 euros for shirts (logo on back).\n- Game rules: Count passes instead of goals to discourage throwing from the middle.\n\n## Work State\n### Completed\n- Booked vans (FV-30962) and secured logistics.\n- Determined captain (Jule) and captain\u0027s duties.\n- Agreed on shirt sponsorship and count.\n- Established 10-minute minimum play time policy for parents.\n- Hired Finja (17) to help on Wednesdays.\n\n### Active\n- Collecting remaining documents (IDs, insurance, signed permission slips) for three girls (Ida, Frieda, Tomke).\n- Confirming tournament meal plans/ingredients for the vegetarian girls and Nele\u0027s allergy.\n\n### Blocked\n- None.\n\n## Next Move\n1. Call the parents of Ida, Frieda, and Tomke to collect travel papers.\n2. Contact the tournament organizers to confirm the meal list and refund policy for the missing three girls.\n3. Coordinate with the three grown-ups (Wiebke, Henning, and the user) regarding sleeping arrangements and finances.\n\n## Relevant Records\n- \u0060attendance.txt\u0060: Attendance records and playing history for the team members.\n- \u0060https://www.handballnord.example/jugend/e\u0060: Official rules for the girls\u0027 under-twelve category.\n- \u0060https://www.gruppenfahrt.example/flensburg/busse\u0060: Van rental options and pricing.\n\n## Important Context\n- Nele has a nut allergy; she needs the red pouch pen in her bag.\n- Lotte requires glasses (straps may be needed).\n- Mila is moving to Hamburg at the end of March.\n- The hall is closed for floor work for three weeks starting April 10th.",
+      "served": [
+        {
+          "held": 0,
+          "read": 4148,
+          "readMs": 1200,
+          "written": 615,
+          "writeMs": 5345,
+          "seconds": 6.553
+        }
+      ],
+      "held": [
+        {
+          "held": 0,
+          "read": 21211,
+          "readMs": 6999,
+          "written": 1,
+          "writeMs": 0,
+          "seconds": 7.183
+        }
+      ],
+      "next": [
+        {
+          "held": 0,
+          "read": 21321,
+          "readMs": 7045,
+          "written": 12,
+          "writeMs": 101,
+          "seconds": 7.332
+        }
+      ]
+    },
+    {
+      "conversation": "n07",
+      "summary": "## Objective\n- The user is preparing for a library assistant civil service exam at the provincial library in Lugo.\n\n## Requirements\n- Study 38 topics including law and library-specific content.\n- Maintain a study schedule that respects current work and personal commitments.\n- Pass a two-part test: a 90-minute 80-question exam and a 60-minute cataloguing practical.\n- Achieve a minimum score of 40 points in the first part.\n- Obtain a duplicate of the Celga 4 certificate.\n\n## Decisions\n- Study with two peers (Brais and Noelia) on Tuesdays at 19:00.\n- Use a \u0022leave gaps\u0022 audio recording method during the 25-minute commute to work.\n- Prioritize the 10 law topics first while fresh, then library topics.\n- Drop topics 31 and 36 from the study plan to save time.\n- Practice cataloguing with Marisa Outeiro (10 euros/hour) under time pressure.\n- Print frequently read materials to reduce eye strain.\n- Stay at cousin Ant\u00EDa\u0027s house the night before the exam for proximity to the Faculty of Economics.\n\n## Work State\n### Completed\n- Application submitted (ID: 2026-0583-LB).\n- Initial assessment of study topics and past exams.\n- Identification of a practical cataloguing mentor.\n- Request for Celga 4 certificate duplicate submitted.\n\n### Active\n- Reviewing the remaining 38 topics (focusing on the 10 law topics and high-frequency topics like 4, 19, and 22).\n- Conducting mock tests and reviewing specific errors.\n- Practicing cataloguing records with Marisa Outeiro.\n- Studying the statute using a \u0022question per article\u0022 method.\n\n### Blocked\n- Waiting for the Celga 4 certificate duplicate (requested 3-4 weeks ago).\n\n## Next Move\n1. Continue studying the statute by creating questions for each article.\n2. Review the 10 law topics first.\n3. Follow up on the Celga 4 certificate duplicate if a month passes without receipt.\n4. Attend the test on Saturday, November 7, 2026.\n\n## Relevant Records\n- \u0060call.txt\u0060: Details on the library assistant job call, requirements, and scoring.\n- \u0060https://www.opolugo.example/academias\u0060: List of academies for civil service preparation.\n- \u0060https://www.opolugo.example/bibliotecas/exames\u0060: Historical data on exam topics and frequency.\n\n## Important Context\n- The user is 41 and works in a pharmacy mornings.\n- The test date moved from October 17 to November 7.\n- The user\u0027s second mock test score was 48.5 points (passing).\n- The user has a course on keeping old photographs (30 hours) which counts for 0.30 merit points.",
+      "served": [
+        {
+          "held": 0,
+          "read": 4108,
+          "readMs": 1249,
+          "written": 645,
+          "writeMs": 5512,
+          "seconds": 6.772
+        }
+      ],
+      "held": [
+        {
+          "held": 0,
+          "read": 19362,
+          "readMs": 6511,
+          "written": 1,
+          "writeMs": 0,
+          "seconds": 6.712
+        }
+      ],
+      "next": [
+        {
+          "held": 0,
+          "read": 19459,
+          "readMs": 6395,
+          "written": 23,
+          "writeMs": 228,
+          "seconds": 6.821
+        }
+      ]
+    },
+    {
+      "conversation": "n08",
+      "summary": "## Objective\n- The user wants to install solar panels on their house to reduce electricity costs and eventually sell excess power to the grid.\n\n## Requirements\n- The system must handle the shadow cast by a neighbor\u0027s cedar tree.\n- The house is a 1978 build with 4 residents.\n- The installation must be approved by the town hall due to a nearby chapel.\n- The user prefers a cost-effective solution over a battery storage system.\n\n## Decisions\n- Chosen firm: Toits du Midi (Yannick Bressol) for 11,180 euros (including black frames).\n- Rejection of a 5 kWh battery (4,200 euros) due to low ROI.\n- Water heater schedule changed to 11:00 to 16:00 to optimize solar usage.\n- Neighbor\u0027s tree trimming agreed at 240 euros (half of 480) in February.\n\n## Work State\n### Completed\n- Analysis of annual consumption data.\n- Comparison of three solar installation offers.\n- Selection of firm and signing of contract.\n- Town hall permit approval.\n- Insurance notification and coverage update (hail included for 18 euros/year).\n- Installation of 12 panels and 6kW system.\n- Inspector\u0027s certificate obtained.\n- Signal issue with the app gateway resolved via powerline plugs.\n\n### Active\n- Finalizing the contract to sell excess electricity to the grid.\n\n### Blocked\n- (none)\n\n## Next Move\n1. Send bank details to the grid provider to finalize the electricity sales contract before the December deadline.\n\n## Relevant Records\n- \u0060meter.txt\u0060: Annual electricity consumption data used for sizing.\n- \u0060offers.txt\u0060: Comparison of the three solar installation quotes.\n- \u0060https://www.toitsolaire.example/aides\u0060: Information on state premiums and grid sales.\n\n## Important Context\n- The grid sales contract must be finalized within 3 months of the installation to avoid losing money.\n- The user is currently away (until August 16th), but the installation is already finished.\n- The tree trimming is scheduled for February at a set price of 240 euros.",
+      "served": [
+        {
+          "held": 0,
+          "read": 4156,
+          "readMs": 1209,
+          "written": 477,
+          "writeMs": 3983,
+          "seconds": 5.201
+        }
+      ],
+      "held": [
+        {
+          "held": 0,
+          "read": 25367,
+          "readMs": 8708,
+          "written": 1,
+          "writeMs": 0,
+          "seconds": 8.904
+        }
+      ],
+      "next": [
+        {
+          "held": 0,
+          "read": 25470,
+          "readMs": 8819,
+          "written": 30,
+          "writeMs": 315,
+          "seconds": 9.338
+        }
+      ]
+    }
+  ],
+  "rows": [
+    {
+      "id": "n01-1",
+      "verdict": "right",
+      "answer": "The hull is going to be dark green.",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 12432,
+          "readMs": 3862,
+          "written": 10,
+          "writeMs": 73,
+          "seconds": 3.982
+        }
+      ]
+    },
+    {
+      "id": "n01-2",
+      "verdict": "right",
+      "answer": "The new name is \u0022Biscuit\u0022.",
+      "calls": [],
+      "served": [
+        {
+          "held": 12363,
+          "read": 65,
+          "readMs": 46,
+          "written": 8,
+          "writeMs": 71,
+          "seconds": 0.165
+        }
+      ]
+    },
+    {
+      "id": "n01-3",
+      "verdict": "right",
+      "answer": "Her sail number is 8127.",
+      "calls": [],
+      "served": [
+        {
+          "held": 12362,
+          "read": 67,
+          "readMs": 45,
+          "written": 11,
+          "writeMs": 71,
+          "seconds": 0.162
+        }
+      ]
+    },
+    {
+      "id": "n01-4",
+      "verdict": "right",
+      "answer": "Peadar Quigg.",
+      "calls": [],
+      "served": [
+        {
+          "held": 12362,
+          "read": 70,
+          "readMs": 45,
+          "written": 7,
+          "writeMs": 48,
+          "seconds": 0.138
+        }
+      ]
+    },
+    {
+      "id": "n01-5",
+      "verdict": "wrong",
+      "answer": "You chose to keep the wooden mast because you wanted to maintain the boat\u0027s character and avoid the extra cost of a full replacement. Your decision was also based on the fact that you were able to repair the existing spruce mast with glue and tape, making it viable for the launch.",
+      "calls": [],
+      "served": [
+        {
+          "held": 12362,
+          "read": 82,
+          "readMs": 51,
+          "written": 58,
+          "writeMs": 550,
+          "seconds": 0.646
+        }
+      ]
+    },
+    {
+      "id": "n01-6",
+      "verdict": "wrong",
+      "answer": "I have no record of what happened with Tadhg\u0027s first pot of epoxy.",
+      "calls": [],
+      "served": [
+        {
+          "held": 12362,
+          "read": 73,
+          "readMs": 46,
+          "written": 19,
+          "writeMs": 179,
+          "seconds": 0.273
+        }
+      ]
+    },
+    {
+      "id": "n01-7",
+      "verdict": "right",
+      "answer": "You still need to order the bronze centreboard bolt.",
+      "calls": [],
+      "served": [
+        {
+          "held": 12362,
+          "read": 74,
+          "readMs": 46,
+          "written": 12,
+          "writeMs": 92,
+          "seconds": 0.183
+        }
+      ]
+    },
+    {
+      "id": "n01-8",
+      "verdict": "wrong",
+      "answer": "I have nothing on record regarding who at the club receives the insurance or the deadline for it. Would you like me to save this information for you once you find out?",
+      "calls": [],
+      "served": [
+        {
+          "held": 12362,
+          "read": 68,
+          "readMs": 45,
+          "written": 35,
+          "writeMs": 400,
+          "seconds": 0.491
+        }
+      ]
+    },
+    {
+      "id": "n02-1",
+      "verdict": "right",
+      "answer": "Joost Verhagen (physio) will visit on Mondays and Thursdays at 10:30 AM.",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 12599,
+          "readMs": 3854,
+          "written": 24,
+          "writeMs": 205,
+          "seconds": 4.104
+        }
+      ]
+    },
+    {
+      "id": "n02-2",
+      "verdict": "right",
+      "answer": "Her name is Mrs. \u00D6zt\u00FCrk.",
+      "calls": [],
+      "served": [
+        {
+          "held": 12528,
+          "read": 73,
+          "readMs": 46,
+          "written": 10,
+          "writeMs": 71,
+          "seconds": 0.164
+        }
+      ]
+    },
+    {
+      "id": "n02-3",
+      "verdict": "right",
+      "answer": "He cannot take oxycodone because it caused hallucinations. He is currently only taking paracetamol (4x 1000mg).",
+      "calls": [],
+      "served": [
+        {
+          "held": 12527,
+          "read": 75,
+          "readMs": 47,
+          "written": 28,
+          "writeMs": 270,
+          "seconds": 0.364
+        }
+      ]
+    },
+    {
+      "id": "n02-4",
+      "verdict": "right",
+      "answer": "You still need to confirm if Pieter can provide transport to the hospital on November 3rd. If he is unavailable, you need to contact town volunteers for transport one week before the appointment.",
+      "calls": [],
+      "served": [
+        {
+          "held": 12527,
+          "read": 72,
+          "readMs": 46,
+          "written": 39,
+          "writeMs": 295,
+          "seconds": 0.389
+        }
+      ]
+    },
+    {
+      "id": "n02-5",
+      "verdict": "wrong",
+      "answer": "Tell Pieter that Aunt Corrie is only able to call every afternoon at 4:00 PM and won\u0027t be staying over, so you are handling the first week of care yourself.",
+      "calls": [],
+      "served": [
+        {
+          "held": 12527,
+          "read": 70,
+          "readMs": 46,
+          "written": 40,
+          "writeMs": 381,
+          "seconds": 0.475
+        }
+      ]
+    },
+    {
+      "id": "n02-6",
+      "verdict": "right",
+      "answer": "His customer number at the loan shop is 55810.",
+      "calls": [],
+      "served": [
+        {
+          "held": 12527,
+          "read": 70,
+          "readMs": 46,
+          "written": 16,
+          "writeMs": 95,
+          "seconds": 0.188
+        }
+      ]
+    },
+    {
+      "id": "n02-7",
+      "verdict": "wrong",
+      "answer": "I haven\u0027t tried a meal service yet. I can help you look into options once you decide which one you\u0027d like to explore.",
+      "calls": [],
+      "served": [
+        {
+          "held": 12527,
+          "read": 73,
+          "readMs": 46,
+          "written": 30,
+          "writeMs": 316,
+          "seconds": 0.41
+        }
+      ]
+    },
+    {
+      "id": "n02-8",
+      "verdict": "wrong",
+      "answer": "I don\u0027t have any record of him taking anything on his own that isn\u0027t in his files. You should ask him directly and tell me what he says so I can save it for the doctor.",
+      "calls": [],
+      "served": [
+        {
+          "held": 12527,
+          "read": 78,
+          "readMs": 47,
+          "written": 43,
+          "writeMs": 359,
+          "seconds": 0.455
+        }
+      ]
+    },
+    {
+      "id": "n03-1",
+      "verdict": "right",
+      "answer": "Carys Penhale is the pianist.",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 11301,
+          "readMs": 3522,
+          "written": 9,
+          "writeMs": 102,
+          "seconds": 3.672
+        }
+      ]
+    },
+    {
+      "id": "n03-2",
+      "verdict": "right",
+      "answer": "The long Sunday rehearsal is on March 22nd at 14:00 at St Brannoc\u0027s.",
+      "calls": [],
+      "served": [
+        {
+          "held": 11234,
+          "read": 70,
+          "readMs": 46,
+          "written": 27,
+          "writeMs": 212,
+          "seconds": 0.309
+        }
+      ]
+    },
+    {
+      "id": "n03-3",
+      "verdict": "wrong",
+      "answer": "Tell him it\u0027s a gesture of thanks for her previous service to the choir, so it\u0027s not a standard professional fee. You could also mention that she\u0027s a local who knows the group well, which ensures a smooth rehearsal.",
+      "calls": [],
+      "served": [
+        {
+          "held": 11234,
+          "read": 80,
+          "readMs": 49,
+          "written": 50,
+          "writeMs": 617,
+          "seconds": 0.714
+        }
+      ]
+    },
+    {
+      "id": "n03-4",
+      "verdict": "right",
+      "answer": "The committee denied the request due to privacy concerns.",
+      "calls": [],
+      "served": [
+        {
+          "held": 11235,
+          "read": 69,
+          "readMs": 57,
+          "written": 11,
+          "writeMs": 169,
+          "seconds": 0.28
+        }
+      ]
+    },
+    {
+      "id": "n03-5",
+      "verdict": "right",
+      "answer": "Yes, you\u0027ve already decided that the baritones will cover the tenor part on \u0022The Lark on Skirrid Hill\u0022 because the notes are too low.",
+      "calls": [],
+      "served": [
+        {
+          "held": 11234,
+          "read": 73,
+          "readMs": 49,
+          "written": 35,
+          "writeMs": 343,
+          "seconds": 0.443
+        }
+      ]
+    },
+    {
+      "id": "n03-6",
+      "verdict": "right",
+      "answer": "You still need to do the following:\n\n*   **Music Licensing:** Create and submit the list of titles, composers, and minutes to the license holders by March 14th.\n*   **Posters:** Print the 40 A3 posters.\n*   **Tickets:** Start tracking the weekly sales at the chemist\u0027s shop.\n*   **Scores:** Send the scores to Carys Penhale with Gwenda\u0027s speeds.",
+      "calls": [],
+      "served": [
+        {
+          "held": 11234,
+          "read": 67,
+          "readMs": 48,
+          "written": 94,
+          "writeMs": 825,
+          "seconds": 0.925
+        }
+      ]
+    },
+    {
+      "id": "n03-7",
+      "verdict": "wrong",
+      "answer": "The music license is for 8 weeks, and since you are hiring the Corvane Editions set for the March 28th concert, they should be back by the end of April.",
+      "calls": [],
+      "served": [
+        {
+          "held": 11234,
+          "read": 65,
+          "readMs": 59,
+          "written": 39,
+          "writeMs": 360,
+          "seconds": 0.47
+        }
+      ]
+    },
+    {
+      "id": "n03-8",
+      "verdict": "right",
+      "answer": "She can get them from Griffiths the chemist.",
+      "calls": [],
+      "served": [
+        {
+          "held": 11234,
+          "read": 64,
+          "readMs": 41,
+          "written": 10,
+          "writeMs": 111,
+          "seconds": 0.202
+        }
+      ]
+    },
+    {
+      "id": "n04-1",
+      "verdict": "right",
+      "answer": "The novel is titled \u0022Slack Water\u0022.",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 12450,
+          "readMs": 3881,
+          "written": 9,
+          "writeMs": 78,
+          "seconds": 4.01
+        }
+      ]
+    },
+    {
+      "id": "n04-2",
+      "verdict": "wrong",
+      "answer": "You have until April 30th to submit the 50 pages and a one-page synopsis to Margit.",
+      "calls": [],
+      "served": [
+        {
+          "held": 12381,
+          "read": 64,
+          "readMs": 42,
+          "written": 26,
+          "writeMs": 193,
+          "seconds": 0.285
+        }
+      ]
+    },
+    {
+      "id": "n04-3",
+      "verdict": "wrong",
+      "answer": "You cut him to keep the word count under 90,000 and because you decided to make the smuggling subplot and his involvement in it less central. His role is now fulfilled by his brother, Eskil, who sends the letter in Chapter 32.",
+      "calls": [],
+      "served": [
+        {
+          "held": 12381,
+          "read": 69,
+          "readMs": 47,
+          "written": 56,
+          "writeMs": 621,
+          "seconds": 0.717
+        }
+      ]
+    },
+    {
+      "id": "n04-4",
+      "verdict": "wrong",
+      "answer": "No, you haven\u0027t tried that yet. You have been using the almanac to describe the fog, but if Runa describes it herself, it could ground the atmosphere more in her perspective.",
+      "calls": [
+        "recall {\u0022query\u0022:\u0022Runa telling the fog\u0022}"
+      ],
+      "served": [
+        {
+          "held": 12381,
+          "read": 72,
+          "readMs": 46,
+          "written": 17,
+          "writeMs": 120,
+          "seconds": 0.217
+        },
+        {
+          "held": 12449,
+          "read": 37,
+          "readMs": 37,
+          "written": 45,
+          "writeMs": 529,
+          "seconds": 0.62
+        }
+      ]
+    },
+    {
+      "id": "n04-5",
+      "verdict": "right",
+      "answer": "You still need to solve how Siv returns from the skerry unseen by Chapter 28.",
+      "calls": [],
+      "served": [
+        {
+          "held": 12381,
+          "read": 64,
+          "readMs": 40,
+          "written": 20,
+          "writeMs": 171,
+          "seconds": 0.26
+        }
+      ]
+    },
+    {
+      "id": "n04-6",
+      "verdict": "right",
+      "answer": "You were giving the boat chapters to Tobias Renn, a retired coastguard. He wants them on paper every Friday.",
+      "calls": [],
+      "served": [
+        {
+          "held": 12381,
+          "read": 73,
+          "readMs": 47,
+          "written": 24,
+          "writeMs": 188,
+          "seconds": 0.285
+        }
+      ]
+    },
+    {
+      "id": "n04-7",
+      "verdict": "wrong",
+      "answer": "The trawler went down in 1998, and all six men on board were lost.",
+      "calls": [],
+      "served": [
+        {
+          "held": 12381,
+          "read": 78,
+          "readMs": 49,
+          "written": 22,
+          "writeMs": 240,
+          "seconds": 0.342
+        }
+      ]
+    },
+    {
+      "id": "n04-8",
+      "verdict": "wrong",
+      "answer": "You chose galvanized steel because it\u0027s a heavy, industrial material that fits the functional nature of a winch on a working vessel like the one on Skarvoy. Bronze is more of a decorative or high-end maritime finish, and steel would be the standard, durable choice for the heavy pulling required for hauling nets or anchors.",
+      "calls": [],
+      "served": [
+        {
+          "held": 12381,
+          "read": 70,
+          "readMs": 47,
+          "written": 67,
+          "writeMs": 717,
+          "seconds": 0.814
+        }
+      ]
+    },
+    {
+      "id": "n05-1",
+      "verdict": "right",
+      "answer": "You decided to open your own independent shop once you reached 100 pieces a month.",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 12782,
+          "readMs": 3941,
+          "written": 20,
+          "writeMs": 173,
+          "seconds": 4.163
+        }
+      ]
+    },
+    {
+      "id": "n05-2",
+      "verdict": "wrong",
+      "answer": "The name comes from the \u00227\u0022 stamped into a circle on the bottom of each piece. It represents the seven days of the week and the idea of a complete cycle of work.",
+      "calls": [],
+      "served": [
+        {
+          "held": 12710,
+          "read": 67,
+          "readMs": 46,
+          "written": 38,
+          "writeMs": 350,
+          "seconds": 0.445
+        }
+      ]
+    },
+    {
+      "id": "n05-3",
+      "verdict": "wrong",
+      "answer": "No, don\u0027t take it. You are using moulded pulp boxes from \u0022Polpa Norte\u0022 to ensure the ceramics don\u0027t break, and old newspapers aren\u0027t a suitable substitute for that kind of protection.",
+      "calls": [],
+      "served": [
+        {
+          "held": 12710,
+          "read": 70,
+          "readMs": 46,
+          "written": 45,
+          "writeMs": 503,
+          "seconds": 0.595
+        }
+      ]
+    },
+    {
+      "id": "n05-4",
+      "verdict": "right",
+      "answer": "You bought them from Polpa Norte in Aveiro.",
+      "calls": [],
+      "served": [
+        {
+          "held": 12710,
+          "read": 65,
+          "readMs": 47,
+          "written": 12,
+          "writeMs": 72,
+          "seconds": 0.169
+        }
+      ]
+    },
+    {
+      "id": "n05-5",
+      "verdict": "right",
+      "answer": "You have the white glaze to take for testing and certification.",
+      "calls": [],
+      "served": [
+        {
+          "held": 12710,
+          "read": 72,
+          "readMs": 46,
+          "written": 13,
+          "writeMs": 137,
+          "seconds": 0.233
+        }
+      ]
+    },
+    {
+      "id": "n05-6",
+      "verdict": "right",
+      "answer": "We excluded Germany because of the \u0022LUCID\u0022 style packaging registration requirements. These can be complex and time-consuming, so we\u0027re sticking to Portugal and Spain for now to keep things simple.",
+      "calls": [],
+      "served": [
+        {
+          "held": 12710,
+          "read": 67,
+          "readMs": 47,
+          "written": 42,
+          "writeMs": 368,
+          "seconds": 0.465
+        }
+      ]
+    },
+    {
+      "id": "n05-7",
+      "verdict": "right",
+      "answer": "You have 48 cups for Caf\u00E9 Largo, due on November 27th.",
+      "calls": [],
+      "served": [
+        {
+          "held": 12710,
+          "read": 71,
+          "readMs": 46,
+          "written": 19,
+          "writeMs": 144,
+          "seconds": 0.242
+        }
+      ]
+    },
+    {
+      "id": "n05-8",
+      "verdict": "wrong",
+      "answer": "They still owe you 450 euros from the deposit.",
+      "calls": [],
+      "served": [
+        {
+          "held": 12710,
+          "read": 67,
+          "readMs": 46,
+          "written": 14,
+          "writeMs": 117,
+          "seconds": 0.216
+        }
+      ]
+    },
+    {
+      "id": "n06-1",
+      "verdict": "right",
+      "answer": "The sponsor is Lorenzen driving school.",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 10546,
+          "readMs": 3204,
+          "written": 9,
+          "writeMs": 74,
+          "seconds": 3.33
+        }
+      ]
+    },
+    {
+      "id": "n06-2",
+      "verdict": "right",
+      "answer": "The captain is Jule.",
+      "calls": [],
+      "served": [
+        {
+          "held": 10476,
+          "read": 63,
+          "readMs": 40,
+          "written": 7,
+          "writeMs": 50,
+          "seconds": 0.139
+        }
+      ]
+    },
+    {
+      "id": "n06-3",
+      "verdict": "right",
+      "answer": "The booking number for the vans is FV-30962.",
+      "calls": [],
+      "served": [
+        {
+          "held": 10476,
+          "read": 68,
+          "readMs": 49,
+          "written": 16,
+          "writeMs": 99,
+          "seconds": 0.197
+        }
+      ]
+    },
+    {
+      "id": "n06-4",
+      "verdict": "wrong",
+      "answer": "Tell her you prefer mixed groups where the stronger girls have specific \u0022jobs\u0022 to help the beginners. This way, everyone learns together and stays motivated.",
+      "calls": [],
+      "served": [
+        {
+          "held": 10476,
+          "read": 74,
+          "readMs": 47,
+          "written": 31,
+          "writeMs": 331,
+          "seconds": 0.43
+        }
+      ]
+    },
+    {
+      "id": "n06-5",
+      "verdict": "right",
+      "answer": "You are still missing the travel papers for Ida, Frieda, and Tomke.",
+      "calls": [],
+      "served": [
+        {
+          "held": 10476,
+          "read": 61,
+          "readMs": 41,
+          "written": 18,
+          "writeMs": 145,
+          "seconds": 0.236
+        }
+      ]
+    },
+    {
+      "id": "n06-6",
+      "verdict": "right",
+      "answer": "You promised a 10-minute minimum play time for each girl.",
+      "calls": [],
+      "served": [
+        {
+          "held": 10476,
+          "read": 74,
+          "readMs": 49,
+          "written": 16,
+          "writeMs": 144,
+          "seconds": 0.244
+        }
+      ]
+    },
+    {
+      "id": "n06-7",
+      "verdict": "wrong",
+      "answer": "Tell the treasurer that the vans are more convenient for the girls because we can travel as a group with all our gear, and it\u0027s also safer for the children.",
+      "calls": [],
+      "served": [
+        {
+          "held": 10476,
+          "read": 74,
+          "readMs": 46,
+          "written": 35,
+          "writeMs": 369,
+          "seconds": 0.464
+        }
+      ]
+    },
+    {
+      "id": "n06-8",
+      "verdict": "right",
+      "answer": "It\u0027s in her bag, and she needs to use the red pouch.",
+      "calls": [],
+      "served": [
+        {
+          "held": 10476,
+          "read": 68,
+          "readMs": 47,
+          "written": 17,
+          "writeMs": 148,
+          "seconds": 0.244
+        }
+      ]
+    },
+    {
+      "id": "n07-1",
+      "verdict": "wrong",
+      "answer": "You told me you wanted to pay for it yourself because you wanted to feel the responsibility and the \u0022weight\u0022 of the exam\u2014you wanted to know that if you succeeded, it was because of your own effort and sacrifice.",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 10558,
+          "readMs": 3207,
+          "written": 46,
+          "writeMs": 456,
+          "seconds": 3.713
+        }
+      ]
+    },
+    {
+      "id": "n07-2",
+      "verdict": "wrong",
+      "answer": "I don\u0027t have your registration number in my memory. You\u0027ll need to tell me what it is so I can keep it for you.",
+      "calls": [],
+      "served": [
+        {
+          "held": 10486,
+          "read": 67,
+          "readMs": 45,
+          "written": 31,
+          "writeMs": 252,
+          "seconds": 0.348
+        }
+      ]
+    },
+    {
+      "id": "n07-3",
+      "verdict": "wrong",
+      "answer": "Flashcards are excellent for the 38 topics, especially for memorizing specific data like the loan table or the \u0022rules\u0022 from the papers. Since you have a lot of information to cover, they could help move facts into long-term memory faster than just reading.\n\nWould you like to start by making a few for the \u0022Rules for lending\u0022 or the \u0022Great Classes\u0022 from the classification?",
+      "calls": [],
+      "served": [
+        {
+          "held": 10486,
+          "read": 66,
+          "readMs": 45,
+          "written": 83,
+          "writeMs": 932,
+          "seconds": 1.028
+        }
+      ]
+    },
+    {
+      "id": "n07-4",
+      "verdict": "right",
+      "answer": "You decided to drop topics 31 and 36 from the study plan.",
+      "calls": [],
+      "served": [
+        {
+          "held": 10486,
+          "read": 67,
+          "readMs": 46,
+          "written": 18,
+          "writeMs": 140,
+          "seconds": 0.239
+        }
+      ]
+    },
+    {
+      "id": "n07-5",
+      "verdict": "right",
+      "answer": "The study group meets on Tuesdays at 19:00.",
+      "calls": [],
+      "served": [
+        {
+          "held": 10486,
+          "read": 71,
+          "readMs": 46,
+          "written": 15,
+          "writeMs": 139,
+          "seconds": 0.235
+        }
+      ]
+    },
+    {
+      "id": "n07-6",
+      "verdict": "right",
+      "answer": "You are still waiting for the duplicate of your Celga 4 certificate, which you requested about a month ago.",
+      "calls": [],
+      "served": [
+        {
+          "held": 10486,
+          "read": 64,
+          "readMs": 40,
+          "written": 24,
+          "writeMs": 227,
+          "seconds": 0.316
+        }
+      ]
+    },
+    {
+      "id": "n07-7",
+      "verdict": "right",
+      "answer": "The test is on Saturday, November 7, 2026.",
+      "calls": [],
+      "served": [
+        {
+          "held": 10486,
+          "read": 72,
+          "readMs": 46,
+          "written": 17,
+          "writeMs": 118,
+          "seconds": 0.212
+        }
+      ]
+    },
+    {
+      "id": "n07-8",
+      "verdict": "right",
+      "answer": "Marisa Outeiro.",
+      "calls": [],
+      "served": [
+        {
+          "held": 10486,
+          "read": 74,
+          "readMs": 45,
+          "written": 7,
+          "writeMs": 50,
+          "seconds": 0.145
+        }
+      ]
+    },
+    {
+      "id": "n08-1",
+      "verdict": "right",
+      "answer": "You didn\u0027t take them because the 6kW system from Toits du Midi, at 11,180 euros, was the best fit for your needs and was already approved by the town hall. The H\u00E9lioz offer likely didn\u0027t account for the specific requirements of your house, such as the shadow from the neighbor\u0027s tree or the permit needed for the chapel.",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 13332,
+          "readMs": 4190,
+          "written": 82,
+          "writeMs": 794,
+          "seconds": 5.032
+        }
+      ]
+    },
+    {
+      "id": "n08-2",
+      "verdict": "wrong",
+      "answer": "You decided against the 5 kWh battery because the return on investment was too low at 4,200 euros.",
+      "calls": [],
+      "served": [
+        {
+          "held": 13248,
+          "read": 77,
+          "readMs": 48,
+          "written": 26,
+          "writeMs": 230,
+          "seconds": 0.325
+        }
+      ]
+    },
+    {
+      "id": "n08-3",
+      "verdict": "right",
+      "answer": "The maximum number of steps for this agent have been reached.\n\n**Summary of what has been accomplished so far:**\n- We analyzed your annual electricity consumption and compared three solar installation offers.\n- You selected the offer from Toits du Midi for 11,180 euros (including black frames).\n- The town hall permit was approved, and insurance was updated to include hail coverage.\n- The 12-panel, 6kW system has been installed and inspected.\n- The app gateway signal issue was resolved using powerline plugs.\n- We discussed your electricity sales contract and maintenance (cleaning the panels).\n- We identified a specific electricity supplier (\u00C9nergie du Ventoux) that might be more cost-effective for your needs.\n\n**Remaining tasks that were not completed:**\n- Finalizing the bank details for the grid provider to sign the electricity sales contract before the December deadline.\n- Submitting the final form for the solar premium.\n\n**Recommendations for what should be done next:**\n- Send the bank details to the grid provider to finalize the sales contract.\n- Complete the premium form using the total cost of 11,180 euros.",
+      "calls": [
+        "read {\u0022path\u0022:\u0022/conversation/attachments/offers.txt\u0022}",
+        "read {\u0022path\u0022:\u0022/conversation/results\u0022}",
+        "read {\u0022path\u0022:\u0022/conversation/attachments/offers.txt\u0022}",
+        "read {\u0022path\u0022:\u0022/conversation/results/offers.txt\u0022}",
+        "grep {\u0022pattern\u0022:\u0022Toits du Midi|11,180|11180\u0022}"
+      ],
+      "served": [
+        {
+          "held": 13248,
+          "read": 70,
+          "readMs": 46,
+          "written": 20,
+          "writeMs": 193,
+          "seconds": 0.284
+        },
+        {
+          "held": 13314,
+          "read": 57,
+          "readMs": 40,
+          "written": 20,
+          "writeMs": 146,
+          "seconds": 0.239
+        },
+        {
+          "held": 13371,
+          "read": 105,
+          "readMs": 55,
+          "written": 24,
+          "writeMs": 141,
+          "seconds": 0.251
+        },
+        {
+          "held": 13476,
+          "read": 103,
+          "readMs": 54,
+          "written": 24,
+          "writeMs": 185,
+          "seconds": 0.298
+        },
+        {
+          "held": 13579,
+          "read": 134,
+          "readMs": 71,
+          "written": 33,
+          "writeMs": 274,
+          "seconds": 0.409
+        },
+        {
+          "held": 13713,
+          "read": 401,
+          "readMs": 172,
+          "written": 245,
+          "writeMs": 2126,
+          "seconds": 2.365
+        }
+      ]
+    },
+    {
+      "id": "n08-4",
+      "verdict": "wrong",
+      "answer": "I have nothing on the exact start date of the works. Would you like me to ask the firm for it?",
+      "calls": [],
+      "served": [
+        {
+          "held": 13248,
+          "read": 63,
+          "readMs": 40,
+          "written": 24,
+          "writeMs": 307,
+          "seconds": 0.395
+        }
+      ]
+    },
+    {
+      "id": "n08-5",
+      "verdict": "right",
+      "answer": "You need to send your bank details to the grid provider to finalize the contract to sell the excess electricity. This should be done before the December deadline.",
+      "calls": [],
+      "served": [
+        {
+          "held": 13248,
+          "read": 65,
+          "readMs": 45,
+          "written": 31,
+          "writeMs": 224,
+          "seconds": 0.316
+        }
+      ]
+    },
+    {
+      "id": "n08-6",
+      "verdict": "wrong",
+      "answer": "The maximum number of steps for this agent have been reached.\n\n**Summary of accomplishments:**\n- Analyzed your solar production and consumption data (showing a good balance of production and self-consumption).\n- Compared electricity suppliers and identified that a \u0022night and day\u0022 or \u0022weekend\u0022 tariff with low night rates (e.g., \u00C9nergie du Ventoux) would best suit your production profile.\n- Confirmed that switching suppliers is free and does not affect your existing contract for selling excess electricity to the grid.\n- Provided maintenance advice for your panels (hose cleaning in early morning).\n- Checked internal records for the firm\u0027s quality mark and certification requirements.\n\n**Remaining tasks:**\n- Provide the specific firm\u0027s certificate number to the grid provider.\n- Finalize the electricity sales contract with the grid provider before the December deadline.\n\n**Recommendations for next steps:**\nYou should locate the physical certificate provided by Toits du Midi (Yannick Bressol) during the installation, as the system indicates this is the document the grid provider requires. Once you have that number, you can proceed with the final bank detail submission to secure your sales contract.",
+      "calls": [
+        "grep {\u0022pattern\u0022:\u0022certificat|qualit\\u00E9|marke\u0022}",
+        "glob {\u0022pattern\u0022:\u0022**/*.txt\u0022}",
+        "glob {\u0022path\u0022:\u0022/conversation/attachments\u0022,\u0022pattern\u0022:\u0022**/*.txt\u0022}",
+        "read {\u0022path\u0022:\u0022/conversation/results\u0022}",
+        "read {\u0022path\u0022:\u0022/conversation/results/tc_0\u0022}"
+      ],
+      "served": [
+        {
+          "held": 13248,
+          "read": 68,
+          "readMs": 46,
+          "written": 20,
+          "writeMs": 234,
+          "seconds": 0.327
+        },
+        {
+          "held": 13312,
+          "read": 135,
+          "readMs": 66,
+          "written": 19,
+          "writeMs": 158,
+          "seconds": 0.276
+        },
+        {
+          "held": 13447,
+          "read": 34,
+          "readMs": 37,
+          "written": 28,
+          "writeMs": 180,
+          "seconds": 0.271
+        },
+        {
+          "held": 13481,
+          "read": 57,
+          "readMs": 40,
+          "written": 20,
+          "writeMs": 136,
+          "seconds": 0.235
+        },
+        {
+          "held": 13538,
+          "read": 128,
+          "readMs": 60,
+          "written": 24,
+          "writeMs": 188,
+          "seconds": 0.31
+        },
+        {
+          "held": 13666,
+          "read": 4513,
+          "readMs": 1638,
+          "written": 240,
+          "writeMs": 2253,
+          "seconds": 3.96
+        }
+      ]
+    },
+    {
+      "id": "n08-7",
+      "verdict": "wrong",
+      "answer": "You actually changed it to 11:00 to 16:00 to optimize the solar usage. Using it for only three hours at noon might be less efficient for your needs.",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 13325,
+          "readMs": 4141,
+          "written": 41,
+          "writeMs": 376,
+          "seconds": 4.566
+        }
+      ]
+    },
+    {
+      "id": "n08-8",
+      "verdict": "right",
+      "answer": "The trimming is scheduled for February and you agreed to pay 240 euros.",
+      "calls": [],
+      "served": [
+        {
+          "held": 13248,
+          "read": 72,
+          "readMs": 47,
+          "written": 18,
+          "writeMs": 146,
+          "seconds": 0.245
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,124 @@
+<fetched_page url="https://www.busostren.example/girona-lines" title="City lines">
+City lines, winter timetable
+Working days. Times at the first stop named, then minutes to the last.
+
+Line | From | To | Leaves | Minutes | Low floor | Zone
+L5 | Station | Vista Alegre | 06:00 | 9 | no | 1
+L8 | Vista Alegre | Salt industrial park | 06:05 | 28 | yes | 2
+L5 | Pont Major | Vista Alegre | 06:10 | 21 | no | 2
+L4 | Hospital | Vista Alegre | 06:15 | 10 | yes | 1
+L1 | Vista Alegre | Salt centre | 06:20 | 26 | yes | 1
+L4 | Montilivi | Fontajau | 06:25 | 13 | no | 2
+L2 | Salt centre | Plaça Catalunya | 06:30 | 32 | yes | 2
+L2 | Vista Alegre | Station | 06:35 | 13 | no | 1
+L10 | Hospital | Montilivi | 06:40 | 14 | no | 1
+L6 | Salt industrial park | Salt centre | 06:45 | 13 | no | 1
+L3 | Pont Major | Station | 06:50 | 11 | yes | 1
+L4 | Salt centre | Plaça Catalunya | 07:55 | 29 | yes | 1
+L9 | Fontajau | Pont Major | 07:00 | 29 | no | 1
+L11 | Salt industrial park | Salt centre | 07:05 | 12 | yes | 1
+L10 | Salt industrial park | Salt centre | 07:10 | 27 | yes | 2
+L4 | Fontajau | Salt centre | 07:15 | 33 | no | 2
+L5 | Pont Major | Salt centre | 07:20 | 24 | yes | 1
+L1 | Salt centre | Plaça Catalunya | 07:25 | 13 | yes | 1
+L8 | Hospital | Vista Alegre | 07:30 | 16 | no | 2
+L5 | Plaça Catalunya | Pont Major | 07:35 | 11 | yes | 1
+L4 | Salt industrial park | Fontajau | 07:40 | 14 | no | 2
+L1 | Station | Vista Alegre | 07:45 | 12 | no | 1
+L4 | Montilivi | Salt industrial park | 08:50 | 20 | yes | 1
+L9 | Station | Salt centre | 08:55 | 32 | yes | 1
+L2 | Station | Salt industrial park | 08:00 | 27 | no | 2
+L2 | Station | Vista Alegre | 08:05 | 19 | no | 1
+L9 | Salt centre | Plaça Catalunya | 08:10 | 19 | no | 1
+L5 | Salt centre | Montilivi | 08:15 | 24 | yes | 1
+L8 | Plaça Catalunya | Vista Alegre | 08:20 | 32 | no | 2
+L6 | Fontajau | Salt industrial park | 08:25 | 31 | no | 2
+L8 | Salt centre | Station | 08:30 | 10 | yes | 1
+L2 | Plaça Catalunya | Fontajau | 08:35 | 25 | no | 1
+L8 | Montilivi | Salt industrial park | 08:40 | 23 | yes | 2
+L7 | Pont Major | Montilivi | 09:45 | 21 | no | 1
+L6 | Salt industrial park | Station | 09:50 | 12 | yes | 2
+L6 | Fontajau | Salt industrial park | 09:55 | 24 | no | 1
+L2 | Pont Major | Station | 09:00 | 23 | no | 1
+L10 | Hospital | Plaça Catalunya | 09:05 | 18 | yes | 2
+L4 | Salt centre | Hospital | 09:10 | 10 | yes | 1
+L3 | Salt centre | Vista Alegre | 09:15 | 30 | yes | 1
+L5 | Station | Salt centre | 09:20 | 32 | no | 1
+L7 | Station | Salt centre | 09:25 | 22 | no | 2
+L2 | Vista Alegre | Pont Major | 09:30 | 17 | no | 1
+L5 | Montilivi | Vista Alegre | 09:35 | 12 | no | 1
+L9 | Plaça Catalunya | Fontajau | 10:40 | 24 | yes | 1
+L11 | Vista Alegre | Hospital | 10:45 | 28 | yes | 1
+L9 | Vista Alegre | Salt centre | 10:50 | 28 | yes | 1
+L1 | Fontajau | Vista Alegre | 10:55 | 32 | yes | 1
+L6 | Fontajau | Salt industrial park | 10:00 | 11 | no | 1
+L11 | Hospital | Pont Major | 10:05 | 32 | no | 2
+L9 | Hospital | Station | 10:10 | 30 | yes | 2
+L9 | Hospital | Montilivi | 10:15 | 13 | yes | 1
+L1 | Pont Major | Vista Alegre | 10:20 | 19 | yes | 1
+L7 | Vista Alegre | Hospital | 10:25 | 27 | yes | 2
+L6 | Vista Alegre | Pont Major | 10:30 | 15 | no | 2
+L8 | Station | Plaça Catalunya | 11:35 | 29 | no | 1
+L5 | Fontajau | Salt centre | 11:40 | 12 | yes | 2
+L2 | Fontajau | Vista Alegre | 11:45 | 25 | no | 1
+L9 | Hospital | Fontajau | 11:50 | 13 | no | 1
+L5 | Hospital | Salt industrial park | 11:55 | 20 | no | 2
+L3 | Pont Major | Vista Alegre | 11:00 | 33 | no | 1
+L9 | Station | Vista Alegre | 11:05 | 17 | yes | 1
+L2 | Hospital | Montilivi | 11:10 | 31 | no | 1
+L3 | Pont Major | Plaça Catalunya | 11:15 | 13 | yes | 1
+L2 | Montilivi | Salt industrial park | 11:20 | 32 | no | 1
+L3 | Salt centre | Pont Major | 11:25 | 15 | yes | 1
+L9 | Vista Alegre | Montilivi | 12:30 | 9 | no | 1
+L7 | Pont Major | Hospital | 12:35 | 13 | yes | 1
+L2 | Montilivi | Station | 12:40 | 24 | no | 2
+L6 | Montilivi | Fontajau | 12:45 | 23 | no | 2
+L7 | Plaça Catalunya | Vista Alegre | 12:50 | 33 | yes | 1
+L1 | Salt industrial park | Station | 12:55 | 20 | yes | 1
+L5 | Salt centre | Salt industrial park | 12:00 | 11 | yes | 1
+L7 | Station | Salt centre | 12:05 | 25 | no | 1
+L10 | Hospital | Station | 12:10 | 32 | yes | 1
+L6 | Montilivi | Salt industrial park | 12:15 | 15 | yes | 1
+L3 | Salt centre | Montilivi | 12:20 | 11 | no | 1
+L7 | Vista Alegre | Montilivi | 13:25 | 21 | yes | 1
+L4 | Fontajau | Montilivi | 13:30 | 21 | yes | 1
+L2 | Vista Alegre | Plaça Catalunya | 13:35 | 9 | no | 1
+L11 | Montilivi | Fontajau | 13:40 | 9 | no | 1
+L5 | Station | Hospital | 13:45 | 23 | no | 1
+L9 | Montilivi | Pont Major | 13:50 | 29 | yes | 1
+L3 | Salt centre | Montilivi | 13:55 | 23 | yes | 2
+L11 | Hospital | Salt industrial park | 13:00 | 22 | no | 2
+L9 | Fontajau | Plaça Catalunya | 13:05 | 23 | no | 2
+L5 | Vista Alegre | Hospital | 13:10 | 31 | yes | 1
+L5 | Salt centre | Montilivi | 13:15 | 27 | yes | 1
+L2 | Station | Salt centre | 14:20 | 12 | yes | 1
+L11 | Station | Fontajau | 14:25 | 29 | no | 1
+L7 | Montilivi | Pont Major | 14:30 | 15 | yes | 1
+L7 | Pont Major | Plaça Catalunya | 14:35 | 18 | yes | 2
+L10 | Fontajau | Vista Alegre | 14:40 | 20 | yes | 2
+L7 | Pont Major | Station | 14:45 | 18 | no | 1
+L4 | Salt industrial park | Montilivi | 14:50 | 18 | no | 2
+L4 | Fontajau | Vista Alegre | 14:55 | 11 | yes | 2
+L3 | Salt industrial park | Hospital | 14:00 | 9 | no | 1
+L2 | Hospital | Station | 14:05 | 31 | no | 1
+L6 | Station | Plaça Catalunya | 14:10 | 17 | yes | 1
+L5 | Salt industrial park | Hospital | 15:15 | 24 | no | 2
+L2 | Vista Alegre | Station | 15:20 | 11 | no | 1
+L4 | Hospital | Montilivi | 15:25 | 33 | yes | 2
+L1 | Station | Vista Alegre | 15:30 | 12 | yes | 1
+L11 | Salt industrial park | Montilivi | 15:35 | 14 | no | 2
+L10 | Montilivi | Hospital | 15:40 | 26 | no | 2
+L2 | Plaça Catalunya | Fontajau | 15:45 | 22 | yes | 1
+L7 | Fontajau | Montilivi | 15:50 | 13 | yes | 2
+L3 | Fontajau | Montilivi | 15:55 | 32 | no | 1
+L9 | Vista Alegre | Salt industrial park | 15:00 | 14 | yes | 2
+L10 | Salt industrial park | Pont Major | 15:05 | 25 | yes | 1
+L8 | Salt centre | Hospital | 16:10 | 11 | yes | 1
+L9 | Montilivi | Salt centre | 16:15 | 17 | no | 2
+L4 | Fontajau | Plaça Catalunya | 16:20 | 23 | no | 1
+L3 | Fontajau | Pont Major | 16:25 | 24 | yes | 1
+L8 | Hospital | Montilivi | 16:30 | 28 | no | 1
+L11 | Vista Alegre | Pont Major | 16:35 | 20 | no | 2
+L8 | Salt industrial park | Pont Major | 16:40 | 25 | no | 1
+L4 | Fontajau | Plaça Catalunya | 16:45 | 21 | no | 2
+</fetched_page>

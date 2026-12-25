@@ -1,0 +1,74 @@
+<fetched_page url="https://www.comparaenvios.example/pequenos" title="Parcels for small senders">
+Parcels: prices for small senders
+In euros with VAT, for one parcel. Cover is what is paid for a parcel that is lost or arrives broken.
+
+Read what the cover leaves out. Several firms take ceramics and glass, but pay nothing when they break: in the table that is "no" under Ceramics.
+
+Firm | To | Up to | Price | Handed in | Cover | Ceramics | Days
+Melro Rápido | Portugal | 1 kg | 6.83 | at home | 100 | no | 3
+Garça Encomendas | Italy | 1 kg | 13.43 | counter | 100 | yes | 2
+Melro Rápido | Portugal | 10 kg | 11.70 | counter | 50 | no | 3
+Melro Rápido | Germany | 1 kg | 13.87 | counter | 50 | yes | 6
+Pardal | Germany | 10 kg | 19.11 | counter | 0 | no | 6
+Melro Rápido | Germany | 5 kg | 15.31 | at home | 100 | no | 6
+Cegonha | Portugal | 5 kg | 9.08 | counter | 100 | no | 2
+Cegonha | islands | 10 kg | 15.25 | at home | 0 | no | 4
+Garça Encomendas | islands | 2 kg | 11.04 | at home | 50 | no | 2
+Garça Encomendas | Portugal | 1 kg | 6.29 | at home | 0 | no | 1
+Falcão | Italy | 5 kg | 16.78 | counter | 0 | no | 4
+Cegonha | Spain | 2 kg | 10.13 | at home | 50 | no | 2
+Garça Encomendas | Germany | 2 kg | 14.10 | counter | 100 | no | 2
+Pardal | islands | 2 kg | 10.66 | counter | 0 | yes | 3
+Pardal | Spain | 10 kg | 14.07 | at home | 50 | no | 1
+Falcão | Portugal | 10 kg | 11.64 | counter | 0 | no | 2
+Garça Encomendas | Portugal | 10 kg | 12.47 | counter | 50 | no | 2
+Garça Encomendas | islands | 2 kg | 10.19 | counter | 100 | no | 6
+Pardal | islands | 2 kg | 11.18 | counter | 50 | no | 3
+Cegonha | Spain | 10 kg | 13.01 | counter | 50 | no | 2
+Cegonha | Spain | 1 kg | 8.65 | counter | 50 | no | 1
+Garça Encomendas | Portugal | 2 kg | 7.16 | at home | 0 | no | 6
+Rola | Portugal | 2 kg | 4.35 | counter | 50 | no | 2
+Garça Encomendas | Portugal | 1 kg | 7.39 | at home | 100 | no | 6
+Andorinha | Spain | 2 kg | 8.40 | at home | 100 | yes | 3
+Melro Rápido | Spain | 1 kg | 8.80 | counter | 100 | no | 6
+Pardal | Portugal | 2 kg | 8.08 | counter | 50 | no | 1
+Melro Rápido | Spain | 10 kg | 14.62 | counter | 0 | no | 6
+Melro Rápido | Portugal | 2 kg | 7.82 | at home | 50 | no | 2
+Falcão | Spain | 5 kg | 11.34 | counter | 100 | no | 1
+Cegonha | Italy | 1 kg | 14.59 | at home | 0 | no | 2
+Melro Rápido | Spain | 5 kg | 10.76 | at home | 100 | no | 4
+Pardal | islands | 5 kg | 11.67 | counter | 50 | yes | 3
+Garça Encomendas | Spain | 2 kg | 9.21 | at home | 0 | yes | 2
+Melro Rápido | Italy | 1 kg | 14.37 | counter | 0 | yes | 3
+Falcão | Spain | 2 kg | 9.08 | counter | 100 | no | 1
+Melro Rápido | Portugal | 5 kg | 8.27 | counter | 100 | yes | 6
+Melro Rápido | Portugal | 5 kg | 9.04 | counter | 0 | yes | 3
+Garça Encomendas | Italy | 10 kg | 18.38 | counter | 0 | no | 1
+Cegonha | Spain | 2 kg | 9.71 | counter | 0 | no | 6
+Falcão | Germany | 10 kg | 18.68 | counter | 50 | no | 1
+Falcão | islands | 10 kg | 14.57 | counter | 100 | no | 3
+Garça Encomendas | Portugal | 1 kg | 6.32 | counter | 100 | yes | 3
+Pardal | islands | 5 kg | 12.97 | counter | 0 | yes | 2
+Cegonha | Portugal | 5 kg | 9.44 | counter | 100 | no | 4
+Garça Encomendas | Portugal | 1 kg | 6.20 | at home | 50 | no | 1
+Garça Encomendas | Portugal | 5 kg | 8.66 | counter | 50 | yes | 1
+Garça Encomendas | Italy | 5 kg | 15.95 | at home | 100 | no | 6
+Melro Rápido | islands | 2 kg | 11.04 | counter | 100 | no | 4
+Garça Encomendas | Germany | 1 kg | 12.54 | at home | 0 | yes | 6
+Melro Rápido | Italy | 1 kg | 13.94 | counter | 100 | no | 6
+Falcão | Portugal | 1 kg | 7.21 | counter | 50 | no | 1
+Pardal | Portugal | 2 kg | 7.33 | counter | 0 | yes | 2
+Garça Encomendas | Spain | 10 kg | 14.35 | at home | 0 | no | 2
+Garça Encomendas | Germany | 2 kg | 13.30 | counter | 0 | yes | 1
+Pardal | Spain | 5 kg | 11.14 | counter | 50 | yes | 3
+Melro Rápido | Portugal | 1 kg | 6.54 | at home | 100 | no | 2
+Pardal | Germany | 2 kg | 13.82 | counter | 50 | yes | 2
+Melro Rápido | Italy | 1 kg | 12.91 | counter | 100 | no | 3
+Andorinha | Germany | 2 kg | 12.40 | at home | 100 | yes | 4
+Pardal | Germany | 1 kg | 12.66 | counter | 100 | no | 4
+Melro Rápido | islands | 10 kg | 15.45 | counter | 0 | yes | 3
+Cegonha | islands | 10 kg | 15.93 | counter | 50 | no | 4
+Rola | Spain | 2 kg | 6.90 | counter | 50 | no | 4
+Melro Rápido | islands | 10 kg | 15.74 | counter | 0 | no | 4
+Andorinha | Portugal | 2 kg | 5.90 | at home | 100 | yes | 1
+</fetched_page>

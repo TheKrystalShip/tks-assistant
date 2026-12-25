@@ -1,0 +1,72 @@
+# n04 The second draft
+@ 2026-03-03 22:40
+> I'm on the second draft of my crime novel, set on an island I made up, Skarvoy. I need somebody to keep the threads straight. the chapters
+! read {"path":"/conversation/attachments/chapters.txt"} < chapters.txt
+34 chapters and 98,450 words. The longest stand between 13 and 22, and by your own notes little happens there: that is where I would cut first.
+> the detective is Runa Falk, 52, used to dive for the navy. bad knee in chapter 3, and in 19 she runs up the lighthouse stairs two at a time. oops
+Either the knee goes or the stairs do. The knee is worth more: it makes her slow when it matters.
+> knee stays. so the dead man is the ferryman, Osk Tveit, found on the north slip at six in the morning at low tide. in october. can that be
+! webfetch {"url":"https://www.hvaldurhavn.example/tides/2026-10"} < tides.txt
+Yes. In that table low water comes near six in the morning on Saturday the 10th, at 06:02, and again on Sunday the 25th. On the 10th the slip lies dry for an hour and a half on either side.
+> saturday the 10th. everything hangs off that day
+Then day one is Saturday 10 October, and the other days in your list count from it. Sunday is day two: everybody in church, which you can use.
+> the weapon. the harpoon in draft 1 was silly, everybody says so. a winch handle?
+Good: every boat has one, it is short and heavy, and nobody misses it for days. The square end leaves a mark that a pathologist can read.
+> and it goes overboard, and Jonna, the eleven year old, pulls it up with her fishing magnet
+The better handles are bronze, and a magnet does not lift bronze. Make it galvanised steel, and say so early, in passing.
+> steel. nice catch. who did it: in draft 1 it was the priest, my writing group had him by chapter 9
+Then he is your false trail now. Leave his clues where they are and let them lead nowhere. The real one should be in the room from chapter 2, and helpful.
+> Siv. the harbourmaster's wife. she brings everybody coffee through the whole book
+She hears everything and nobody looks at her. What did Osk have on her?
+> he saw her shift the light buoy the night the trawler went down, november 1998. four men. one of them had left her sister with a baby
+Strong. It needs one trace on paper: the harbour log of that night with a page cut out. Runa can find the gap in chapter 24, which is called The Log already.
+> police. the island has one constable. who runs the case, who does the post mortem
+! webfetch {"url":"https://www.kystpoliti.example/how-we-work/islands"} < procedure.txt
+By that page the constable only closes the place off, the team from the mainland takes over within about a day, and the post-mortem is done at the regional hospital. He may ask a retired officer for help until they come: that is Runa's way in.
+> the pathologist is Dr. Amsel. no, too many birds with Falk. Dr. Quist
+Dr. Quist. One scene is enough for her: the square mark.
+> my sister read draft 1. she says Runa's ex husband Anders has no job in the book, he just phones
+She is right: by your list he phones in 5, 12 and 22, and nothing changes after any of the three. Cut him, or give him the one thing nobody else can bring.
+> cut. bye Anders. the letter in 32 comes from her brother Eskil instead
+Anders out, the letter to Eskil. Search the text for his name and for "my husband", and look at 22 again: without the call it may be too thin to stand alone.
+> tried chapter 1 in the first person last night. 4000 words. awful, she sounds like me complaining about the council
+Then back to third. Keep the four thousand words in a drawer: a few of the lines may do as things she says.
+> third person, past tense, final. now the title. Low Water. my agent says there are three of those already
+Take something only this book has. The North Slip, The Light Buoy, Slack Water, Eleven Boats.
+> The North Slip!
+A place, and it is where he is found. Say it aloud to somebody who does not know the book.
+> did. my agent, Margit Lorentzen, says it sounds like a law firm. ok: Slack Water. that one she likes
+Slack Water. It is also the quarter of an hour in which small boats can cross, so it can carry the plot.
+> she wants the first 50 pages and a synopsis of one page by the 30th of april
+Eight weeks for both. The synopsis tells the ending as well: she has to know that it holds. Write it last, when Siv's part is firm.
+> she's at a book fair then. 15th of may is fine, she says
+15 May, then. Two more weeks, best spent on the first three chapters.
+> also she says nobody looks at a first crime novel over 90,000 words
+You are 8,450 over. If the smuggling goes, chapters 14 and 16, that is 5,900 at once.
+> smuggling's gone. and the dog lives! people were angrier about the dog than about the four men
+Then 17 needs another ending. Let the dog be what brings somebody to the pier. Still 2,550 words to find.
+> he's called Pilot by the way. three names in three chapters, I know
+Pilot, in all chapters. Search for the other two names before Margit gets the pages.
+> and what I can't solve: how does Siv get back from the skerry that night without anyone seeing her boat
+Three ways: she never took a boat of her own, she came back as a passenger on somebody else's, or somebody did see her and says nothing until the end.
+> none of those. leave it open, I'll think. has to be solved before chapter 28
+Open, then: how Siv gets back from the skerry unseen, to be solved before 28.
+> a retired coastguard, Tobias Renn, is going to read the boat chapters for me. every friday. on paper, he doesn't do screens
+Print them with wide margins and number the pages. Ask him one question with each, or he will correct your spelling.
+> I write from 5:30 to 7, before work. some 600 words
+At that pace a chapter takes a week. Do the cuts in the evening, when you are tired and pitiless, and keep the mornings for what is new.
+> Tobias says the constable needs a name. he's right
+Something short that looks like none of the others on the page: not another R, S or J. Ulf, Bent or Hauk.
+> Bent. he's 26 and scared of boats
+Good, that explains why he is glad to have Runa. Let him say it once, late, and never before.
+@ 2026-04-12 07:10
+> when does it get light over there in the autumn, and what does the moon do
+! webfetch {"url":"https://www.hvaldurhavn.example/almanac/2026"} < almanac.txt
+In the first half of October you can read outdoors from about seven, some forty minutes before the sun is up. So at six it is dark, and whoever finds something then finds it with a lamp. By that page a clear night with little moon hides a boat at fifty metres.
+> good, a lamp, better anyway. now my dialogue, the commas around the quotes are a mess. the publisher has rules
+! webfetch {"url":"https://www.skjaerforlag.example/authors/speech"} < style.txt
+Three of them cover nearly all of yours. The comma stands before the closing quote. After a question mark there is none, and the verb stays small. When she does something and nobody speaks of speaking, it is a sentence of its own.
+> would you smell diesel on a wool coat after two days
+Yes, if it was hung up damp in a closed hall. On a coat that hung in the wind, hardly.
+> and fog in october, is that a thing
+On that page every week of October has some hours of it, mostly in the morning. It comes when a warm wind from the south blows over cold water, and it lifts between nine and eleven. So it can hide a morning, but not a whole day.

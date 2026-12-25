@@ -1,0 +1,84 @@
+Three offers for the south-west side, typed off from the papers
+All three came to look at the roof. None wants money before the town hall has said yes.
+
+OFFER Soleval
+In business since 2009. Power 6 kW, 12 panels. Inverter: one for two panels.
+Guarantee: panels 25 years, inverter 20 years, work 10 years.
+Expected: 7,200 kWh a year, counted with the shade of the afternoon.
+Position | Unit | Amount | Euros with VAT | Remark
+panels, 12 of 500 W | piece | 12 | 3,570 | silver frame
+inverter | flat rate | 1 | 1,905 | included
+rails and hooks | piece | 1 | 650 | as measured on the visit
+cables and tubes | set | 1 | 370 | included
+box with fuses | flat rate | 1 | 310 | included
+scaffolding | set | 1 | 1,270 | included
+work, two days | set | 1 | 2,240 | included
+papers for the grid | flat rate | 1 | 400 | by our own people
+tiles that break, allowance | set | 1 | 165 | included
+earthing | set | 1 | 165 | included
+app and gateway | flat rate | 1 | 235 | as measured on the visit
+transport | piece | 1 | 240 | prices held for 60 days
+waste | piece | 1 | 140 | included
+roof membrane | set | 1 | 285 | as measured on the visit
+first visit after a year | set | 1 | 160 | prices held for 60 days
+drawing for the town hall | flat rate | 1 | 145 | included
+snow guard | flat rate | 1 | 170 | by our own people
+bird mesh round the edge | flat rate | 1 | 180 | included
+Total Soleval: 12,600
+Payment: 40 percent on signing, 50 when the scaffolding stands, 10 at the end. Waiting time ten weeks. The rubbish stays with us for a week in a container on the street.
+
+OFFER Hélioz
+In business since 2024. Power 6 kW, 12 panels. Inverter: one string inverter for the whole roof.
+Guarantee: panels 25 years, inverter 10 years, work 10 years.
+Expected: 7,250 kWh a year, counted without looking at shade.
+Position | Unit | Amount | Euros with VAT | Remark
+panels, 12 of 500 W | piece | 12 | 1,735 | silver frame
+inverter | flat rate | 1 | 1,845 | by our own people
+rails and hooks | flat rate | 1 | 540 | included
+cables and tubes | flat rate | 1 | 480 | as measured on the visit
+box with fuses | set | 1 | 505 | included
+scaffolding | flat rate | 1 | 1,025 | included
+work, two days | flat rate | 1 | 1,955 | as measured on the visit
+papers for the grid | set | 1 | 335 | prices held for 60 days
+tiles that break, allowance | flat rate | 1 | 75 | as measured on the visit
+earthing | piece | 1 | 130 | as measured on the visit
+app and gateway | flat rate | 1 | 115 | as measured on the visit
+transport | flat rate | 1 | 220 | prices held for 60 days
+waste | set | 1 | 125 | as measured on the visit
+roof membrane | piece | 1 | 200 | by our own people
+first visit after a year | piece | 1 | 85 | included
+drawing for the town hall | piece | 1 | 130 | by our own people
+snow guard | flat rate | 1 | 75 | prices held for 60 days
+bird mesh round the edge | flat rate | 1 | 125 | as measured on the visit
+Total Hélioz: 9,700
+Payment: half on signing, half on the last day. Waiting time two weeks. The work is done by a firm they hire for it, whose name they could not tell us yet.
+
+OFFER Toits du Midi
+In business since 2011. Power 6 kW, 12 panels. Inverter: a micro-inverter under each panel.
+Guarantee: panels 25 years, inverter 25 years, work 10 years.
+Expected: 7,150 kWh a year, counted with the shade of the afternoon.
+Position | Unit | Amount | Euros with VAT | Remark
+panels, 12 of 500 W | piece | 12 | 2,210 | silver frame
+inverter | flat rate | 1 | 2,655 | included
+rails and hooks | set | 1 | 640 | by our own people
+cables and tubes | piece | 1 | 265 | by our own people
+box with fuses | flat rate | 1 | 535 | included
+scaffolding | flat rate | 1 | 1,190 | by our own people
+work, two days | piece | 1 | 1,240 | included
+papers for the grid | piece | 1 | 525 | included
+tiles that break, allowance | set | 1 | 175 | prices held for 60 days
+earthing | set | 1 | 160 | included
+app and gateway | flat rate | 1 | 90 | by our own people
+transport | set | 1 | 260 | included
+waste | set | 1 | 165 | prices held for 60 days
+roof membrane | set | 1 | 215 | included
+first visit after a year | set | 1 | 135 | prices held for 60 days
+drawing for the town hall | flat rate | 1 | 65 | prices held for 60 days
+snow guard | set | 1 | 155 | by our own people
+bird mesh round the edge | set | 1 | 120 | prices held for 60 days
+Total Toits du Midi: 10,800
+Payment: 30 percent on signing, the rest after the inspector. Waiting time as the town hall allows. Two of their own people, the same ones on both days.
+
+What each of them said on the roof: Soleval would take the gutter down for the scaffolding and put it back. Hélioz was here for ten minutes and did not go up. Toits du Midi counted the broken tiles, there are nine, and wants two spare rows for the edge.
+
+On top, if wanted: a battery of 5 kWh for 4,200, from Toits du Midi, guaranteed for 10 years.

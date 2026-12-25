@@ -1,0 +1,101 @@
+<fetched_page url="https://www.singtogether.example/guides/photocopies" title="Photocopies of music">
+Photocopies of music: what a choir may do
+A guide for amateur groups. It is no legal advice.
+
+- Music is protected for 70 years after the death of whoever wrote it last, and the printed page for 25 years more.
+- A copy for every singer of a piece that is protected needs the publisher's leave, also when nobody pays to listen.
+- Having bought one copy gives no right to copy it. Words set to music have rights of their own.
+- Allowed: a copy of one page to turn it more easily, and a copy to replace a lost one a few days before a concert, if the lost one is bought afterwards.
+- Most publishers hire out sets by the week. A set goes back complete; lost copies are charged one by one.
+- Singing in public is another right again. The place often has a licence for it, but the society that collects still wants to know what was sung.
+
+Sets for hire, in pounds
+Publisher | Copies | Weeks | Hire | Each lost copy | Post | What
+Corvane Editions | 25 | 10 | 57 | 12 | 9 | score and parts
+Corvane Editions | 40 | 6 | 54 | 7 | 7 | score and parts
+Corvane Editions | 40 | 4 | 38 | 12 | 9 | score and parts
+Harp Lane Press | 25 | 8 | 40 | 6 | 6 | score
+Marlow & Finch | 50 | 6 | 62 | 12 | 4 | score and parts
+Tide Music | 10 | 6 | 13 | 9 | 7 | score and piano part
+Marlow & Finch | 10 | 12 | 28 | 9 | 9 | score and piano part
+Marlow & Finch | 60 | 4 | 57 | 6 | 4 | score and piano part
+Corvane Editions | 25 | 4 | 21 | 6 | 4 | score and parts
+Usk Valley Music | 10 | 4 | 9 | 12 | 9 | score and parts
+Usk Valley Music | 30 | 6 | 33 | 12 | 4 | score and piano part
+Tide Music | 30 | 12 | 62 | 8 | 7 | score and piano part
+Usk Valley Music | 30 | 6 | 35 | 12 | 6 | score
+Marlow & Finch | 40 | 4 | 38 | 12 | 4 | score and parts
+Harp Lane Press | 60 | 10 | 142 | 12 | 9 | score
+Usk Valley Music | 60 | 8 | 86 | 12 | 4 | score and piano part
+Usk Valley Music | 60 | 8 | 92 | 12 | 6 | score
+Corvane Editions | 25 | 4 | 22 | 8 | 7 | score
+Marlow & Finch | 10 | 12 | 26 | 12 | 6 | score and parts
+Usk Valley Music | 60 | 4 | 49 | 12 | 6 | score and parts
+Usk Valley Music | 40 | 10 | 83 | 8 | 6 | score and parts
+Harp Lane Press | 30 | 10 | 53 | 6 | 7 | score and piano part
+Tide Music | 20 | 12 | 51 | 9 | 7 | score and parts
+Corvane Editions | 40 | 8 | 62 | 9 | 7 | score and piano part
+Corvane Editions | 60 | 10 | 131 | 9 | 7 | score
+Marlow & Finch | 30 | 10 | 55 | 9 | 7 | score and piano part
+Corvane Editions | 30 | 10 | 69 | 6 | 7 | score and piano part
+Tide Music | 40 | 12 | 95 | 7 | 4 | score and piano part
+Corvane Editions | 10 | 6 | 12 | 6 | 7 | score and parts
+Harp Lane Press | 40 | 10 | 90 | 8 | 4 | score and piano part
+Tide Music | 25 | 6 | 30 | 6 | 7 | score and piano part
+Usk Valley Music | 20 | 10 | 47 | 7 | 4 | score and parts
+Harp Lane Press | 30 | 4 | 26 | 9 | 4 | score
+Corvane Editions | 10 | 8 | 18 | 9 | 6 | score and piano part
+Tide Music | 25 | 4 | 20 | 8 | 4 | score and piano part
+Tide Music | 30 | 12 | 77 | 6 | 9 | score and piano part
+Usk Valley Music | 40 | 4 | 28 | 6 | 7 | score and piano part
+Harp Lane Press | 20 | 8 | 31 | 7 | 9 | score and parts
+Marlow & Finch | 30 | 12 | 72 | 9 | 7 | score and piano part
+Marlow & Finch | 20 | 8 | 28 | 9 | 6 | score and piano part
+Usk Valley Music | 40 | 6 | 52 | 7 | 9 | score and piano part
+Tide Music | 30 | 4 | 25 | 6 | 9 | score and piano part
+Corvane Editions | 30 | 4 | 23 | 9 | 4 | score and parts
+Harp Lane Press | 60 | 10 | 131 | 6 | 4 | score and piano part
+Usk Valley Music | 60 | 10 | 113 | 12 | 7 | score
+Harp Lane Press | 25 | 12 | 52 | 9 | 4 | score
+Tide Music | 40 | 10 | 76 | 8 | 6 | score and piano part
+Corvane Editions | 20 | 12 | 56 | 7 | 9 | score and parts
+Marlow & Finch | 50 | 12 | 130 | 8 | 4 | score
+Marlow & Finch | 50 | 8 | 80 | 8 | 4 | score and piano part
+Corvane Editions | 40 | 12 | 113 | 9 | 6 | score and piano part
+Harp Lane Press | 30 | 6 | 42 | 7 | 6 | score and parts
+Marlow & Finch | 50 | 4 | 44 | 8 | 4 | score
+Harp Lane Press | 10 | 4 | 7 | 9 | 7 | score
+Corvane Editions | 25 | 12 | 59 | 9 | 4 | score and parts
+Usk Valley Music | 30 | 12 | 74 | 6 | 4 | score and parts
+Tide Music | 50 | 12 | 111 | 7 | 7 | score and piano part
+Tide Music | 60 | 8 | 84 | 9 | 4 | score and piano part
+Marlow & Finch | 50 | 8 | 69 | 7 | 6 | score and piano part
+Corvane Editions | 25 | 10 | 56 | 12 | 4 | score and piano part
+Tide Music | 40 | 4 | 31 | 12 | 6 | score
+Tide Music | 30 | 6 | 43 | 9 | 7 | score and parts
+Tide Music | 40 | 6 | 53 | 8 | 7 | score and parts
+Tide Music | 30 | 10 | 53 | 12 | 7 | score
+Usk Valley Music | 30 | 8 | 52 | 8 | 4 | score and piano part
+Harp Lane Press | 25 | 4 | 19 | 7 | 6 | score and piano part
+Tide Music | 10 | 6 | 13 | 9 | 6 | score and piano part
+Harp Lane Press | 25 | 12 | 70 | 9 | 7 | score and parts
+Harp Lane Press | 30 | 6 | 33 | 7 | 4 | score and piano part
+Harp Lane Press | 10 | 4 | 8 | 6 | 6 | score
+Harp Lane Press | 10 | 12 | 28 | 8 | 7 | score and piano part
+Harp Lane Press | 25 | 12 | 64 | 12 | 9 | score and piano part
+Marlow & Finch | 60 | 4 | 51 | 12 | 7 | score and parts
+Harp Lane Press | 60 | 6 | 81 | 8 | 6 | score and piano part
+Tide Music | 40 | 12 | 92 | 8 | 6 | score and parts
+Usk Valley Music | 10 | 8 | 16 | 7 | 7 | score and parts
+Corvane Editions | 40 | 4 | 29 | 8 | 7 | score and parts
+Harp Lane Press | 40 | 6 | 56 | 6 | 9 | score
+Tide Music | 20 | 12 | 57 | 9 | 7 | score
+Tide Music | 40 | 4 | 38 | 12 | 9 | score
+Harp Lane Press | 20 | 10 | 41 | 7 | 6 | score and parts
+Harp Lane Press | 40 | 12 | 112 | 9 | 6 | score
+Usk Valley Music | 10 | 8 | 17 | 6 | 9 | score and parts
+Harp Lane Press | 50 | 10 | 95 | 7 | 9 | score and piano part
+Usk Valley Music | 60 | 10 | 108 | 7 | 4 | score
+Corvane Editions | 10 | 6 | 14 | 12 | 9 | score and parts
+Harp Lane Press | 40 | 10 | 89 | 8 | 6 | score
+</fetched_page>

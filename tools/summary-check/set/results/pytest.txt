@@ -1,0 +1,184 @@
+<fetched_page url="https://docs.pytest.example/tmp_path" title="Temporary folders">
+Temporary folders
+The tmp_path fixture gives a test an empty folder of its own, a pathlib.Path. The last three runs are kept.
+
+def test_links_nothing_0(tmp_path):
+    source = tmp_path / "old0.txt"
+    source.write_text("hello")
+    copy(source, tmp_path / "out0.txt")
+    assert (tmp_path / "out0.txt").read_text() == source.read_text()
+
+def test_names_a_folder_1(tmp_path):
+    source = tmp_path / "old1.txt"
+    source.write_text("content")
+    copy(source, tmp_path / "out1.txt")
+    assert (tmp_path / "out1.txt").read_text() == source.read_text()
+
+def test_skips_nothing_2(tmp_path):
+    source = tmp_path / "a2.txt"
+    source.write_text("hello")
+    copy(source, tmp_path / "out2.txt")
+    assert (tmp_path / "out2.txt").read_text() == source.read_text()
+
+def test_writes_a_file_3(tmp_path):
+    source = tmp_path / "old3.txt"
+    source.write_text("content")
+    link(source, tmp_path / "out3.txt")
+    assert (tmp_path / "out3.txt").stat().st_ino == source.stat().st_ino
+
+def test_links_a_folder_4(tmp_path):
+    source = tmp_path / "a4.txt"
+    source.write_text("hello")
+    link(source, tmp_path / "out4.txt")
+    assert (tmp_path / "out4.txt").exists()
+
+def test_links_a_folder_5(tmp_path):
+    source = tmp_path / "old5.txt"
+    source.write_text("hello")
+    rename(source, tmp_path / "out5.txt")
+    assert (tmp_path / "out5.txt").exists()
+
+def test_writes_a_file_6(tmp_path):
+    source = tmp_path / "a6.txt"
+    source.write_text("x")
+    link(source, tmp_path / "out6.txt")
+    assert (tmp_path / "out6.txt").exists()
+
+def test_names_a_folder_7(tmp_path):
+    source = tmp_path / "in7.txt"
+    source.write_text("content")
+    link(source, tmp_path / "out7.txt")
+    assert (tmp_path / "out7.txt").exists()
+
+def test_reads_a_double_8(tmp_path):
+    source = tmp_path / "a8.txt"
+    source.write_text("content")
+    rename(source, tmp_path / "out8.txt")
+    assert (tmp_path / "out8.txt").exists()
+
+def test_names_two_files_9(tmp_path):
+    source = tmp_path / "old9.txt"
+    source.write_text("content")
+    copy(source, tmp_path / "out9.txt")
+    assert (tmp_path / "out9.txt").exists()
+
+def test_links_a_double_10(tmp_path):
+    source = tmp_path / "old10.txt"
+    source.write_text("hello")
+    copy(source, tmp_path / "out10.txt")
+    assert (tmp_path / "out10.txt").stat().st_ino == source.stat().st_ino
+
+def test_links_a_file_11(tmp_path):
+    source = tmp_path / "a11.txt"
+    source.write_text("hello")
+    rename(source, tmp_path / "out11.txt")
+    assert (tmp_path / "out11.txt").stat().st_ino == source.stat().st_ino
+
+def test_writes_two_files_12(tmp_path):
+    source = tmp_path / "old12.txt"
+    source.write_text("x")
+    copy(source, tmp_path / "out12.txt")
+    assert (tmp_path / "out12.txt").exists()
+
+def test_names_nothing_13(tmp_path):
+    source = tmp_path / "a13.txt"
+    source.write_text("content")
+    link(source, tmp_path / "out13.txt")
+    assert (tmp_path / "out13.txt").stat().st_ino == source.stat().st_ino
+
+def test_skips_a_double_14(tmp_path):
+    source = tmp_path / "a14.txt"
+    source.write_text("x")
+    link(source, tmp_path / "out14.txt")
+    assert (tmp_path / "out14.txt").stat().st_ino == source.stat().st_ino
+
+def test_reads_nothing_15(tmp_path):
+    source = tmp_path / "old15.txt"
+    source.write_text("x")
+    copy(source, tmp_path / "out15.txt")
+    assert (tmp_path / "out15.txt").stat().st_ino == source.stat().st_ino
+
+def test_writes_a_file_16(tmp_path):
+    source = tmp_path / "a16.txt"
+    source.write_text("content")
+    link(source, tmp_path / "out16.txt")
+    assert (tmp_path / "out16.txt").stat().st_ino == source.stat().st_ino
+
+def test_skips_a_double_17(tmp_path):
+    source = tmp_path / "a17.txt"
+    source.write_text("x")
+    rename(source, tmp_path / "out17.txt")
+    assert (tmp_path / "out17.txt").read_text() == source.read_text()
+
+def test_skips_two_files_18(tmp_path):
+    source = tmp_path / "a18.txt"
+    source.write_text("x")
+    rename(source, tmp_path / "out18.txt")
+    assert (tmp_path / "out18.txt").read_text() == source.read_text()
+
+def test_names_two_files_19(tmp_path):
+    source = tmp_path / "old19.txt"
+    source.write_text("x")
+    copy(source, tmp_path / "out19.txt")
+    assert (tmp_path / "out19.txt").read_text() == source.read_text()
+
+def test_writes_two_files_20(tmp_path):
+    source = tmp_path / "in20.txt"
+    source.write_text("x")
+    link(source, tmp_path / "out20.txt")
+    assert (tmp_path / "out20.txt").exists()
+
+def test_links_two_files_21(tmp_path):
+    source = tmp_path / "in21.txt"
+    source.write_text("x")
+    rename(source, tmp_path / "out21.txt")
+    assert (tmp_path / "out21.txt").exists()
+
+def test_writes_two_files_22(tmp_path):
+    source = tmp_path / "old22.txt"
+    source.write_text("x")
+    rename(source, tmp_path / "out22.txt")
+    assert (tmp_path / "out22.txt").read_text() == source.read_text()
+
+def test_links_nothing_23(tmp_path):
+    source = tmp_path / "a23.txt"
+    source.write_text("content")
+    copy(source, tmp_path / "out23.txt")
+    assert (tmp_path / "out23.txt").read_text() == source.read_text()
+
+def test_writes_a_double_24(tmp_path):
+    source = tmp_path / "a24.txt"
+    source.write_text("x")
+    link(source, tmp_path / "out24.txt")
+    assert (tmp_path / "out24.txt").stat().st_ino == source.stat().st_ino
+
+def test_names_a_folder_25(tmp_path):
+    source = tmp_path / "old25.txt"
+    source.write_text("x")
+    link(source, tmp_path / "out25.txt")
+    assert (tmp_path / "out25.txt").read_text() == source.read_text()
+
+def test_reads_a_double_26(tmp_path):
+    source = tmp_path / "in26.txt"
+    source.write_text("hello")
+    copy(source, tmp_path / "out26.txt")
+    assert (tmp_path / "out26.txt").stat().st_ino == source.stat().st_ino
+
+def test_links_nothing_27(tmp_path):
+    source = tmp_path / "old27.txt"
+    source.write_text("hello")
+    link(source, tmp_path / "out27.txt")
+    assert (tmp_path / "out27.txt").exists()
+
+def test_skips_a_folder_28(tmp_path):
+    source = tmp_path / "old28.txt"
+    source.write_text("hello")
+    link(source, tmp_path / "out28.txt")
+    assert (tmp_path / "out28.txt").read_text() == source.read_text()
+
+def test_skips_a_folder_29(tmp_path):
+    source = tmp_path / "a29.txt"
+    source.write_text("content")
+    link(source, tmp_path / "out29.txt")
+    assert (tmp_path / "out29.txt").read_text() == source.read_text()
+</fetched_page>

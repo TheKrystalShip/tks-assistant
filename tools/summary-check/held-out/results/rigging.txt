@@ -1,0 +1,108 @@
+<fetched_page url="https://www.gp14pages.example/tuning" title="Setting up a GP14">
+Setting up a GP14
+By wind and by who is on board. Lengths in millimetres, tension in the units of the usual gauge.
+
+1. Step the mast and pin it. Hoist the jib before the shrouds are made tight.
+2. The rake is the length of a tape hoisted on the main halyard, from the top to the middle of the transom.
+3. In light wind let everything out a little: a full sail pulls sooner. As it blows more, flatten the sails with the outhaul, then the kicker, then the cunningham.
+4. When the helm pulls hard, raise the centreboard a quarter before you let the main go.
+5. Reef on land. With a young crew reef from force 4 on.
+
+Knots | Crew kg | Rake | Shrouds | Jib lead | Outhaul | Kicker | Board
+0-4 | 90 | 6614 | 19 | forward 14 | loose | none | down
+0-4 | 98 | 6620 | 20 | forward 0 | loose | none | down
+0-4 | 106 | 6625 | 19 | forward 1 | loose | none | down
+0-4 | 114 | 6616 | 18 | forward 9 | loose | none | down
+0-4 | 122 | 6615 | 18 | forward 21 | loose | none | down
+0-4 | 130 | 6619 | 18 | forward 12 | loose | none | down
+0-4 | 138 | 6623 | 20 | forward 25 | loose | none | down
+0-4 | 146 | 6619 | 19 | forward 40 | loose | none | down
+0-4 | 154 | 6618 | 21 | forward 2 | loose | none | down
+0-4 | 162 | 6621 | 21 | forward 34 | loose | none | down
+0-4 | 170 | 6617 | 20 | forward 11 | loose | none | down
+0-4 | 178 | 6623 | 18 | forward 6 | loose | none | down
+4-7 | 90 | 6594 | 20 | forward 10 | loose | light | down
+4-7 | 98 | 6598 | 23 | forward 21 | loose | light | down
+4-7 | 106 | 6595 | 22 | forward 39 | loose | light | down
+4-7 | 114 | 6602 | 21 | forward 6 | loose | light | down
+4-7 | 122 | 6594 | 23 | forward 35 | loose | light | down
+4-7 | 130 | 6601 | 21 | forward 14 | loose | light | down
+4-7 | 138 | 6596 | 21 | forward 33 | loose | light | down
+4-7 | 146 | 6596 | 20 | forward 34 | loose | light | down
+4-7 | 154 | 6600 | 20 | forward 9 | loose | light | down
+4-7 | 162 | 6601 | 21 | forward 13 | loose | light | down
+4-7 | 170 | 6603 | 23 | forward 5 | loose | light | down
+4-7 | 178 | 6594 | 21 | forward 4 | loose | light | down
+7-10 | 90 | 6579 | 22 | middle 15 | firm | light | down
+7-10 | 98 | 6580 | 21 | middle 30 | firm | light | down
+7-10 | 106 | 6588 | 24 | middle 40 | firm | light | down
+7-10 | 114 | 6587 | 24 | middle 34 | firm | light | down
+7-10 | 122 | 6582 | 24 | middle 19 | firm | light | down
+7-10 | 130 | 6579 | 21 | middle 31 | firm | light | down
+7-10 | 138 | 6587 | 21 | middle 37 | firm | light | down
+7-10 | 146 | 6591 | 21 | middle 16 | firm | light | down
+7-10 | 154 | 6579 | 22 | middle 31 | firm | light | down
+7-10 | 162 | 6586 | 21 | middle 5 | firm | light | down
+7-10 | 170 | 6582 | 22 | middle 37 | firm | light | down
+7-10 | 178 | 6580 | 23 | middle 6 | firm | light | down
+10-13 | 90 | 6573 | 24 | middle 40 | firm | firm | down
+10-13 | 98 | 6565 | 23 | middle 26 | firm | firm | down
+10-13 | 106 | 6575 | 24 | middle 10 | firm | firm | down
+10-13 | 114 | 6570 | 25 | middle 34 | firm | firm | down
+10-13 | 122 | 6566 | 24 | middle 5 | firm | firm | down
+10-13 | 130 | 6566 | 24 | middle 14 | firm | firm | down
+10-13 | 138 | 6567 | 23 | middle 12 | firm | firm | down
+10-13 | 146 | 6574 | 23 | middle 24 | firm | firm | down
+10-13 | 154 | 6572 | 24 | middle 32 | firm | firm | down
+10-13 | 162 | 6572 | 24 | middle 30 | firm | firm | down
+10-13 | 170 | 6567 | 26 | middle 0 | firm | firm | down
+10-13 | 178 | 6565 | 25 | middle 36 | firm | firm | down
+13-16 | 90 | 6550 | 27 | middle 14 | hard | firm | down
+13-16 | 98 | 6557 | 24 | middle 2 | hard | firm | down
+13-16 | 106 | 6556 | 24 | middle 25 | hard | firm | down
+13-16 | 114 | 6561 | 25 | middle 24 | hard | firm | down
+13-16 | 122 | 6558 | 27 | middle 17 | hard | firm | down
+13-16 | 130 | 6550 | 25 | middle 32 | hard | firm | down
+13-16 | 138 | 6554 | 24 | middle 37 | hard | firm | down
+13-16 | 146 | 6551 | 27 | middle 0 | hard | firm | down
+13-16 | 154 | 6551 | 26 | middle 27 | hard | firm | down
+13-16 | 162 | 6549 | 26 | middle 22 | hard | firm | down
+13-16 | 170 | 6557 | 27 | middle 2 | hard | firm | down
+13-16 | 178 | 6560 | 25 | middle 10 | hard | firm | down
+16-19 | 90 | 6536 | 29 | aft 7 | hard | firm | three quarters
+16-19 | 98 | 6538 | 26 | aft 19 | hard | firm | three quarters
+16-19 | 106 | 6534 | 26 | aft 28 | hard | firm | three quarters
+16-19 | 114 | 6539 | 26 | aft 15 | hard | firm | three quarters
+16-19 | 122 | 6546 | 29 | aft 6 | hard | firm | three quarters
+16-19 | 130 | 6539 | 27 | aft 4 | hard | firm | three quarters
+16-19 | 138 | 6538 | 26 | aft 20 | hard | firm | three quarters
+16-19 | 146 | 6546 | 28 | aft 30 | hard | firm | three quarters
+16-19 | 154 | 6541 | 29 | aft 32 | hard | firm | three quarters
+16-19 | 162 | 6544 | 27 | aft 39 | hard | firm | three quarters
+16-19 | 170 | 6545 | 27 | aft 9 | hard | firm | three quarters
+16-19 | 178 | 6543 | 28 | aft 10 | hard | firm | three quarters
+19-22 | 90 | 6520 | 29 | aft 9 | hard | hard | three quarters
+19-22 | 98 | 6529 | 30 | aft 19 | hard | hard | three quarters
+19-22 | 106 | 6528 | 28 | aft 13 | hard | hard | three quarters
+19-22 | 114 | 6522 | 27 | aft 33 | hard | hard | three quarters
+19-22 | 122 | 6530 | 29 | aft 36 | hard | hard | three quarters
+19-22 | 130 | 6521 | 28 | aft 15 | hard | hard | three quarters
+19-22 | 138 | 6530 | 27 | aft 21 | hard | hard | three quarters
+19-22 | 146 | 6521 | 28 | aft 0 | hard | hard | three quarters
+19-22 | 154 | 6523 | 30 | aft 11 | hard | hard | three quarters
+19-22 | 162 | 6522 | 27 | aft 35 | hard | hard | three quarters
+19-22 | 170 | 6523 | 28 | aft 0 | hard | hard | three quarters
+19-22 | 178 | 6530 | 29 | aft 34 | hard | hard | three quarters
+22-25 | 90 | 6513 | 29 | aft 9 | hard | hard | three quarters
+22-25 | 98 | 6510 | 29 | aft 38 | hard | hard | three quarters
+22-25 | 106 | 6512 | 30 | aft 5 | hard | hard | three quarters
+22-25 | 114 | 6510 | 31 | aft 15 | hard | hard | three quarters
+22-25 | 122 | 6514 | 30 | aft 33 | hard | hard | three quarters
+22-25 | 130 | 6507 | 29 | aft 33 | hard | hard | three quarters
+22-25 | 138 | 6514 | 31 | aft 30 | hard | hard | three quarters
+22-25 | 146 | 6508 | 32 | aft 20 | hard | hard | three quarters
+22-25 | 154 | 6511 | 29 | aft 40 | hard | hard | three quarters
+22-25 | 162 | 6511 | 31 | aft 39 | hard | hard | three quarters
+22-25 | 170 | 6514 | 29 | aft 25 | hard | hard | three quarters
+22-25 | 178 | 6509 | 30 | aft 24 | hard | hard | three quarters
+</fetched_page>

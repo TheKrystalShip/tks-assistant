@@ -250,7 +250,7 @@ public sealed class AttachmentTests : IDisposable
         };
 
         // Room for two images and the words: the oldest gives way.
-        await Fitter(4_800, new ImageInput(true, 1800)).FitAsync(Request(messages, 5));
+        await Fitter(4_800, new ImageInput(true, 1800), new ContextOptions { ClearToFraction = 1 }).FitAsync(Request(messages, 5));
 
         messages[1].Images.Should().BeNull();
         messages[1].Content.Should().Be(AttachmentMessage.Hidden("old.png") + "\n\nfirst");

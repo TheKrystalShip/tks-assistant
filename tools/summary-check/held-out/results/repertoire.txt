@@ -1,0 +1,78 @@
+What is in the folders
+G. Tudor, January. Minutes as we sing them, not as the record does.
+
+Title | By | Minutes | State | Language | Parts | With
+Lullaby for Llanthony | Brahms | 4.5 | ready | Welsh | SAB | piano
+The Girl from Tal-y-Coed | arr. G. Tudor | 2.0 | ready | Welsh | SATB | piano
+Carol of Pandy | Stanford | 5.0 | ready | German | SAB | alone
+Carol of Llanthony | Holst | 3.5 | ready | English | SSATB | alone
+Evening at Llanthony | Brahms | 4.0 | ready | Welsh | SATB | piano
+Lullaby for the Usk | arr. G. Tudor | 5.0 | ready | Welsh | SATB | piano
+The Bells of Llanthony | O. Pryce-Lewis | 2.5 | ready | German | SAB | organ or piano
+Carol of Tal-y-Coed | O. Pryce-Lewis | 3.5 | rusty | German | SAB | organ or piano
+Lullaby for the Drovers | Holst | 2.0 | ready | English | SATB | organ or piano
+Song of the Weir | O. Pryce-Lewis | 2.0 | half learnt | German | SATB | piano
+Carol of the Miller | Stanford | 4.0 | ready | German | SSATB | organ or piano
+The Road to the Weir | J. Maddocks | 3.0 | half learnt | Welsh | SATB | piano
+The Girl from the Ferry | Brahms | 2.0 | half learnt | Welsh | SATB | alone
+The Girl from Llanthony | trad. | 5.0 | ready | English | SATB | organ or piano
+Morning on the Ferry | Mendelssohn | 3.5 | ready | Welsh | SATB | piano
+Winter in Saint Teilo | O. Pryce-Lewis | 4.0 | half learnt | Latin | SATB | piano
+Farewell to Tal-y-Coed | Brahms | 4.5 | ready | English | SAB | piano
+Morning on the Sugar Loaf | J. Maddocks | 2.5 | rusty | Latin | SATB | organ or piano
+The Bells of the Drovers | Holst | 4.0 | ready | English | SATB | alone
+Farewell to the Miller | Brahms | 5.0 | ready | Welsh | SATB | organ or piano
+The Bells of the Weir | arr. G. Tudor | 5.0 | half learnt | Welsh | SSATB | piano
+Lullaby for Tal-y-Coed | arr. G. Tudor | 5.0 | new | Welsh | SATB | organ or piano
+Winter in the Weir | J. Maddocks | 5.0 | ready | German | SATB | piano
+Morning on the Usk | Mendelssohn | 3.0 | new | German | SAB | piano
+Evening at Pandy | J. Maddocks | 3.5 | rusty | Welsh | SATB | alone
+For the Beauty of the Earth | Rutter | 3.5 | ready | English | SSATB | organ or piano
+The Lark on Skirrid Hill | M. Ellery | 6.0 | new | English | SATB | organ or piano
+Morning on the Weir | Mendelssohn | 2.5 | ready | German | SATB | piano
+Cantique de Jean Racine | Fauré | 5.5 | ready | French | SAB | piano
+Song of the Ferry | J. Maddocks | 5.0 | rusty | Latin | SATB | piano
+Winter in the Drovers | J. Maddocks | 5.0 | new | English | SAB | piano
+The Girl from the Drovers | Mendelssohn | 3.0 | ready | German | SATB | piano
+Farewell to the Ferry | O. Pryce-Lewis | 4.0 | half learnt | Latin | SATB | piano
+The Road to the Sugar Loaf | trad. | 3.0 | rusty | Welsh | SAB | alone
+Winter in Pandy | trad. | 4.5 | ready | Welsh | SAB | piano
+Morning on the Miller | Holst | 4.0 | rusty | English | SATB | alone
+Winter in Llanthony | Mendelssohn | 3.5 | ready | Latin | SATB | piano
+The Bells of Saint Teilo | O. Pryce-Lewis | 5.0 | ready | Welsh | SAB | piano
+Lullaby for the Miller | arr. G. Tudor | 2.5 | rusty | English | SATB | piano
+Winter in the Miller | Brahms | 4.0 | ready | Welsh | SATB | piano
+The Girl from the Usk | O. Pryce-Lewis | 4.5 | new | Latin | SSATB | alone
+The Road to the Ferry | arr. G. Tudor | 3.0 | ready | Welsh | SAB | piano
+The Bells of Tal-y-Coed | O. Pryce-Lewis | 4.0 | half learnt | Latin | SATB | piano
+Farewell to Merrow | O. Pryce-Lewis | 3.0 | new | Welsh | SSATB | alone
+Carol of Saint Teilo | J. Maddocks | 5.0 | half learnt | Welsh | SATB | piano
+The Bells of the Miller | J. Maddocks | 4.0 | half learnt | English | SAB | piano
+Song of Llanthony | Brahms | 2.0 | ready | Welsh | SATB | piano
+Song of the Usk | trad. | 5.0 | ready | Latin | SATB | piano
+Farewell to Pandy | trad. | 4.5 | rusty | English | SATB | piano
+Evening at Merrow | arr. H. Vaughan | 4.5 | ready | English | SATB | organ or piano
+Song of Pandy | Brahms | 2.0 | ready | German | SSATB | organ or piano
+Carol of Merrow | Stanford | 2.5 | rusty | German | SATB | organ or piano
+Evening at the Drovers | Brahms | 3.5 | ready | German | SATB | alone
+Lullaby for Pandy | O. Pryce-Lewis | 2.0 | new | Latin | SATB | piano
+The Girl from Merrow | Brahms | 4.5 | new | Welsh | SAB | organ or piano
+Carol of the Ferry | Brahms | 3.5 | new | Welsh | SATB | organ or piano
+Evening at Tal-y-Coed | O. Pryce-Lewis | 5.0 | half learnt | Latin | SSATB | piano
+Morning on Merrow | J. Maddocks | 4.5 | new | German | SSATB | piano
+The Girl from Saint Teilo | trad. | 4.5 | rusty | Welsh | SSATB | organ or piano
+Farewell to the Usk | Stanford | 3.0 | ready | Welsh | SSATB | alone
+Song of Saint Teilo | Brahms | 2.5 | rusty | Welsh | SAB | organ or piano
+Farewell to Llanthony | arr. H. Vaughan | 2.5 | ready | Welsh | SATB | alone
+A Gaelic Blessing | Rutter | 2.0 | ready | English | SSATB | organ or piano
+The Bells of Merrow | arr. G. Tudor | 4.0 | new | German | SATB | piano
+Winter in the Usk | Brahms | 3.0 | half learnt | German | SAB | organ or piano
+Morning on Saint Teilo | O. Pryce-Lewis | 2.0 | ready | German | SATB | organ or piano
+Song of the Drovers | Mendelssohn | 4.0 | half learnt | English | SATB | alone
+The Road to the Usk | Brahms | 2.0 | new | Latin | SATB | organ or piano
+Evening at the Miller | Holst | 4.5 | rusty | Latin | SSATB | alone
+The Road to Saint Teilo | O. Pryce-Lewis | 3.5 | ready | Welsh | SSATB | piano
+Evening at the Ferry | O. Pryce-Lewis | 3.5 | ready | English | SSATB | alone
+The Road to Merrow | arr. G. Tudor | 2.5 | rusty | Latin | SAB | piano
+Lullaby for the Sugar Loaf | Brahms | 3.0 | ready | Latin | SATB | piano
+The Road to Llanthony | Stanford | 5.0 | new | English | SATB | alone

@@ -1,0 +1,74 @@
+# h05 Uncle's bees
+@ 2026-10-17 19:40
+> my uncle left me four beehives. I'm a nurse, I know about people, not about bees. help
+In autumn there is little to do, which is a good time to begin. Do they have enough to eat, how many mites do they carry, and is every box dry: these are the three things that count now.
+> they stand at the edge of a wood by a chapel. the register number on the boxes is ES-0482-B
+Keep that number: every paper on the bees asks for it. Lift each box a little at the back to feel how heavy it is.
+> weighed them with a luggage scale: 31, 28, 19 and 33 kilos
+The third is light at 19. For the winter a box like yours should have about 28 or more, so that one has to be fed.
+> with what?
+! webfetch {"url":"https://www.apicultura.example/alimentacio"} < feeding.txt
+Either syrup, two parts of sugar to one of water, or fondant laid straight on the frames.
+> it's 6 degrees at night here already
+Then no syrup: they cannot dry it when it is that cold, and it goes mouldy. Fondant, which they eat as it is.
+> bought 5 kg of fondant at Serrat, 17.50. it's on hive 3
+Look again in two weeks, only a quick lift of the lid. If more than half is gone, put on the next.
+> there's an old man who helped my uncle, Eudald Ferrer. he comes on saturdays. he hears nothing on the phone so I always have to write to him
+A neighbour like that is worth more than any book. Write to him what you want to look at before he comes, so that he brings the right tools.
+> he put boards under the hives to count mites. in 24 hours: 3, 5, 22 and 4
+Twenty-two a day in the third is a lot at this time of year, and may be why it is so light. The others are fine until the winter treatment.
+> what do we treat with
+! webfetch {"url":"https://www.apicultura.example/varroa"} < mites.txt
+Now strips hung between the frames, in winter an acid when there is no brood. The strips stay in for weeks, and must come out again, or the mites get used to them.
+> Eudald hung two strips in hive 3 on the 24th of october. they come out on 5 december
+Six weeks, until 5 December. Write the day on the lid with chalk, that is what your uncle's marks will be.
+> there are hornets in front of the hives, the asian ones, they catch the bees in the air
+They hunt until the first hard frosts. What helps is that the bees can get in quickly and the hornets cannot.
+> I hung up a bottle with beer and syrup
+Look every day at what is in it.
+> it's full of flies and butterflies and not one hornet. took it down
+Those bottles catch nearly everything except what they are meant for. Put a grid of 5.5 millimetres before the entrance: a bee goes through, a hornet does not.
+> grids are on all four and it's quiet now!
+Good. Take them off in December, or dead bees pile up behind them.
+> the woman who has the horses next to it, Dolors Masó, is afraid for them. she asks if I can move the hives 50 metres
+! webfetch {"url":"https://www.agricultura.example/apiaris/distancies"} < distances.txt
+From a path the rules ask for 25 metres, from a stable 100. You are at 60 from hers, so her wish is fair.
+> can I move them this week?
+Better not: they still fly, and they would all go back to where the box used to stand. After some weeks of hard cold without flying they learn the new place as if it were their first.
+> ok, january then. I told her and she's fine with it
+January, after a cold spell. Put a branch before the entrance, so that they notice that something has changed.
+> Eudald looked at hive 3 again. because of the cold the strips have to come out earlier, the 28th of november
+Then the 28th of November, and count the mites again two days later. Change the chalk on the lid too.
+> in the cellar there are 62 jars of honey. it's hard as stone
+It has only crystallised. In a water bath at 40 degrees it goes clear again in some hours; above that it loses its scent.
+> what can I ask for a jar? half a kilo
+Between 7 and 10 euros from a small keeper. For selling more than a few to people you know there are rules on the label.
+> 8 for everybody and a jar for free for Dolors
+A jar for the neighbour of the bees is an old and wise custom.
+> my hand is like a balloon, I got stung
+Swelling of the hand is a strong local reaction, as you know better than I do. Hives elsewhere, a tight throat or dizziness would be another matter: then the emergency number at once.
+> I know I know. no, only the hand. I'll wear uncle's gloves
+Leather ones, washed: old stings smell, and the smell makes the next bee sting too.
+> the wind took the lid off hive 1!
+Put it back at once and lay a stone of some kilos on it. A night open in dry weather does no harm.
+> stone is on. hive 2's queen has a blue dot, what does that mean
+Blue is for years that end in 0 or 5, so she is from 2025: young, and good for another year or two.
+> is there a declaration? somebody at Serrat said so
+Yes: once a year each keeper declares how many hives they have to the department of agriculture, with the register number.
+> until the 31st of december, I looked it up. I haven't done it yet, I need uncle's papers first
+Still to do, then: declare the four hives before 31 December, and have the register changed to your name at the same time.
+> there's a course at the farming school, eight saturdays from 16 january, 120 euros. signed up
+Good. By spring, when they want to swarm, you will need just what it teaches.
+> uncle's smoker: what do I burn in it
+Something that glows and smokes cool: dry grass, sacking, dried lavender. No pine needles with resin, and nothing printed.
+@ 2026-11-15 17:20
+> what can I plant for them near the chapel
+! webfetch {"url":"https://www.apicultura.example/flors"} < flowers.txt
+Rosemary for the end of winter, thyme and lavender for the summer, ivy for the autumn. Ivy most of all: it is the last thing they find, and nobody plants it.
+> and I have a bucket of old wax. can I make candles
+! webfetch {"url":"https://www.espelmes.example/cera"} < candles.txt
+Yes: melt it over water, never on the flame, and strain it through a cloth. The width of the wick goes by the width of the candle, that page has a table.
+> my kids want to paint one of the boxes
+Let them, on the outside and with a paint on water. Bees tell their box by colours, so a painted one is even useful to them.
+> blue with fish they say
+Fish it is. The bees will not mind.

@@ -1,0 +1,108 @@
+<fetched_page url="https://www.singtogether.example/guides/warm-ups" title="Warm-ups for a mixed choir">
+Warm-ups for a mixed choir
+Choose one of each kind, in this order: body, breath, sound, range, ears, words. Ten minutes are enough.
+
+With a cold in the house keep to the middle of the voice, sing softly but never whisper, and leave out everything that goes above E. Whoever coughs marks along with the lips. Warm water stands on the table; ice stays out of it. Open a window between the halves of a rehearsal.
+
+Exercise | Kind | Starts on | Times | Minutes | Who | With a cold
+shoulders up and drop | ears | G | 6 | 2 | all | yes
+shoulders up and drop | range | G | 5 | 1 | all | yes
+thirds on mee-meh | ears | F | 4 | 2 | all | gently
+sigh from high to low | breath | D | 8 | 3 | all | gently
+round in three parts | sound | D | 6 | 2 | all | yes
+yawn with closed mouth | breath | E flat | 6 | 3 | high voices | yes
+octave, soft | words | G | 8 | 1 | all | yes
+count to eight on one breath | ears | C | 6 | 3 | all | yes
+breathe in for four, out for eight | sound | D | 8 | 3 | all | yes
+shoulders up and drop | ears | A | 5 | 2 | all | no
+count to eight on one breath | sound | E flat | 6 | 2 | all | yes
+ng to ah | words | A | 8 | 3 | high voices | gently
+ng to ah | words | D | 6 | 1 | all | gently
+hum on m, five notes | breath | C | 6 | 3 | all | gently
+vee-vay-vah on one note | body | D | 6 | 2 | high voices | yes
+round in three parts | range | A | 8 | 2 | all | yes
+zz like a bee, long | breath | F | 4 | 2 | all | no
+count to eight on one breath | ears | E flat | 3 | 2 | low voices | no
+chew and hum | body | G | 4 | 1 | all | yes
+yawn with closed mouth | range | A | 8 | 1 | all | no
+hum on m, five notes | breath | D | 4 | 2 | low voices | no
+scale on noo | range | A | 5 | 2 | low voices | yes
+yawn with closed mouth | range | D | 5 | 1 | low voices | yes
+lips loose, sliding | sound | C | 6 | 3 | all | yes
+chew and hum | range | G | 3 | 1 | all | gently
+ng to ah | sound | G | 6 | 1 | low voices | no
+lips loose, sliding | range | D | 3 | 1 | all | no
+lips loose, sliding | sound | G | 8 | 2 | high voices | yes
+repeat after me, short words | sound | D | 5 | 2 | high voices | gently
+vee-vay-vah on one note | body | A | 4 | 1 | all | no
+thirds on mee-meh | breath | F | 6 | 3 | all | yes
+shoulders up and drop | sound | D | 3 | 1 | all | yes
+octave, soft | breath | D | 5 | 2 | all | no
+round in three parts | words | D | 5 | 3 | low voices | yes
+zz like a bee, long | range | A | 6 | 1 | high voices | gently
+vee-vay-vah on one note | range | G | 4 | 2 | high voices | gently
+zz like a bee, long | ears | D | 8 | 2 | low voices | no
+lips loose, sliding | range | A | 5 | 1 | high voices | yes
+thirds on mee-meh | ears | C | 5 | 1 | low voices | no
+scale on noo | breath | A | 3 | 2 | all | yes
+scale on noo | ears | C | 8 | 1 | high voices | no
+vee-vay-vah on one note | ears | D | 4 | 2 | all | gently
+shoulders up and drop | words | D | 3 | 1 | all | gently
+chew and hum | range | F | 6 | 2 | low voices | no
+hum on m, five notes | range | C | 4 | 1 | high voices | no
+chew and hum | ears | G | 3 | 2 | low voices | gently
+scale on noo | words | F | 8 | 2 | high voices | yes
+repeat after me, short words | breath | E flat | 3 | 2 | high voices | yes
+thirds on mee-meh | words | A | 3 | 1 | low voices | no
+octave, soft | range | D | 5 | 1 | all | gently
+hum on m, five notes | sound | D | 8 | 2 | low voices | no
+breathe in for four, out for eight | body | E flat | 4 | 3 | low voices | yes
+repeat after me, short words | sound | D | 4 | 2 | high voices | no
+shoulders up and drop | ears | E flat | 6 | 2 | all | gently
+hum on m, five notes | sound | C | 5 | 2 | high voices | gently
+ng to ah | breath | F | 3 | 1 | all | gently
+scale on noo | breath | E flat | 4 | 1 | low voices | yes
+lips loose, sliding | sound | A | 4 | 3 | all | yes
+breathe in for four, out for eight | range | D | 6 | 2 | all | no
+ng to ah | words | C | 8 | 1 | all | yes
+thirds on mee-meh | range | A | 8 | 2 | all | yes
+thirds on mee-meh | breath | E flat | 8 | 2 | all | yes
+scale on noo | ears | C | 6 | 3 | all | yes
+count to eight on one breath | range | A | 3 | 1 | high voices | yes
+chew and hum | words | G | 3 | 1 | all | yes
+vee-vay-vah on one note | range | D | 5 | 1 | low voices | yes
+octave, soft | sound | E flat | 3 | 2 | all | yes
+zz like a bee, long | ears | F | 4 | 2 | all | yes
+zz like a bee, long | ears | C | 3 | 2 | high voices | yes
+sigh from high to low | body | A | 3 | 2 | high voices | yes
+shoulders up and drop | range | D | 4 | 1 | high voices | yes
+round in three parts | breath | E flat | 4 | 3 | all | yes
+chew and hum | ears | D | 6 | 2 | all | no
+count to eight on one breath | ears | A | 8 | 2 | low voices | no
+hum on m, five notes | words | D | 5 | 2 | low voices | yes
+thirds on mee-meh | range | E flat | 4 | 1 | high voices | yes
+zz like a bee, long | body | A | 5 | 2 | all | yes
+breathe in for four, out for eight | range | D | 5 | 3 | high voices | yes
+vee-vay-vah on one note | breath | D | 6 | 2 | all | no
+chew and hum | ears | C | 6 | 2 | all | yes
+sigh from high to low | ears | F | 6 | 1 | high voices | no
+octave, soft | breath | E flat | 5 | 3 | all | gently
+count to eight on one breath | range | G | 8 | 1 | all | yes
+vee-vay-vah on one note | breath | D | 3 | 2 | high voices | yes
+lips loose, sliding | words | D | 6 | 1 | all | gently
+ng to ah | sound | D | 5 | 2 | high voices | yes
+zz like a bee, long | body | D | 4 | 3 | high voices | no
+repeat after me, short words | ears | C | 8 | 1 | all | yes
+repeat after me, short words | range | G | 6 | 2 | high voices | no
+repeat after me, short words | ears | G | 4 | 2 | all | gently
+chew and hum | ears | A | 4 | 3 | high voices | yes
+yawn with closed mouth | words | G | 6 | 2 | all | gently
+lips loose, sliding | range | A | 3 | 1 | high voices | no
+count to eight on one breath | words | C | 8 | 1 | low voices | gently
+lips loose, sliding | ears | F | 8 | 2 | all | gently
+breathe in for four, out for eight | range | E flat | 4 | 3 | all | gently
+sigh from high to low | ears | A | 4 | 1 | high voices | yes
+ng to ah | range | C | 5 | 2 | low voices | no
+yawn with closed mouth | range | G | 6 | 1 | all | gently
+round in three parts | range | C | 8 | 2 | all | gently
+</fetched_page>
