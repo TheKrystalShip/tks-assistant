@@ -32,6 +32,13 @@ internal static class PermissionEndpoints
             .WithName("permissions").WithTags(Tag)
             .Produces<PermissionList>();
 
+        routes.MapPut("/people/{subject}/permissions/always/{rule}", SetAlwaysAskAsync)
+            .WithName("setAlwaysAsk").WithTags(Tag)
+            .Accepts<AlwaysAskPost>("application/json")
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces<HarnessError>(StatusCodes.Status400BadRequest)
+            .Produces<HarnessError>(StatusCodes.Status404NotFound);
+
         routes.MapGet("/people/{subject}/conversations/{conversationId}/rules", ConversationRulesAsync)
             .WithName("conversationRules").WithTags(Tag)
             .Produces<ConversationRuleList>();
@@ -78,6 +85,14 @@ internal static class PermissionEndpoints
         Results.Json(
             await harness.ListApprovalsAsync(AgentScope.AgentOf(http), subject, http.RequestAborted),
             AgentContractsJsonContext.Default.PermissionList);
+
+    private static async Task<IResult> SetAlwaysAskAsync(string subject, string rule, HttpContext http, [FromServices] LocalHarness harness)
+    {
+        var post = await HarnessEndpoints.ReadAsync(http, AgentContractsJsonContext.Default.AlwaysAskPost);
+        return post is null
+            ? HarnessEndpoints.Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body says whether the rule asks: { \"asks\": false }.")
+            : HarnessEndpoints.NoContentOr(await harness.SetAlwaysAskAsync(AgentScope.AgentOf(http), subject, rule, post.Asks, http.RequestAborted));
+    }
 
     private static async Task<IResult> ConversationRulesAsync(
         string subject, string conversationId, HttpContext http, [FromServices] LocalHarness harness) =>

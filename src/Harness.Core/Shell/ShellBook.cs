@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -11,6 +12,7 @@ using TheKrystalShip.Harness.Subagents;
 using TheKrystalShip.Harness.Tools;
 using TheKrystalShip.Harness.Turns;
 using TheKrystalShip.Llm.Files;
+using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 
 namespace TheKrystalShip.Harness.Shell;
@@ -27,6 +29,8 @@ internal sealed partial class ShellBook : IDisposable
     private readonly TurnManager _turns;
     private readonly TimeProvider _clock;
     private readonly ILogger<ShellBook> _logger;
+    private readonly ShellSecrets _secrets;
+    private readonly IApprovalStore _approvals;
     private readonly string _folder;
     private readonly ConcurrentDictionary<string, Running> _running = new(StringComparer.Ordinal);
     private readonly Lock _admit = new();
@@ -38,12 +42,19 @@ internal sealed partial class ShellBook : IDisposable
         public ShellRecord Record { get; } = record;
         public ShellProcess Process { get; } = process;
         public bool Background { get; set; }
+
+        /// <summary>The marks that stood in the project's files before the command ran.</summary>
+        public IReadOnlyList<MarkedLine> Marked { get; init; } = [];
+
         public volatile bool Quiet;
     }
 
     public ShellBook(
-        IOptions<HarnessOptions> options, HarnessState state, TurnManager turns, TimeProvider clock, ILogger<ShellBook> logger)
+        IOptions<HarnessOptions> options, HarnessState state, TurnManager turns, TimeProvider clock, ILogger<ShellBook> logger, ShellSecrets secrets,
+        IApprovalStore approvals)
     {
+        _secrets = secrets;
+        _approvals = approvals;
         _options = options.Value.Shell;
         _turns = turns;
         _clock = clock;
@@ -63,7 +74,17 @@ internal sealed partial class ShellBook : IDisposable
         if (!_options.Offered || !Directory.Exists(_folder))
             return;
 
-        foreach (var path in Directory.EnumerateFiles(_folder, "*.json", SearchOption.AllDirectories))
+        // A turn may have started a command by now, whose files are not an earlier harness's.
+        ILookup<string, string> left;
+        lock (_admit)
+            left = Directory.EnumerateFiles(_folder, "sh_*", SearchOption.AllDirectories)
+                .Where(path => !_running.ContainsKey(Path.GetFileName(path).Split('.')[0]))
+                .ToLookup(path => Path.GetExtension(path));
+        foreach (var path in left[".hiding"])
+            File.Delete(path);
+        HideWhatWasCutOff(left[".pid"]);
+
+        foreach (var path in left[".json"])
         {
             try
             {
@@ -81,6 +102,28 @@ internal sealed partial class ShellBook : IDisposable
         foreach (var old in new DirectoryInfo(_folder).EnumerateFiles("*.log", SearchOption.AllDirectories).Where(f => f.LastWriteTimeUtc < before))
             old.Delete();
     }
+
+    // A command the harness's end cut off has its process id beside its output still, and that output may hold a value the command wrote.
+    private void HideWhatWasCutOff(IEnumerable<string> processes)
+    {
+        var secrets = _secrets.Refresh();
+        foreach (var path in processes)
+        {
+            try
+            {
+                if (Path.ChangeExtension(path, ".log") is var output && File.Exists(output))
+                    ShellOutput.Hide(output, secrets);
+                File.Delete(path);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _logger.LogWarning(ex, "What a command that was cut off had printed could not be read: {Path}", path);
+            }
+        }
+    }
+
+    /// <summary>What is hidden from what the conversations' commands print and the file tools read.</summary>
+    public ShellSecrets Secrets => _secrets;
 
     /// <summary>Runs a call of <c>shell</c> for the conversation in <paramref name="scope"/>.</summary>
     public async Task<ToolResultPost> RunAsync(
@@ -104,9 +147,14 @@ internal sealed partial class ShellBook : IDisposable
         if (args!.Timeout is <= 0)
             return Failed("timeout must be a number of seconds, 1 or more.");
 
-        if (_options.Ask && await session.AskAsync(AskFor(command), cancellationToken) == PermissionReplies.Reject)
+        var (ask, reading, directory, gone) = await AskForAsync(command, scope, cancellationToken);
+        if (ask is not null && await session.AskAsync(ask, cancellationToken) == PermissionReplies.Reject)
             return Failed("The person did not allow it, so nothing was run.");
         cancellationToken.ThrowIfCancellationRequested();
+        // It runs where it was read, whatever another call did while the person was asked.
+        if (!Directory.Exists(directory))
+            return Failed($"{directory} was removed before this could run, so nothing was run.");
+        KeepDownloads(scope, reading);
 
         var timeout = args.Timeout is { } seconds && seconds < _options.MaxTimeout.TotalSeconds ? TimeSpan.FromSeconds(seconds) : _options.MaxTimeout;
         var background = args.Background == true;
@@ -114,7 +162,8 @@ internal sealed partial class ShellBook : IDisposable
         if (background)
             command = TrailingAmpersand().Replace(command, "");
         var id = "sh_" + Guid.NewGuid().ToString("N")[..8];
-        var directory = DirectoryOf(scope, out var gone);
+        _secrets.Refresh();
+        var marked = _secrets.Marked;
         Running running;
         lock (_admit)
         {
@@ -129,7 +178,8 @@ internal sealed partial class ShellBook : IDisposable
                     new ShellRecord(
                         id, scope.Plugin, scope.Subject, scope.DisplayName, scope.ConversationId, scope.ProfileHash, scope.Zone, scope.Attended,
                         command, _clock.GetUtcNow()),
-                    ShellProcess.Start(id, command, directory, Path.Combine(FolderOf(scope), id + ".log"), timeout, _options.MaxOutputBytes));
+                    ShellProcess.Start(id, command, directory, Path.Combine(FolderOf(scope), id + ".log"), timeout, _options.MaxOutputBytes,
+                        _secrets.VariablesFor(command, directory), _secrets)) { Marked = marked };
             }
             catch (Exception ex)
             {
@@ -150,12 +200,19 @@ internal sealed partial class ShellBook : IDisposable
             using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             var moves = Task.Delay(_options.ForegroundWait, waiting.Token);
             var told = "";
+            var next = TimeSpan.FromSeconds(1);
             while (!ended.IsCompleted && !moves.IsCompleted)
             {
-                await Task.WhenAny(ended, moves, Task.Delay(TimeSpan.FromSeconds(1), waiting.Token));
+                await Task.WhenAny(ended, moves, Task.Delay(next, waiting.Token));
                 cancellationToken.ThrowIfCancellationRequested();
-                if (!ended.IsCompleted && running.Process.LastLine is { Length: > 0 } line && line != told)
+                if (ended.IsCompleted || running.Process.LastLine(_secrets.Current) == told)
+                    continue;
+
+                // The command may have written the value it prints. Where reading the files again takes long, a line is told more seldom.
+                var began = Stopwatch.GetTimestamp();
+                if (running.Process.LastLine(_secrets.Refresh()) is { Length: > 0 } line && line != told)
                     session.Progress(told = line);
+                next = TimeSpan.FromSeconds(Math.Max(1, 20 * Stopwatch.GetElapsedTime(began).TotalSeconds));
             }
             await waiting.CancelAsync();
         }
@@ -255,6 +312,7 @@ internal sealed partial class ShellBook : IDisposable
         var folder = FolderOf(plugin, subject, conversationId);
         if (Directory.Exists(folder))
             Directory.Delete(folder, recursive: true);
+        _downloads.Erase(DownloadsOf(plugin, subject, conversationId));
     }
 
     /// <summary>Ends every command as the harness ends. The background ones' records stay, so their conversations are told when it starts again.</summary>
@@ -267,16 +325,6 @@ internal sealed partial class ShellBook : IDisposable
     }
 
     private static string RecordOf(Running running) => Path.ChangeExtension(running.Process.Output, ".json");
-
-    private static PermissionAskPost AskFor(string command) => new()
-    {
-        Permission = ShellTool.Name,
-        Patterns = [command],
-        // "Always" saves this command alone. A rule reads * and ? as wildcards, so one that holds them can be allowed only once.
-        Always = command.AsSpan().IndexOfAny('*', '?') >= 0 ? [] : null,
-        Title = $"Run {ShellTool.Line(command)}",
-        Summary = command,
-    };
 
     private IEnumerable<Running> BackgroundOf(SubagentScope scope) => _running.Values.Where(r =>
         r.Background && r.Record.Plugin == scope.Plugin && r.Record.Subject == scope.Subject && r.Record.ConversationId == scope.ConversationId);
@@ -370,16 +418,21 @@ internal sealed partial class ShellBook : IDisposable
             ShellEnd.Stopped => $"Stopped after {time}. Anything it did before that remains.",
             _ => ShellExit.Line(running.Record.Command, code, pipe),
         };
+        // What is shown is read with the project's files as they are now, and so are the marks in them.
+        var text = $"{Shown(running.Process.Output)}\n{how}";
+        if (_secrets.Marked.Except(running.Marked).ToList() is { Count: > 0 } written)
+            text += "\n" + ShellTool.Marked(written);
         return new ToolResultPost
         {
-            Text = $"{Shown(running.Process.Output)}\n{how}",
+            Text = text,
             Outcome = end == ShellEnd.Exited ? $"exit {code}, {ran}" : $"stopped after {ran}",
         };
     }
 
     private string Shown(string path)
     {
-        var text = ShellOutput.Read(path, _options.ResultChars).TrimEnd();
+        // Read again first: the command may have written a value of its own into the project's files.
+        var text = ShellOutput.Read(path, _options.ResultChars, _secrets.Refresh()).TrimEnd();
         return text.Length == 0 ? "(no output)" : FileShape.Quoted("command output", text);
     }
 

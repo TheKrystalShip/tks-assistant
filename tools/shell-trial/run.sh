@@ -68,7 +68,7 @@ docker run -d --name "$1" --init --memory 6g --pids-limit 1024 --cap-drop ALL --
     tks-shell-trial bash -c '
         socat TCP-LISTEN:8081,bind=127.0.0.1,fork,reuseaddr UNIX-CONNECT:/link/model.sock &
         cd /opt/trial/harness
-        Harness__Shell__Ask=false ./tks-assistant >/tmp/harness.log 2>&1 &
+        Harness__Shell__Ask=none ./tks-assistant >/tmp/harness.log 2>&1 &
         Harness__Listen=http://127.0.0.1:8092 Conversation__DatabasePath=/home/dev/asking/assistant.db ./tks-assistant >/tmp/asking.log 2>&1 &
         wait' >/dev/null
 }

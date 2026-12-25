@@ -22,22 +22,30 @@ internal enum ShellEnd
 
 /// <summary>
 /// One command: bash in a session of its own, so that everything it starts is one process group and ends with it. What it
-/// prints, both streams in the order written, goes to a file.
+/// prints, both streams in the order written, goes to a file, the hidden values marked before any of it is kept or shown.
 /// </summary>
 internal sealed partial class ShellProcess
 {
     private static readonly TimeSpan Grace = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan Drain = TimeSpan.FromMilliseconds(200);
 
+    // How much of its output's end is kept for the line that is shown while it runs.
+    private const int MostOfTheEnd = 2048;
+
     private readonly Process _process;
     private readonly CancellationTokenSource _stop = new();
     private readonly long _started = Stopwatch.GetTimestamp();
     private readonly long _maxBytes;
+    private readonly ShellSecrets? _secrets;
+    private readonly SecretSet? _began;
+    private readonly Lock _ending = new();
+    private byte[] _end = [];
     private volatile bool _flooded;
-    private volatile string _last = "";
 
-    private ShellProcess(Process process, string id, string output, TimeSpan timeout, long maxBytes)
+    private ShellProcess(Process process, string id, string output, TimeSpan timeout, long maxBytes, ShellSecrets? secrets)
     {
+        _secrets = secrets;
+        _began = secrets?.Current;
         _mark = Encoding.UTF8.GetBytes($"{Mark}={id}\0");
         _process = process;
         _maxBytes = maxBytes;
@@ -48,8 +56,14 @@ internal sealed partial class ShellProcess
     /// <summary>The file its output is written to.</summary>
     public string Output { get; }
 
-    /// <summary>The last line it printed.</summary>
-    public string LastLine => _last;
+    /// <summary>The last line it printed, short enough for a progress line, the values of <paramref name="secrets"/> marked.</summary>
+    public string LastLine(SecretSet secrets)
+    {
+        byte[] end;
+        lock (_ending)
+            end = _end;
+        return ShellOutput.LastLineOf(end, secrets);
+    }
 
     /// <summary>Completes once the command and everything it started has ended and its output is written.</summary>
     public Task<(ShellEnd End, int ExitCode)> Ended { get; }
@@ -107,9 +121,17 @@ internal sealed partial class ShellProcess
         }
     }
 
-    /// <summary>Starts <paramref name="command"/> in <paramref name="directory"/>.</summary>
+    /// <summary>Whether a variable of the harness's environment is one of its own settings, which no command is given.</summary>
+    public static bool Withholds(string variable) => variable.Contains("__", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Starts <paramref name="command"/> in <paramref name="directory"/>, with <paramref name="variables"/> in its environment beside
+    /// the harness's own. What it prints is kept with the values of <paramref name="secrets"/> marked, as they are known by then.
+    /// </summary>
     /// <exception cref="Exception">The process could not be started.</exception>
-    public static ShellProcess Start(string id, string command, string directory, string output, TimeSpan timeout, long maxBytes)
+    public static ShellProcess Start(
+        string id, string command, string directory, string output, TimeSpan timeout, long maxBytes,
+        IReadOnlyDictionary<string, string>? variables = null, ShellSecrets? secrets = null)
     {
         var start = new ProcessStartInfo("env")
         {
@@ -135,8 +157,10 @@ internal sealed partial class ShellProcess
         start.ArgumentList.Add(Path.ChangeExtension(output, null));
 
         // The harness's own settings, its model server's key among them, are named Section__Key and stay with it.
-        foreach (var name in start.Environment.Keys.Where(k => k.Contains("__", StringComparison.Ordinal)).ToList())
+        foreach (var name in start.Environment.Keys.Where(Withholds).ToList())
             start.Environment.Remove(name);
+        foreach (var (name, value) in variables ?? new Dictionary<string, string>())
+            start.Environment[name] = value;
         // Nobody is at a terminal: no colours, no pager, no prompt.
         start.Environment["TERM"] = "dumb";
         start.Environment[Mark] = id;
@@ -149,7 +173,7 @@ internal sealed partial class ShellProcess
 
         var process = Process.Start(start) ?? throw new InvalidOperationException("bash did not start.");
         process.StandardInput.Close();
-        return new ShellProcess(process, id, output, timeout, maxBytes);
+        return new ShellProcess(process, id, output, timeout, maxBytes, secrets);
     }
 
     /// <summary>Ends the command and everything it started.</summary>
@@ -187,11 +211,26 @@ internal sealed partial class ShellProcess
         await _process.WaitForExitAsync(CancellationToken.None);
         // A process of another account may hold the pipe open for good, so the wait is bounded.
         await Task.WhenAny(pump, Task.Delay(Grace));
-        Tidy();
         var code = _process.ExitCode;
         _process.Dispose();
         await Task.WhenAny(pump, Task.Delay(Grace));
+        HideWritten();
+        Tidy();
         return (end, code);
+    }
+
+    // A value the command itself wrote into the project is known by now, and was not when it was printed.
+    private void HideWritten()
+    {
+        try
+        {
+            if (_secrets?.Refresh() is { } now && !ReferenceEquals(now, _began))
+                ShellOutput.Hide(Output, now);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Erased with its conversation, or the disk is full: what is read of it is hidden as it is read.
+        }
     }
 
     private async Task PumpAsync()
@@ -199,29 +238,46 @@ internal sealed partial class ShellProcess
         try
         {
             await using var file = new FileStream(Output, FileMode.Create, FileAccess.Write, FileShare.ReadWrite);
-            var buffer = new byte[16 * 1024];
-            long written = 0;
-            int read;
-            while ((read = await _process.StandardOutput.BaseStream.ReadAsync(buffer)) > 0)
+            var hiding = new SecretStream(() => _secrets?.Recent ?? SecretSet.Empty);
+            try
             {
-                if (written >= _maxBytes)
-                    continue;
-                await file.WriteAsync(buffer.AsMemory(0, read));
-                await file.FlushAsync();
-                written += read;
-                if (ShellOutput.LastLineOf(buffer.AsSpan(0, read)) is { Length: > 0 } line)
-                    _last = line;
-                if (written >= _maxBytes)
+                var buffer = new byte[16 * 1024];
+                long written = 0;
+                int read;
+                while ((read = await _process.StandardOutput.BaseStream.ReadAsync(buffer)) > 0)
                 {
-                    _flooded = true;
-                    _stop.Cancel();
+                    if (written >= _maxBytes)
+                        continue;
+                    await KeepAsync(file, hiding.Take(buffer.AsSpan(0, read)));
+                    written += read;
+                    if (written >= _maxBytes)
+                    {
+                        _flooded = true;
+                        _stop.Cancel();
+                    }
                 }
+            }
+            finally
+            {
+                // What waited for more of a value belongs to the output too, however it ended.
+                await KeepAsync(file, hiding.End());
             }
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException)
         {
             // The pipe was closed under the read when the process was let go.
         }
+    }
+
+    private async Task KeepAsync(FileStream file, byte[] text)
+    {
+        if (text.Length == 0)
+            return;
+        await file.WriteAsync(text);
+        await file.FlushAsync();
+        // A line may come in pieces, so the last line with anything on it is looked for in more than the last of them.
+        lock (_ending)
+            _end = [.. _end[^Math.Min(_end.Length, MostOfTheEnd)..], .. text.AsSpan(Math.Max(0, text.Length - MostOfTheEnd))];
     }
 
     private const int SigKill = 9;

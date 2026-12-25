@@ -55,6 +55,8 @@ internal sealed class AgentToolDispatcher(
     {
         if (baseTools.RefusalFor(call.Name) is { } refusal)
             return ToolOutput.Failure(refusal) with { Refused = true };
+        if (shell?.Secrets.RefusalFor(call) is { } marked)
+            return marked;
 
         // A skill's tool called before its skill, the harness's own as well as the agent's: the harness knows which skill the
         // call needs, so it loads it. A reading runs at once, and so does what asks the person before it acts, since they see it
@@ -139,6 +141,8 @@ internal sealed class AgentToolDispatcher(
 
     public async Task<ToolOutput> ExecuteAsync(LlmToolCall call, IFileMount results, CancellationToken cancellationToken)
     {
+        if (shell?.Secrets.RefusalFor(call) is { } marked)
+            return marked;
         var callId = call.Id ?? Guid.NewGuid().ToString("N");
         var timeout = turn.Profile.TimeoutSecondsOf(call.Name.Name) is { } seconds ? TimeSpan.FromSeconds(seconds) : defaultTimeout;
         var pending = turn.OpenCall(callId, call.Name.Name, call.Arguments, timeout, null, announce: false);
@@ -197,6 +201,10 @@ internal sealed class AgentToolDispatcher(
                 mounts.Add(agentMount);
             }
 
+            var secrets = shell?.Secrets.Refresh() ?? SecretSet.Empty;
+            if (!secrets.IsEmpty)
+                mounts = [.. mounts.Select(m => new SecretMount(m, secrets))];
+
             var output = await FileTools.ExecuteAsync(call, mounts, cancellationToken, shell is null ? null : ShellTool.Elsewhere);
             pending.Pictures = output.Images;
             post = new ToolResultPost
@@ -206,7 +214,9 @@ internal sealed class AgentToolDispatcher(
                 Outcome = output.Outcome,
                 Terminate = agentMount?.Suspended == true,
                 DurationMs = Environment.TickCount64 - started,
-                Pending = output.Pending is { } change && !output.IsError ? ConfirmationOf(change) : null,
+                Pending = output.Pending is { } change && !output.IsError
+                    ? ConfirmationOf(secrets.IsEmpty ? change : change with { Edits = change.Edits?.Select(e => SecretMount.Hidden(e, secrets)).ToList() })
+                    : null,
             };
         }
         catch (OperationCanceledException)

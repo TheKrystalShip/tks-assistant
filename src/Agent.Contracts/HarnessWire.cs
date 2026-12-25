@@ -42,6 +42,12 @@ public static class HarnessRoutes
     /// <summary><c>DELETE</c>: removes a saved approval.</summary>
     public static string Approval(string subject, string id) => $"{Permissions(subject)}/{Uri.EscapeDataString(id)}";
 
+    /// <summary>
+    /// <c>PUT</c>: whether a rule of <see cref="AlwaysAskRules"/> that may be switched off for a project asks there
+    /// (<see cref="AlwaysAskPost"/>).
+    /// </summary>
+    public static string AlwaysAsk(string subject, string rule) => $"{Permissions(subject)}/always/{Uri.EscapeDataString(rule)}";
+
     /// <summary><c>GET</c>: the notices of a person that are due (<see cref="NoticeList"/>).</summary>
     public static string Notices(string subject) => $"/people/{Uri.EscapeDataString(subject)}/notices";
 
@@ -1013,6 +1019,12 @@ public sealed record ToolFailedFrame : HarnessFrame
 
     /// <summary>The hook that stopped the call, which never ran; absent on any other failure.</summary>
     public HistoryHook? Hook { get; set; }
+
+    /// <summary>
+    /// Whether the call was refused on a rule and did not fail: the person may not do it, or the harness sent it back before it
+    /// ran. <see cref="Outcome"/>, when it is there, is why.
+    /// </summary>
+    public bool Refused { get; set; }
 
     public string CallId { get; set; } = "";
     public string Tool { get; set; } = "";

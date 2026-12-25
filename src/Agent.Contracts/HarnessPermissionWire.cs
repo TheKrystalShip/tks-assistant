@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace TheKrystalShip.Agent.Contracts;
 
 // Permission, after OpenCode: rules of a permission, a pattern and an action, evaluated by the harness when a
@@ -79,6 +81,13 @@ public sealed record PermissionAskPost
     /// </summary>
     public bool EveryTime { get; set; }
 
+    /// <summary>
+    /// The rule of the harness's own a command met (<see cref="AlwaysAskRules"/>), on an ask of its shell. The harness alone
+    /// sets it, so no host or server sends it.
+    /// </summary>
+    [JsonIgnore]
+    public string? Rule { get; set; }
+
     /// <summary>The action as a person reads it, a short line: <c>Stop Valheim</c>.</summary>
     public string Title { get; set; } = "";
 
@@ -143,6 +152,69 @@ public sealed record PermissionRequest
 
     /// <summary>True when the ask is put again because what the person was shown changed since they answered it.</summary>
     public bool Reasked { get; set; }
+
+    /// <summary>
+    /// The rule a command met that always asks, one of <see cref="AlwaysAskRules"/>; absent on every other ask. No approval,
+    /// rule or conversation setting answers such an ask, <see cref="Always"/> is empty, and <see cref="Summary"/> is the
+    /// command, whole.
+    /// </summary>
+    public string? Rule { get; set; }
+}
+
+/// <summary>The commands of the harness's shell that ask the person every time, whatever was allowed before.</summary>
+public static class AlwaysAskRules
+{
+    /// <summary>A push to a remote. The one the person may switch off, for one project (<see cref="AlwaysAsk.Folder"/>).</summary>
+    public const string Push = "push";
+
+    /// <summary>Running what this command or an earlier one of the conversation downloaded, or installing it as a package.</summary>
+    public const string Download = "download";
+
+    /// <summary>Adding a source the system installs packages from, or trusting the key of one.</summary>
+    public const string Source = "source";
+
+    /// <summary>Deleting a system folder, a home or the project's whole folder.</summary>
+    public const string Delete = "delete";
+
+    /// <summary>Writing to a disk device, or making a file system on one.</summary>
+    public const string Disk = "disk";
+
+    /// <summary>Publishing a package, or the project's own <c>publish</c>.</summary>
+    public const string Publish = "publish";
+
+    /// <summary>
+    /// A command whose parts are only known when it runs, where they could be any of the others, or one that cannot be read to
+    /// its end.
+    /// </summary>
+    public const string Unclear = "unclear";
+}
+
+/// <summary>One of <see cref="AlwaysAskRules"/> as the person's list of what the assistant asks about shows it.</summary>
+public sealed record AlwaysAsk
+{
+    /// <summary>One of <see cref="AlwaysAskRules"/>.</summary>
+    public string Rule { get; set; } = "";
+
+    /// <summary>How a person reads it: <c>Push to a remote</c>.</summary>
+    public string Title { get; set; } = "";
+
+    /// <summary>
+    /// The project's folder, on a rule the person may switch off there (<see cref="AlwaysAskPost"/>); absent on one that
+    /// always holds.
+    /// </summary>
+    public string? Folder { get; set; }
+
+    /// <summary>Whether it asks. False only on a rule the person switched off for <see cref="Folder"/>.</summary>
+    public bool Asks { get; set; } = true;
+}
+
+/// <summary>
+/// The body of <c>PUT /people/{subject}/permissions/always/{rule}</c>: whether a rule with an <see cref="AlwaysAsk.Folder"/> asks
+/// in it.
+/// </summary>
+public sealed record AlwaysAskPost
+{
+    public bool Asks { get; set; } = true;
 }
 
 /// <summary>
@@ -277,8 +349,13 @@ public sealed record SavedApproval
 /// <summary>The answer of <c>GET /people/{subject}/permissions</c>: the rules a person's turns run under.</summary>
 public sealed record PermissionList
 {
-    /// <summary>The profile's default rules, as declared.</summary>
+    /// <summary>
+    /// The profile's default rules, as declared, then the harness's own of its shell, on a host where each command asks.
+    /// </summary>
     public IReadOnlyList<PermissionRule> Rules { get; set; } = [];
+
+    /// <summary>The commands that ask every time, on a host with a shell that asks; absent elsewhere.</summary>
+    public IReadOnlyList<AlwaysAsk>? Always { get; set; }
 
     /// <summary>The person's saved approvals under the plugin, newest first.</summary>
     public IReadOnlyList<SavedApproval> Approvals { get; set; } = [];

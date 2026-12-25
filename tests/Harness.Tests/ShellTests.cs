@@ -19,13 +19,16 @@ public class ShellTests
     private static readonly AgentContractsJsonContext Json = AgentContractsJsonContext.Default;
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
 
+    // A folder of the tests' own: the harness reads the variables of the project its shell stands in.
+    private static readonly string Project = Directory.CreateTempSubdirectory("shell-tests-").FullName;
+
     private static HarnessFixture Fixture(params (string Key, string Value)[] settings)
     {
         var all = new Dictionary<string, string?>
         {
             ["Harness:Shell:Enabled"] = "true",
-            ["Harness:Shell:Ask"] = "false",
-            ["Harness:Shell:Directory"] = Path.GetTempPath(),
+            ["Harness:Shell:Ask"] = "none",
+            ["Harness:Shell:Directory"] = Project,
         };
         foreach (var (key, value) in settings)
             all["Harness:Shell:" + key] = value;
@@ -116,7 +119,7 @@ public class ShellTests
         tools.Should().NotContain(ShellTool.Name);
         plain.Services.GetRequiredService<ProfileRegistry>().Current("kgsm")!.Prompt.SystemPrompt.Should().NotContain("<environment>");
         with.Services.GetRequiredService<ProfileRegistry>().Current("kgsm")!.Prompt.SystemPrompt.Should()
-            .Contain($"<environment>\nWorking directory: {Path.GetFullPath(Path.GetTempPath()).TrimEnd('/')}\nGit repository: no\nSystem: Linux, bash\n</environment>");
+            .Contain($"<environment>\nWorking directory: {Project}\nGit repository: no\nSystem: Linux, bash\n</environment>");
         with.Services.GetRequiredService<ProfileRegistry>().Current("kgsm")!.Prompt.Tools.Select(t => t.Name)
             .Where(t => t != ShellTool.Name).Should().Equal(tools, "the shell is the one difference");
 
@@ -267,7 +270,7 @@ public class ShellTests
 
         Directory.Delete(inner);
         Success(await TurnAsync(fx, hash, Args("pwd"))).Str("text").Should()
-            .Contain($"{inner} no longer exists. Working directory: {Path.GetFullPath(Path.GetTempPath()).TrimEnd('/')}");
+            .Contain($"{inner} no longer exists. Working directory: {Project}");
     }
 
     [Fact]
@@ -337,7 +340,7 @@ public class ShellTests
     [InlineData(PermissionReplies.Reject, null)]
     public async Task A_command_asks_first_showing_itself_whole_and_runs_only_when_allowed(string reply, string? wrote)
     {
-        await using var fx = Fixture(("Ask", "true"));
+        await using var fx = Fixture(("Ask", "every"));
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         var file = Path.Combine(fx.Root, "wrote");
         var command = $"printf ran > {file}";
@@ -361,7 +364,7 @@ public class ShellTests
     [Fact]
     public async Task A_command_with_a_wildcard_is_never_saved_and_a_conversation_offers_to_allow_every_command()
     {
-        await using var fx = Fixture(("Ask", "true"));
+        await using var fx = Fixture(("Ask", "every"));
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         using var client = fx.Client();
         fx.Scheduler.Enqueue(Steps.Call((ShellTool.Name, Args("ls *.none"))), Steps.Say("Done."));
@@ -552,8 +555,11 @@ public class ShellTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         var folder = Directory.CreateDirectory(Path.Combine(fx.Root, "shell", "of-c1")).FullName;
         var record = new ShellRecord("sh_1", "kgsm", Una, "Una", "c1", hash, "UTC", true, "make test", fx.Clock.GetUtcNow());
-        await File.WriteAllTextAsync(Path.Combine(folder, "sh_1.json"), System.Text.Json.JsonSerializer.Serialize(record, ShellJson.Default.ShellRecord));
+        // The harness looks for them as it starts, which goes on beside the test: it finds all of what was left, or nothing yet.
         await File.WriteAllTextAsync(Path.Combine(folder, "sh_1.log"), "12 of 40 passed\n");
+        var written = Path.Combine(fx.Root, "record");
+        await File.WriteAllTextAsync(written, System.Text.Json.JsonSerializer.Serialize(record, ShellJson.Default.ShellRecord));
+        File.Move(written, Path.Combine(folder, "sh_1.json"));
 
         Harness(fx).RecoverCommands();
         Harness(fx).RecoverCommands();
@@ -565,6 +571,22 @@ public class ShellTests
             .And.NotContain("Run it again");
     }
 
+    [Fact]
+    public async Task A_command_that_runs_while_the_harness_looks_for_what_was_cut_off_is_none_of_it()
+    {
+        var gate = Path.Combine(Path.GetTempPath(), "gate-" + Guid.NewGuid().ToString("N"));
+        await using var fx = Fixture();
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        await TurnAsync(fx, hash, Args($"until [ -e {gate} ]; do sleep 0.01; done; echo it ended", ",\"background\":true"));
+
+        Harness(fx).RecoverCommands();
+        Harness(fx).InboxOf("kgsm", Una, "c1").Inputs.Should().BeEmpty();
+        await File.WriteAllTextAsync(gate, "");
+
+        (await ReportAsync(fx)).Text.Should().Contain("state=\"completed\"").And.Contain("it ended");
+        File.Delete(gate);
+    }
+
     // ---- what is shown ------------------------------------------------------------------------
 
     [Fact]
@@ -573,7 +595,7 @@ public class ShellTests
         var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
         File.WriteAllText(path, "\u001b[32mok\u001b[0m\n10%\r50%\r100%\r\ndone\n");
 
-        ShellOutput.Read(path, 1000).Should().Be("ok\n100%\ndone\n");
+        ShellOutput.Read(path, 1000, SecretSet.Empty).Should().Be("ok\n100%\ndone\n");
     }
 }
 

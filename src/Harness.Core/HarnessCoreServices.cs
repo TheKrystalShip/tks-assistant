@@ -46,6 +46,7 @@ public static class HarnessCoreServices
     /// </summary>
     public static IServiceCollection AddHarnessCore(this IServiceCollection services, IConfiguration configuration)
     {
+        services.Configure<HarnessOptions>(_ => Shell.ShellOptions.CheckAsk(configuration.GetSection(HarnessOptions.Section)));
         services.Configure<HarnessOptions>(configuration.GetSection(HarnessOptions.Section));
 
         services.Configure<SpeechOptions>(configuration.GetSection(SpeechOptions.Section));
@@ -144,6 +145,7 @@ public static class HarnessCoreServices
             sp.GetRequiredService<ProfileRegistry>(),
             sp.GetRequiredService<TimeProvider>(),
             sp.GetRequiredService<ILogger<SubagentBook>>()));
+        services.AddSingleton<Shell.ShellSecrets>();
         services.AddSingleton<Shell.ShellBook>();
         services.AddSingleton(sp => new Monitors.MonitorBook(
             sp.GetRequiredService<IMonitorStore>(),

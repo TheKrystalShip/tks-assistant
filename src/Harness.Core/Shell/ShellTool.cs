@@ -18,6 +18,9 @@ public static class ShellTool
     /// <summary>How a conversation offers to allow every command.</summary>
     public const string RuleTitle = "Run commands";
 
+    /// <summary>The harness's own rule of the shell where each command asks.</summary>
+    internal static PermissionRule AskRule { get; } = new() { Permission = Name, Pattern = "*", Action = PermissionActions.Ask, Title = RuleTitle };
+
     /// <summary>What a file tool says of a path it does not reach: the command that does the same.</summary>
     public static string Elsewhere(string tool, string path) => $"{tool} cannot open {path}. Use {Name}: " + tool switch
     {
@@ -72,6 +75,14 @@ public static class ShellTool
             "Do not wait, check on it or run it again. Do other work, or tell the person you will report back and end your reply.",
             $"Output so far: {output}",
             $"To stop it, run: stop {id}");
+
+    /// <summary>What the model reads after a command that wrote marks into the project's <c>.env</c> files, where values belong.</summary>
+    internal static string Marked(IReadOnlyList<MarkedLine> written) =>
+        string.Join('\n', written.GroupBy(w => (w.File, IsKnown: w.Value is not null), w => w.Name).Select(f =>
+            $"{f.Key.File} now holds a mark, not a value, for {string.Join(" and ", f)}: it was copied from text in which the value is hidden. "
+            + (f.Key.IsKnown
+                ? $"Put the line back as it was, with {string.Join(" and ", f.Select(n => $"\"${n}\""))} in double quotes where the mark stands: a command is given the value."
+                : "Tell the user that the value must be entered again.")));
 
     /// <summary>What opens a report, before the output.</summary>
     public static string Ended(string id) =>

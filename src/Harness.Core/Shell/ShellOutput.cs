@@ -7,10 +7,11 @@ namespace TheKrystalShip.Harness.Shell;
 internal static partial class ShellOutput
 {
     /// <summary>
-    /// The output in <paramref name="path"/> as text, terminal codes left out. Longer than <paramref name="limit"/> characters,
+    /// The output in <paramref name="path"/> as text, terminal codes left out and the values of <paramref name="secrets"/> marked,
+    /// which a code within one had kept from being found as it was written. Longer than <paramref name="limit"/> characters,
     /// its first lines and its last, with how many lie between and where they are.
     /// </summary>
-    public static string Read(string path, int limit)
+    public static string Read(string path, int limit, SecretSet secrets)
     {
         if (!File.Exists(path))
             return "";
@@ -19,15 +20,15 @@ internal static partial class ShellOutput
         // Four bytes is the longest character, so a file within this is read whole.
         if (file.Length <= limit * 4L)
         {
-            var whole = Clean(ReadAt(file, 0, (int)file.Length));
+            var whole = secrets.Hide(Clean(ReadAt(file, 0, (int)file.Length)));
             if (whole.Length <= limit)
                 return whole;
             return Join(whole, whole, Lines(whole), limit, path);
         }
 
         var part = limit * 4;
-        var head = Clean(ReadAt(file, 0, part));
-        var tail = Clean(ReadAt(file, file.Length - part, part));
+        var head = secrets.Hide(Clean(ReadAt(file, 0, part)));
+        var tail = secrets.Hide(Clean(ReadAt(file, file.Length - part, part)));
         return Join(head, tail, CountLines(file), limit, path);
     }
 
@@ -39,21 +40,41 @@ internal static partial class ShellOutput
         return Clean(await reader.ReadToEndAsync(cancellationToken));
     }
 
-    /// <summary>The last line with anything on it in a piece of output, short enough for a progress line.</summary>
-    public static string LastLineOf(ReadOnlySpan<byte> piece)
+    /// <summary>
+    /// The last line with anything on it in <paramref name="end"/>, the end of an output, short enough for a progress line.
+    /// </summary>
+    public static string LastLineOf(ReadOnlySpan<byte> end, SecretSet secrets)
     {
-        var text = Clean(Encoding.UTF8.GetString(piece[^Math.Min(piece.Length, 2048)..])).TrimEnd();
+        var text = secrets.Hide(Clean(Encoding.UTF8.GetString(end))).TrimEnd();
         var line = text[(text.LastIndexOf('\n') + 1)..].Trim();
-        return line.Length <= 200 ? line : line[..197] + "...";
+        return line.Length <= 200 ? line : line[..SecretSet.Beside(line, 197, end: false)] + "...";
+    }
+
+    /// <summary>Marks in the file at <paramref name="path"/> what of <paramref name="secrets"/> it holds.</summary>
+    public static void Hide(string path, SecretSet secrets)
+    {
+        var beside = path + ".hiding";
+        using (var from = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        using (var to = new FileStream(beside, FileMode.Create, FileAccess.Write))
+        {
+            var hiding = new SecretStream(() => secrets);
+            var buffer = new byte[64 * 1024];
+            int read;
+            while ((read = from.Read(buffer)) > 0)
+                to.Write(hiding.Take(buffer.AsSpan(0, read)));
+            to.Write(hiding.End());
+        }
+
+        File.Move(beside, path, overwrite: true);
     }
 
     private static string Join(string head, string tail, long lines, int limit, string path)
     {
         var half = limit / 2;
-        head = head.Length <= half ? head : head[..half];
+        head = head.Length <= half ? head : head[..SecretSet.Beside(head, half, end: false)];
         if (head.LastIndexOf('\n') is > 0 and var last)
             head = head[..last];
-        tail = tail.Length <= half ? tail : tail[^half..];
+        tail = tail.Length <= half ? tail : tail[SecretSet.Beside(tail, tail.Length - half, end: true)..];
         // A tail cut inside its first line starts at the next, unless that line is all there is.
         if (tail.IndexOf('\n') is >= 0 and var first && first < tail.Length - 1)
             tail = tail[(first + 1)..];

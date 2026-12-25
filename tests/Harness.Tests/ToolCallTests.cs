@@ -76,6 +76,26 @@ public class ToolCallTests
             read[1].Should().NotContain("[note:");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_refused_call_says_so_on_its_frame_and_in_the_history(bool refused)
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profiles.Kgsm(Profiles.Tool("get_status")));
+        fx.Scheduler.Enqueue(Steps.Call(("get_status", """{"name":"a"}""")), Steps.Say("No."));
+
+        await using var stream = await fx.OpenTurnAsync(hash);
+        var (turnId, called) = await OpenAtCallAsync(stream);
+        await fx.PostResultAsync(turnId, called.Str("callId")!, new ToolResultPost { Text = "not yours", IsError = true, Refused = refused });
+        var frames = await stream.ReadToEndAsync();
+
+        frames.Single(f => f.Type == FrameTypes.ToolFailed).Data.GetProperty("refused").GetBoolean().Should().Be(refused);
+        using var client = fx.Client();
+        var history = await client.GetFromJsonAsync(HarnessRoutes.Conversation("user-1", "c1"), AgentContractsJsonContext.Default.ConversationHistory);
+        history!.Entries.Single().Turn!.Tools.Single().Should().Match<HistoryTool>(c => c.IsError && c.Refused == refused);
+    }
+
     [Fact]
     public async Task A_tool_that_keeps_failing_draws_the_loop_guards_warning_and_the_turn_goes_on()
     {

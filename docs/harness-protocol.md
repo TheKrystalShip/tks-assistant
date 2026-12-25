@@ -143,6 +143,7 @@ The front acts on `error`; `message` and `problems` are for a log.
 | `POST /people/{subject}/turns/{turnId}/permissions/{requestId}` | the person's answer to an ask (§6.2); `204` |
 | `GET /people/{subject}/permissions` | the agent's rules and the person's saved approvals (§6.2) |
 | `DELETE /people/{subject}/permissions/{id}` | remove a saved approval; `204` |
+| `PUT /people/{subject}/permissions/always/{rule}` | whether a command that always asks does so in the project's folder (§6.2); `204` |
 | `GET /people/{subject}/monitors` | the person's standing monitors, then those ended in the last day (§5.8) |
 | `GET /people/{subject}/conversations/{id}/monitors` | a conversation's monitors (§5.8) |
 | `DELETE /people/{subject}/monitors/{monitorId}` | stop a monitor; `204` (§5.8) |
@@ -790,7 +791,7 @@ line and its in-band `type`, which are equal.
 | `tool.called` | `callId`, `tool`, `arguments`, `answers?`, `resume?` | the host is to run one of its own tools and post the result (§6). Follows the call's `tool.started`; only on a turn of an agent with no server (an app that embeds the harness). A surface of the front never sees it |
 | `tool.progress` | `callId`, `tool`, `text` | a running tool reported a step |
 | `tool.success` | `callId`, `tool`, `text`, `card?`, `outcome?`, `durationMs`, `allowedHere` | a tool finished. For every tool, the harness's own included. `text` is what the model was given; `outcome` is the tool's one line for a surface on what came of it; `allowedHere` says the conversation's own rules let it run without asking (§6.2) |
-| `tool.failed` | `callId`, `tool`, `text`, `card?`, `outcome?`, `durationMs`, `allowedHere`, `hook?` (the hook that stopped the call, which never ran) | a tool failed, was refused, or was not answered in time |
+| `tool.failed` | `callId`, `tool`, `text`, `card?`, `outcome?`, `durationMs`, `allowedHere`, `refused`, `hook?` (the hook that stopped the call, which never ran) | a tool failed, was refused, or was not answered in time. `refused` is true on a call that was refused on a rule and did not fail: the person may not do it, or the harness sent it back before it ran, `outcome` then saying why |
 | `tool.confirmation` | `callId`, `tool`, `confirmation` | the call made a change the person may undo (§6.1). Follows that call's `tool.success`; `confirmation` is the descriptor the server sent |
 | `permission.asked` | `request` | a running call asks the person (§6.2): `request` is `{ requestId, callId, tool, permission, patterns, always, title, summary?, edits?, notification }`. The call waits, its timeout stopped |
 | `permission.replied` | `requestId`, `callId`, `reply`, `message?` | the ask was answered `once`, `always` or `reject`, or ended with its turn; on the turn's stream it is what the waiting call goes on from |
@@ -1383,7 +1384,8 @@ an answered one `409 permission-replied`, and an unknown reply `400`. An ask sti
 rejected, and the person's event stream carries its `permission.replied` with `lapsed: true`. The recorded call keeps what was asked
 and how it was answered as `permission` on the history tool (§9): `{ request, reply, message?, source?, repliedAt? }`.
 
-`GET /people/{subject}/permissions` answers `{ rules, approvals }`: the agent's `permissions` as declared, and
+`GET /people/{subject}/permissions` answers `{ rules, always?, approvals }`: the agent's `permissions` as declared, followed by the
+harness's own `shell` rule on a host where each command asks; the commands that always ask (below); and
 the person's saved approvals, newest first, each `{ id, permission, pattern, title, createdAt }`. Approvals are a log of
 grants and removals per (agent, person, permission, pattern), the newest entry standing; an approval's `id` is derived
 from its agent, permission and pattern, and granting a removed approval again stands under the same `id`.
@@ -1398,6 +1400,23 @@ permission the conversation does not offer is `400 bad-request`. A change is kep
 carries as a `rule` entry (§9), and the person's event stream carries `conversation.rules`. A rule allowed lets every waiting ask
 of the person's turns that it now covers go on, as `once`. A call that only the conversation's rules allowed is
 recorded with `permission.reply` `here`, and its `tool.success` or `tool.failed` carries `allowedHere: true`.
+
+**Commands that always ask.** On a host with a shell, unless `Harness:Shell:Ask` is `none`, a command that meets one of the harness's own
+rules asks the person every time: no approval, no rule and no conversation setting answers it, and only a deny goes before it. The ask's `request` carries `rule`,
+one of `push`, `download`, `source`, `delete`, `disk`, `publish` and `unclear` (a command whose parts are only known when it runs, or that cannot be read to its end; never for what is so in a script it runs), an
+empty `always`, what it would do as its `title` ("Push to origin", "Delete /etc"), and the whole command as its `summary`. One that meets several has the gravest as its `rule` and says each in its
+`title`; `unclear` stands only alone. `always` in the list above holds each as
+`{ rule, title, folder?, asks }`, and is absent where nothing asks. `folder`, on `push` alone, is the project's folder, where the person may switch the rule off:
+`PUT /people/{subject}/permissions/always/push` with `{ "asks": false }` answers `204`, and from then on a push of that folder's own repository to a remote by its name asks as any command does. Any other
+rule answers `400 bad-request` to that, and one this host has not `404`. The setting is the person's, under that agent. An ask of another tool under the
+permission `shell`, one that begins `shell:`, or a pattern that takes them in, is denied and reaches nobody.
+
+**Hidden values.** On a host with a shell, the harness's own keys, the environment variables `Harness:Shell:Secrets` names and the
+values in the `.env` files under `Harness:Shell:Directory` are replaced by a mark, `[secret STRIPE_KEY]`, where a command's output, or what `read` and
+`grep` find, comes in. The password or key inside such a value is hidden by itself too, as `[secret DATABASE_URL.password]`. A value under eight characters is left, and so is one that a `.env.example`,
+`.sample`, `.template` or `.dist` shows under the same name in the last commit of the project's git, and one that is plainly no secret: a plain word, a name made of plain
+words or a plain address whose variable has no word of a secret in its name, a value whose variable ends in a word such as `REGION`, `HOST` or `NAME` unless it looks random, an address of this machine, the name of a folder the project lies in. A value hidden once stays hidden until the harness ends, whatever the files say later. So every `text`, `tool.progress`, `edits` and history entry holds the mark and never the value. A `shell`, `write` or `edit` call whose
+arguments hold a mark is not run and asks nobody: its `tool.failed` has `refused` true and the `outcome` `it holds a hidden value`.
 
 **The web after a memory entry was read.** Once a conversation has read an entry of the person's memory whole (a
 `recall` whose result opened the entry, `key <key>: `, in the running turn or in any turn the conversation records,
@@ -1554,7 +1573,7 @@ own, `title` is the first prompt with words in it, shortened (`New chat` while t
 next turn would use. A history entry is `{ kind: "turn"|"checkpoint"|"review"|"rule", createdAt, startedAt?, recordId,
 conversationId?, turn?, edited?, checkpointSummary?, review?, rule?, feedback? }`, where `edited` is true on the first turn after a rewind that took back turns and differs from the first of them (§9.6), and absent otherwise, a `review` being what a memory review of the conversation remembered and forgot (§10.2), `{ remembered: [{ key, text, from? }], forgotten: [{ key, text, from? }] }`, with `recordId` 0 and `createdAt` the end of the review, where `recordId` is what `turn.final` reported and what feedback
 names; a turn is `{ prompt, attachments: [AttachmentInfo], final?, think, thinking?, tools: [{ tool,
-arguments, summary, card?, isError, durationMs, hook?, confirmation?, permission?, questions? }], usage?, outcome, unattended?, source?, silent?, continues?, messageId?, steers, gates, hooks, resumes }`, where `steers` lists what the person steered into the turn (§5.7), `gates` the times a stop gate sent the reply back (`gate`, `open`, `after`, `at`, as `turn.gated` says them) and `resumes` the times it picked up after a restart (`after`, `at`) and `messageId` is the message id the turn was started with (§5; a resumed turn carries the id of the request that started it, and a turn no plugin request started has none), and `continues` the key of the turn a continuation carries on from (§5.6). `outcome` is `ok`, `error`, `capHit`, `cancelled`, `empty`, `interrupted` (cut off after it wrote steps, and ended by a message that could not be steered into it) or `unfinished` (steps and no end, §5.6; no `final`, and `recordId` 0). `confirmation` is the descriptor of
+arguments, summary, card?, isError, refused, durationMs, hook?, confirmation?, permission?, questions? }], usage?, outcome, unattended?, source?, silent?, continues?, messageId?, steers, gates, hooks, resumes }`, where `steers` lists what the person steered into the turn (§5.7), `gates` the times a stop gate sent the reply back (`gate`, `open`, `after`, `at`, as `turn.gated` says them) and `resumes` the times it picked up after a restart (`after`, `at`) and `messageId` is the message id the turn was started with (§5; a resumed turn carries the id of the request that started it, and a turn no plugin request started has none), and `continues` the key of the turn a continuation carries on from (§5.6). `outcome` is `ok`, `error`, `capHit`, `cancelled`, `empty`, `interrupted` (cut off after it wrote steps, and ended by a message that could not be steered into it) or `unfinished` (steps and no end, §5.6; no `final`, and `recordId` 0). `confirmation` is the descriptor of
 the change the call made, with its `resolution` once it ended (§6.1); `permission` is what the call asked the
 person and how they answered, `{ request, reply, message?, source?, repliedAt? }` (§6.2), and `questions` is what an MCP tool put to the person in place of a result, `[{ question, header?, options: [{ label, description? }], multiple, custom }]` as its `question` frame carried it (§5.5), so a reloaded conversation draws the question card again. A record may hold a `confirmation` of a
 kind this contract does not name, which a reader shows as ended.

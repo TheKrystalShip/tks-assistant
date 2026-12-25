@@ -6,6 +6,7 @@ using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Harness.Permissions;
 using TheKrystalShip.Harness.Profiles;
+using TheKrystalShip.Harness.Shell;
 using TheKrystalShip.Harness.Tools;
 using TheKrystalShip.Llm.Models;
 
@@ -669,6 +670,7 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
             Edits = post.Edits is { Count: > 0 } edits ? edits : null,
             Notification = post.Notification,
             Reasked = post.Reasked,
+            Rule = post.Rule,
         };
 
         string effect;
@@ -692,6 +694,13 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
                 request.Permission = call.Tool;
             if (request.Title.Length == 0)
                 request.Title = call.Tool;
+
+            // An "always" to such an ask would be kept as the person's word on commands they were never shown.
+            if (AlwaysAskBook.Owns(request.Permission) && call.Tool != ShellTool.Name)
+            {
+                call.Refusal = PermissionRules.OfTheShell(request.Permission);
+                return (CallOutcome.Accepted, new PermissionDecision { RequestId = request.RequestId, Effect = PermissionActions.Deny }, null);
+            }
 
             // An ask no rule may allow goes to the person every time, whatever the rules, approvals and conversation settings say.
             var always = post.EveryTime;
