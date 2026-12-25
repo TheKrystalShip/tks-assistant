@@ -43,6 +43,7 @@ internal sealed class CamelCaseEnumConverter<TEnum>() : JsonStringEnumConverter<
 [JsonSerializable(typeof(BranchPayload))]
 [JsonSerializable(typeof(RewoundPayload))]
 [JsonSerializable(typeof(AttachmentsPayload))]
+[JsonSerializable(typeof(ClearedContext))]
 internal sealed partial class StoreJsonContext : JsonSerializerContext;
 
 /// <summary>The stored shape of a supersede entry: the turn of <see cref="MessageId"/> was taken over by the turn of <see cref="By"/>.</summary>

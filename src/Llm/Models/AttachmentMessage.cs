@@ -40,7 +40,7 @@ public static class AttachmentMessage
                 if (scan.Count > 0)
                 {
                     composed.Append(Scan(attachment.Name, scan.Count, DocumentText.Pages(bytes)!.Count)).Append("\n\n");
-                    images.AddRange(scan.Select(p => new LlmImage(p.MimeType, () => p.Bytes, ScanPage(attachment.Name, p.Page), p.Bytes.LongLength)));
+                    images.AddRange(scan.Select(p => new LlmImage(p.MimeType, () => p.Bytes, ScanPage(attachment.Name, p.Page), p.Bytes.LongLength) { Attachment = attachment.Id }));
                 }
                 else
                 {
@@ -49,7 +49,7 @@ public static class AttachmentMessage
             }
             else
             {
-                images.Add(new LlmImage(attachment.MimeType, stored.Read, attachment.Name, attachment.Size));
+                images.Add(new LlmImage(attachment.MimeType, stored.Read, attachment.Name, attachment.Size) { Attachment = attachment.Id });
             }
         }
 
@@ -77,6 +77,16 @@ public static class AttachmentMessage
     /// </summary>
     public static string Hidden(string name) =>
         $"[The person attached an image here, `{name}`. It is no longer shown to you; to see it again, {FileTools.Read} it under {FileTools.AttachmentsPath}.]";
+
+    /// <summary><paramref name="message"/> with the line that stands for each picture it carries, before its text, in the pictures' place.</summary>
+    public static LlmMessage WithoutPictures(LlmMessage message)
+    {
+        if (message.Images is not { Count: > 0 } images)
+            return message;
+
+        var lines = string.Join("\n\n", images.Select(image => image.HiddenAs ?? Hidden(image.Name ?? "image")));
+        return message with { Content = string.IsNullOrEmpty(message.Content) ? lines : lines + "\n\n" + message.Content, Images = null };
+    }
 
     /// <summary>The line that stands for an image whose file is gone: only the person can show it again.</summary>
     public static string Lost(string name) =>

@@ -79,8 +79,25 @@ public sealed class ContextFitterTests
 
     [Theory]
     [MemberData(nameof(Windows))]
-    public async Task Stage1_ClearsTheOldestOutputsFirst_AndStopsOnceUnderBudget(int window)
+    public async Task Stage1_ClearsTheOldestOutputsFirst_DownToTheMark(int window)
     {
+        var messages = Rounds([.. "abcde".Select(c => ("get_status", Share(window, 0.24, c)))]);
+
+        var fit = await Create(window).FitAsync(Request(messages));
+
+        // One cleared would do for the budget; the mark, three fifths of it, takes three.
+        Outputs(messages).Select(Cleared).Should().Equal(true, true, true, false, false);
+        fit.ClearedOutputs.Should().Be(3);
+        fit.EstimatedTokens.Should().BeLessThanOrEqualTo((int)(Budget(window) * _options.ClearToFraction));
+        fit.Summarized.Should().BeFalse();
+        await _compactor.DidNotReceiveWithAnyArgs().CompactAsync(default!, default!, default!, default, default);
+    }
+
+    [Theory]
+    [MemberData(nameof(Windows))]
+    public async Task Stage1_WithTheMarkAtTheBudget_StopsOnceUnderBudget(int window)
+    {
+        _options.ClearToFraction = 1;
         var messages = Rounds(
             ("get_status", Share(window, 0.4, 'a')),
             ("get_status", Share(window, 0.4, 'b')),
@@ -322,7 +339,7 @@ public sealed class ContextFitterTests
     [MemberData(nameof(Windows))]
     public async Task TheDuplicatePass_KeepsTheNewestCopy_AndRefersTheOlderOnesToIt(int window)
     {
-        var same = Share(window, 0.5, 'd');
+        var same = Share(window, 0.47, 'd');
         var messages = Rounds(("get_status", same), ("get_status", same), ("get_status", Share(window, 0.1, 'e')));
 
         await Create(window).FitAsync(Request(messages));
