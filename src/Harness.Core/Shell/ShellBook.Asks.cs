@@ -12,40 +12,35 @@ internal sealed partial class ShellBook
     private static readonly string[] Gravest =
         [AlwaysAskRules.Disk, AlwaysAskRules.Delete, AlwaysAskRules.Download, AlwaysAskRules.Publish, AlwaysAskRules.Push, AlwaysAskRules.Unclear];
 
-    // The most files a conversation is known to have downloaded, the last ones kept.
-    private const int MostDownloads = 200;
+    private readonly DownloadBook _downloads = new();
 
-    /// <summary>
-    /// What the person is asked before <paramref name="command"/> runs, null for one that runs without asking; and what it was
-    /// read to do, whose downloads <see cref="KeepDownloads"/> takes once it may run.
-    /// </summary>
-    internal async Task<(PermissionAskPost? Ask, CommandReading Reading)> AskForAsync(
-        string command, SubagentScope scope, CancellationToken cancellationToken)
+    /// <summary>A command as it was read before it may run.</summary>
+    /// <param name="Ask">What the person is asked; null for one that runs without asking.</param>
+    /// <param name="Reading">What it was read to do, whose downloads <see cref="KeepDownloads"/> takes once it may run.</param>
+    /// <param name="Directory">The folder it was read in, and runs in.</param>
+    /// <param name="Gone">The folder it would have run in, where that is no longer there.</param>
+    internal readonly record struct Asked(PermissionAskPost? Ask, CommandReading Reading, string Directory, string? Gone);
+
+    internal async Task<Asked> AskForAsync(string command, SubagentScope scope, CancellationToken cancellationToken)
     {
+        var directory = DirectoryOf(scope, out var gone);
         if (_options.Ask == ShellAsk.None)
-            return (null, new CommandReading([], [], []));
+            return new Asked(null, new CommandReading([], [], []), directory, gone);
 
-        var reading = Read(command, scope);
-        return (AskFor(command, await StandingAsync(reading.Met, scope, cancellationToken)), reading);
+        var reading = Read(command, directory, scope);
+        return new Asked(AskFor(command, await StandingAsync(reading.Met, scope, cancellationToken)), reading, directory, gone);
     }
 
     /// <summary>
     /// Keeps with the conversation what a command of it that may run downloads, so that a later one that runs it is known. A
     /// download the person let run is none any more, until it is made again.
     /// </summary>
-    internal void KeepDownloads(SubagentScope scope, CommandReading reading)
-    {
-        if (reading.Downloads.Count == 0 && reading.Ran.Count == 0)
-            return;
-        Directory.CreateDirectory(FolderOf(scope));
-        File.WriteAllLines(
-            DownloadsOf(scope),
-            DownloadedBy(scope).Except(reading.Ran).Concat(reading.Downloads.Where(d => !d.Contains('\n', StringComparison.Ordinal))).Distinct(StringComparer.Ordinal).TakeLast(MostDownloads));
-    }
+    internal void KeepDownloads(SubagentScope scope, CommandReading reading) => _downloads.Keep(DownloadsOf(scope), reading, HostDisk.Instance);
 
-    private string DownloadsOf(SubagentScope scope) => Path.Combine(FolderOf(scope), "downloads");
+    // A sub-agent works in its parent's folders, so what one of them fetches the other may run: they have one list.
+    private string DownloadsOf(SubagentScope scope) => DownloadsOf(scope.Plugin, scope.Subject, scope.ParentId ?? scope.ConversationId);
 
-    private string[] DownloadedBy(SubagentScope scope) => File.Exists(DownloadsOf(scope)) ? File.ReadAllLines(DownloadsOf(scope)) : [];
+    private string DownloadsOf(string plugin, string subject, string conversationId) => FolderOf(plugin, subject, conversationId) + ".downloads";
 
     private PermissionAskPost? AskFor(string command, IReadOnlyList<CommandFinding> met)
     {
@@ -75,17 +70,17 @@ internal sealed partial class ShellBook
         };
     }
 
-    private CommandReading Read(string command, SubagentScope scope)
+    private CommandReading Read(string command, string directory, SubagentScope scope)
     {
         _secrets.Refresh();
-        var directory = DirectoryOf(scope, out _);
         var given = _secrets.VariablesFor(command, directory);
         var place = new CommandPlace(
             _options.WorkingDirectory, directory,
             Environment.GetEnvironmentVariable("HOME") ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
             name => given.TryGetValue(name, out var value) ? value : ShellProcess.Withholds(name) ? null : Environment.GetEnvironmentVariable(name))
         {
-            Downloaded = DownloadedBy(scope),
+            Downloaded = _downloads.Of(DownloadsOf(scope)),
+            Disk = HostDisk.Instance,
         };
         try
         {
@@ -112,17 +107,18 @@ internal sealed partial class ShellBook
         return [.. (known.Count > 0 ? known : found).OrderBy(f => Array.IndexOf(Gravest, f.Rule)).DistinctBy(f => f.Title)];
     }
 
-    // Whether the folder is the project's or lies in it. A link on the way there may lead to another's, and so may a folder that
-    // is not there before the command runs.
+    // Whether the folder is the project's, or lies in it and is of its repository. A link on the way there may lead to another's, and so
+    // may a folder that is not there before the command runs; one with a ".git" of its own is another repository.
     private bool InProject(string? folder)
     {
         if (!Directory.Exists(folder))
             return false;
-        for (; folder is not null && folder.StartsWith(_options.WorkingDirectory, StringComparison.Ordinal); folder = Path.GetDirectoryName(folder))
+        string[] project = [_options.WorkingDirectory, HostDisk.Instance.Real(_options.WorkingDirectory)];
+        for (; folder is not null; folder = Path.GetDirectoryName(folder))
         {
-            if (folder == _options.WorkingDirectory)
+            if (project.Contains(folder))
                 return true;
-            if (new DirectoryInfo(folder).LinkTarget is not null)
+            if (new DirectoryInfo(folder).LinkTarget is not null || Path.Exists(Path.Combine(folder, ".git")))
                 return false;
         }
 

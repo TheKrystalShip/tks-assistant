@@ -18,7 +18,10 @@ public class CommandRuleTests
 
     private static readonly CommandPlace Place = new(
         "/work/app", "/work/app", "/home/ana",
-        name => name switch { "USER" => "ana", "CI" => "true", _ => null });
+        name => name switch { "USER" => "ana", "CI" => "true", _ => null })
+    {
+        Disk = new SaidDisk(["/work/other", "/work/app/lib", "/work/app/other", "/srv/x"]),
+    };
 
     private static string Met(string command) => string.Join(' ', CommandRules.Of(command, Place).Met.Select(f => f.Rule).Distinct());
 
@@ -82,7 +85,7 @@ public class CommandRuleTests
     [InlineData("x=$(rm -rf /etc)")]
     [InlineData("cat <<END\n$(rm -rf /etc)\nEND")]
     [InlineData("make || rm -rf /etc")]
-    [InlineData("if true; then echo; else rm -rf /etc; fi")]
+    [InlineData("if a; then echo; else rm -rf /etc; fi")]
     [InlineData("while true; do rm -rf /etc; done")]
     [InlineData("case $1 in a) ;; *) rm -rf /etc ;; esac")]
     [InlineData("for d in /tmp/x /etc; do rm -rf \"$d\"; done")]
@@ -365,7 +368,7 @@ public class CommandRuleTests
     public void A_downloaded_package_a_later_command_installs_asks_once()
     {
         var before = CommandRules.Of("curl -LO https://x.test/x.deb", Place);
-        var place = Place with { Downloaded = before.Downloads };
+        var place = Place with { Downloaded = DownloadList.None.With(before, CommandDisk.None) };
 
         before.Met.Should().BeEmpty();
         var installs = CommandRules.Of("sudo apt install ./x.deb", place);
@@ -408,7 +411,7 @@ public class CommandRuleTests
         before.Met.Should().BeEmpty();
         before.Downloads.Should().Equal("/tmp/i.sh", "/tmp/a.tgz");
 
-        var place = Place with { Downloaded = before.Downloads };
+        var place = Place with { Downloaded = DownloadList.None.With(before, CommandDisk.None) };
         CommandRules.Of("less /tmp/i.sh; bash ./i.sh", place).Should().BeEquivalentTo(new CommandReading([], [], []));
         CommandRules.Of("chmod +x /tmp/i.sh && /tmp/i.sh", place).Met.Should().ContainSingle(f => f.Rule == Download);
     }
@@ -521,10 +524,17 @@ public class CommandRuleTests
     [InlineData("conda run -n b twine upload dist/*")]
     [InlineData("unheard-of --flag -- npm publish")]
     [InlineData("npm publish --registry https://registry.x.test")]
+    [InlineData("npm publish --dry-run false")]
+    [InlineData("npm publish --dry-run=false")]
+    [InlineData("./scripts/publish.sh -h prod.x.test")]
     public void Publishing_asks(string command) => Met(command).Should().Be(Publish);
 
     [Theory]
     [InlineData("npm publish --dry-run")]
+    [InlineData("npm publish --dry-run true")]
+    [InlineData("npm run publish:dry")]
+    [InlineData("npm run publish:dry-run")]
+    [InlineData("./scripts/publish.sh -h")]
     [InlineData("npm pack && npm run build && npm run test:publish")]
     [InlineData("npm view publish")]
     [InlineData("dotnet publish -c Release")]
@@ -549,6 +559,57 @@ public class CommandRuleTests
     [InlineData("unheard-of -- file.txt")]
     public void What_only_names_it_does_not(string command) => Met(command).Should().BeEmpty();
 
+    // ---- a search that chooses by age, size or rights -----------------------------------------------
+
+    [Theory]
+    [InlineData("find ~ -mtime +30 -delete", "Delete your home folder")]
+    [InlineData("find . -mtime +30 -delete", "Delete the project's folder")]
+    [InlineData("find . -mindepth 1 -mmin -60 -delete", "Delete the project's folder")]
+    [InlineData("find ~ -type f -size +0 -delete", "Delete your home folder")]
+    [InlineData("find ~ -perm /u+w -delete", "Delete your home folder")]
+    [InlineData("find ~ -user ana -delete", "Delete your home folder")]
+    [InlineData("find . -newer package.json -exec rm -rf {} +", "Delete the project's folder")]
+    [InlineData("find . -type f -atime +7 -print0 | xargs -0 rm -f", "Delete the project's folder")]
+    [InlineData("fd --size +1k . -x rm -rf", "Delete the project's folder")]
+    [InlineData("fd --changed-within 1d . ~ -x rm", "Delete your home folder")]
+    public void A_search_of_the_home_or_the_project_by_age_size_or_rights_alone_may_find_all_of_it(string command, string title) =>
+        Only(command).Should().Be(new CommandFinding(Delete, title));
+
+    [Theory]
+    [InlineData("find ~ -mtime +30 -name '*.log' -delete")]
+    [InlineData("find . -type f -mtime +7 -path './logs/*' -delete")]
+    [InlineData("find build -mtime +30 -delete")]
+    [InlineData("find ~/.cache/thumbs -mtime +30 -delete")]
+    [InlineData("find . -size 0 -delete")]
+    [InlineData("find . -empty -delete")]
+    [InlineData("find . -mtime +30 -print")]
+    public void One_that_names_what_it_looks_for_or_looks_in_a_folder_of_the_project_does_not(string command) => Met(command).Should().BeEmpty();
+
+    // ---- words a file or a program gives ------------------------------------------------------------
+
+    [Theory]
+    [InlineData("env $(grep -v '^#' .env | xargs) git push origin main", Push)]
+    [InlineData("env $(cat .env) A=1 git push", Push)]
+    [InlineData("env -i $(cat .env | xargs) npm publish", Publish)]
+    [InlineData("env $(cat deploy.env) rm -rf ~", Delete)]
+    [InlineData("env $(cat .env | xargs) npm start", "")]
+    [InlineData("env $(cat .env | xargs) ./run.sh --port 3000", "")]
+    [InlineData("env $(cat .env)", "")]
+    [InlineData("export $(cat .env | xargs); rm -rf \"$DIR\"", Unclear)]
+    [InlineData("export $(cat .env | xargs); rm -rf \"$DIR\"/*", Unclear)]
+    [InlineData("export $(cat .env | xargs) && npm start && rm -rf dist", "")]
+    [InlineData("eval \"$(grep -v '^#' .env | sed 's/^/export /')\" && npm start", "")]
+    [InlineData("eval \"$(grep -v '^#' .env | sed 's/^/export /')\"; rm -rf \"$DIR\"", Unclear)]
+    [InlineData("eval \"$(cat names | sed 's/^/rm -rf /')\"", Unclear)]
+    public void Those_in_front_of_a_command_are_variables(string command, string rule) => Met(command).Should().Be(rule);
+
+    [Theory]
+    [InlineData("git() { command git \"$@\"; }; git status", "")]
+    [InlineData("git() { command git \"$@\"; }; git push", Push)]
+    [InlineData("ls() { builtin ls -l; }; ls", "")]
+    [InlineData("rm() { command rm -i \"$@\"; }; rm -rf ~", Delete)]
+    public void A_function_that_runs_the_command_of_its_own_name_is_followed_to_it(string command, string rule) => Met(command).Should().Be(rule);
+
     // ---- a push -------------------------------------------------------------------------------
 
     [Theory]
@@ -561,13 +622,18 @@ public class CommandRuleTests
     [InlineData("git --git-dir=/x/.git push origin", "Push to origin", null)]
     [InlineData("GIT_DIR=/x/.git git push origin", "Push to origin", null)]
     [InlineData("cd \"$(some-tool)\" && git push", "Push to a remote", null)]
-    [InlineData("git push https://ana:invented@x.test/y.git", "Push to x.test", "/work/app")]
-    [InlineData("git push git@x.test:y.git main", "Push to x.test", "/work/app")]
-    [InlineData("git submodule foreach 'git push'", "Push to a remote", "/work/app")]
+    [InlineData("git push https://ana:invented@x.test/y.git", "Push to x.test", null)]
+    [InlineData("git push git@x.test:y.git main", "Push to x.test", null)]
+    [InlineData("git push --repo=https://x.test/y.git", "Push to x.test", null)]
+    [InlineData("git push ../copy main", "Push to ../copy", null)]
+    [InlineData("git push \"$(some-tool)\" main", "Push to a remote", null)]
+    [InlineData("git lfs push https://x.test/y.git main", "Push to a remote", null)]
+    [InlineData("git subtree push --prefix lib origin main", "Push to a remote", "/work/app")]
+    [InlineData("git submodule foreach 'git push'", "Push to a remote", null)]
     [InlineData("git push -omerge_request.assign=una", "Push to a remote", "/work/app")]
     [InlineData("git push -on", "Push to a remote", "/work/app")]
-    [InlineData("gh repo create x --source=. --push", "Push to a remote", "/work/app")]
-    [InlineData("gh repo create x --source ../other --private --push", "Push to a remote", "/work/other")]
+    [InlineData("gh repo create x --source=. --push", "Push to a remote", null)]
+    [InlineData("gh repo create x --source ../other --private --push", "Push to a remote", null)]
     [InlineData("jj git push", "Push to a remote", "/work/app")]
     [InlineData("hub push", "Push to a remote", "/work/app")]
     [InlineData("git send-pack origin main", "Push to origin", "/work/app")]
@@ -588,7 +654,7 @@ public class CommandRuleTests
     [InlineData("CDPATH=.. cd other; git push", "Push to a remote", null)]
     [InlineData("cd -; git push", "Push to a remote", null)]
     [InlineData(". ./env.sh; git push", "Push to a remote", null)]
-    [InlineData("if [ -d ../other ]; then cd ../other; fi; git push", "Push to a remote", null)]
+    [InlineData("if [ -d ../other ]; then cd ../other; fi; git push", "Push to a remote", "/work/other")]
     [InlineData("cd ../other & git push", "Push to a remote", "/work/app")]
     [InlineData("cd ../other; cd /work/app & git push", "Push to a remote", "/work/other")]
     [InlineData("cd ../other; coproc { cd /work/app; }; git push", "Push to a remote", "/work/other")]
@@ -614,7 +680,6 @@ public class CommandRuleTests
     [InlineData("rm -rf \"$(some-tool)/lib\"")]
     [InlineData("rm -rf /home/$(some-tool)")]
     [InlineData("rm $(some-flags) /etc")]
-    [InlineData("cd \"$(some-tool)\"; rm -rf *")]
     [InlineData("read -r d; rm -rf $d")]
     [InlineData("some-tool | xargs rm -rf")]
     [InlineData("eval \"$(echo \"Y21k\" | base64 -d)\"")]
@@ -628,7 +693,6 @@ public class CommandRuleTests
     [InlineData("source ./env.sh; rm -rf \"$TARGET\"")]
     [InlineData("dd if=x of=\"$(some-tool)\"")]
     [InlineData("git $(some-tool)")]
-    [InlineData("if [ -d x ]; then cd x; fi; rm -rf *")]
     [InlineData("rm -rf / >")]
     [InlineData("echo `echo 'open`; ls")]
     [InlineData(":(){ :|:& };:")]
@@ -706,7 +770,7 @@ public class CommandRuleTests
     [Theory]
     [InlineData("true && ", 100_000, "ls", "", Unclear)]
     [InlineData("true && ", 5_000, "git push", "", Push)]
-    [InlineData("true || ", 5_000, "git push", "", Push)]
+    [InlineData("a || ", 5_000, "git push", "", Push)]
     [InlineData("true | ", 5_000, "git push", "", Push)]
     [InlineData("env ", 50_000, "ls", "", Unclear)]
     [InlineData("sudo --zz a ", 3_000, "ls", "", Unclear)]

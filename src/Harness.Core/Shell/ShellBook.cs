@@ -147,10 +147,13 @@ internal sealed partial class ShellBook : IDisposable
         if (args!.Timeout is <= 0)
             return Failed("timeout must be a number of seconds, 1 or more.");
 
-        var (ask, reading) = await AskForAsync(command, scope, cancellationToken);
+        var (ask, reading, directory, gone) = await AskForAsync(command, scope, cancellationToken);
         if (ask is not null && await session.AskAsync(ask, cancellationToken) == PermissionReplies.Reject)
             return Failed("The person did not allow it, so nothing was run.");
         cancellationToken.ThrowIfCancellationRequested();
+        // It runs where it was read, whatever another call did while the person was asked.
+        if (!Directory.Exists(directory))
+            return Failed($"{directory} was removed before this could run, so nothing was run.");
         KeepDownloads(scope, reading);
 
         var timeout = args.Timeout is { } seconds && seconds < _options.MaxTimeout.TotalSeconds ? TimeSpan.FromSeconds(seconds) : _options.MaxTimeout;
@@ -159,7 +162,6 @@ internal sealed partial class ShellBook : IDisposable
         if (background)
             command = TrailingAmpersand().Replace(command, "");
         var id = "sh_" + Guid.NewGuid().ToString("N")[..8];
-        var directory = DirectoryOf(scope, out var gone);
         _secrets.Refresh();
         var marked = _secrets.Marked;
         Running running;
@@ -310,6 +312,7 @@ internal sealed partial class ShellBook : IDisposable
         var folder = FolderOf(plugin, subject, conversationId);
         if (Directory.Exists(folder))
             Directory.Delete(folder, recursive: true);
+        _downloads.Erase(DownloadsOf(plugin, subject, conversationId));
     }
 
     /// <summary>Ends every command as the harness ends. The background ones' records stay, so their conversations are told when it starts again.</summary>

@@ -48,7 +48,7 @@ internal sealed partial class CommandRules
         return whole.StartsWith('/') ? "/" + string.Join('/', parts) : string.Join('/', parts);
     }
 
-    private static string[] Parts(string path) => path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+    private static string[] Parts(string path) => PathPattern.Parts(path);
 
     // A name that is a pattern for everything: "*", ".*", "?*", "[!.]*".
     private static bool Everything(string part)
@@ -63,7 +63,7 @@ internal sealed partial class CommandRules
         return part.Contains(BashMarks.Star) && part.All(c => c is BashMarks.Star or BashMarks.Any or '.');
     }
 
-    private static bool IsPattern(string text) => text.AsSpan().IndexOfAny(BashMarks.Star, BashMarks.Any, BashMarks.Bracket) >= 0;
+    private static bool IsPattern(string text) => PathPattern.Is(text);
 
     // A pattern a program reads itself, as "find -name" does, where bash was kept from acting on it.
     private static string Pattern(string text) => string.Concat(text.Select(BashMarks.Of));
@@ -71,56 +71,16 @@ internal sealed partial class CommandRules
     private static bool Within(string path, string folder) =>
         path == folder || path.StartsWith(folder.TrimEnd('/') + "/", StringComparison.Ordinal);
 
-    // Whether one name may be what both patterns mean. A part of them that is "**" stands for any number of folders.
     private bool MayMeet(string[] one, string[] other)
     {
         Spend(1 + (one.Length * other.Length / CopiedAStep));
-        return Meet(one, other, p => p.Length > 1 && p.All(c => c == BashMarks.Star), MayMeet);
+        return PathPattern.MayMeet(one, other, MayMeet);
     }
 
     private bool MayMeet(string one, string other)
     {
-        if (one == other)
-            return true;
-        if (!IsPattern(one) && !IsPattern(other))
-            return false;
         Spend(1 + (one.Length * other.Length / CopiedAStep));
-        return Meet(Letters(one), Letters(other), l => l == BashMarks.Star, (a, b) => a == b || a is BashMarks.Any || b is BashMarks.Any);
-
-        // Which letters a bracket holds is not looked at.
-        static char[] Letters(string pattern)
-        {
-            var letters = new List<char>();
-            for (var i = 0; i < pattern.Length; i++)
-            {
-                if (pattern[i] == BashMarks.Bracket && pattern.IndexOf(']', i) is > 0 and var close)
-                    pattern = pattern[..i] + BashMarks.Any + pattern[(close + 1)..];
-                letters.Add(pattern[i]);
-            }
-
-            return [.. letters];
-        }
-    }
-
-    private static bool Meet<T>(T[] one, T[] other, Func<T, bool> many, Func<T, T, bool> same)
-    {
-        // Whether what is left of the one from here on can meet what is left of the other, from the ends to the starts.
-        var next = new bool[other.Length + 1];
-        for (var i = one.Length; i >= 0; i--)
-        {
-            var now = new bool[other.Length + 1];
-            for (var j = other.Length; j >= 0; j--)
-            {
-                now[j] = (i == one.Length && j == other.Length)
-                    || (i < one.Length && many(one[i]) && (next[j] || (j < other.Length && now[j + 1])))
-                    || (j < other.Length && many(other[j]) && (now[j + 1] || (i < one.Length && next[j])))
-                    || (i < one.Length && j < other.Length && !many(one[i]) && !many(other[j]) && same(one[i], other[j]) && next[j + 1]);
-            }
-
-            next = now;
-        }
-
-        return next[0];
+        return PathPattern.NamesMayMeet(one, other);
     }
 
     // ---- what is deleted ----------------------------------------------------------------------
@@ -135,16 +95,18 @@ internal sealed partial class CommandRules
         if (parts.Count == 0)
             return "Delete /";
 
-        var (home, project) = (_place.Home.TrimEnd('/'), _place.Project.TrimEnd('/'));
         path = "/" + string.Join('/', parts);
-        if (Holds(parts, home))
-            return path == home || IsPattern(path) ? "Delete your home folder" : $"Delete {path}";
-        if (deep && Holds(parts, project))
+        if (_homes.Any(home => Holds(parts, home)))
+            return _homes.Contains(path) || IsPattern(path) ? "Delete your home folder" : $"Delete {path}";
+        if (deep && _projects.Any(project => Holds(parts, project)))
             return "Delete the project's folder";
-        if ((home.Length > 0 && Within(path, home)) || (project.Count(c => c == '/') > 1 && Within(path, project)))
+        if (_homes.Any(home => home.Length > 0 && Within(path, home)) || _projects.Any(project => project.Count(c => c == '/') > 1 && Within(path, project)))
             return null;
         return OfOthers(parts) ? $"Delete {path}" : null;
     }
+
+    // Whether a folder is the home, the project, or one that either lies in.
+    private bool HoldsOwn(string path) => !BashMarks.Unsure(path) && Parts(path).ToList() is var parts && _homes.Concat(_projects).Any(own => Holds(parts, own));
 
     // Whether a folder is the one of that path or one it lies in.
     private bool Holds(List<string> parts, string path)
@@ -220,6 +182,8 @@ internal sealed partial class CommandRules
         // An empty word names nothing.
         foreach (var target in targets.Where(t => t.Length > 0))
         {
+            if (recursive)
+                _folders[Resolved(target, scope)] = false;
             // Without -r only files go, so it matters where every file of a folder does.
             if (recursive || Everything(target[(target.LastIndexOf('/') + 1)..]))
                 Deletes(target, scope, deep: recursive || Parts(target).Contains($"{BashMarks.Star}{BashMarks.Star}"));
@@ -246,11 +210,14 @@ internal sealed partial class CommandRules
         "-depth -d -xdev -mount -print -print0 -ls -prune -quit -follow -noleaf -true -ignore_readdir_race -noignore_readdir_race -warn -nowarn -daystart -readable -writable -nouser -nogroup",
         "-type -xtype -mindepth -maxdepth -user -group -uid -gid -printf -fprint -fprint0 -fls -regextype -files0-from");
 
-    // Tests that take a word, which may begin with a hyphen as an option does: "-mtime -1".
-    private static readonly HashSet<string> Telling = new(StringComparer.Ordinal)
+    // Tests that take a word, which may begin with a hyphen as an option does: "-mtime -1". By age, size and rights most of a home or
+    // of a project may be found, and by the others one file or few.
+    private static readonly HashSet<string> Loose = new(StringComparer.Ordinal)
     {
-        "-mtime", "-atime", "-ctime", "-mmin", "-amin", "-cmin", "-size", "-perm", "-links", "-inum", "-samefile", "-used", "-fstype", "-context", "-newer", "-anewer", "-cnewer", "-newermt", "-newerct", "-newerat", "-newermm",
+        "-mtime", "-atime", "-ctime", "-mmin", "-amin", "-cmin", "-size", "-perm", "-used", "-newer", "-anewer", "-cnewer", "-newermt", "-newerct", "-newerat", "-newermm",
     };
+
+    private static readonly HashSet<string> Telling = new(StringComparer.Ordinal) { "-links", "-inum", "-samefile", "-fstype", "-context" };
 
     private string Find(List<string> args, Scope scope, string? input)
     {
@@ -277,8 +244,9 @@ internal sealed partial class CommandRules
     // It is read for what the tests in front of each act leave: all there is, or something looked for.
     private sealed class Search(CommandRules rules, List<string> words, List<string> starts, Scope scope, bool follows, string? input)
     {
-        // What passed the tests so far: everything where nothing was looked for; else the name it has, or some name.
-        private readonly record struct Left(bool Narrow, string? Name = null);
+        // What passed the tests so far: everything where nothing was looked for; else the name it has, or some name. With Loose, it was
+        // looked for by no more than its age, size or rights.
+        private readonly record struct Left(bool Narrow, string? Name = null, bool Loose = false);
 
         private readonly List<Left> _printed = [];
         private bool _acted;
@@ -295,6 +263,7 @@ internal sealed partial class CommandRules
 
             if (!_acted)
                 _printed.Add(left);
+            rules.Spend(_printed.Count * starts.Count);
             return string.Concat(_printed.Distinct().SelectMany(p => starts.SelectMany(s => Found(s, p))).Select(f => f + "\n"));
         }
 
@@ -326,7 +295,7 @@ internal sealed partial class CommandRules
             }
 
             all.Add(now);
-            return all.Any(a => !a.Narrow) ? new Left(false) : all.Count == 1 ? all[0] : new Left(true);
+            return all.Any(a => !a.Narrow) ? new Left(false) : all.Count == 1 ? all[0] : new Left(true, Loose: all.Any(a => a.Loose));
         }
 
         // One test, act or group; answers what is left behind it, and stands on its last word.
@@ -347,7 +316,7 @@ internal sealed partial class CommandRules
                     return now;
                 case "-delete":
                     _acted = true;
-                    foreach (var start in now.Narrow ? [] : starts)
+                    foreach (var start in starts.Where(s => !IsNarrow(s, now)))
                         rules.Deletes(start, scope, deep: true);
                     return now;
                 case "-print" or "-print0" or "-printf" or "-ls":
@@ -367,10 +336,16 @@ internal sealed partial class CommandRules
                 return now;
             }
 
-            if (Telling.Contains(word))
+            var loose = CommandRules.Loose.Contains(word);
+            if (loose || Telling.Contains(word))
                 _at++;
-            return word.StartsWith('-') ? new Left(true, now.Name) : now;
+            // What is empty is little.
+            loose &= !(word == "-size" && _at < words.Count && words[_at].TrimEnd("bcwkMG".ToCharArray()) == "0");
+            return word.StartsWith('-') ? new Left(true, now.Name, Loose: loose && (!now.Narrow || now.Loose)) : now;
         }
+
+        // Whether what is left is something looked for: at the home, the project and what they lie in, more than an age or a size says it.
+        private bool IsNarrow(string start, Left left) => left.Narrow && !(left.Loose && rules.HoldsOwn(Resolved(start, scope)));
 
         // "*", and as a path the start with everything behind it.
         private bool Any(string pattern)
@@ -381,11 +356,13 @@ internal sealed partial class CommandRules
             return Parts(Pattern(pattern)).All(Everything);
         }
 
-        // What a search finds in a folder, as the paths it prints.
-        private static IEnumerable<string> Found(string start, Left left)
+        // What a search finds in a folder, as the paths it prints there.
+        private IEnumerable<string> Found(string start, Left left) => Found(start, left, IsNarrow(start, left));
+
+        private static IEnumerable<string> Found(string start, Left left, bool narrow)
         {
             start = start.Length > 1 ? start.TrimEnd('/') : start;
-            return left.Narrow ? [left.Name is { } name ? $"{start}/{BashMarks.Star}{BashMarks.Star}/{name}" : $"{start}/found"] : [start, $"{start}/{Deep}"];
+            return narrow ? [left.Name is { } name ? $"{start}/{BashMarks.Star}{BashMarks.Star}/{name}" : $"{start}/found"] : [start, $"{start}/{Deep}"];
         }
 
         private void Executes(List<string> command, Left left, bool apart)
@@ -400,7 +377,7 @@ internal sealed partial class CommandRules
                     inside.Unplaced |= follows;
                 }
 
-                foreach (var found in Found(apart ? "." : start, left))
+                foreach (var found in Found(apart ? "." : start, left, IsNarrow(start, left)))
                     rules.Run([.. command.Select(c => rules.Put(c, "{}", found))], inside, input);
             }
         }
@@ -414,11 +391,15 @@ internal sealed partial class CommandRules
     private string Fd(List<string> args, Scope scope, string? input)
     {
         var executes = args.FindIndex(a => a is "-x" or "--exec" or "-X" or "--exec-batch");
-        var narrow = false;
-        var words = Operands(executes < 0 ? args : args[..executes], FdOptions, (option, _) => narrow |= option is "-e" or "--extension" or "-S" or "--size" or "--changed-within" or "--changed-before" or "--max-results" or "-1");
+        var (narrow, loose) = (false, false);
+        var words = Operands(executes < 0 ? args : args[..executes], FdOptions, (option, _) =>
+        {
+            narrow |= option is "-e" or "--extension" or "--max-results" or "-1";
+            loose |= option is "-S" or "--size" or "--changed-within" or "--changed-before";
+        });
         narrow |= words.Count > 0 && words[0].Trim('^', '$', '.', '*', '+').Length > 0;
         var starts = words.Count > 1 ? words[1..] : ["."];
-        List<string> search = [.. starts, .. narrow ? new[] { "-size", "+0" } : []];
+        List<string> search = [.. starts, .. narrow ? new[] { "-inum", "1" } : loose ? ["-size", "+1"] : []];
         if (executes < 0)
             return Find(search, scope, input);
         var command = args[(executes + 1)..];

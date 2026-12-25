@@ -114,10 +114,11 @@ internal sealed class BashParser
     private BashNode Pipeline()
     {
         Blank();
-        var apart = false;
+        var (apart, not) = (false, false);
         while (PeekWord() is "!" or "time" or "coproc" && PeekWord() is { } word)
         {
             apart |= word == "coproc";
+            not ^= word == "!";
             // "time -p" times what follows as "time" does; the word alone is the command of that name.
             _at += word.Length;
             Blank();
@@ -148,6 +149,7 @@ internal sealed class BashParser
             if (AtEnd || Now != '|' || Next == '|')
             {
                 BashNode whole = stages is [var only] ? only : new BashPipeline(stages);
+                whole = not ? new BashNot(whole) : whole;
                 return apart ? new BashGroup(whole, true, []) : whole;
             }
 
@@ -237,14 +239,15 @@ internal sealed class BashParser
             branches.Add(new BashSequence([condition, List()]));
         }
 
-        if (PeekWord() == "else")
+        var whole = PeekWord() == "else";
+        if (whole)
         {
             _at += 4;
             branches.Add(List());
         }
 
         Keyword("fi");
-        return Redirected(redirects => new BashBranches(first, branches, redirects));
+        return Redirected(redirects => new BashBranches(first, branches, whole, redirects));
     }
 
     private BashNode For()
@@ -298,6 +301,7 @@ internal sealed class BashParser
         Gap();
         Keyword("in");
         var branches = new List<BashNode>();
+        var whole = false;
         for (Gap(); PeekWord() != "esac"; Gap())
         {
             if (AtEnd)
@@ -309,7 +313,7 @@ internal sealed class BashParser
                 if (Now == '|')
                     Step();
                 else
-                    Word();
+                    whole |= Word().Bare is [BashMarks.Star];
             }
 
             Expect(')');
@@ -319,7 +323,7 @@ internal sealed class BashParser
         }
 
         Keyword("esac");
-        return Redirected(redirects => new BashBranches(new BashTest([subject]), branches, redirects));
+        return Redirected(redirects => new BashBranches(new BashTest([subject]), branches, whole, redirects));
     }
 
     private BashNode Test()

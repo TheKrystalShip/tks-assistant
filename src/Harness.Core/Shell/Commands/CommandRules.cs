@@ -12,14 +12,17 @@ namespace TheKrystalShip.Harness.Shell.Commands;
 /// <param name="Variable">A variable of the environment it is given; null for one that is not set.</param>
 internal sealed record CommandPlace(string Project, string Directory, string Home, Func<string, string?> Variable)
 {
-    /// <summary>The files earlier commands downloaded and none has run since.</summary>
-    public IReadOnlyCollection<string> Downloaded { get; init; } = [];
+    /// <summary>What earlier commands downloaded, but for what has run since.</summary>
+    public DownloadList Downloaded { get; init; } = DownloadList.None;
+
+    /// <summary>What lies on the disk before the command runs.</summary>
+    public CommandDisk Disk { get; init; } = CommandDisk.None;
 }
 
 /// <summary>What a command was read to do.</summary>
 /// <param name="Met">The rules it meets, in the order it meets them; none for one that need not ask.</param>
-/// <param name="Downloads">The files it leaves that hold what it downloaded and did not run.</param>
-/// <param name="Ran">Those of <see cref="CommandPlace.Downloaded"/> it runs.</param>
+/// <param name="Downloads">What it downloads: files, or the pattern of those whose names it does not say.</param>
+/// <param name="Ran">Those files it runs that are a download, or may be one.</param>
 internal sealed record CommandReading(IReadOnlyList<CommandFinding> Met, IReadOnlyList<string> Downloads, IReadOnlyList<string> Ran)
 {
     /// <summary>The reading of a command of which nothing is known.</summary>
@@ -50,10 +53,12 @@ internal sealed record CommandFinding(string Rule, string Title, string? Folder 
 /// </remarks>
 internal sealed partial class CommandRules
 {
-    // What the reading of a command may take: a step for each command, word and value, and one more for every so many characters
-    // or names that are copied for it. No command a person would write comes near it.
+    // What the reading of a command may take, all its ways together: a step for each command, word, value and file it names, and one
+    // more for every so many characters or names that are kept or copied for it. What a reading holds in memory grows with nothing
+    // else. No command a person would write comes near it.
     private const int MostSteps = 60_000;
     private const int CopiedAStep = 64;
+    private const int EntriesAStep = 8;
     private const int MostNested = 16;
     private const int MostTurns = 64;
     private const int MostText = 256 * 1024;
@@ -65,33 +70,68 @@ internal sealed partial class CommandRules
     private readonly CommandPlace _place;
     private readonly List<CommandFinding> _found = [];
     private readonly List<(string Script, Scope Scope)> _atEnd = [];
+
+    // The home and the project, each by its path and, where a link leads to it, by its real one.
+    private readonly string[] _homes;
+    private readonly string[] _projects;
     private int _steps;
     private int _nested;
 
-    private CommandRules(CommandPlace place) => _place = place;
+    private CommandRules(CommandPlace place, int[] ways, bool asOne, int spent)
+    {
+        (_place, _given, _asOne, _steps) = (place, ways, asOne, spent);
+        _homes = [.. new[] { place.Home, place.Disk.Real(place.Home) }.Select(h => h.TrimEnd('/')).Distinct()];
+        _projects = [.. new[] { place.Project, place.Disk.Real(place.Project) }.Select(p => p.TrimEnd('/')).Distinct()];
+        _others = [.. place.Downloaded.Others.Where(o => !IsPattern(o))];
+        _otherPatterns = [.. place.Downloaded.Others.Where(IsPattern)];
+    }
 
     /// <summary>Reads <paramref name="command"/>, which is not run.</summary>
     public static CommandReading Of(string command, CommandPlace place)
     {
-        var rules = new CommandRules(place);
-        foreach (var file in place.Downloaded)
-            rules._files[file] = Fetched;
+        // A character of the marks' own range has no meaning of its own in a command.
+        if (command.AsSpan().IndexOfAnyInRange(BashMarks.Unknown, BashMarks.Group) >= 0)
+            return CommandReading.Unclear;
+
+        var (found, made, ran) = (new List<CommandFinding>(), new List<string>(), new List<string>());
+        var ways = new Stack<int[]>([[]]);
+        var spent = 0;
+        for (var read = 0; ways.TryPop(out var way); read++)
+        {
+            var asOne = read == MostWays || spent > MostSteps / 2;
+            var rules = new CommandRules(place, way, asOne, spent);
+            var whole = rules.Reads(command);
+            found.AddRange(rules._found);
+            made.AddRange(rules._made.Where(m => rules._files.GetValueOrDefault(m) == Fetched));
+            ran.AddRange(rules._ran);
+            spent = rules._steps;
+            if (asOne || !whole)
+                break;
+            for (var at = way.Length; at < Math.Min(rules._taken.Count, MostWays); at++)
+                for (var other = rules._taken[at].Of - 1; other > 0; other--)
+                    ways.Push([.. rules._taken.Take(at).Select(t => t.Way), other]);
+        }
+
+        return new CommandReading([.. found.Distinct()], [.. made.Distinct()], [.. ran.Distinct()]);
+    }
+
+    // Reads the command for one of its ways; answers whether it came to the end.
+    private bool Reads(string command)
+    {
         try
         {
-            // A character of the marks' own range has no meaning of its own in a command.
-            if (command.AsSpan().IndexOfAnyInRange(BashMarks.Unknown, BashMarks.Group) >= 0)
-                rules.Unclear();
-            else
-                rules.Script(command, new Scope { Directory = place.Directory }, null);
-            for (var i = 0; i < rules._atEnd.Count; i++)
-                rules.Script(rules._atEnd[i].Script, rules._atEnd[i].Scope, null);
+            foreach (var download in _place.Downloaded.Made)
+                Note(download, Fetched);
+            Script(command, new Scope { Directory = _place.Directory }, null);
+            for (var i = 0; i < _atEnd.Count; i++)
+                Script(_atEnd[i].Script, CopyOf(_atEnd[i].Scope).Back(), null);
+            return true;
         }
         catch (TooMuchException)
         {
-            rules.Unclear();
+            Unclear();
+            return false;
         }
-
-        return new CommandReading([.. rules._found.Distinct()], rules.Left(), [.. place.Downloaded.Where(rules._ran.Contains)]);
     }
 
     private void Found(string rule, string title, string? folder = null) => _found.Add(new CommandFinding(rule, title, folder));
@@ -157,11 +197,11 @@ internal sealed partial class CommandRules
         /// <summary>Whether this is another machine, or another root, where the same path is another folder.</summary>
         public bool Away { get; set; }
 
-        public Dictionary<string, string> Variables { get; private init; } = new(StringComparer.Ordinal);
+        public Dictionary<string, string> Variables { get; private set; } = new(StringComparer.Ordinal);
 
-        public Dictionary<string, List<string>> Arrays { get; private init; } = new(StringComparer.Ordinal);
+        public Dictionary<string, List<string>> Arrays { get; private set; } = new(StringComparer.Ordinal);
 
-        public Dictionary<string, BashNode> Functions { get; private init; } = new(StringComparer.Ordinal);
+        public Dictionary<string, BashNode> Functions { get; private set; } = new(StringComparer.Ordinal);
 
         /// <summary>The script's or function's own arguments; null when they are not known.</summary>
         public List<string>? Arguments { get; set; } = [];
@@ -172,7 +212,23 @@ internal sealed partial class CommandRules
         /// <summary>Whether something ran here that may have set any variable.</summary>
         public bool Sourced { get; set; }
 
-        public int Size => Variables.Count + Arrays.Count + Functions.Count + (Arguments?.Count ?? 0);
+        /// <summary>Whether a command that fails ends the script, as "set -e" has it.</summary>
+        public bool Strict { get; set; }
+
+        /// <summary>What ended the part that runs here; nothing in it runs from there on.</summary>
+        public Gone Gone { get; set; }
+
+        /// <summary>The ways that left the turn of the loop this is in, the loop, and the function; null outside of one.</summary>
+        public List<Scope>? OfTurn { get; set; }
+
+        public List<Scope>? OfLoop { get; set; }
+
+        public List<Scope>? OfCall { get; set; }
+
+        /// <summary>Where a way that is gone goes on; null for one that ends the shell.</summary>
+        public List<Scope>? LeavesTo => Gone switch { Gone.Continue => OfTurn, Gone.Break => OfLoop, Gone.Return => OfCall, _ => null };
+
+        public int Size => Variables.Count + Arrays.Count + Arrays.Values.Sum(a => a.Count) + Functions.Count + (Arguments?.Count ?? 0);
 
         public Scope Copy() => new()
         {
@@ -185,7 +241,43 @@ internal sealed partial class CommandRules
             Arguments = Arguments is null ? null : [.. Arguments],
             Itself = Itself,
             Sourced = Sourced,
+            Strict = Strict,
+            Gone = Gone,
+            OfTurn = OfTurn,
+            OfLoop = OfLoop,
+            OfCall = OfCall,
         };
+
+        /// <summary>This, gone on with where its way left to.</summary>
+        public Scope Back()
+        {
+            Gone = Gone.No;
+            return this;
+        }
+
+        /// <summary>This, as a shell of its own has it: what leaves a loop or a function there leaves none out here.</summary>
+        public Scope Apart()
+        {
+            OfTurn = OfLoop = OfCall = null;
+            return this;
+        }
+
+        /// <summary>Becomes <paramref name="other"/>, which nothing else goes on with.</summary>
+        public void Take(Scope other)
+        {
+            if (ReferenceEquals(this, other))
+                return;
+            (Directory, Unplaced, Away, Arguments, Itself, Sourced, Strict) = (other.Directory, other.Unplaced, other.Away, other.Arguments, other.Itself, other.Sourced, other.Strict);
+            (Variables, Arrays, Functions, Gone, OfTurn, OfLoop, OfCall) = (other.Variables, other.Arrays, other.Functions, other.Gone, other.OfTurn, other.OfLoop, other.OfCall);
+        }
+
+        /// <summary>Whether what runs here runs as it does in <paramref name="other"/>.</summary>
+        public bool IsAs(Scope other) =>
+            Directory == other.Directory && Unplaced == other.Unplaced && Away == other.Away && Itself == other.Itself && Sourced == other.Sourced && Strict == other.Strict && Gone == other.Gone
+            && Variables.Count == other.Variables.Count && Variables.All(v => other.Variables.TryGetValue(v.Key, out var value) && value == v.Value)
+            && Arrays.Count == other.Arrays.Count && Arrays.All(a => other.Arrays.TryGetValue(a.Key, out var items) && items.SequenceEqual(a.Value))
+            && Functions.Count == other.Functions.Count && Functions.All(f => other.Functions.TryGetValue(f.Key, out var body) && ReferenceEquals(body, f.Value))
+            && (Arguments is null ? other.Arguments is null : other.Arguments is not null && Arguments.SequenceEqual(other.Arguments));
 
         /// <summary>Takes in that <paramref name="other"/> may have run or not: what differs is not known. Whether anything did.</summary>
         public bool Join(Scope other)
@@ -224,7 +316,7 @@ internal sealed partial class CommandRules
 
     private Scope CopyOf(Scope scope)
     {
-        Spend(1 + (scope.Size / CopiedAStep));
+        Spend(1 + (scope.Size / EntriesAStep));
         return scope.Copy();
     }
 
@@ -252,65 +344,72 @@ internal sealed partial class CommandRules
     private string Walk(BashNode node, Scope scope, string? input)
     {
         Spend();
+        if (scope.Gone != Gone.No)
+            return "";
         switch (node)
         {
             case BashCommand command:
                 return Command(command, scope, input);
             case BashSequence sequence:
                 var printed = "";
+                _went = true;
                 foreach (var each in sequence.Commands)
-                    printed = Both(printed, Walk(each, scope, input));
-                return printed;
-            case BashChain chain:
-                printed = Walk(chain.First, scope, input);
-                foreach (var (otherwise, command) in chain.Then)
                 {
-                    var instead = otherwise ? CopyOf(scope) : scope;
-                    printed = Both(printed, Walk(command, instead, input));
-                    if (otherwise)
-                        scope.Join(instead);
+                    printed = Both(printed, Walk(each, scope, input));
+                    if (scope.Strict && _went == false && each is BashCommand)
+                        scope.Gone = Gone.Exit;
                 }
 
+                return printed;
+            case BashChain chain:
+                return Chain(chain, scope, input);
+            case BashNot not:
+                printed = Walk(not.Command, scope, input);
+                _went = !_went;
                 return printed;
             case BashUnread:
                 Unclear();
                 return Unknown;
             case BashPipeline pipeline:
-                var passed = input;
-                foreach (var stage in pipeline.Stages)
-                    passed = Walk(stage, CopyOf(scope), passed);
-                return passed ?? "";
-            case BashGroup group:
-                var (given, sink) = Redirected(group.Redirects, scope, input);
-                return Sunk(Walk(group.Body, group.Apart ? CopyOf(scope) : scope, given), sink, scope);
-            case BashFor loop:
-                return Loop(loop, scope, input);
-            case BashWhile loop:
-                return Loop(loop, scope, input);
-            case BashBranches branches:
-                (given, sink) = Redirected(branches.Redirects, scope, input);
-                printed = Walk(branches.First, scope, given);
-                var ways = new List<Scope>();
-                foreach (var branch in branches.Branches)
+                var (passed, heard) = (input, _heard);
+                for (var i = 0; i < pipeline.Stages.Count; i++)
                 {
-                    var way = CopyOf(scope);
-                    printed = Both(printed, Walk(branch, way, given));
-                    ways.Add(way);
+                    _heard = heard || i < pipeline.Stages.Count - 1;
+                    passed = Walk(pipeline.Stages[i], CopyOf(scope).Apart(), passed);
                 }
 
-                foreach (var way in ways)
-                    scope.Join(way);
-                return Sunk(printed, sink, scope);
+                (_heard, _went) = (heard, null);
+                return passed ?? "";
+            case BashGroup group:
+                return Into(group.Redirects, scope, input, given => Walk(group.Body, group.Apart ? CopyOf(scope).Apart() : scope, given));
+            case BashFor loop:
+                return Into(loop.Redirects, scope, input, given => Loop(loop, scope, given));
+            case BashWhile loop:
+                return Into(loop.Redirects, scope, input, given => Loop(loop, scope, given));
+            case BashBranches branches:
+                return Into(branches.Redirects, scope, input, given => Branches(branches, scope, given));
             case BashFunction function:
                 scope.Functions[function.Name] = function.Body;
+                _went = true;
                 return "";
             case BashTest test:
-                foreach (var word in test.Words)
-                    Fields(word, scope);
+                // Nothing is split there, so an empty value is a word as well.
+                _went = Answer([.. test.Words.SelectMany(w => Fields(w, scope) is { Count: > 0 } fields ? fields : [""])], scope);
                 return "";
             default:
                 throw new InvalidOperationException($"{node.GetType().Name} is no part of a command.");
         }
+    }
+
+    // Runs a part of the command with its redirections made.
+    private string Into(IReadOnlyList<BashRedirect> redirects, Scope scope, string? input, Func<string?, string> run)
+    {
+        var (given, sink) = Redirected(redirects, scope, input);
+        var heard = _heard;
+        _heard = sink is { } to ? to.File != "/dev/null" : heard;
+        var printed = Sunk(run(given), sink, scope);
+        _heard = heard;
+        return printed;
     }
 
     private string Loop(BashFor loop, Scope scope, string? input)
@@ -319,44 +418,61 @@ internal sealed partial class CommandRules
         List<string> values = loop.Words is null ? scope.Arguments is { } own ? [.. own] : [Unknown] : [.. loop.Words.SelectMany(w => Fields(w, scope))];
         if (values.Count > MostTurns)
             values = [Unknown];
-        var (given, sink) = Redirected(loop.Redirects, scope, input);
         var printed = "";
+        var outer = (scope.OfTurn, scope.OfLoop);
+        var left = scope.OfLoop = [];
         foreach (var value in values)
         {
             scope.Variables[loop.Name] = value;
-            printed = Both(printed, Walk(loop.Body, scope, given));
+            printed = Both(printed, Turn(loop.Body, scope, input));
+            if (scope.Gone != Gone.No)
+                break;
         }
 
-        return Sunk(printed, sink, scope);
+        Rejoined(scope, left, Gone.Break);
+        (scope.OfTurn, scope.OfLoop) = outer;
+        _went = null;
+        return printed;
     }
 
     private string Loop(BashWhile loop, Scope scope, string? input)
     {
-        var (given, sink) = Redirected(loop.Redirects, scope, input);
         var printed = "";
+        var outer = (scope.OfTurn, scope.OfLoop);
+        var left = scope.OfLoop = [];
         // One that reads known lines goes over each, as "find … | while read" does.
-        if (given is not null && !BashMarks.Unsure(given) && Reads(loop.Condition) && Lines(given) is { Count: <= MostTurns } lines)
+        if (input is not null && !BashMarks.Unsure(input) && Reads(loop.Condition) && Lines(input) is { Count: <= MostTurns } lines)
         {
             foreach (var line in lines)
             {
                 Walk(loop.Condition, scope, line);
-                printed = Both(printed, Walk(loop.Body, scope, null));
+                printed = Both(printed, Turn(loop.Body, scope, null));
+                if (scope.Gone != Gone.No)
+                    break;
             }
 
-            return Sunk(printed, sink, scope);
+            Rejoined(scope, left, Gone.Break);
         }
-
-        // What one turn changes is not known in the next, and what the next makes of that not in the one after.
-        for (var turn = 0; turn < 3; turn++)
+        else
         {
-            var before = CopyOf(scope);
-            Walk(loop.Condition, scope, given);
-            printed = Both(printed, Walk(loop.Body, scope, given));
-            if (!scope.Join(before))
-                break;
+            // What one turn changes is not known in the next, and what the next makes of that not in the one after.
+            for (var turn = 0; turn < 3; turn++)
+            {
+                var before = CopyOf(scope);
+                Walk(loop.Condition, scope, input);
+                printed = Both(printed, Turn(loop.Body, scope, input));
+                var changed = scope.Back().Join(before);
+                foreach (var other in left)
+                    changed |= scope.Join(other);
+                left.Clear();
+                if (!changed)
+                    break;
+            }
         }
 
-        return Sunk(printed, sink, scope);
+        (scope.OfTurn, scope.OfLoop) = outer;
+        _went = null;
+        return printed;
     }
 
     private static bool Reads(BashNode node) => node switch
@@ -364,11 +480,14 @@ internal sealed partial class CommandRules
         BashCommand { Words: [{ Bare: "read" }, ..] } => true,
         BashSequence sequence => sequence.Commands.Any(Reads),
         BashChain chain => Reads(chain.First) || chain.Then.Any(t => Reads(t.Command)),
+        BashNot not => Reads(not.Command),
         _ => false,
     };
 
     private string Command(BashCommand command, Scope scope, string? input)
     {
+        // One that only sets variables ends as the last command substituted into them.
+        _went = true;
         var fields = command.Words.SelectMany(w => Fields(w, scope)).ToList();
         var (given, sink) = Redirected(command.Redirects, scope, input);
         foreach (var index in command.Assignments.Select(a => a.Index).OfType<BashWord>())
@@ -400,7 +519,10 @@ internal sealed partial class CommandRules
         if (fields.Count == 0)
             return Sunk(command.Assignments.Count == 0 && given != input ? given ?? "" : "", sink, scope);
 
+        var heard = _heard;
+        _heard = sink is { } to ? to.File != "/dev/null" : heard;
         var printed = Run(fields, scope, given);
+        _heard = heard;
         foreach (var (name, value) in held)
         {
             if (value is null)
@@ -565,18 +687,28 @@ internal sealed partial class CommandRules
             case BashVariable variable:
                 return ValueOf(variable, scope);
             case BashSubstitution substitution:
-                return Walk(substitution.Script, CopyOf(scope), null).TrimEnd('\n');
+                return Printed(substitution.Script, scope, null).TrimEnd('\n');
             case BashArithmetic sum:
                 ValueOf(sum.Inside, scope);
                 return "1";
             case BashProcess process:
                 var path = $"/dev/fd/{100 + _opened++}";
-                var printed = Walk(process.Script, CopyOf(scope), process.Reads ? null : Unknown);
-                _files[path] = process.Reads ? printed : "";
+                var printed = Printed(process.Script, scope, process.Reads ? null : Unknown);
+                Note(path, process.Reads ? printed : "");
                 return path;
             default:
                 throw new InvalidOperationException($"{part.GetType().Name} is no part of a word.");
         }
+    }
+
+    // What a command substituted into a word prints.
+    private string Printed(BashNode script, Scope scope, string? input)
+    {
+        var heard = _heard;
+        _heard = true;
+        var printed = Walk(script, CopyOf(scope).Apart(), input);
+        _heard = heard;
+        return printed;
     }
 
     private static string HomeOf(string user) => user is "" or "root" ? "/root" : "/home/" + user;
@@ -652,7 +784,8 @@ internal sealed partial class CommandRules
             "PWD" => scope.Directory,
             "HOME" => _place.Home,
             "RANDOM" or "SECONDS" or "LINENO" or "UID" or "EUID" or "PPID" or "BASHPID" => "1",
-            "OLDPWD" or "REPLY" or "_" or "BASH_SOURCE" or "FUNCNAME" or "PIPESTATUS" => Unknown,
+            "HOSTNAME" or "HOSTTYPE" or "OSTYPE" or "MACHTYPE" or "BASH" or "BASH_VERSION" => "word",
+            "OLDPWD" or "REPLY" or "_" or "BASH_SOURCE" or "FUNCNAME" or "PIPESTATUS" or "OPTARG" => Unknown,
             _ => scope.Arrays.TryGetValue(name, out var items) ? items.FirstOrDefault() ?? "" : scope.Sourced ? OfMachine : _place.Variable(name) ?? "",
         };
     }

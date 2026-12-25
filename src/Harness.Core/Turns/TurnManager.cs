@@ -1372,7 +1372,7 @@ internal sealed class TurnManager : IDisposable
             skill => skill.AllowedTools is { Count: > 0 } allowed ? deferred.ForSkillAgain(allowed) : null);
         var scope = new SubagentScope(
             turn.Plugin, request.Person.Subject, request.Person.DisplayName, request.ConversationId, registered.Hash, zone.Id,
-            turn.Attended, Subagents is not null && await Subagents.IsSubagentAsync(turn.Plugin, conversation, token));
+            turn.Attended, Subagents is null ? null : await Subagents.ParentIdAsync(turn.Plugin, request.Person.Subject, conversation, token));
         if (prompt.Tools.Any(t => t.Name == BaseTools.Shell) && Shell?.ChangedDirectory(scope) is { } directory)
             reminder = reminder.Replace("</system-reminder>", $"Working directory: {directory}\n</system-reminder>", StringComparison.Ordinal);
         var baseTools = new BaseToolHost(

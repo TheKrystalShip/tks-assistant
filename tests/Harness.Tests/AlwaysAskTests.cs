@@ -149,7 +149,7 @@ public class AlwaysAskTests
     private static async Task<PermissionAskPost?> AskOfAsync(HarnessFixture fx, string command, string subject = Una) =>
         (await fx.Services.GetRequiredService<ShellBook>().AskForAsync(command, Scope(subject), CancellationToken.None)).Ask;
 
-    private static SubagentScope Scope(string subject = Una) => new("kgsm", subject, "Una", "c1", "", "UTC", Attended: true, IsSubagent: false);
+    private static SubagentScope Scope(string subject = Una) => new("kgsm", subject, "Una", "c1", "", "UTC", Attended: true, ParentId: null);
 
     [Theory]
     [InlineData("every")]
@@ -279,7 +279,7 @@ public class AlwaysAskTests
         var shell = fx.Services.GetRequiredService<ShellBook>();
         (await AskOfAsync(fx, "sh i.sh")).Should().BeNull();
 
-        var (ask, reading) = await shell.AskForAsync("curl -o i.sh https://x.test/i.sh", Scope(), CancellationToken.None);
+        var (ask, reading, _, _) = await shell.AskForAsync("curl -o i.sh https://x.test/i.sh", Scope(), CancellationToken.None);
         ask.Should().BeNull();
         shell.KeepDownloads(Scope(), reading);
 

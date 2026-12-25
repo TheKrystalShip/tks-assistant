@@ -16,6 +16,9 @@ internal sealed record BashChain(BashNode First, IReadOnlyList<(bool Otherwise, 
 /// <summary>The rest of a text that could not be read, where anything may stand.</summary>
 internal sealed record BashUnread : BashNode;
 
+/// <summary>A command behind <c>!</c>, which succeeds where that one fails.</summary>
+internal sealed record BashNot(BashNode Command) : BashNode;
+
 /// <summary>Commands whose output is the next one's input.</summary>
 internal sealed record BashPipeline(IReadOnlyList<BashNode> Stages) : BashNode;
 
@@ -28,8 +31,11 @@ internal sealed record BashFor(string Name, IReadOnlyList<BashWord>? Words, Bash
 /// <summary><c>while</c>, <c>until</c> and a <c>for</c> that counts.</summary>
 internal sealed record BashWhile(BashNode Condition, BashNode Body, IReadOnlyList<BashRedirect> Redirects) : BashNode;
 
-/// <summary><c>if</c> and <c>case</c>: what always runs first, then branches of which one may run.</summary>
-internal sealed record BashBranches(BashNode First, IReadOnlyList<BashNode> Branches, IReadOnlyList<BashRedirect> Redirects) : BashNode;
+/// <summary>
+/// <c>if</c> and <c>case</c>: what always runs first, then branches of which one may run, and with <paramref name="Whole"/> one does.
+/// The first branch of an <c>if</c> is the one that runs where <paramref name="First"/> succeeds.
+/// </summary>
+internal sealed record BashBranches(BashNode First, IReadOnlyList<BashNode> Branches, bool Whole, IReadOnlyList<BashRedirect> Redirects) : BashNode;
 
 /// <summary>A function; nothing in it runs until it is called.</summary>
 internal sealed record BashFunction(string Name, BashNode Body) : BashNode;

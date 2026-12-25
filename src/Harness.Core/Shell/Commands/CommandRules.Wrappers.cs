@@ -322,13 +322,27 @@ internal sealed partial class CommandRules
         var set = new List<(string Name, string? Value)>();
         if (wrapper.Sets)
         {
-            for (; at < args.Count && args[at].IndexOf('=', StringComparison.Ordinal) is > 0 and var equals; at++)
+            for (; at < args.Count; at++)
             {
+                var equals = args[at].IndexOf('=', StringComparison.Ordinal);
+                // "env $(cat .env) command": what a file or a program says in front of the command are variables, whichever they are.
+                if (name == "env" && equals < 0 && at + 1 < args.Count && args[at].Length > 0 && args[at].All(c => BashMarks.Unsure(c.ToString())))
+                {
+                    Own().Sourced = true;
+                    continue;
+                }
+
+                if (equals <= 0)
+                    break;
                 var variable = args[at][..equals];
                 set.Add((variable, inside.Variables.GetValueOrDefault(variable)));
                 inside.Variables[variable] = args[at][(equals + 1)..];
             }
         }
+
+        // "command" passes over a function of that name.
+        if (name is "command" or "builtin" && at < args.Count && inside.Functions.ContainsKey(args[at]))
+            Own().Functions.Remove(args[at]);
 
         at += wrapper.Before;
         var printed = wrapper.Before > 0 && at + 1 < args.Count && wrapper.Says?.Contains(args[at]) == true ? Script(args[at + 1], inside, input)
@@ -408,7 +422,7 @@ internal sealed partial class CommandRules
 
     private string Shell(string name, List<string> args, Scope scope, string? input)
     {
-        var (asText, fromInput) = (false, false);
+        var (asText, fromInput, strict) = (false, false, false);
         var at = 0;
         for (; at < args.Count && args[at].Length > 1 && args[at][0] is '-' or '+'; at++)
         {
@@ -431,6 +445,7 @@ internal sealed partial class CommandRules
             // Read and not run.
             if (option[0] == '-' && option.Contains('n', StringComparison.Ordinal))
                 return "";
+            strict |= option[0] == '-' && option.Contains('e', StringComparison.Ordinal);
             asText |= option[0] == '-' && option.Contains('c', StringComparison.Ordinal);
             fromInput |= option.Contains('s', StringComparison.Ordinal);
             if (option[^1] is 'o' or 'O')
@@ -439,8 +454,8 @@ internal sealed partial class CommandRules
 
         if (at < args.Count && args[at] == "-" && !asText)
             at++;
-        var inside = CopyOf(scope);
-        inside.Itself = name;
+        var inside = CopyOf(scope).Apart();
+        (inside.Itself, inside.Strict) = (name, strict);
         if (asText)
         {
             if (at >= args.Count)
@@ -473,7 +488,7 @@ internal sealed partial class CommandRules
         else if (content.Contains(BashMarks.Fetched, StringComparison.Ordinal))
             RunsDownload(args[0], scope);
         else if (!IsOfMachine(content))
-            Script(content, scope, null);
+            Returned(scope, () => Script(content, scope, null));
         scope.Sourced = true;
         return "";
     }

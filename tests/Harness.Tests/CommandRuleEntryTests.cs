@@ -168,9 +168,9 @@ public class CommandRuleEntryTests
     [InlineData($"bash \"$(curl {Script})\"", Download)]
     [InlineData($"curl -o i {Script}; python3 -c 'x' i | sh", Download)]
     // variables, arrays and functions that may or may not be set
-    [InlineData("D=/tmp/x; if a; then D=/etc; fi; rm -rf \"$D\"", Unclear)]
-    [InlineData("D=/tmp/x; a || D=/etc; rm -rf \"$D\"", Unclear)]
-    [InlineData("a=(x); if b; then a=(/etc); fi; rm -rf \"${a[@]}\"", Unclear)]
+    [InlineData("D=/tmp/x; if a; then D=/etc; fi; rm -rf \"$D\"", Delete)]
+    [InlineData("D=/tmp/x; a || D=/etc; rm -rf \"$D\"", Delete)]
+    [InlineData("a=(x); if b; then a=(/etc); fi; rm -rf \"${a[@]}\"", Delete)]
     [InlineData("a=(x); a+=(/etc); rm -rf \"${a[@]}\"", Delete)]
     [InlineData("a=(/etc); a+=(x); rm -rf \"${a[@]}\"", Delete)]
     [InlineData("if a; then f() { rm -rf /etc; }; fi; f", Delete)]

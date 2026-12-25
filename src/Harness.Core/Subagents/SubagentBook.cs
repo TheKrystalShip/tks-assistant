@@ -16,10 +16,14 @@ namespace TheKrystalShip.Harness.Subagents;
 /// <summary>Where a turn's <c>subagent</c> tool acts: its plugin, person and conversation, and the run that called it.</summary>
 /// <param name="ProfileHash">The profile the calling turn runs under, which the sub-agent's turns run under.</param>
 /// <param name="Attended">Whether a person follows the calling run: the sub-agent and its reports are attended as it is.</param>
-/// <param name="IsSubagent">Whether the conversation is itself a sub-agent, which may start none.</param>
+/// <param name="ParentId">The conversation this one is a sub-agent of; null for one that is none.</param>
 internal sealed record SubagentScope(
     string Plugin, string Subject, string DisplayName, string ConversationId, string ProfileHash, string Zone, bool Attended,
-    bool IsSubagent);
+    string? ParentId)
+{
+    /// <summary>Whether the conversation is itself a sub-agent, which may start none.</summary>
+    public bool IsSubagent => ParentId is not null;
+}
 
 /// <summary>
 /// The conversations' sub-agents (decision 0146, after OpenCode's): started by the model with <c>subagent</c>, each a
@@ -78,9 +82,9 @@ internal sealed class SubagentBook
         _ => null,
     };
 
-    /// <summary>Whether the conversation is a sub-agent of another.</summary>
-    public async Task<bool> IsSubagentAsync(string plugin, string conversationKey, CancellationToken cancellationToken) =>
-        await LinkAsync(plugin, conversationKey, cancellationToken) is not null;
+    /// <summary>The conversation of <paramref name="subject"/> this one is a sub-agent of; null for one that is none.</summary>
+    public async Task<string?> ParentIdAsync(string plugin, string subject, string conversationKey, CancellationToken cancellationToken) =>
+        await LinkAsync(plugin, conversationKey, cancellationToken) is { } link ? ConversationKeys.IdOf(subject, link.ParentKey) : null;
 
     /// <summary>Runs <c>subagent</c> for the turn's conversation.</summary>
     internal async Task<ToolOutput> RunAsync(LlmToolCall call, SubagentScope scope, CancellationToken cancellationToken)

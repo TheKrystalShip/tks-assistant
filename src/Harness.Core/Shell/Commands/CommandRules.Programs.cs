@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 
 using TheKrystalShip.Agent.Contracts;
 
@@ -13,6 +14,14 @@ internal sealed partial class CommandRules
     {
         "true", "false", ":", "test", "[", "mkdir", "cp", "mv", "ln", "touch", "chmod", "chown", "sleep", "wait", "kill", "exit", "return", "break", "continue", "rmdir", "unlink",
     };
+
+    // Commands that do not fail, and those that say themselves how they ended: "_went" is what they leave there.
+    private static readonly HashSet<string> Succeeding = new(StringComparer.Ordinal)
+    {
+        "true", ":", "echo", "printf", "export", "declare", "typeset", "local", "readonly", "unset", "set", "shopt", "trap",
+    };
+
+    private static readonly HashSet<string> Deciding = new(StringComparer.Ordinal) { "cd", "pushd", "test", "[", "eval", "command", "builtin" };
 
     private static readonly HashSet<string> Worded = new(StringComparer.Ordinal) { "date", "hostname", "uname", "nproc", "uuidgen", "wc" };
 
@@ -34,6 +43,7 @@ internal sealed partial class CommandRules
     private string Run(List<string> words, Scope scope, string? input)
     {
         Spend(1 + (words.Count / CopiedAStep));
+        _went = null;
         if (words.Count == 0)
             return "";
 
@@ -87,13 +97,44 @@ internal sealed partial class CommandRules
         _nested++;
         var outer = scope.Arguments;
         scope.Arguments = args;
-        var printed = Walk(body, scope, input);
+        var printed = Returned(scope, () => Walk(body, scope, input));
         scope.Arguments = outer;
         _nested--;
         return printed;
     }
 
+    // What "return" ends: a function, or a script that is loaded.
+    private string Returned(Scope scope, Func<string> run)
+    {
+        var outer = (scope.OfTurn, scope.OfLoop, scope.OfCall);
+        var left = scope.Apart().OfCall = [];
+        var printed = run();
+        Rejoined(scope, left, Gone.Return);
+        (scope.OfTurn, scope.OfLoop, scope.OfCall) = outer;
+        return printed;
+    }
+
     private string Program(string name, List<string> args, Scope scope, string? input)
+    {
+        var printed = Does(name, args, scope, input);
+        if (!Deciding.Contains(name))
+            _went = Succeeding.Contains(name) ? true : name == "false" ? false : null;
+        return printed;
+    }
+
+    // What "test" answers where the command alone decides it: whether a text is empty, and that a folder is there.
+    private bool? Answer(List<string> words, Scope scope) => words switch
+    {
+        ["!", .. var rest] => !Answer(rest, scope),
+        ["-z", var text] when !BashMarks.Unsure(text) => text.Length == 0,
+        ["-n", var text] when !BashMarks.Unsure(text) => text.Length > 0,
+        [var text, "=" or "==", ""] when !BashMarks.Unsure(text) => text.Length == 0,
+        [var text, "!=", ""] when !BashMarks.Unsure(text) => text.Length > 0,
+        ["-d", var folder] when IsThere(Resolved(folder, scope), scope) => true,
+        _ => null,
+    };
+
+    private string Does(string name, List<string> args, Scope scope, string? input)
     {
         if (Shells.Contains(name))
             return Shell(name, args, scope, input);
@@ -168,6 +209,30 @@ internal sealed partial class CommandRules
                 return Screen(args, scope, input);
             case "nix" when args.FindIndex(a => a is "-c" or "--command") is >= 0 and var behind && behind + 1 < args.Count:
                 return Run(args[(behind + 1)..], CopyOf(scope), input);
+            case "exit":
+                scope.Gone = Gone.Exit;
+                return "";
+            case "return" when scope.OfCall is not null:
+                scope.Gone = Gone.Return;
+                return "";
+            case "break" when scope.OfLoop is not null:
+                scope.Gone = Gone.Break;
+                return "";
+            case "continue" when scope.OfTurn is not null:
+                scope.Gone = Gone.Continue;
+                return "";
+            case "test" or "[":
+                _went = Answer(name == "[" && args is [.. var tested, "]"] ? tested : args, scope);
+                return "";
+            case "mkdir":
+                foreach (var folder in Operands(args, FolderOptions).Select(f => Resolved(f, scope)))
+                    for (var made = folder; made.Length > 1 && made[0] == '/'; made = made[..made.LastIndexOf('/')])
+                        _folders[made] = true;
+                return "";
+            case "rmdir":
+                foreach (var folder in args)
+                    _folders[Resolved(folder, scope)] = false;
+                return "";
             case "cd" or "pushd":
                 Goes(name, args, scope);
                 return "";
@@ -178,6 +243,8 @@ internal sealed partial class CommandRules
                 Read(name, args, scope, input);
                 return "";
             case "export" or "declare" or "typeset" or "local" or "readonly":
+                // "export $(cat .env)" may set any.
+                scope.Sourced |= args.Any(a => BashMarks.Unsure(a) && !a.Contains('=', StringComparison.Ordinal));
                 foreach (var set in args.Where(a => !a.StartsWith('-') && a.Contains('=', StringComparison.Ordinal)))
                 {
                     var equals = set.IndexOf('=', StringComparison.Ordinal);
@@ -221,7 +288,9 @@ internal sealed partial class CommandRules
             case "pwd":
                 return scope.Directory + "\n";
             case "mktemp":
-                return "/tmp/tmp.new\n";
+                return NewUnderTmp(args, scope) + "\n";
+            case "sed" when input is not null && args is [var put] && PutInFront().Match(put) is { Success: true } front:
+                return string.Concat(Lines(input).Select(line => front.Groups[2].Value + line + "\n"));
             case "which" or "type":
                 return (args.LastOrDefault() ?? "") + "\n";
             case "whoami" or "logname":
@@ -249,6 +318,33 @@ internal sealed partial class CommandRules
         if (Carries(args, scope, input))
             return Fetched;
         return Changing.Contains(name) || (input is not null && input.Trim().Length > 0 && !IsOfMachine(input)) ? Unknown : OfMachine;
+    }
+
+    // "s/^/export /", which puts a text in front of each line.
+    [GeneratedRegex(@"^s([/|,#])\^\1([\w =]*)\1$")]
+    private static partial Regex PutInFront();
+
+    private static readonly Dictionary<string, int> NewOptions = Options("-d --directory -q --quiet -u --dry-run -t", "-p --tmpdir --suffix");
+
+    // The path "mktemp" makes, whose random letters any letters may be.
+    private string NewUnderTmp(List<string> args, Scope scope)
+    {
+        var (folder, isFolder, suffix) = ("", false, "");
+        var words = Operands(args, NewOptions, (option, value) =>
+        {
+            isFolder |= option is "-d" or "--directory";
+            folder = option is "-p" or "--tmpdir" ? value ?? "" : folder;
+            suffix = option == "--suffix" ? value ?? "" : suffix;
+        });
+        var name = words.FirstOrDefault() ?? "tmp.XXXXXXXXXX";
+        if (folder.Length == 0 && (words.Count == 0 || args.Exists(a => a is "-t" or "-dt" or "-td" or "--tmpdir")))
+            folder = Lookup("TMPDIR", scope) is { Length: > 0 } set ? set : "/tmp";
+        var end = name.LastIndexOf('X') + 1;
+        var from = name[..end].TrimEnd('X').Length;
+        var path = Resolved((folder.Length > 0 ? folder.TrimEnd('/') + "/" : "") + name[..from] + new string(BashMarks.Any, end - from) + name[end..] + suffix, scope);
+        if (isFolder)
+            _folders[path] = true;
+        return path;
     }
 
     // Whether the words a program takes are known here, so that none of them is a command to be run.
@@ -292,26 +388,49 @@ internal sealed partial class CommandRules
 
     private static readonly Dictionary<string, int> HgOptions = Options("-q --quiet -v --verbose -y --noninteractive", "-R --repository --cwd --config");
 
+    private static readonly Dictionary<string, int> FolderOptions = Options("-p --parents -v --verbose -Z", "-m --mode --context");
+
+    // The folders the command made, or took away or put something else in the place of.
+    private readonly Dictionary<string, bool> _folders = new(StringComparer.Ordinal);
+
+    // Whether a folder is known to be there when the command comes to it.
+    private bool IsThere(string path, Scope scope) =>
+        !BashMarks.Unsure(path) && (_folders.TryGetValue(path, out var made)
+            ? made
+            : path is "/" or "/tmp" || (!scope.Away && (Within(_place.Directory, path) || Within(_place.Project, path) || Within(_place.Home, path) || _place.Disk.HasFolder(path) == true)));
+
     private void Goes(string name, List<string> args, Scope scope)
     {
         var to = args.FirstOrDefault(a => a == "-" || (!a.StartsWith('-') && !(name == "pushd" && a.StartsWith('+'))));
         if (to is null && name == "cd")
         {
             Enter(scope, Lookup("HOME", scope));
+            _went = true;
             return;
         }
 
         // The folder before, or one of those kept by "pushd", which "+1" names.
         if (to is null or "-")
         {
-            (scope.Directory, scope.Unplaced) = (Unknown, true);
+            (scope.Directory, scope.Unplaced, _went) = (Unknown, true, null);
             return;
         }
 
         // With CDPATH a name is looked for in other folders first.
         var elsewhere = !(to.StartsWith('/') || to.StartsWith('.')) && Lookup("CDPATH", scope).Length > 0 && !scope.Sourced;
+        var from = (scope.Directory, scope.Unplaced);
         Enter(scope, to);
         scope.Unplaced |= elsewhere;
+
+        // A folder that is not known to be there may not be, and the shell stays where it was.
+        var there = IsThere(scope.Directory, scope) ? 0 : Taken(2);
+        _went = there is { } way ? way == 0 : null;
+        if (_went is { } went && !BashMarks.Unsure(scope.Directory))
+            _folders.TryAdd(scope.Directory, went);
+        if (_went == false)
+            (scope.Directory, scope.Unplaced) = from;
+        else if (_went is null)
+            (scope.Directory, scope.Unplaced) = (Unknown, true);
     }
 
     // "set -e -o pipefail a b": what stands behind the options is the script's arguments.
@@ -320,6 +439,8 @@ internal sealed partial class CommandRules
         var at = 0;
         for (; at < args.Count && args[at].Length > 0 && args[at][0] is '-' or '+'; at++)
         {
+            if (args[at].Contains('e', StringComparison.Ordinal) || (args[at][^1] == 'o' && at + 1 < args.Count && args[at + 1] == "errexit"))
+                scope.Strict = args[at][0] == '-';
             if (args[at] is "--" or "-")
             {
                 scope.Arguments = args[(at + 1)..];

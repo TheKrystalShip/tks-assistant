@@ -9,7 +9,7 @@ internal sealed partial class CommandRules
     private static readonly Dictionary<string, int> PushOptions = Options(
         "-4 -6 -d -f -n -q -u -v --all --branches --mirror --tags --follow-tags --force --force-with-lease --force-if-includes --set-upstream --delete --prune --dry-run --porcelain --quiet --verbose --progress --no-verify --verify --atomic "
             + "--signed --no-signed --thin --no-thin --help -h --no-force-with-lease --ipv4 --ipv6",
-        "-o --push-option --receive-pack --exec --repo --recurse-submodules");
+        "-o --push-option --receive-pack --exec --repo --recurse-submodules -P --prefix");
 
     private string Git(List<string> args, Scope scope, string? input)
     {
@@ -37,18 +37,17 @@ internal sealed partial class CommandRules
 
         switch (args[at])
         {
-            case "push":
-                Pushes(null, rest, inside);
-                return "";
-            case "send-pack":
+            case "push" or "send-pack":
                 Pushes(null, rest, inside);
                 return "";
             case "subtree" when rest.Contains("push"):
             case "lfs" when rest is ["push", ..]:
             case "svn" when rest is ["dcommit", ..]:
-                Pushes("a remote", rest, inside);
+                Pushes("a remote", [.. rest.Where(r => r is not ("push" or "dcommit"))], inside);
                 return "";
             case "submodule" when rest.IndexOf("foreach") is >= 0 and var each:
+                // Each of them is a repository of its own.
+                inside.Unplaced = true;
                 return Script(Joined(' ', rest[(each + 1)..].SkipWhile(a => a.StartsWith('-'))), inside, input);
             case "bisect" when rest is ["run", ..]:
                 return Run(rest[1..], inside, input);
@@ -83,18 +82,25 @@ internal sealed partial class CommandRules
         return values;
     }
 
-    // A push to a remote: the one that is said, or the first word of its own.
-    private void Pushes(string? remote, List<string> args, Scope scope)
+    // A push to a remote, the one an option names or the first word, which "said" is told in the place of. Its folder is certain where
+    // it is one of the repository's own remotes, in a folder that is what it was before the command.
+    private void Pushes(string? said, List<string> args, Scope scope)
     {
         var rehearsed = false;
+        string? remote = null;
         var words = Operands(args, PushOptions, (option, value) =>
         {
             rehearsed |= option is "-n" or "--dry-run" or "-h" or "--help";
             if (option == "--repo")
-                remote ??= value;
+                remote = value;
         });
-        if (!rehearsed)
-            Found(AlwaysAskRules.Push, "Push to " + Said(remote ?? words.FirstOrDefault()), scope.Away || scope.Unplaced || BashMarks.Unsure(scope.Directory) ? null : scope.Directory);
+        remote = words.FirstOrDefault() ?? remote;
+        if (rehearsed)
+            return;
+        var certain = !scope.Away && !scope.Unplaced && !BashMarks.Unsure(scope.Directory)
+            && (remote is null || !(BashMarks.Unsure(remote) || remote.AsSpan().IndexOfAny(':', '/', '@') >= 0 || remote is "." or ".."))
+            && !_folders.Any(f => !f.Value && Within(scope.Directory, f.Key));
+        Found(AlwaysAskRules.Push, "Push to " + Said(said ?? remote), certain ? scope.Directory : null);
 
         static string Said(string? remote)
         {
@@ -122,9 +128,9 @@ internal sealed partial class CommandRules
 
         if (words is ["repo", "create", ..] && args.Contains("--push"))
         {
+            // Its remote is one that was not there before.
             var inside = CopyOf(scope);
-            if (Given(args, "-s", "--source") is [var source, ..])
-                Enter(inside, source);
+            inside.Unplaced = true;
             Pushes("a remote", [], inside);
         }
 
@@ -139,13 +145,15 @@ internal sealed partial class CommandRules
     private void Publishes() => Found(AlwaysAskRules.Publish, "Publish a package");
 
     // The name a project gives its own way of publishing: "publish", "publish:npm", "publish-packages.sh"; not "publish-local", which
-    // goes no further than this machine.
+    // goes no further than this machine, nor "publish:dry", which only says what it would do.
     private static bool Named(string name) =>
         name.StartsWith("publish", StringComparison.OrdinalIgnoreCase) && (name.Length == "publish".Length || !char.IsAsciiLetter(name["publish".Length]))
-        && !name.Split('-', '_', ':', '.', '/').Contains("local", StringComparer.OrdinalIgnoreCase);
+        && !name.Split('-', '_', ':', '.', '/').Any(part => part.ToLowerInvariant() is "local" or "dry" or "dryrun");
 
-    // Whether a call only says what it would do.
-    private static bool Rehearsed(List<string> args) => args.Any(a => a is "--dry-run" or "--dryrun" or "--help" or "-h");
+    // Whether a call only says what it would do. "-h" with a word behind it names a host.
+    private static bool Rehearsed(List<string> args) => args.Where((arg, i) => arg is "--help"
+        || (arg is "--dry-run" or "--dryrun" && !(i + 1 < args.Count && args[i + 1] == "false"))
+        || (arg == "-h" && (i + 1 == args.Count || IsOption(args[i + 1])))).Any();
 
     private static readonly Dictionary<string, int> PackageOptions = Options(
         "-f -g -r -s -D -P", "-C --prefix --filter -F -w --workspace --cwd --dir --registry --tag --access --otp --config --project --directory --context -H --host --manifest-path --scope --userconfig -t --target --targets --configuration");

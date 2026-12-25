@@ -4,30 +4,40 @@ namespace TheKrystalShip.Harness.Shell.Commands;
 
 internal sealed partial class CommandRules
 {
-    // What the command itself put in a file: what it downloaded or wrote, and what a substituted process prints. A download whose name
-    // is not known, or that is one of several, is kept as the pattern of its path.
+    // What a file holds as far as the commands say: what they downloaded or wrote, and what a substituted process prints. Downloads
+    // are kept as DownloadList has them.
     private readonly Dictionary<string, string> _files = new(StringComparer.Ordinal);
 
-    // The downloads this command made, and those it ran: one that ran is no fresh download any more, until it is made again.
+    // The downloads this command made, and the files it ran that are one or may be one.
     private readonly HashSet<string> _made = new(StringComparer.Ordinal);
     private readonly HashSet<string> _ran = new(StringComparer.Ordinal);
+
+    // The files that an earlier download's pattern or folder takes in and that are none.
+    private readonly HashSet<string> _others;
+    private readonly List<string> _otherPatterns;
+
+    // Those of its downloads that a copy left there only if its target is a folder, which is not known. A copy of the target takes
+    // them no further.
+    private readonly HashSet<string> _perhaps = new(StringComparer.Ordinal);
     private int _opened;
 
     private static readonly HashSet<string> Fetchers = new(StringComparer.Ordinal) { "curl", "wget", "wget2", "aria2c", "http", "https", "xh", "xhs", "fetch" };
 
-    // Stands for everything in a folder, however deep.
-    private static readonly string Deep = $"{BashMarks.Star}{BashMarks.Star}/{BashMarks.Star}";
+    private static string Deep => PathPattern.Deep;
 
     private void RunsDownload() => Found(AlwaysAskRules.Download, "Run what it downloads");
 
     private void RunsDownload(string file, Scope scope)
     {
         RunsDownload();
-        _ran.UnionWith(DownloadsAt(Resolved(file, scope)));
+        Ran(Resolved(file, scope));
     }
 
-    // The downloads the command leaves behind and did not run.
-    private List<string> Left() => [.. _files.Where(f => f.Value == Fetched && _made.Contains(f.Key) && !_ran.Contains(f.Key) && !BashMarks.Unsure(f.Key)).Select(f => f.Key)];
+    private void Ran(string path)
+    {
+        if (!BashMarks.Unsure(path))
+            _ran.Add(path);
+    }
 
     private static bool IsAddress(string word) =>
         word.IndexOf("://", StringComparison.Ordinal) is > 0 and var scheme && word.AsSpan(0, scheme).IndexOfAnyExcept(AddressCharacters) < 0;
@@ -39,23 +49,54 @@ internal sealed partial class CommandRules
     private void Keep(string file, string text, Scope scope, bool adds = false)
     {
         var path = Resolved(file, scope);
-        if (path.StartsWith("/dev/", StringComparison.Ordinal))
+        if (path.StartsWith("/dev/", StringComparison.Ordinal) && !path.StartsWith("/dev/shm/", StringComparison.Ordinal))
             return;
         if (adds)
             text = Both(_files.GetValueOrDefault(path, OfMachine + "\n"), text);
         if (text.Contains(BashMarks.Fetched, StringComparison.Ordinal))
+        {
             Downloads(path);
-        else if (BashMarks.Unsure(path))
-            _files.Remove(path);
-        else
-            _files[path] = text;
+        }
+        else if (!BashMarks.Unsure(path))
+        {
+            Note(path, text);
+            _made.Remove(path);
+        }
     }
 
-    private void Downloads(string path)
+    private void Note(string path, string text)
     {
-        _files[path] = Fetched;
+        Spend(1 + (path.Length / CopiedAStep));
+        _files[path] = text;
+    }
+
+    private void Downloads(string path, bool perhaps = false)
+    {
+        // What of its folder is not known may be any folder, and what of its name, anything there: "app-$V.sh" is a pattern. With neither
+        // known there is nothing to keep.
+        if (BashMarks.Unsure(path))
+        {
+            // In this command the same words are the same file.
+            Note(path, Fetched);
+            var parts = Parts(path);
+            var nameless = parts[^1].All(c => BashMarks.Unsure(c.ToString()));
+            for (var i = 0; i < parts.Length - 1; i++)
+                parts[i] = parts[i].All(c => BashMarks.Unsure(c.ToString())) ? new string(BashMarks.Star, 2) : Sure(parts[i]);
+            parts[^1] = nameless ? Unknown : Sure(parts[^1]);
+            if (nameless && parts[..^1].Any(IsPattern))
+                return;
+            path = "/" + string.Join('/', parts);
+        }
+
+        Note(path, Fetched);
         _made.Add(path);
-        _ran.Remove(path);
+        _ran.RemoveWhere(r => DownloadList.Covers(path, r));
+        if (perhaps)
+            _perhaps.Add(path);
+        else
+            _perhaps.Remove(path);
+
+        static string Sure(string name) => string.Concat(name.Select(c => BashMarks.Unsure(c.ToString()) ? BashMarks.Star : c));
     }
 
     private string ContentOf(string file, Scope scope, string? input)
@@ -71,9 +112,15 @@ internal sealed partial class CommandRules
     {
         if (BashMarks.Unsure(path))
             return [];
+        Spend(1 + (_files.Count / EntriesAStep));
         var parts = Parts(path);
-        return [.. _files.Where(f => f.Value == Fetched && !BashMarks.Unsure(f.Key) && (f.Key == path || ((IsPattern(path) || IsPattern(f.Key)) && MayMeet(parts, Parts(f.Key))))).Select(f => f.Key)];
+        var other = IsOther(path);
+        return [.. _files.Where(f => f.Value == Fetched && !BashMarks.Unsure(f.Key)
+            && (f.Key == path || ((IsPattern(path) || IsPattern(f.Key)) && !(other && !_made.Contains(f.Key)) && MayMeet(parts, Parts(f.Key))))).Select(f => f.Key)];
     }
+
+    // Whether a file is known to be none of the downloads an earlier pattern or folder takes in.
+    private bool IsOther(string path) => _others.Contains(path) || (!IsPattern(path) && _otherPatterns.Exists(o => MayMeet(Parts(o), Parts(path))));
 
     // Whether a file may be a download without its being known: where it lies is not, or how a download in its folder is named.
     private bool MayBeDownload(string file, Scope scope)
@@ -81,8 +128,17 @@ internal sealed partial class CommandRules
         var name = file[(file.LastIndexOf('/') + 1)..];
         if (BashMarks.Unsure(file))
             return _files.Any(f => f.Value == Fetched && (BashMarks.Unsure(name) || f.Key.EndsWith("/" + name, StringComparison.Ordinal)));
+        // One that lay in the folder before is none.
         var path = Resolved(file, scope);
-        return _files.Any(f => f.Value == Fetched && BashMarks.Unsure(f.Key) && f.Key[..(f.Key.LastIndexOf('/') + 1)] == path[..(path.LastIndexOf('/') + 1)]);
+        var download = DownloadList.FolderOf(path) + Unknown;
+        return _files.GetValueOrDefault(download) == Fetched && !(_made.Contains(download) ? _place.Disk.HasFile(path) : IsOther(path));
+    }
+
+    // One that may be a download is asked about, and let run it is none any more.
+    private void MayRunDownload(string file, Scope scope)
+    {
+        Unclear();
+        Ran(Resolved(file, scope));
     }
 
     private void RunsIfDownload(string file, Scope scope)
@@ -90,7 +146,7 @@ internal sealed partial class CommandRules
         if (ContentOf(file, scope, null).Contains(BashMarks.Fetched, StringComparison.Ordinal))
             RunsDownload(file, scope);
         else if (MayBeDownload(file, scope))
-            Unclear();
+            MayRunDownload(file, scope);
     }
 
     // A command by its bare name is a file of a folder in PATH, and none of the folder it is called in.
@@ -109,7 +165,7 @@ internal sealed partial class CommandRules
         "-a -b -c -C -d -D -f -F -H -i -l -L -n -p -P -r -R -s -T -u -v -x -Z --archive --force --interactive --link --no-clobber --no-target-directory --parents --recursive --symbolic --symbolic-link --relative --update --verbose",
         "-t --target-directory -S --suffix -m --mode -o --owner -g --group");
 
-    // A download moved, copied or linked is the download still, and so is what is in a folder that is.
+    // What "cp", "mv", "install" and "ln" do to the files that are known.
     private void Moved(string name, List<string> args, Scope scope)
     {
         string? into = null;
@@ -120,34 +176,50 @@ internal sealed partial class CommandRules
         });
         if (into is null && paths.Count == 1 && name == "ln")
             into = ".";
-        if (into is null && paths.Count < 2)
-            return;
-        var folder = into is not null || paths.Count > 2 || paths[^1].EndsWith('/') || paths[^1] is "." or "..";
-        into ??= paths[^1];
-        if (paths.Count > 1 && paths[^1] == into)
-            paths.RemoveAt(paths.Count - 1);
+        if (into is not null)
+            Copied(paths, into, folder: true, scope);
+        else if (paths.Count > 1)
+            Copied(paths[..^1], paths[^1], folder: paths.Count > 2, scope);
+
+        // Where something was moved from, and where a link is put, is no longer the folder that may have been there.
+        foreach (var gone in name == "mv" ? into is null ? paths.SkipLast(1) : paths : name == "ln" ? paths.TakeLast(1) : [])
+            _folders[Resolved(gone, scope)] = false;
+    }
+
+    // A download copied is the download still, and so is what is in a folder that is. It has its own name in a folder, and the
+    // target's where that is none; where the disk does not tell which, both.
+    private void Copied(List<string> paths, string into, bool folder, Scope scope)
+    {
+        Spend(1 + (_files.Count / EntriesAStep));
+        var target = Resolved(into, scope);
+        folder |= into.EndsWith('/') || into is "." or ".." || IsThere(target, scope);
+        var perhaps = !folder && !_place.Disk.HasFile(target);
         foreach (var from in paths)
         {
             var source = Resolved(from, scope);
             var there = Resolved($"{into}/{source[(source.LastIndexOf('/') + 1)..]}", scope);
             // What the target held is gone; what this command wrote to the source is in it now.
-            foreach (var target in new[] { there, Resolved(into, scope) }.Where(t => _files.GetValueOrDefault(t) is { } held && held != Fetched))
-                _files.Remove(target);
+            foreach (var over in new[] { there, target }.Where(t => _files.GetValueOrDefault(t) is { } held && held != Fetched))
+                _files.Remove(over);
             if (_files.TryGetValue(source, out var text) && text != Fetched)
-                (_files[there], _files[Resolved(into, scope)]) = (text, text);
-            foreach (var file in DownloadsAt(source))
             {
-                // Under its own name, and where the target may be a file, under that.
-                Downloads(IsPattern(source) ? Resolved($"{into}/{file[(file.LastIndexOf('/') + 1)..]}", scope) : there);
-                if (!folder)
-                    Downloads(Resolved(into, scope));
+                Note(there, text);
+                Note(target, text);
             }
 
-            foreach (var file in _files.Where(f => f.Value == Fetched && f.Key.StartsWith(source + "/", StringComparison.Ordinal)).Select(f => f.Key[source.Length..]).ToList())
-            {
-                Downloads(there + file);
-                Downloads(Resolved(into, scope) + file);
-            }
+            foreach (var file in DownloadsAt(source))
+                Leaves(IsPattern(source) ? Resolved($"{into}/{file[(file.LastIndexOf('/') + 1)..]}", scope) : there, target);
+            var within = source + "/";
+            foreach (var file in _files.Where(f => f.Value == Fetched && f.Key.StartsWith(within, StringComparison.Ordinal) && !_perhaps.Contains(f.Key)).Select(f => f.Key[source.Length..]).ToList())
+                Leaves(there + file, target + file);
+        }
+
+        void Leaves(string inside, string itself)
+        {
+            if (folder || perhaps)
+                Downloads(inside, perhaps);
+            if (!folder)
+                Downloads(itself);
         }
     }
 
@@ -191,7 +263,7 @@ internal sealed partial class CommandRules
     {
         var files = new List<string>();
         var (named, unnamed, tree) = (name is "wget" or "wget2" or "aria2c", false, false);
-        var printed = !named;
+        var (printed, tells) = (!named, false);
         var folder = "";
         var addresses = new List<string>();
         var options = name switch { "curl" => CurlOptions, "wget" or "wget2" => WgetOptions, "aria2c" => AriaOptions, _ => HttpOptions };
@@ -228,6 +300,9 @@ internal sealed partial class CommandRules
                 case ("http" or "https" or "xh" or "xhs", "-d" or "--download"):
                     (named, printed) = (true, false);
                     break;
+                case ("curl", "-w" or "--write-out"):
+                    tells = true;
+                    break;
                 case (_, "-o" or "--output" or "--out"):
                     files.Add(value ?? "");
                     printed = false;
@@ -254,7 +329,7 @@ internal sealed partial class CommandRules
 
         foreach (var file in files.Where(f => f is not ("" or "-" or "/dev/stdout")))
             Keep(file.StartsWith('/') ? file : $"{(folder.Length == 0 ? "./" : folder)}{file}", Fetched, scope);
-        return printed || files.Any(f => f is "-" or "/dev/stdout") ? Fetched : "";
+        return printed || files.Any(f => f is "-" or "/dev/stdout") ? Fetched : tells ? OfMachine : "";
     }
 
     private static readonly Dictionary<string, int> ScpOptions = Options("-3 -4 -6 -A -B -C -O -p -q -r -R -s -T -v", "-c -D -F -i -J -l -o -P -S -X");
@@ -279,28 +354,40 @@ internal sealed partial class CommandRules
             return;
         if (deletes)
             Deletes(paths[^1], scope, deep: true);
-        Brought(paths, whole, scope);
+        if (paths.Exists(Elsewhere))
+            // "rsync box:tools/ x" fetches what is in tools, and without the slash the folder itself, as scp always does.
+            Brought(paths, whole, f => name == "rsync" && f.EndsWith('/'), scope);
+        else
+            Copied(paths[..^1], paths[^1], folder: paths.Count > 2, scope);
     }
 
     private static bool Elsewhere(string path) =>
         IsAddress(path) || (path.IndexOf(':', StringComparison.Ordinal) is > 0 and var colon && !path[..colon].Contains('/', StringComparison.Ordinal));
 
-    private void Brought(List<string> paths, bool whole, Scope scope)
+    // What was fetched, and no more: of a folder that may hold other files, only what came into it.
+    private void Brought(List<string> paths, bool whole, Func<string, bool> content, Scope scope)
     {
         var into = paths[^1];
+        var folder = into.EndsWith('/') || into is "." or ".." || IsThere(Resolved(into, scope), scope);
         foreach (var from in paths[..^1].Where(Elsewhere))
         {
             var file = from[(from.IndexOf(':', StringComparison.Ordinal) + 1)..];
             var here = Pattern(file[(file.TrimEnd('/').LastIndexOf('/') + 1)..].TrimEnd('/'));
-            Downloads(Resolved($"{into}/{here}", scope));
-            if (!(into.EndsWith('/') || into is "." or ".."))
-                Downloads(Resolved(into, scope));
-            if (whole)
+            if (whole && (content(file) || here.Length == 0 || here == "."))
             {
-                Downloads(Resolved($"{into}/{here}/{Deep}", scope));
-                if (file.EndsWith('/') || !into.EndsWith('/'))
-                    Downloads(Resolved($"{into}/{Deep}", scope));
+                Downloads(Resolved($"{into}/{Deep}", scope));
+                continue;
             }
+
+            Downloads(Resolved($"{into}/{here}", scope));
+            if (whole)
+                Downloads(Resolved($"{into}/{here}/{Deep}", scope));
+            // The target is the file or the folder itself where it is not there yet.
+            if (folder)
+                continue;
+            Downloads(Resolved(into, scope));
+            if (whole)
+                Downloads(Resolved($"{into}/{Deep}", scope));
         }
     }
 
@@ -318,7 +405,7 @@ internal sealed partial class CommandRules
         if (paths.Any(Elsewhere) && (words[act] == "cat" || paths[^1] == "-"))
             return Fetched;
         if (paths.Count > 1 && !Elsewhere(paths[^1]))
-            Brought(paths, whole: words[act] is not "cp" || args.Any(a => a is "-r" or "-R" or "--recursive"), scope);
+            Brought(paths, whole: words[act] is not "cp" || args.Any(a => a is "-r" or "-R" or "--recursive"), _ => true, scope);
         return OfMachine;
     }
 
@@ -364,7 +451,7 @@ internal sealed partial class CommandRules
                 RunsDownload(file, scope);
             // A word that is no path is a package of a repository, where the program takes those.
             else if ((installer.Words.Length == 0 || file.Contains('/', StringComparison.Ordinal)) && MayBeDownload(file, scope))
-                Unclear();
+                MayRunDownload(file, scope);
             // "dpkg -R" takes a folder, for the packages in it.
             else if (Has("R", ["--recursive"]) && DownloadsAt(Resolved($"{file}/{Deep}", scope)).Count > 0)
                 RunsDownload($"{file}/{Deep}", scope);
@@ -387,7 +474,7 @@ internal sealed partial class CommandRules
         else if (!IsOfMachine(content))
             return Script(content, scope, null);
         else if (MayBeDownload(file, scope))
-            Unclear();
+            MayRunDownload(file, scope);
         else if (Named(BashMarks.Written(file)[(file.LastIndexOf('/') + 1)..]) && !Rehearsed(args))
             Publishes();
         return OfMachine;
@@ -409,6 +496,7 @@ internal sealed partial class CommandRules
         ["python"] = new("c", Options("", "-W -X --check-hash-based-pycs")),
         ["pypy"] = new("c", Options("", "-W -X")),
         ["perl"] = new("eE", Options("", "-I")),
+        ["java"] = new("", Options("", "-cp -classpath --class-path -p --module-path --add-modules -m --module"), Loads: ["-jar"]),
         ["ruby"] = new("e", Options("", "-I -r -C -E"), Loads: ["-r"]),
         ["node"] = Node,
         ["nodejs"] = Node,
@@ -498,7 +586,7 @@ internal sealed partial class CommandRules
         else if (ContentOf(file, scope, input).Contains(BashMarks.Fetched, StringComparison.Ordinal))
             RunsDownload(file, scope);
         else if (MayBeDownload(file, scope))
-            Unclear();
+            MayRunDownload(file, scope);
         else if (Named(file[(file.LastIndexOf('/') + 1)..]) && !Rehearsed(args))
             Publishes();
         return Carries(args, scope, input) ? Fetched : OfMachine;
