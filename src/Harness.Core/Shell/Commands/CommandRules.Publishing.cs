@@ -126,6 +126,13 @@ internal sealed partial class CommandRules
             return "";
         }
 
+        // What a build of the project's left, in the folder that is named or as some file of this one.
+        if (words is ["run", "download", ..])
+        {
+            Downloads(Resolved(Given(args, "-D", "--dir").LastOrDefault() is { } into && into.TrimEnd('/') is not ("." or "") ? $"{into}/{Deep}" : $"./{Unknown}", scope));
+            return "";
+        }
+
         if (words is ["repo", "create", ..] && args.Contains("--push"))
         {
             // Its remote is one that was not there before.

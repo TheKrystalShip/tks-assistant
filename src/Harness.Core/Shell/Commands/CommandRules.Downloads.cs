@@ -123,11 +123,11 @@ internal sealed partial class CommandRules
     private bool IsOther(string path) => _others.Contains(path) || (!IsPattern(path) && _otherPatterns.Exists(o => MayMeet(Parts(o), Parts(path))));
 
     // Whether a file may be a download without its being known: where it lies is not, or how a download in its folder is named.
-    private bool MayBeDownload(string file, Scope scope)
+    private bool MayBeDownload(string file, Scope scope, Func<string, bool>? which = null)
     {
         var name = file[(file.LastIndexOf('/') + 1)..];
         if (BashMarks.Unsure(file))
-            return _files.Any(f => f.Value == Fetched && (BashMarks.Unsure(name) || f.Key.EndsWith("/" + name, StringComparison.Ordinal)));
+            return _files.Any(f => f.Value == Fetched && which?.Invoke(f.Key) != false && (BashMarks.Unsure(name) || f.Key.EndsWith("/" + name, StringComparison.Ordinal)));
         // One that lay in the folder before is none.
         var path = Resolved(file, scope);
         var download = DownloadList.FolderOf(path) + Unknown;
@@ -328,10 +328,16 @@ internal sealed partial class CommandRules
                 files.Add(Unknown);
         }
 
+        // curl reads "{a,b}" and "[1-3]" in an address itself, and puts them where the name of its file says "#1".
+        if (name == "curl")
+            files = [.. files.Select(f => ItsOwnPattern().Replace(f, BashMarks.Star.ToString()))];
         foreach (var file in files.Where(f => f is not ("" or "-" or "/dev/stdout")))
             Keep(file.StartsWith('/') ? file : $"{(folder.Length == 0 ? "./" : folder)}{file}", Fetched, scope);
         return printed || files.Any(f => f is "-" or "/dev/stdout") ? Fetched : tells ? OfMachine : "";
     }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\{[^{}]*\}|\[[^\[\]]*\]|#[0-9]")]
+    private static partial System.Text.RegularExpressions.Regex ItsOwnPattern();
 
     private static readonly Dictionary<string, int> ScpOptions = Options("-3 -4 -6 -A -B -C -O -p -q -r -R -s -T -v", "-c -D -F -i -J -l -o -P -S -X");
 
@@ -418,29 +424,52 @@ internal sealed partial class CommandRules
     /// <param name="Options">Those options by their long names.</param>
     /// <param name="NotLetters">The letters of the options with which it only asks, checks or fetches.</param>
     /// <param name="Not">Those options by their long names.</param>
-    private sealed record Installer(string[] Words, string Letters, string[] Options, string NotLetters, string[] Not);
+    /// <param name="Valued">The letters of the options that have a value, which may stand right behind them.</param>
+    /// <param name="IsFile">Which words are a file; null where all are.</param>
+    private sealed record Installer(string[] Words, string Letters, string[] Options, string NotLetters, string[] Not, string Valued = "", Func<string, bool>? IsFile = null);
 
-    private static readonly Installer Apt = new(["install", "reinstall"], "", [], "sd", ["--simulate", "--just-print", "--dry-run", "--recon", "--no-act", "--download-only"]);
+    // apt takes a word for a file by how it begins, and "vim/stable" for a package of a release (AddIfVolatile in its source).
+    private static readonly Installer Apt = new(
+        ["install", "reinstall", "upgrade", "full-upgrade", "dist-upgrade"], "", [], "sd", ["--simulate", "--just-print", "--dry-run", "--recon", "--no-act", "--download-only"], "acoPt",
+        word => word.StartsWith('/') || word.StartsWith("./", StringComparison.Ordinal) || word.StartsWith("../", StringComparison.Ordinal) || (BashMarks.Unsure(word) && word.Contains('/', StringComparison.Ordinal)));
 
-    private static readonly Installer Dnf = new(["install", "localinstall", "reinstall", "upgrade", "update", "downgrade"], "", [], "", ["--assumeno", "--downloadonly"]);
+    // dnf, yum and zypper take one for a file by how it ends; "/usr/bin/make" is a package that holds that file.
+    private static bool IsRpm(string word) =>
+        word.EndsWith(".rpm", StringComparison.Ordinal) || (word.Contains('/', StringComparison.Ordinal) && (IsPattern(word[^1..]) || BashMarks.Unsure(word[^1..])));
 
-    private static readonly Installer Pacman = new([], "U", ["--upgrade"], "pw", ["--print", "--downloadonly"]);
+    private static readonly Installer Dnf = new(
+        ["install", "in", "localinstall", "reinstall", "rei", "upgrade", "up", "update", "downgrade", "dg", "swap"], "", [], "", ["--assumeno", "--downloadonly"], IsFile: IsRpm);
+
+    private static readonly Installer Pacman = new([], "U", ["--upgrade"], "pw", ["--print", "--downloadonly"], "br");
 
     private static readonly Dictionary<string, Installer> Installers = new(StringComparer.Ordinal)
     {
         ["dpkg"] = new([], "i", ["--install", "--unpack"], "", ["--dry-run", "--no-act", "--simulate"]),
-        ["rpm"] = new([], "iUF", ["--install", "--upgrade", "--freshen", "--reinstall"], "qVKe", ["--query", "--verify", "--checksig", "--erase", "--test"]),
+        ["rpm"] = new([], "iUF", ["--install", "--upgrade", "--freshen", "--reinstall"], "qVKe", ["--query", "--verify", "--checksig", "--erase", "--test"], "DEr"),
         ["apt"] = Apt, ["apt-get"] = Apt, ["nala"] = Apt,
         ["dnf"] = Dnf, ["dnf5"] = Dnf, ["microdnf"] = Dnf, ["yum"] = Dnf,
-        ["zypper"] = new(["install", "in"], "", [], "Dd", ["--dry-run", "--download-only"]),
+        ["zypper"] = new(["install", "in"], "", [], "Dd", ["--dry-run", "--download-only"], "prt", word => IsRpm(word) || word.StartsWith("./", StringComparison.Ordinal) || word.StartsWith("../", StringComparison.Ordinal)),
+        ["rpm-ostree"] = new(["install", "replace"], "", [], "n", ["--dry-run"], IsFile: IsRpm),
+        ["apk"] = new(["add"], "", [], "s", ["--simulate"], "ptX", word => word.EndsWith(".apk", StringComparison.Ordinal)),
         ["pacman"] = Pacman, ["yay"] = Pacman, ["paru"] = Pacman,
-        ["installer"] = new(["-pkg", "-package"], "", [], "", []),
+        ["installer"] = new(["-pkg", "-package"], "", [], "", ["-pkginfo", "-dominfo", "-volinfo"]),
     };
+
+    private static readonly string[] Packages = [".deb", ".ddeb", ".rpm", ".apk", ".pkg", ".mpkg", ".pkg.tar.zst", ".pkg.tar.xz", ".pkg.tar.gz"];
+
+    // Whether a download may be a package, by its name as far as that is known.
+    private static bool CanBePackage(string download)
+    {
+        var name = download[(download.LastIndexOf('/') + 1)..];
+        return BashMarks.Unsure(name) || Packages.Any(p => PathPattern.NamesMayMeet(name, BashMarks.Star + p));
+    }
 
     private void Installs(Installer installer, List<string> args, Scope scope, string? input)
     {
         bool Has(string letters, string[] names) =>
-            args.Any(a => names.Contains(a) || (a.Length > 1 && a[0] == '-' && a[1] != '-' && a.AsSpan(1).IndexOfAny(letters) >= 0));
+            args.Any(a => names.Contains(a) || (a.Length > 1 && a[0] == '-' && a[1] != '-' && Letters(a).IndexOfAny(letters) >= 0));
+        // What stands behind the letter of an option with a value is that value: "-oDpkg::Use-Pty=0".
+        ReadOnlySpan<char> Letters(string option) => option.AsSpan(1, option.AsSpan(1).IndexOfAny(installer.Valued) is >= 0 and var valued ? valued : option.Length - 1);
         var from = installer.Words.Length > 0 ? args.FindIndex(a => installer.Words.Contains(a)) : Has(installer.Letters, installer.Options) ? -1 : args.Count;
         if ((from < 0 && installer.Words.Length > 0) || Has(installer.NotLetters, installer.Not))
             return;
@@ -448,10 +477,11 @@ internal sealed partial class CommandRules
         foreach (var given in args[Math.Min(from + 1, args.Count)..].Where(a => !IsOption(a)))
         {
             var file = given.StartsWith("file://", StringComparison.Ordinal) ? given[7..] : given;
-            if (IsAddress(file) || file.StartsWith(BashMarks.Fetched) || ContentOf(file, scope, input).Contains(BashMarks.Fetched, StringComparison.Ordinal))
+            // A word that is no file is a package of a repository, though a file of that name may lie here.
+            var isFile = installer.IsFile?.Invoke(file) != false;
+            if (IsAddress(file) || file.StartsWith(BashMarks.Fetched) || (isFile && ContentOf(file, scope, input).Contains(BashMarks.Fetched, StringComparison.Ordinal)))
                 RunsDownload(file, scope);
-            // A word that is no path is a package of a repository, where the program takes those.
-            else if ((installer.Words.Length == 0 || file.Contains('/', StringComparison.Ordinal)) && MayBeDownload(file, scope))
+            else if (isFile && MayBeDownload(file, scope, CanBePackage))
                 MayRunDownload(file, scope);
             // "dpkg -R" takes a folder, for the packages in it.
             else if (Has("R", ["--recursive"]) && DownloadsAt(Resolved($"{file}/{Deep}", scope)).Count > 0)

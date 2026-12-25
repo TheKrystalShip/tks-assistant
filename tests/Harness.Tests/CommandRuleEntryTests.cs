@@ -96,11 +96,11 @@ public class CommandRuleEntryTests
     {
         string[] installing =
         [
-            "dpkg -i", "dpkg --install", "dpkg --unpack", "rpm -i", "rpm -U", "rpm -F", "rpm --install", "rpm --upgrade", "rpm --freshen", "rpm --reinstall", "apt install", "apt reinstall", "apt-get install", "nala install",
-            "dnf install", "dnf localinstall", "dnf reinstall", "dnf upgrade", "dnf update", "dnf downgrade", "dnf5 install", "microdnf install", "yum install", "zypper install", "zypper in",
+            "dpkg -i", "dpkg --install", "dpkg --unpack", "rpm -i", "rpm -U", "rpm -F", "rpm --install", "rpm --upgrade", "rpm --freshen", "rpm --reinstall", "apt install", "apt reinstall", "apt upgrade", "apt full-upgrade", "apt dist-upgrade", "apt-get install", "nala install",
+            "dnf install", "dnf in", "dnf localinstall", "dnf reinstall", "dnf rei", "dnf upgrade", "dnf up", "dnf update", "dnf downgrade", "dnf dg", "dnf swap a", "rpm-ostree install", "rpm-ostree override replace", "dnf5 install", "microdnf install", "yum install", "zypper install", "zypper in",
             "pacman -U", "pacman --upgrade", "yay -U", "paru -U", "installer -pkg", "installer -package",
         ];
-        Each(Download, installing.Select(i => $"curl -o x.pkg https://x.test/x; {i} ./x.pkg").Concat(installing.Select(i => $"{i} https://x.test/x.pkg")));
+        Each(Download, installing.Select(i => $"curl -o x.rpm https://x.test/x; {i} ./x.rpm").Concat(installing.Select(i => $"{i} https://x.test/x.rpm")));
         Each("", new[]
         {
             "dpkg -i --dry-run", "dpkg -i --no-act", "dpkg -i --simulate", "rpm -iq", "rpm -iV", "rpm -iK", "rpm -e", "rpm -i --query", "rpm -i --verify", "rpm -i --checksig", "rpm -i --erase", "rpm -i --test",
@@ -143,7 +143,7 @@ public class CommandRuleEntryTests
         Each("", new[]
         {
             "true", "false", ":", "test a", "[ a ]", "mkdir a", "cp a b", "mv a b", "ln a b", "touch a", "chmod a b", "chown a b", "sleep 1", "wait", "kill 1", "exit", "return", "break", "continue", "rmdir a", "unlink a",
-            "date", "hostname", "uname", "nproc", "uuidgen", "wc a",
+            "date", "hostname", "nproc", "uuidgen", "wc a",
         }.Select(p => $"d=$({p}); rm -rf \"$d\""));
         Each(Delete, new[] { "sort", "uniq", "head -1", "tail -1", "tac", "shuf", "grep e", "egrep e", "fgrep e", "rg e" }.Select(p => $"echo /etc | {p} | xargs rm -rf"));
     }

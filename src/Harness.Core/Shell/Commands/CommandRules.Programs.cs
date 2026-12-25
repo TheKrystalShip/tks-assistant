@@ -23,7 +23,7 @@ internal sealed partial class CommandRules
 
     private static readonly HashSet<string> Deciding = new(StringComparer.Ordinal) { "cd", "pushd", "test", "[", "eval", "command", "builtin", "getopts" };
 
-    private static readonly HashSet<string> Worded = new(StringComparer.Ordinal) { "date", "hostname", "uname", "nproc", "uuidgen", "wc" };
+    private static readonly HashSet<string> Worded = new(StringComparer.Ordinal) { "date", "hostname", "nproc", "uuidgen", "wc" };
 
     // Commands that give the lines they are given, each as it was, and those that give only some of them.
     private static readonly HashSet<string> Passing = new(StringComparer.Ordinal) { "sort", "uniq", "tac", "shuf" };
