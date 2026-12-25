@@ -7,6 +7,8 @@ using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
 
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Llm.Interfaces;
+using TheKrystalShip.Llm.Models;
 
 namespace TheKrystalShip.Harness.Native.Tests;
 
@@ -21,6 +23,7 @@ public sealed class NativeEmbedderTests : IDisposable
     private static readonly List<NativeEmbedRequest> Asked = [];
 
     private readonly string _root = Path.Combine(Path.GetTempPath(), "native-embed-" + Guid.NewGuid().ToString("N"));
+    private readonly NativeCallTests.ScriptedEngine _engine = new();
     private readonly ServiceProvider _services;
     private readonly LocalHarness _harness;
 
@@ -88,7 +91,7 @@ public sealed class NativeEmbedderTests : IDisposable
                     new ModelJobStatus { Job = ModelJobs.Voice, Plugin = "android", Model = "Speech Services by Google", Available = false },
                 ],
             },
-            new NativeCallTests.ScriptedEngine(), embedder: new NativeEmbedder(Functions()), reader: new NativeImageReader(Reader()));
+            _engine, embedder: new NativeEmbedder(Functions()), reader: new NativeImageReader(Reader()));
         _harness = _services.GetRequiredService<LocalHarness>();
     }
 
@@ -141,6 +144,40 @@ public sealed class NativeEmbedderTests : IDisposable
         again.Should().Be(new EmbedMemoriesReply(0, 0, null));
         lock (Asked)
             Asked.Should().Contain(new NativeEmbedRequest("document", "title: Holiday flat | text: WiFi CasaMar_5G"));
+    }
+
+    [Fact]
+    public async Task Past_index_embeds_what_was_said_past_read_says_how_it_stands_and_past_set_empties_it()
+    {
+        Task<string> CallAsync<T>(string method, T call, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> type) =>
+            NativeCalls.Dispatch(_harness, method, JsonSerializer.Serialize(call, type));
+
+        async Task<IndexPastReply> IndexAsync(int limit) => JsonSerializer.Deserialize(
+            await CallAsync("past.index", new IndexPastCall(Plugin, "owner", limit), NativeJsonContext.Default.IndexPastCall), NativeJsonContext.Default.IndexPastReply)!;
+
+        async Task<PastReply> SetAsync(bool? on) => JsonSerializer.Deserialize(
+            await CallAsync("past.set", new SetPastCall(Plugin, "owner", on), NativeJsonContext.Default.SetPastCall), NativeJsonContext.Default.PastReply)!;
+
+        var said = new ConversationTurnRecord
+        {
+            ConversationId = "owner:c1", StartedAt = new DateTimeOffset(2026, 3, 3, 9, 0, 0, TimeSpan.Zero), CompletedAt = new DateTimeOffset(2026, 3, 3, 9, 0, 2, TimeSpan.Zero),
+            UserPrompt = "The plumber is Ramon.", Tools = [], Final = "Noted.", Outcome = TurnOutcome.Ok, SystemPromptHash = "x", Iterations = 1, Think = false,
+        };
+        await _services.GetRequiredService<IConversationStore>().AppendTurnAsync(Plugin, said);
+
+        (await IndexAsync(0)).Should().Be(new IndexPastReply(0, 1, null));
+        (await IndexAsync(32)).Should().Be(new IndexPastReply(1, 0, null));
+        lock (Asked)
+            Asked.Should().Contain(r => r.Kind == "document" && r.Text.Contains("The plumber is Ramon.", StringComparison.Ordinal));
+        var stands = JsonSerializer.Deserialize(
+            await CallAsync("past.read", new PastCall(Plugin, "owner"), NativeJsonContext.Default.PastCall), NativeJsonContext.Default.PastReply)!;
+        stands.Past.Should().Be(new PastConversations { On = true, Conversations = 1, Since = said.StartedAt });
+
+        (await SetAsync(false)).Past.Should().Be(new PastConversations());
+        (await IndexAsync(32)).Should().Be(new IndexPastReply(0, 0, null));
+        (await SetAsync(null)).Error!.Error.Should().Be(HarnessErrors.BadRequest);
+        (await SetAsync(true)).Past!.Reading.Should().Be(new PastReading { Read = 0, Of = 1 });
+        (await IndexAsync(32)).Should().Be(new IndexPastReply(1, 0, null));
     }
 
     [Fact]

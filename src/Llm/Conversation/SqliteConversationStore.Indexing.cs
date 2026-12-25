@@ -132,15 +132,13 @@ public sealed partial class SqliteConversationStore
 
     /// <summary>
     /// Rewrites what the model was shown in the conversations whose key begins with <paramref name="prefix"/>, where it holds one of
-    /// <paramref name="texts"/>: the reminder of a turn, and the results of <paramref name="tool"/>. <paramref name="cut"/> answers the text
-    /// as it is to stand. Answers how many entries changed.
+    /// <paramref name="texts"/>: the reminder beside a message, and the calls of a turn, each as its function answers that it is to
+    /// stand. Answers how many entries changed.
     /// </summary>
     public static int RewriteShown(
-        SqliteConnection connection, string plugin, string prefix, string tool, IReadOnlyCollection<string> texts, Func<string, string> cut)
+        SqliteConnection connection, string plugin, string prefix, IReadOnlyCollection<string> texts, Func<string, string> reminders,
+        Func<RecordedToolCall, RecordedToolCall> calls)
     {
-        RecordedToolCall Cut(RecordedToolCall call) =>
-            call.Name.Name != tool ? call : call with { Summary = cut(call.Summary), Read = call.Read is { } read ? cut(read) : null };
-
         var found = new List<(long Id, string Kind, string Payload)>();
         foreach (var chunk in texts.Where(t => t.Length > 0).Distinct(StringComparer.Ordinal).Chunk(100))
         {
@@ -163,13 +161,13 @@ public sealed partial class SqliteConversationStore
             string? written = null;
             if (kind == KindResult)
             {
-                if (JsonSerializer.Deserialize(payload, StoreJsonContext.Default.TurnResult) is { } result && Cut(result.Call) is var call && call != result.Call)
+                if (JsonSerializer.Deserialize(payload, StoreJsonContext.Default.TurnResult) is { } result && calls(result.Call) is var call && call != result.Call)
                     written = JsonSerializer.Serialize(result with { Call = call }, StoreJsonContext.Default.TurnResult);
             }
             else if (JsonSerializer.Deserialize(payload, StoreJsonContext.Default.ConversationTurnRecord) is { } turn)
             {
-                var tools = turn.Tools.Select(Cut).ToList();
-                var reminder = turn.Reminder is { } beside ? cut(beside) : null;
+                var tools = turn.Tools.Select(calls).ToList();
+                var reminder = turn.Reminder is { } beside ? reminders(beside) : null;
                 if (reminder != turn.Reminder || !tools.SequenceEqual(turn.Tools))
                     written = JsonSerializer.Serialize(turn with { Tools = tools, Reminder = reminder }, StoreJsonContext.Default.ConversationTurnRecord);
             }
@@ -226,14 +224,14 @@ public sealed partial class SqliteConversationStore
         IsRewound(ReadRewinds(connection, plugin, conversationId, upTo: null), id);
 
     /// <summary>
-    /// The conversations, with the plugin of each, that hold a turn that ended, are not deleted and are no sub-agent's, the one
+    /// The conversations, with the plugin of each and how many turns it holds, that hold a turn that ended, are not deleted and are no sub-agent's, the one
     /// something was last said in first.
     /// </summary>
-    public static IReadOnlyList<(string Plugin, string ConversationId)> ConversationsWithTurns(SqliteConnection connection, string? plugin, string? prefix)
+    public static IReadOnlyList<(string Plugin, string ConversationId, int Turns)> ConversationsWithTurns(SqliteConnection connection, string? plugin, string? prefix)
     {
         using var cmd = Reading(connection, null,
             $"""
-             SELECT plugin, conversation_id FROM conversation_entries
+             SELECT plugin, conversation_id, SUM(kind = 'turn') FROM conversation_entries
              WHERE ($only IS NULL OR plugin = $only) AND ($prefix IS NULL OR substr(conversation_id, 1, length($prefix)) = $prefix)
                AND (plugin, conversation_id) NOT IN (
                    SELECT plugin, json_extract(payload, '$.childKey') FROM conversation_entries WHERE kind = 'subagent')
@@ -243,10 +241,10 @@ public sealed partial class SqliteConversationStore
              ORDER BY MAX(id) DESC;
              """,
             [("$only", (object?)plugin ?? DBNull.Value), ("$prefix", (object?)prefix ?? DBNull.Value), ("$feedback", KindFeedback), ("$preference", KindPreference)]);
-        var found = new List<(string, string)>();
+        var found = new List<(string, string, int)>();
         using var reader = cmd.ExecuteReader();
         while (reader.Read())
-            found.Add((reader.GetString(0), reader.GetString(1)));
+            found.Add((reader.GetString(0), reader.GetString(1), reader.GetInt32(2)));
         return found;
     }
 

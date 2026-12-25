@@ -11,7 +11,7 @@ public sealed class PastOptions
 
     /// <summary>
     /// Whether the harness searches on each message of the person's by itself and has the model read the best matches
-    /// (<see cref="PastReader"/>). Off, the model's tool alone searches.
+    /// (<see cref="PastSearch"/>). Off, the model's tool alone searches.
     /// </summary>
     public bool Reading { get; set; } = true;
 

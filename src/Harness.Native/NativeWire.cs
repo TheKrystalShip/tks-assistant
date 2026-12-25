@@ -174,6 +174,21 @@ public sealed record EmbedMemoriesCall(string Plugin, string Subject, int Limit 
 /// <summary>How many entries the round embedded, and how many still wait.</summary>
 public sealed record EmbedMemoriesReply(int Embedded, int Waiting, HarnessError? Error);
 
+/// <summary><c>past.read</c>: how the search of the person's past conversations with the agent stands.</summary>
+public sealed record PastCall(string Plugin, string Subject);
+
+/// <summary><c>past.set</c>: switch that search; off empties it.</summary>
+public sealed record SetPastCall(string Plugin, string Subject, bool? On);
+
+/// <summary>How the search stands, after the switch when it was one.</summary>
+public sealed record PastReply(PastConversations? Past, HarnessError? Error);
+
+/// <summary><c>past.index</c>: put stored turns into the search and embed up to <see cref="Limit"/> of its passages that wait for a vector.</summary>
+public sealed record IndexPastCall(string Plugin, string Subject, int Limit = 32);
+
+/// <summary>How many passages the round embedded, and how many turns and passages still wait.</summary>
+public sealed record IndexPastReply(int Indexed, int Waiting, HarnessError? Error);
+
 /// <summary>
 /// What the harness asks the host's embedder: a text of a kind (<c>query</c> or <c>document</c>), already phrased as the
 /// model's family words it, which the host embeds as it is; the kind says only whether a person waits for it.
@@ -429,6 +444,11 @@ public sealed record DoneReply(HarnessError? Error);
 [JsonSerializable(typeof(NativeFilesAnswer))]
 [JsonSerializable(typeof(EmbedMemoriesCall))]
 [JsonSerializable(typeof(EmbedMemoriesReply))]
+[JsonSerializable(typeof(PastCall))]
+[JsonSerializable(typeof(SetPastCall))]
+[JsonSerializable(typeof(PastReply))]
+[JsonSerializable(typeof(IndexPastCall))]
+[JsonSerializable(typeof(IndexPastReply))]
 [JsonSerializable(typeof(NativeEmbedRequest))]
 [JsonSerializable(typeof(NativeReadRequest))]
 [JsonSerializable(typeof(NativeReadAnswer))]

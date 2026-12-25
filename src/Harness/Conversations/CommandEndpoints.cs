@@ -88,7 +88,7 @@ internal static class CommandEndpoints
             {
                 var today = DateOnly.FromDateTime(DateTime.UtcNow);
                 var standing = (await memories.ListAsync(subject, plugin, http.RequestAborted))
-                    .Select(m => LocalHarness.MemoryEntryOf(m, today)).ToList();
+                    .Select(m => harness.MemoryEntryOf(m, today)).ToList();
                 var known = (await harness.ReadPersonAsync(plugin, subject, http.RequestAborted)).Value!;
                 return Ok(new CommandResult
                 {

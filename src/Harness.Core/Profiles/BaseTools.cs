@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Agent.Skills;
 using TheKrystalShip.Harness.Images;
+using TheKrystalShip.Harness.Past;
 using TheKrystalShip.Harness.Person;
 using TheKrystalShip.Harness.Permissions;
 using TheKrystalShip.Harness.Search;
@@ -63,8 +64,8 @@ public static class BaseTools
 /// <para>
 /// A description is terse on purpose, as the open harnesses describe theirs: the first sentence says what the tool
 /// does, then one fact to a line. Why a call failed is in its result, and a limit is stated only where it changes what
-/// the model writes. The tools are offered in a fixed order: the memory tools (<c>remember</c>, <c>forget</c>),
-/// <c>webfetch</c>, <c>web_search</c> when the harness has a usable search provider, <c>question</c>, the file tools (<c>read</c>,
+/// the model writes. The tools are offered in a fixed order: the memory tools (<c>remember</c>, <c>forget</c>,
+/// <c>recall</c>), <c>search_conversations</c> when the harness searches past conversations, <c>webfetch</c>, <c>web_search</c> when the harness has a usable search provider, <c>question</c>, the file tools (<c>read</c>,
 /// <c>write</c> and <c>edit</c> when the agent's files are writable, <c>grep</c>, <c>glob</c>), <c>shell</c> on a host that has one, <c>todowrite</c>,
 /// <c>monitor</c>, <c>subagent</c>, <c>write_knowledge</c> and <c>keep</c> when a skill of the agent lists them, <c>generate_image</c> and
 /// <c>view_image</c> when the harness draws pictures, then <c>tool_search</c> when the profile has deferred tools, then
@@ -89,6 +90,7 @@ public sealed class BaseToolCatalog
     private readonly LlmToolDefinition? _viewImage;
     private readonly LlmToolDefinition _toolSearch;
     private readonly LlmToolDefinition? _shell;
+    private readonly bool _past;
     private readonly PersonOptions _person;
     private readonly MemoryOptions _notes;
 
@@ -98,6 +100,7 @@ public sealed class BaseToolCatalog
     {
         _person = person.Value;
         _notes = memory.Value;
+        _past = harness.Value.PastConversations.Enabled;
         _shell = harness.Value.Shell.Offered ? ShellTool.DefinitionFor(harness.Value.Shell) : null;
         var web = search.Value;
         var fetchChars = harness.Value.FetchResultChars;
@@ -204,8 +207,12 @@ public sealed class BaseToolCatalog
         {
             RememberTools.Remember(_notes), RememberTools.Forget,
             // An agent without the person's memory searches its own knowledge alone.
-            profile.Memory == false ? RecallTool.KnowledgeDefinition : RecallTool.Definition, _webFetch,
+            profile.Memory == false ? RecallTool.KnowledgeDefinition : RecallTool.Definition,
         };
+        // It has no part in the memory: an agent without one has conversations too.
+        if (_past)
+            tools.Add(PastTurns.Definition(profile.Memory != false));
+        tools.Add(_webFetch);
         if (_webSearch is not null)
             tools.Add(_webSearch);
 

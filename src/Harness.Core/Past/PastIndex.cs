@@ -122,6 +122,8 @@ internal sealed class PastIndex : ITurnIndex
         if (StaysOut(connection, plugin, turn, Left(connection, plugin, named.Subject)))
         {
             KeepOut(connection, plugin, conversationId, recordId);
+            // What it was shown left while it ran, after what it had written so far was rewritten.
+            CutShown(connection, plugin, conversationId, [.. ShownIn(turn.Turn).Where(shown => IsOut(connection, plugin, shown))]);
             return;
         }
 
@@ -211,13 +213,100 @@ internal sealed class PastIndex : ITurnIndex
             KeepOut(connection, plugin, conversation, id);
         foreach (var id in leaving.Keys)
             Remove(connection, transaction, plugin, subject, id);
-        SqliteConversationStore.RewriteShown(
-            connection, plugin, prefix, BaseTools.SearchConversations, [.. leaving.Keys.Select(PastQuotes.Mark)],
-            text => PastQuotes.Without(text, leaving.Keys));
+        CutShown(connection, plugin, prefix, leaving.Keys);
 
         // The conversation's other turns may have stood under a title that says it.
         foreach (var conversation in leaving.Values.Distinct(StringComparer.Ordinal))
             ReadAgain(connection, transaction, plugin, conversation);
+    }
+
+    // Takes the excerpts of the turns out of what the conversations whose key begins with the prefix were shown.
+    private static void CutShown(SqliteConnection connection, string plugin, string prefix, IReadOnlyCollection<long> ids)
+    {
+        if (ids.Count > 0)
+            SqliteConversationStore.RewriteShown(
+                connection, plugin, prefix, [.. ids.Select(PastQuotes.Mark)], text => PastQuotes.Without(text, ids),
+                call => call.Name.Name != BaseTools.SearchConversations ? call : Without(call, ids));
+    }
+
+    // A result of the search without the excerpts of the turns, counting what is left.
+    private static RecordedToolCall Without(RecordedToolCall call, IReadOnlyCollection<long> ids)
+    {
+        var text = PastQuotes.Without(call.Summary, ids);
+        return text == call.Summary
+            ? call
+            : call with
+            {
+                Summary = text,
+                Read = call.Read is { } read ? PastQuotes.Without(read, ids) : null,
+                Outcome = PastTurns.Number(PastQuotes.TurnsIn(text).Count),
+            };
+    }
+
+    // ---- what is found ---------------------------------------------------------------------------
+
+    /// <summary>
+    /// The turns of <paramref name="ids"/> that may be found now, as the log holds them: the person's own with the agent, shown by a
+    /// conversation that is not deleted, and not kept out. What the index holds is already that; a turn that left it between a search
+    /// and its answer is left out here.
+    /// </summary>
+    public IReadOnlyList<SaidTurn> Standing(string plugin, string subject, IReadOnlyCollection<long> ids)
+    {
+        if (ids.Count == 0)
+            return [];
+        using var connection = Open();
+        return [.. SqliteConversationStore.TurnsNamed(connection, plugin, ids).Where(t => MayBeFound(connection, plugin, subject, t)).Select(SaidOf)];
+    }
+
+    /// <summary>
+    /// The turns of the conversation that holds <paramref name="id"/> that may be found, oldest first; none when that turn itself may not be.
+    /// </summary>
+    public IReadOnlyList<SaidTurn> Around(string plugin, string subject, long id)
+    {
+        using var connection = Open();
+        return SqliteConversationStore.TurnsNamed(connection, plugin, [id]) is [var turn] && MayBeFound(connection, plugin, subject, turn)
+            ? [.. SqliteConversationStore.TurnsShown(connection, plugin, turn.Turn.ConversationId)
+                .Where(t => IsOfPerson(t) && !IsOut(connection, plugin, t.Id)).Select(SaidOf)]
+            : [];
+    }
+
+    private static bool MayBeFound(SqliteConnection connection, string plugin, string subject, LoggedTurn turn) =>
+        turn.Turn.ConversationId is var conversation && conversation.StartsWith(ConversationKeys.PrefixOf(subject), StringComparison.Ordinal)
+        && IsOfPerson(turn) && !IsOut(connection, plugin, turn.Id)
+        && !SqliteConversationStore.IsDeleted(connection, plugin, conversation)
+        && !SqliteConversationStore.IsTakenBack(connection, plugin, conversation, turn.Id)
+        && !SqliteConversationStore.IsSubagentOf(connection, plugin, conversation);
+
+    private static SaidTurn SaidOf(LoggedTurn turn) =>
+        new(turn.Id, turn.Turn.ConversationId, turn.Turn.StartedAt, SaidIn(turn.Turn), turn.Turn.Final?.Trim() ?? "");
+
+    /// <summary>The past turns a turn was recorded with, as a surface shows them: their conversations as they stand now.</summary>
+    public IReadOnlyList<PastTurn> Shown(string plugin, string subject, IReadOnlyList<PastTurnRecord>? found)
+    {
+        if (found is not { Count: > 0 })
+            return [];
+        using var connection = Open();
+        var shown = new List<PastTurn>();
+        foreach (var past in found)
+        {
+            var held = SqliteConversationStore.TurnsNamed(connection, plugin, [past.RecordId]).SingleOrDefault();
+            var deleted = SqliteConversationStore.IsDeleted(connection, plugin, past.ConversationId);
+            // A turn that was kept out, or taken back, is named by its day alone.
+            var said = held is null || deleted || !MayBeFound(connection, plugin, subject, held)
+                ? null
+                : SaidIn(held.Turn) is { Length: > 0 } words ? words : held.Turn.Final?.Trim();
+            shown.Add(new PastTurn
+            {
+                ConversationId = ConversationKeys.IdOf(subject, past.ConversationId),
+                RecordId = past.RecordId,
+                Title = held is null ? "" : SqliteConversationStore.TitleIn(connection, plugin, past.ConversationId),
+                At = past.At,
+                Said = said is { Length: > 0 } ? ConversationTitle.Shorten(said) : null,
+                Deleted = deleted ? true : null,
+            });
+        }
+
+        return shown;
     }
 
     // ---- the switch and the reading of what is stored ----------------------------------------------
@@ -230,6 +319,10 @@ internal sealed class PastIndex : ITurnIndex
         using var connection = Open();
         return Searched(connection, plugin, subject);
     }
+
+    /// <summary>The tools a turn of the person's is offered: all of <paramref name="tools"/>, or without the search's for one who switched it off.</summary>
+    public IReadOnlyList<LlmToolDefinition> Of(string plugin, string subject, IReadOnlyList<LlmToolDefinition> tools) =>
+        !Enabled || IsOn(plugin, subject) ? tools : [.. tools.Where(t => t.Name != BaseTools.SearchConversations)];
 
     /// <summary>Switches the search of the person's past conversations with the agent. Off empties it; on has everything stored read again.</summary>
     public void Set(string plugin, string subject, bool on) => InTransaction((connection, transaction) =>
@@ -274,9 +367,9 @@ internal sealed class PastIndex : ITurnIndex
     }
 
     /// <summary>
-    /// The conversations whose stored turns are not read yet, the one something was last said in first; of one person under one agent, or of everyone.
+    /// The conversations whose stored turns are not read yet, with how many each holds, the one something was last said in first; of one person under one agent, or of everyone.
     /// </summary>
-    public IReadOnlyList<(string Plugin, string ConversationId)> Waiting(string? plugin = null, string? subject = null)
+    public IReadOnlyList<(string Plugin, string ConversationId, int Turns)> Waiting(string? plugin = null, string? subject = null)
     {
         if (!Enabled)
             return [];

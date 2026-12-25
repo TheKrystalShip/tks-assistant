@@ -138,7 +138,7 @@ public sealed class PromptComposerTests : IDisposable
         var composed = Composer().Compose(profile);
 
         composed.Tools.Select(t => t.Name).Should().Equal(
-            "remember", "forget", "recall", "webfetch", "question", "read", "grep", "glob", "todowrite", "monitor", "subagent", "tool_search", "skill", "zeta", "alpha", "hidden");
+            "remember", "forget", "recall", "search_conversations", "webfetch", "question", "read", "grep", "glob", "todowrite", "monitor", "subagent", "tool_search", "skill", "zeta", "alpha", "hidden");
     }
 
     // A deferred tool whose declaration is 300 characters: 100 tokens at the default ratio.
@@ -198,7 +198,7 @@ public sealed class PromptComposerTests : IDisposable
         var composed = Composer().Compose(Profile());
 
         composed.Tools.Select(t => t.Name).Should().Equal(
-            "remember", "forget", "recall", "webfetch", "question", "read", "grep", "glob", "todowrite", "monitor", "subagent", "get_status", "stop_server");
+            "remember", "forget", "recall", "search_conversations", "webfetch", "question", "read", "grep", "glob", "todowrite", "monitor", "subagent", "get_status", "stop_server");
         composed.SystemPrompt.Should().NotContain("available_skills");
     }
 

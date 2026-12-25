@@ -103,6 +103,8 @@ public static class HarnessCoreServices
         // The turns of the past conversations stand in the same engine; the conversation and the memory stores keep them in step.
         services.AddSingleton<Past.PastIndex>();
         services.AddSingleton<ITurnIndex>(sp => sp.GetRequiredService<Past.PastIndex>());
+        services.AddSingleton<Past.PastSearch>();
+        services.AddSingleton<Past.PastRunner>();
         services.AddSingleton<MemoryIndex>();
         services.AddSingleton<IMemoryFinder>(sp => sp.GetRequiredService<MemorySearch>());
         // The move of a database the harness searched itself runs once, before the memory is first searched.
@@ -208,7 +210,9 @@ public static class HarnessCoreServices
             sp.GetRequiredService<Shell.ShellBook>(),
             sp.GetRequiredService<Holdings.HoldingsStore>(),
             sp.GetService<Holdings.IHoldingRules>(),
-            sp.GetRequiredService<ImageService>()));
+            sp.GetRequiredService<ImageService>(),
+            sp.GetRequiredService<Past.PastIndex>(),
+            sp.GetRequiredService<Past.PastRunner>()));
         services.AddSingleton<Voice.VoiceSessions>();
         services.AddSingleton(sp => new Voice.VoiceDesk(
             sp.GetRequiredService<LocalHarness>(), sp.GetRequiredService<TurnManager>(), sp.GetRequiredService<ProfileRegistry>(),

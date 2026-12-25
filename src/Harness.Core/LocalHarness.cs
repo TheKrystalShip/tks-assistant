@@ -38,7 +38,7 @@ public sealed record TurnStart(string TurnId, InputHeldFrame? Held);
 /// conversation. Every transport goes through here: the HTTP routes, and a host that embeds the core.
 /// Answers are the contract's types; a refusal is a <see cref="HarnessError"/> with the protocol's code.
 /// </summary>
-public sealed class LocalHarness
+public sealed partial class LocalHarness
 {
     /// <summary>The longest feedback a person may write with an answer to an ask.</summary>
     public const int MaxReplyMessage = 4000;
@@ -86,8 +86,10 @@ public sealed class LocalHarness
         IOptions<HarnessOptions> options, IOptions<LlmBackendOptions> backend, SubagentBook subagents, NoticeBook notices, ILogger<LocalHarness> logger,
         ContextBreakdowns breakdowns, ConversationWarmer conversationWarmer, MemoryReading reading, MemoryProposals proposals,
         Models.ModelJobCatalog models, Knowledge.KnowledgeRunner knowledgeRunner, IAgentTools? agents = null, Shell.ShellBook? shell = null,
-        Holdings.HoldingsStore? holdings = null, Holdings.IHoldingRules? holdingRules = null, ImageService? drawings = null)
+        Holdings.HoldingsStore? holdings = null, Holdings.IHoldingRules? holdingRules = null, ImageService? drawings = null,
+        Past.PastIndex? pastIndex = null, Past.PastRunner? pastRunner = null)
     {
+        (_pastIndex, _pastRunner) = (pastIndex, pastRunner);
         _shell = shell;
         _holdings = holdings;
         _holdingRules = holdingRules ?? new Holdings.NoHoldingRules();
@@ -598,7 +600,7 @@ public sealed class LocalHarness
         // The person reading the conversation is the person opening it: what the harness owed them there they have seen.
         _notices.Opened(plugin, subject, id);
         var rules = await _conversations.ListRuleChangesAsync(plugin, key, cancellationToken);
-        var told = entries.Select(e => ConversationShapes.EntryOf(e, now, subject))
+        var told = entries.Select(e => ConversationShapes.EntryOf(e, now, subject, past => _pastIndex?.Shown(plugin, subject, past) ?? []))
             .Concat(rules.Select(r => new HistoryEntry
             {
                 Kind = HistoryEntryKinds.Rule,
@@ -1470,7 +1472,7 @@ public sealed class LocalHarness
         string? plugin, int pictures, Func<bool>? mayDescribe, CancellationToken cancellationToken) =>
         _knowledgeRunner.RunAsync(plugin, pictures > 0, pictures, mayDescribe, cancellationToken);
 
-    internal static MemoryEntry MemoryEntryOf(Llm.Models.MemoryRecord memory, DateOnly today) => new()
+    internal MemoryEntry MemoryEntryOf(Llm.Models.MemoryRecord memory, DateOnly today) => new()
     {
         Key = memory.Key,
         Summary = memory.Summary,
@@ -1491,6 +1493,7 @@ public sealed class LocalHarness
         Plugin = memory.Plugin,
         From = ConversationShapes.SourceOf(memory.Source),
         Conversation = memory.Origin is { } origin ? ConversationKeys.Split(origin)?.ConversationId : null,
+        PastMayHold = PastMayHold(memory) ? true : null,
     };
 
     // ---- what the assistant knows of the person -----------------------------------------------

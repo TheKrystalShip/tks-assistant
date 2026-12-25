@@ -84,11 +84,8 @@ public class PastIndexTests
         (await fx.Client().DeleteAsync(HarnessRoutes.Memory(Una, key))).StatusCode.Should().Be(HttpStatusCode.NoContent);
 
     // Reads everything that waits into the index, as the background run does.
-    private static void ReadAll(HarnessFixture fx)
-    {
-        foreach (var (plugin, conversation) in IndexOf(fx).Waiting())
-            IndexOf(fx).ReadStored(plugin, conversation);
-    }
+    private static void ReadAll(HarnessFixture fx) =>
+        fx.Services.GetRequiredService<PastRunner>().Read(null, null, int.MaxValue, null, CancellationToken.None);
 
     // The switch off and on, and everything stored read again: what was kept out has to stay out.
     private static void Again(HarnessFixture fx)

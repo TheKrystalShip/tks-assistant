@@ -2352,6 +2352,104 @@
         }
       }
     },
+    "/people/{subject}/past-conversations": {
+      "get": {
+        "tags": [
+          "memory"
+        ],
+        "operationId": "pastConversations",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PastConversations"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "memory"
+        ],
+        "operationId": "switchPastConversations",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PastConversationsWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PastConversations"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/people/{subject}/holdings": {
       "get": {
         "tags": [
@@ -10006,6 +10104,47 @@
         },
         "description": "The answer of \u0060GET /people/{subject}/notices\u0060: the person\u0027s notices that are due, oldest first."
       },
+      "PastConversations": {
+        "type": "object",
+        "properties": {
+          "on": {
+            "type": "boolean",
+            "description": "Whether the agent searches them. It does until the person switches it off, which empties the search."
+          },
+          "conversations": {
+            "type": "integer",
+            "description": "How many conversations the search holds something of; 0 while it is off.",
+            "format": "int32"
+          },
+          "since": {
+            "type": "string",
+            "description": "When the oldest turn the search holds was; absent when it holds none.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "reading": {
+            "type": "object",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PastReading"
+              }
+            ],
+            "nullable": true
+          }
+        },
+        "description": "Whether the agent searches its past conversations with the person, and how far it has read them: the answer of \u0060GET\u0060 and \u0060PUT /people/{subject}/past-conversations\u0060."
+      },
+      "PastConversationsWrite": {
+        "type": "object",
+        "properties": {
+          "on": {
+            "type": "boolean",
+            "description": "Required: true searches the person\u0027s past conversations, reading what is stored; false empties the search.",
+            "nullable": true
+          }
+        },
+        "description": "The body of \u0060PUT /people/{subject}/past-conversations\u0060."
+      },
       "PastFoundFrame": {
         "type": "object",
         "properties": {
@@ -10060,6 +10199,22 @@
           }
         },
         "description": "\u0060past.found\u0060: the turns of past conversations the harness put beside the person\u0027s message for the model to answer from. Sent once, before the answer, on a turn whose message any of them answers; a surface shows it as a step of the turn (\u0022Looked through past conversations\u0022), and the history keeps it (IReadOnlyList\u0026lt;PastTurn\u0026gt; HistoryTurn.PastFound). The turns the answer drew on, which a surface shows as cards, come with the turn\u0027s end (IReadOnlyList\u0026lt;PastTurn\u0026gt; TurnFinalFrame.Past)."
+      },
+      "PastReading": {
+        "type": "object",
+        "properties": {
+          "read": {
+            "type": "integer",
+            "description": "The conversations it has read.",
+            "format": "int32"
+          },
+          "of": {
+            "type": "integer",
+            "description": "The conversations there are to read, the ones it has read among them.",
+            "format": "int32"
+          }
+        },
+        "description": "How many of a person\u0027s conversations the harness has read into the search."
       },
       "PastTurn": {
         "type": "object",

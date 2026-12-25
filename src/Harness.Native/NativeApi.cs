@@ -241,6 +241,8 @@ internal static class NativeCalls
             ["Harness:VoiceGone"] = "00:00:00",
             // A reading is done on the device's own battery, once.
             ["Harness:MemorySecondReadings"] = "0",
+            // The phone's one engine has no slot for a reading of past conversations: the model's tool searches them.
+            ["Harness:PastConversations:Reading"] = "false",
         };
         foreach (var (key, value) in open.Settings ?? [])
             settings[key] = value;
@@ -541,6 +543,24 @@ internal static class NativeCalls
                 return Reply(
                     new EmbedMemoriesReply(answer.Value?.Embedded ?? 0, answer.Value?.Waiting ?? 0, answer.Refusal),
                     NativeJsonContext.Default.EmbedMemoriesReply);
+            }
+            case "past.read":
+            {
+                var call = Read(json, NativeJsonContext.Default.PastCall);
+                var answer = harness.PastConversations(call.Plugin, call.Subject);
+                return Reply(new PastReply(answer.Value, answer.Refusal), NativeJsonContext.Default.PastReply);
+            }
+            case "past.set":
+            {
+                var call = Read(json, NativeJsonContext.Default.SetPastCall);
+                var answer = harness.SetPastConversations(call.Plugin, call.Subject, call.On);
+                return Reply(new PastReply(answer.Value, answer.Refusal), NativeJsonContext.Default.PastReply);
+            }
+            case "past.index":
+            {
+                var call = Read(json, NativeJsonContext.Default.IndexPastCall);
+                var answer = await harness.IndexPastConversationsAsync(call.Plugin, call.Subject, call.Limit, none);
+                return Reply(new IndexPastReply(answer.Value.Indexed, answer.Value.Waiting, answer.Refusal), NativeJsonContext.Default.IndexPastReply);
             }
             case "memories.proposal":
             {

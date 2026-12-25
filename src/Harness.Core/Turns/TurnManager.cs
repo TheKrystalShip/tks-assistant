@@ -14,6 +14,7 @@ using TheKrystalShip.Harness.Fetch;
 using TheKrystalShip.Harness.Images;
 using TheKrystalShip.Harness.Knowledge;
 using TheKrystalShip.Harness.Notices;
+using TheKrystalShip.Harness.Past;
 using TheKrystalShip.Harness.Permissions;
 using TheKrystalShip.Harness.Events;
 using TheKrystalShip.Harness.Subagents;
@@ -26,6 +27,7 @@ using TheKrystalShip.Harness.Tools;
 using TheKrystalShip.Llm.Agent;
 using TheKrystalShip.Llm.Backends;
 using TheKrystalShip.Llm.Conversation;
+using TheKrystalShip.Llm.Files;
 using TheKrystalShip.Llm.Hooks;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
@@ -106,6 +108,7 @@ internal sealed class TurnManager : IDisposable
     private readonly MemoryReview? _review;
     private readonly Hooks.HookBook? _hooks;
     private readonly IBackendPresence _presence;
+    private readonly PastSearch? _past;
 
     private readonly Lock _admit = new();
     private readonly ConcurrentDictionary<string, HarnessTurn> _byId = new(StringComparer.Ordinal);
@@ -150,8 +153,10 @@ internal sealed class TurnManager : IDisposable
         Hooks.HookBook? hooks = null,
         IBackendPresence? presence = null,
         PageBook? pages = null,
-        MemoryReading? reading = null)
+        MemoryReading? reading = null,
+        PastSearch? past = null)
     {
+        _past = past;
         _pages = pages;
         _reading = reading;
         _presence = presence ?? AlwaysPresent.Instance;
@@ -1315,6 +1320,18 @@ internal sealed class TurnManager : IDisposable
         // The entries put beside the message, for the person to see what the answer drew on.
         if (composed.MemoryUses.Count > 0)
             turn.Publish(new MemoryUsedFrame { Entries = [.. composed.MemoryUses.Select(ConversationShapes.MemoryUseOf)] });
+        // What was said in other conversations that answers the message; a turn nobody asked anything in, or that goes on, searches for nothing.
+        var past = _past is null
+            ? null
+            : await _past.BeginAsync(
+                new PastScope(turn.Plugin, request.Person.Subject, PastQuotes.NameOf(request.Person.DisplayName), conversation, registered.Family, zone),
+                turn.Source is null && resumed is null && continued is null ? request.Prompt : null, replayed, resumed?.Entry.Turn, token);
+        if (past?.Section is { } quoted)
+        {
+            reminder = reminder.Replace("</system-reminder>", Enclosed.In("system-reminder", quoted) + "\n</system-reminder>", StringComparison.Ordinal);
+            turn.Publish(new PastFoundFrame { Turns = past.Shown(past.Found) });
+        }
+
         // A branch is told what happened in the conversation it was made from after its cut, and a conversation taken back to an
         // earlier message what happened after that cut; a branch that was taken back is told both, each under its own lead.
         List<DecisionsSince.Cut> cuts = [];
@@ -1361,6 +1378,9 @@ internal sealed class TurnManager : IDisposable
             reminder = reminder.Replace("</system-reminder>", work + "\n</system-reminder>", StringComparison.Ordinal);
         // The prefix on the window the model has now: its deferred tools are declared, or bridged past the window's share.
         var prompt = await registered.Prompts.CurrentAsync(token);
+        // The search of past conversations is each person's to switch off, and is then not in their tools.
+        if (past is { Offered: false })
+            prompt = prompt with { Tools = [.. prompt.Tools.Where(t => t.Name != BaseTools.SearchConversations)] };
         var deferred = new DeferredTools(
             registered.Profile, DeferredTools.DescribedIn(replayed, registered.Profile), bridged: prompt.Bridged.Count > 0);
 
@@ -1406,7 +1426,8 @@ internal sealed class TurnManager : IDisposable
                     cancel => FileSpace.AttachedAsync(turn.Plugin, conversation, resumed?.Attachments ?? turn.Attachments, _store, _attachments, cancel),
                     async (key, cancel) => _reading is null ? null
                         : (await _reading.ReadAsync(turn.Plugin, request.Person.Subject, key, MemoryReading.Family, cancel)).Value)
-                : null);
+                : null,
+            past);
         // A tool that asked the person last turn gets the answers this turn carries, before the model is
         // asked anything; a message without them leaves the question lapsed, and the model is told.
         ToolResume? resume = null;
@@ -1437,7 +1458,8 @@ internal sealed class TurnManager : IDisposable
             new WebAsks(
                 _store, turn.Plugin, conversation,
                 turn.Source is null ? AnswerText.Of(request.Prompt, request.Answers) : null, attached.Count > 0,
-                turn.Source is { Kind: not InputSources.Subagent }, registered.Profile.Mount?.Path),
+                turn.Source is { Kind: not InputSources.Subagent }, registered.Profile.Mount?.Path,
+                past: past is { Found.Count: > 0 }),
             Monitors,
             new Monitors.MonitorScope(turn.Plugin, request.Person.Subject, request.Person.DisplayName, request.ConversationId, registered.Profile, zone)
             {
@@ -1545,6 +1567,8 @@ internal sealed class TurnManager : IDisposable
             PromptFamily = registered.Family,
             Reminder = reminder,
             MemoryUses = composed.MemoryUses,
+            PastFound = past?.Found,
+            PastDrawnOn = past is null ? null : past.DrawnOn,
             Dispatcher = dispatcher,
             Files = plugin,
             OpeningCalls = opening,
@@ -1587,8 +1611,11 @@ internal sealed class TurnManager : IDisposable
                 stoppedBy.Hook = _hooks?.Broke(turn.Plugin, fault) is { } broken ? broken with { Reason = null } : null;
                 stoppedBy.Message = HookText.BrokenFor(fault with { Title = stoppedBy.Hook?.Title ?? fault.Title });
             }
-            else if (frame is TurnFinalFrame)
+            else if (frame is TurnFinalFrame answered)
             {
+                // The conversations the reply drew on, as the turn was recorded with them.
+                if (past is not null && answered.Text.Length > 0)
+                    answered.Past = past.Shown(past.DrawnOn(answered.Text));
                 (turn.Limit, turn.StepsTaken) = (agentEvent.Limit, agentEvent.Steps);
                 _hooks?.Worked(turn.Plugin);
             }

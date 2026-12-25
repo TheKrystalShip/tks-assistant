@@ -76,7 +76,7 @@ internal static partial class PastQuotes
 
     /// <summary>What the person is called in an excerpt: their name on one line, or a word for them.</summary>
     public static string NameOf(string? displayName) =>
-        string.IsNullOrWhiteSpace(displayName) ? "They" : Enclosed.In("quoted", displayName.ReplaceLineEndings(" ").Trim());
+        string.IsNullOrWhiteSpace(displayName) ? "The person" : Enclosed.In("quoted", displayName.ReplaceLineEndings(" ").Trim());
 
     // What was said, with no empty line and no line that opens an excerpt or closes the quotation.
     private static string Lines(string said) =>

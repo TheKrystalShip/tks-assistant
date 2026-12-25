@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Past;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Llm.Conversation;
 using TheKrystalShip.Llm.Files;
@@ -17,7 +18,7 @@ namespace TheKrystalShip.Harness.Person;
 /// <remarks>
 /// <list type="bullet">
 /// <item>Once the conversation read a photo or a document from the agent's mount: every search and every address, whatever the rules say.</item>
-/// <item>Once it read an entry of the memory whole: every search and every address.</item>
+/// <item>Once it read an entry of the memory whole, or anything said in a past conversation: every search and every address.</item>
 /// <item>Once the person gave it a file: every search, and an address nobody but the model wrote.</item>
 /// <item>Once it read anything from outside (a page, results, what an agent's tool answered, what woke it): an address nobody but the
 /// model wrote. One that stands word for word in what the person wrote or in what was read holds nothing of the person's, and is
@@ -40,9 +41,11 @@ namespace TheKrystalShip.Harness.Person;
 /// <param name="words">What the person wrote to begin the running turn; null for a turn they did not begin.</param>
 /// <param name="given">Whether the running turn's message carries a file.</param>
 /// <param name="woken">Whether the running turn was begun by text from outside: a monitor, work, a sub-agent's report.</param>
+/// <param name="past">Whether something said in a past conversation stands beside the running turn's message.</param>
 /// <param name="mount">Where the agent's files stand, the person's own photos and documents; null without one.</param>
 internal sealed partial class WebAsks(
-    IConversationStore store, string plugin, string conversation, string? words, bool given, bool woken, string? mount = null)
+    IConversationStore store, string plugin, string conversation, string? words, bool given, bool woken, string? mount = null,
+    bool past = false)
 {
     private readonly Lock _gate = new();
     private readonly List<Read> _noted = [];
@@ -68,6 +71,7 @@ internal sealed partial class WebAsks(
         {
             { OwnFiles: true } => "This conversation has read your photos or documents, so what it sends to the web is shown to you first.",
             { Memory: true } => "This conversation has read from your memory, so what it sends to the web is shown to you first.",
+            { Past: true } => "This conversation has read your past conversations, so what it sends to the web is shown to you first.",
             { Given: true } when address is null || !holds.Written(address) =>
                 "You gave this conversation a file, so what it sends to the web is shown to you first.",
             { Outside: true } when address is not null && !holds.Written(address) =>
@@ -100,14 +104,14 @@ internal sealed partial class WebAsks(
             noted = [.. _noted];
         held.Add(
             await store.GetHistoryAsync(plugin, conversation, cancellationToken), isChild: parent is not null,
-            new Now(parent is null ? words : null, given, woken, noted));
+            new Now(parent is null ? words : null, given, woken, past, noted));
         return held;
     }
 
     private readonly record struct Read(string Tool, JsonElement Arguments, string Text, bool IsError, string? Outcome);
 
     // The running turn, as far as it has come.
-    private sealed record Now(string? Words, bool Given, bool Woken, IReadOnlyList<Read> Calls);
+    private sealed record Now(string? Words, bool Given, bool Woken, bool Past, IReadOnlyList<Read> Calls);
 
     /// <summary>What the conversations of one task hold.</summary>
     private sealed class Held(string? mount)
@@ -117,6 +121,7 @@ internal sealed partial class WebAsks(
 
         public bool OwnFiles { get; private set; }
         public bool Memory { get; private set; }
+        public bool Past { get; private set; }
         public bool Given { get; private set; }
         public bool Outside { get; private set; }
 
@@ -127,6 +132,7 @@ internal sealed partial class WebAsks(
             foreach (var turn in history.Select(e => e.Turn).OfType<ConversationTurnRecord>())
             {
                 Given |= turn.Attachments is { Count: > 0 };
+                Past |= turn.PastFound is { Count: > 0 };
                 Outside |= turn.Source is not null && turn.Source.Kind != InputSources.Subagent;
                 // A sub-agent's messages are its parent's, the model's own words, but for the ones the person sends it, which are not told apart.
                 if (!isChild && turn.Source is null)
@@ -142,6 +148,7 @@ internal sealed partial class WebAsks(
             if (now is null)
                 return;
             Given |= now.Given;
+            Past |= now.Past;
             Outside |= now.Woken;
             if (now.Words is { Length: > 0 })
                 texts.Add((false, now.Words));
@@ -169,6 +176,8 @@ internal sealed partial class WebAsks(
         {
             if (call.Tool == BaseTools.Recall && !call.IsError && RecallTool.ReadWhole(call.Text))
                 Memory = true;
+            if (call.Tool == BaseTools.SearchConversations && !call.IsError && PastQuotes.TurnsIn(call.Text).Count > 0)
+                Past = true;
             if (ReadOwn(call))
                 OwnFiles = true;
 

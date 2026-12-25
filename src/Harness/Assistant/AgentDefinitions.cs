@@ -112,8 +112,9 @@ internal sealed class AgentDefinitions(
             {
                 ProfileHash = registry.Current(agent)?.Hash ?? info.ProfileHash,
                 Memory = registry.Current(agent)?.Profile.Memory == false ? false : null,
+                PastConversations = harness.SearchesPastConversations ? null : false,
             }
-            : new AgentInfo { Id = agent, Name = configured.Name };
+            : new AgentInfo { Id = agent, Name = configured.Name, PastConversations = harness.SearchesPastConversations ? null : false };
 
     private async Task<(PluginProfile Profile, TimeSpan Ttl)> DefineAsync(string agent, AgentOptions configured, CancellationToken cancellationToken)
     {

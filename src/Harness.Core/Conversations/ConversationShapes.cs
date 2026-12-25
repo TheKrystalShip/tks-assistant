@@ -45,7 +45,9 @@ internal static class ConversationShapes
         ThroughRecordId = origin.ThroughRecordId,
     };
 
-    internal static HistoryEntry EntryOf(ConversationEntry entry, DateTimeOffset now, string subject) =>
+    /// <param name="past">Answers the past turns a turn was recorded with as their conversations stand now; null shows none.</param>
+    internal static HistoryEntry EntryOf(
+        ConversationEntry entry, DateTimeOffset now, string subject, Func<IReadOnlyList<PastTurnRecord>?, IReadOnlyList<PastTurn>>? past = null) =>
         entry.Kind == ConversationEntryKind.Checkpoint
             ? new HistoryEntry
             {
@@ -62,7 +64,7 @@ internal static class ConversationShapes
                 StartedAt = entry.Turn!.StartedAt,
                 // A turn that has not ended has no record to rate or branch from.
                 RecordId = entry.Turn.Outcome == TurnOutcome.Unfinished ? 0 : entry.Id,
-                Turn = TurnOf(entry.Turn, now),
+                Turn = TurnOf(entry.Turn, now) with { PastFound = past?.Invoke(entry.Turn.PastFound) ?? [], Past = past?.Invoke(entry.Turn.Past) ?? [] },
                 Edited = entry.Edited ? true : null,
                 Feedback = entry.Feedback is { } f
                     ? new HistoryFeedback { Rating = f.Rating.ToString().ToLowerInvariant(), Note = f.Note, At = f.At }
