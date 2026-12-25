@@ -11,7 +11,7 @@ conversation or from anybody's memory.
 ## Labels
 
 A turn answers a question when somebody shown that turn alone, with its date, could answer it. Several turns may each answer. `old` names turns that hold a value that has changed since.
-`said` is the right answer, for a reader.
+`said` is the right answer, for a reader, and `holds` is a pattern a reply with the right answer matches.
 
 | Kind | The question |
 |---|---|
