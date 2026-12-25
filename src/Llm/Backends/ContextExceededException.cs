@@ -11,6 +11,12 @@ public sealed class ContextExceededException : Exception
     /// <summary>What a buffered call reports, and what a person is told when the retry also fails.</summary>
     public const string UserMessage = "The conversation no longer fits the model's context window.";
 
+    /// <summary>What a person is told when their message alone is more than the window holds: a new conversation would not help.</summary>
+    public const string MessageTooLong = "That message is too long for me to read. Send it in shorter parts.";
+
+    /// <summary>Whether <paramref name="error"/> says that a turn ended because its request did not fit the window.</summary>
+    public static bool Ended(string? error) => error is UserMessage or MessageTooLong;
+
     public ContextExceededException(int? promptTokens = null, int? contextWindow = null)
         : base(UserMessage)
     {

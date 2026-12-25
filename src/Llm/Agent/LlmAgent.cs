@@ -339,6 +339,10 @@ public class LlmAgent : ILlmAgent
 
                 if (error is not null)
                 {
+                    // Everything that can give way has: where the message itself is most of what is left, it is what does not fit.
+                    if (step.Overflow is not null && trajectory.Count == 0
+                        && turn.UserPrompt.Length * 2L > TokenCalibration.Characters(working, tools))
+                        error = ContextExceededException.MessageTooLong;
                     await PersistTurnAsync(turn, log, startedAt, trajectory, iterationsRun, TurnOutcome.Error, null, null, error, thinking.ToString());
                     recorded = true;
                     yield return AgentEvent.Error(error);
