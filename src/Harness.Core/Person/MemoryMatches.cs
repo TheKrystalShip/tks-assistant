@@ -35,9 +35,6 @@ namespace TheKrystalShip.Harness.Person;
 /// </remarks>
 public sealed class MemoryMatches(IMemoryStore memories, MemorySearch search, EmbeddingEngine engine, AgentKnowledge knowledge)
 {
-    /// <summary>The longest excerpt shown of a match, in characters.</summary>
-    private const int ExcerptChars = 240;
-
     /// <summary>
     /// The most content words a follow-up holds. Measured on tks-embedding's set of follow-ups (<c>tools/floors/follow-ups.json</c>): a
     /// third answers one more of its 63 and has more than twice as many messages about something else read the last subject again.
@@ -190,10 +187,8 @@ public sealed class MemoryMatches(IMemoryStore memories, MemorySearch search, Em
         foreach (var match in shown)
         {
             text.Append("- ").Append(RecallTool.KeyMark(match.Memory.Key)).Append(RecallTool.Heading(match.Memory, zone, today)).Append('\n');
-            // A private entry is matched by its title alone, and an excerpt that is the title again says nothing.
-            var excerpt = RecallTool.Flat(match.Excerpt);
-            if (!match.Memory.Private && excerpt.Length > 0 && excerpt != RecallTool.Flat(match.Memory.Summary))
-                text.Append("  ").Append(match != followed && excerpt.Length > ExcerptChars ? excerpt[..ExcerptChars] + "…" : excerpt).Append('\n');
+            if (RecallTool.Excerpt(match, cut: match != followed) is { } excerpt)
+                text.Append("  ").Append(excerpt).Append('\n');
         }
 
         var used = shown.Select(m => new MemoryUseRecord(
