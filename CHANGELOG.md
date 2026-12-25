@@ -3,6 +3,14 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 20.1.0, Harness.Native 15.2.0, Llm 40.0.0: a conversation makes room once for many steps
+
+- **A long turn is cleared once for many steps:** a request over its budget is cleared down to `ClearToFraction` of it (60 percent). What was cleared stays out of later requests in the same words, over turns and restarts, until the next summary. `read` still opens it.
+- **A summary is told by kind what to keep:** names, numbers, decisions with their reasons, corrections, actions and what is open.
+- **A summary that fails is tried once more on a shorter input,** and a turn that nothing can make fit is logged.
+- **Breaking, Llm:** `IConversationStore` gains `AppendClearedAsync`. An older harness cannot open a conversation that holds a `cleared` entry; `DELETE FROM conversation_entries WHERE kind = 'cleared'` opens it again and loses nothing of the record.
+- `tools/summary-check` measures what a summary forgets and what making room costs.
+
 ## TheKrystalShip.Harness 20.0.5, Harness.Native 15.1.3, Llm 39.0.0: a forgotten entry leaves what stood beside earlier messages
 
 - **A forgotten entry, or one made private, is no longer read from beside earlier messages** of a conversation. It left the memory and the results of `recall`, and the model went on reading it on every later turn where the harness had put it beside a message. This holds for the message that asks for it to be forgotten too, once its turn ends.

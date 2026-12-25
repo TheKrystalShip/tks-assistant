@@ -363,6 +363,7 @@ public sealed class ConversationCompactor : IConversationCompactor
         - numbers: prices, sizes, times, dates, codes and limits, with what each is for
         - decisions with their reasons, and what was turned down and why
         - corrections: only the value that holds in the end
+        - actions: which were asked for, allowed, refused, done or undone
         - what is still open, and who is to do, ask or decide it
 
         Use these headings, each followed by bullets of one line. Several facts may share a line:
