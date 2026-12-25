@@ -29,6 +29,12 @@ public sealed record AgentInfo
     /// when the agent has the memory.
     /// </summary>
     public bool? Memory { get; set; }
+
+    /// <summary>
+    /// False when the harness searches no past conversations, so a surface offers no switch for it; absent when it does. An
+    /// agent without the memory that has this one still has a memory page, with the switch alone.
+    /// </summary>
+    public bool? PastConversations { get; set; }
 }
 
 /// <summary>The answer to <c>GET /agents</c>.</summary>

@@ -232,6 +232,18 @@ public sealed record HistoryTurn
     /// </summary>
     public IReadOnlyList<MemoryUse> Memories { get; set; } = [];
 
+    /// <summary>
+    /// The turns of past conversations the harness put beside <see cref="Prompt"/>, as the turn's <c>past.found</c> frame
+    /// carried them, each as its conversation stands now. Empty when it put none.
+    /// </summary>
+    public IReadOnlyList<PastTurn> PastFound { get; set; } = [];
+
+    /// <summary>
+    /// The turns of past conversations the reply drew on, as <c>turn.final</c> carried them, each as its
+    /// conversation stands now: a deleted one says so. Empty when it drew on none.
+    /// </summary>
+    public IReadOnlyList<PastTurn> Past { get; set; } = [];
+
     /// <summary>The producing call's token accounting; absent when the backend reported none.</summary>
     public TurnUsage? Usage { get; set; }
 
@@ -502,6 +514,12 @@ public sealed record MemoryEntry
     /// The conversation it was saved or kept from, by the id the surface opens it with; absent on one written by hand.
     /// </summary>
     public string? Conversation { get; set; }
+
+    /// <summary>
+    /// True when the harness does not know every turn the entry came from, so that a past conversation may still hold what it
+    /// says after it is forgotten: a surface says so before the person confirms. Absent otherwise.
+    /// </summary>
+    public bool? PastMayHold { get; set; }
 
     /// <summary>
     /// Whether the entry's text and files are sealed by the device that wrote it. A private entry's <see cref="Body"/> is
