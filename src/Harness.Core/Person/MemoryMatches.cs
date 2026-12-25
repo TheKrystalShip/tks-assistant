@@ -282,12 +282,12 @@ public sealed class MemoryMatches(IMemoryStore memories, MemorySearch search, Em
         return words;
     }
 
-    // Every run of letters and digits, folded.
+    // Every run of letters and digits, folded first: an accent that arrives as a mark of its own would end the word.
     private static List<string> Words(string? message)
     {
         var words = new List<string>();
         var word = new StringBuilder();
-        foreach (var c in (message ?? string.Empty) + " ")
+        foreach (var c in Fold(message ?? string.Empty) + " ")
         {
             if (char.IsLetterOrDigit(c))
             {
@@ -297,7 +297,7 @@ public sealed class MemoryMatches(IMemoryStore memories, MemorySearch search, Em
 
             if (word.Length > 0)
             {
-                words.Add(Fold(word.ToString()));
+                words.Add(word.ToString());
                 word.Clear();
             }
         }
