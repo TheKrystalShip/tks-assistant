@@ -792,9 +792,10 @@ public sealed record TurnPreparingFrame : HarnessFrame
 }
 
 /// <summary>
-/// <c>input.held</c> — the only frame of <c>POST /turns</c> for a message sent while a turn runs on its conversation: the
-/// conversation's inbox holds it. A steer is delivered into <see cref="TurnId"/>, which a surface follows to see it
-/// answered; a queued input waits for that turn to end and has a turn of its own, told on the person's event stream.
+/// <c>input.held</c> — the only frame of <c>POST /turns</c> for a message sent while a turn runs on its conversation, or
+/// while reports of its sub-agents wait to be told, whose turn the message starts and then waits for: the conversation's
+/// inbox holds it. A steer is delivered into <see cref="TurnId"/>, which a surface follows to see it answered; a queued
+/// input waits for that turn to end and has a turn of its own, told on the person's event stream.
 /// </summary>
 public sealed record InputHeldFrame : HarnessFrame
 {
@@ -808,7 +809,7 @@ public sealed record InputHeldFrame : HarnessFrame
 
     public string ConversationId { get; set; } = "";
 
-    /// <summary>The turn running on the conversation.</summary>
+    /// <summary>The turn running on the conversation: the one that was there, or the one that tells the reports that waited.</summary>
     public string TurnId { get; set; } = "";
 }
 

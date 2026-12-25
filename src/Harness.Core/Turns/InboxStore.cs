@@ -247,9 +247,7 @@ internal sealed class InboxStore
                 Attachments = reader.GetInt32(10),
                 Request = reader.GetString(11),
                 CreatedAt = DateTimeOffset.Parse(reader.GetString(12), System.Globalization.CultureInfo.InvariantCulture),
-                Source = reader.IsDBNull(13)
-                    ? null
-                    : JsonSerializer.Deserialize(reader.GetString(13), Agent.Contracts.AgentContractsJsonContext.Default.InputSource),
+                Source = reader.IsDBNull(13) ? null : Conversations.SourceShapes.Of(reader.GetString(13), reader.GetString(7)),
             });
         return rows;
     }

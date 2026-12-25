@@ -250,16 +250,23 @@ internal sealed class SubagentBook
         if (report is null || inputWaits == true)
             return info with { State = SubagentStates.Working, FollowUp = report is null ? null : true };
 
-        return report.State switch
+        info = info with { State = StateOf(report.State) };
+        return info.State switch
         {
-            SubagentReportStates.Completed => info with { State = SubagentStates.Reported, ReportedAt = report.At },
-            SubagentReportStates.Stopped => info with
-            {
-                State = SubagentStates.Stopped, StoppedAt = report.At, ParentTold = report.ParentTold ? true : null,
-            },
-            _ => info with { State = SubagentStates.Failed, Reason = report.Reason, ReportedAt = report.ParentTold ? report.At : null },
+            SubagentStates.Reported or SubagentStates.Partial => info with { ReportedAt = report.At, Limit = report.Limit },
+            SubagentStates.Stopped => info with { StoppedAt = report.At, ParentTold = report.ParentTold ? true : null },
+            _ => info with { Reason = report.Reason, ReportedAt = report.ParentTold ? report.At : null },
         };
     }
+
+    // The state a surface shows for how a run ended.
+    private static string StateOf(string reported) => reported switch
+    {
+        SubagentReportStates.Completed => SubagentStates.Reported,
+        SubagentReportStates.Partial => SubagentStates.Partial,
+        SubagentReportStates.Stopped => SubagentStates.Stopped,
+        _ => SubagentStates.Failed,
+    };
 
     // Tells the person's surfaces where the parent's sub-agents stand.
     private async Task PublishAsync(string plugin, string subject, string parentKey, CancellationToken cancellationToken) =>
@@ -366,12 +373,18 @@ internal sealed class SubagentBook
             _turns.HoldInput(
                 plugin, spec.Subject, spec.DisplayName, spec.Zone, parentId, $"report_{childId}_{now.ToUnixTimeMilliseconds()}",
                 SubagentTools.Report(childId, wire, spec.Description, text.ToString()),
-                new InputSource
-                {
-                    Kind = InputSources.SubagentReport, Id = childId, Title = spec.Description, Attended = spec.Attended,
-                    Told = told.Count > 0 ? told : null,
-                    Text = body,
-                },
+                SourceShapes.Of(
+                    InputSources.SubagentReport,
+                    new SourceReport
+                    {
+                        Id = childId,
+                        Title = spec.Description,
+                        State = StateOf(state),
+                        Text = state == SubagentReportStates.Failed ? null : body,
+                        Reason = state == SubagentReportStates.Failed ? body : null,
+                        Told = told.Count > 0 ? told : null,
+                    },
+                    spec.Attended),
                 spec.ProfileHash, joinsRun: false);
         }
 

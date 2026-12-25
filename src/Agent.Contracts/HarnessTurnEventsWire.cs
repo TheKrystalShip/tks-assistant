@@ -192,10 +192,13 @@ public sealed record InputSource
     /// <summary>One of <see cref="InputSources"/>.</summary>
     public string Kind { get; set; } = "";
 
-    /// <summary>The id of what sent it in its conversation: the monitor's.</summary>
+    /// <summary>The id of what sent it in its conversation: the monitor's. Empty on a source with <see cref="Reports"/>, which name their own.</summary>
     public string Id { get; set; } = "";
 
-    /// <summary>Its name as a person reads it: the monitor's description.</summary>
+    /// <summary>
+    /// Its name as a person reads it: the monitor's description. On a source with <see cref="Reports"/>, their titles
+    /// joined by commas.
+    /// </summary>
     public string Title { get; set; } = "";
 
     /// <summary>
@@ -206,16 +209,51 @@ public sealed record InputSource
     public bool? Attended { get; set; }
 
     /// <summary>
-    /// On a sub-agent's report: what the person wrote to the sub-agent since its last report, each message as they wrote
-    /// it, apart from the sub-agent's answer. Absent when they wrote nothing.
-    /// </summary>
-    public IReadOnlyList<string>? Told { get; set; }
-
-    /// <summary>
-    /// On a sub-agent's task: the prompt its parent gave it. On a sub-agent's report: the sub-agent's whole last answer, or
-    /// why it failed or stopped. Each apart from the text the model reads. Absent on every other source.
+    /// On a sub-agent's task: the prompt its parent gave it, apart from the text the model reads. Absent on every other
+    /// source.
     /// </summary>
     public string? Text { get; set; }
+
+    /// <summary>
+    /// The reports it holds, oldest first: one for each sub-agent that went idle on <see cref="InputSources.SubagentReport"/>,
+    /// and one for each command that ended on <see cref="InputSources.Shell"/>. An input in the inbox holds one; a turn is
+    /// started by every report that waited for it. Absent on every other source.
+    /// </summary>
+    public IReadOnlyList<SourceReport>? Reports { get; set; }
+}
+
+/// <summary>One report a turn or an input holds (<see cref="InputSource.Reports"/>), apart from the text the model reads.</summary>
+public sealed record SourceReport
+{
+    /// <summary>The sub-agent's conversation id, or the command's id.</summary>
+    public string Id { get; set; } = "";
+
+    /// <summary>The sub-agent's description, or the command on one line.</summary>
+    public string Title { get; set; } = "";
+
+    /// <summary>
+    /// How a sub-agent's run ended: <c>reported</c>, <c>partial</c>, <c>failed</c> or <c>stopped</c> of
+    /// <see cref="SubagentStates"/>. Absent on a command's report.
+    /// </summary>
+    public string? State { get; set; }
+
+    /// <summary>On <c>partial</c>: which limit ended the run, one of <see cref="SubagentLimits"/>.</summary>
+    public string? Limit { get; set; }
+
+    /// <summary>
+    /// The sub-agent's whole last answer, or what it had written when its run was cut off; how a command ended and its
+    /// output. Absent on a sub-agent that failed before it wrote anything.
+    /// </summary>
+    public string? Text { get; set; }
+
+    /// <summary>On <c>failed</c>: why.</summary>
+    public string? Reason { get; set; }
+
+    /// <summary>
+    /// What the person wrote to the sub-agent since its last report, each message as they wrote it. Absent when they wrote
+    /// nothing.
+    /// </summary>
+    public IReadOnlyList<string>? Told { get; set; }
 }
 
 /// <summary>The kinds of <see cref="InputSource"/>.</summary>
@@ -228,8 +266,8 @@ public static class InputSources
     public const string Subagent = "subagent";
 
     /// <summary>
-    /// A sub-agent of this conversation went idle: the report that wakes it. <see cref="InputSource.Id"/> is the
-    /// sub-agent's conversation id and <see cref="InputSource.Title"/> its description.
+    /// Sub-agents of this conversation went idle: the reports that wake it, one for each in
+    /// <see cref="InputSource.Reports"/>.
     /// </summary>
     public const string SubagentReport = "subagent-report";
 
@@ -240,8 +278,8 @@ public static class InputSources
     public const string Monitor = "monitor";
 
     /// <summary>
-    /// A command the conversation left in the background ended: the report that wakes it. <see cref="InputSource.Id"/> is
-    /// the command's id and <see cref="InputSource.Title"/> the command on one line.
+    /// Commands the conversation left in the background ended: the reports that wake it, one for each in
+    /// <see cref="InputSource.Reports"/>.
     /// </summary>
     public const string Shell = "shell";
 

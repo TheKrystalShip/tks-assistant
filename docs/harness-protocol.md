@@ -1187,19 +1187,22 @@ set to the prompt on a follow-up. A call that is refused is a failed call whose 
   the child's whole last answer, uncut, or OpenCode's `Subagent completed without a text response.`,
   `Subagent failed` or `Subagent cancelled` when it has none; when the person wrote to the child since its last report, the
   text opens with those messages. Its source is
-  `{ kind: "subagent-report", id: <the child's conversation id>, title: <description>, attended?, told?, text }`, where `told`
-  lists what the person wrote to the child since its last report, each message as they wrote it (a surface draws it as
-  "You told it"), and `text` is the child's whole last answer, or why it failed or stopped, apart from the message the
+  `{ kind: "subagent-report", title: <description>, attended?, reports: [{ id, title, state, limit?, text?, reason?, told? }] }`,
+  a list for one report as for many: `id` is the child's conversation id, `title` its description, `state` one of the states a
+  surface draws (below), `limit` which limit ended a `partial` run, `text` the child's whole last answer or what it had written
+  when it was cut off, `reason` why it failed, and `told` what the person wrote to the child since its last report, each message
+  as they wrote it (a surface draws it as "You told it"), apart from the message the
   model reads. A report reaches a parent that runs as an input of its next turn and wakes one
   that does not. The parent's turn carries `source` as a monitor's wake does (§5.8).
 - **Stopping.** `DELETE /turns/{turnId}` on a parent's turn stops its running children, whose parent is not told
   (`parentTold` is absent); on a child's turn it stops that child alone, and the parent is told in a report with state
   `cancelled`. A child's end is never notified to the person: its turn ends with `silent: true`.
 - **A child as a surface draws it** is a `SubagentInfo`: `{ id, parentId, parentTitle?, description, prompt?, state, step?,
-  maxSteps?, followUp?, turnId?, ask?, reason?, createdAt, reportedAt?, stoppedAt?, parentTold?, unattended?, asked? }`.
+  maxSteps?, followUp?, turnId?, ask?, reason?, limit?, createdAt, reportedAt?, stoppedAt?, parentTold?, unattended?, asked? }`.
   `state` is `working` (`step` of up to `maxSteps`, and `followUp` while it works again after a report or a stop),
   `waiting` (`ask` is the permission request a call of its run waits on, answered on `turnId` by the permission route, §6.2,
-  from the parent's chat or the child's; either answer ends the ask for both), `reported` (`reportedAt`), `failed`
+  from the parent's chat or the child's; either answer ends the ask for both), `reported` (`reportedAt`), `partial`
+  (`reportedAt`; `limit` is `steps` or `loop-guard`, the limit that ended its run before the work was done), `failed`
   (`reason`) or `stopped` (`stoppedAt`; `parentTold` when the person stopped the child alone). `prompt` and `parentTitle`
   are present only on the child's own history.
 - **Where a surface reads them.** `GET .../conversations/{id}` answers `subagents` (a conversation's children, oldest first)
@@ -1213,7 +1216,7 @@ set to the prompt on a follow-up. A call that is refused is a failed call whose 
 
 On a host with a shell (`Harness:Shell:Enabled`), a command the model leaves in the background, or that outlasts
 `Harness:Shell:ForegroundWait`, belongs to its conversation. When it ends, the conversation's inbox gains a queued input with
-`source: { kind: "shell", id: <the command's id>, title: <the command on one line>, attended?, text }`, whose text to the model is
+`source: { kind: "shell", title: <the command on one line>, attended?, reports: [{ id: <the command's id>, title, text }] }`, whose text to the model is
 `<background-result kind="shell" id state command>` around the output and exit code; `state` is `completed`, `stopped`, or `cut-off` for one the
 harness's own end took with it. The turn it opens is attended as the one that started the command was. A command the
 model stops itself, one ended by `POST /halt`, and one whose conversation is deleted report nothing.

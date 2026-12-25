@@ -8057,28 +8057,67 @@
                     },
                     "id": {
                       "type": "string",
-                      "description": "The id of what sent it in its conversation: the monitor\u0027s."
+                      "description": "The id of what sent it in its conversation: the monitor\u0027s. Empty on a source with IReadOnlyList\u0026lt;SourceReport\u0026gt;? InputSource.Reports, which name their own."
                     },
                     "title": {
                       "type": "string",
-                      "description": "Its name as a person reads it: the monitor\u0027s description."
+                      "description": "Its name as a person reads it: the monitor\u0027s description. On a source with IReadOnlyList\u0026lt;SourceReport\u0026gt;? InputSource.Reports, their titles joined by commas."
                     },
                     "attended": {
                       "type": "boolean",
                       "description": "True when a person follows the work this input starts, set by a sub-agent\u0027s task and report, whose run is attended or not as the run that started the sub-agent was. Absent on every other source, whose turn runs unattended.",
                       "nullable": true
                     },
-                    "told": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      },
-                      "description": "On a sub-agent\u0027s report: what the person wrote to the sub-agent since its last report, each message as they wrote it, apart from the sub-agent\u0027s answer. Absent when they wrote nothing.",
-                      "nullable": true
-                    },
                     "text": {
                       "type": "string",
-                      "description": "On a sub-agent\u0027s task: the prompt its parent gave it. On a sub-agent\u0027s report: the sub-agent\u0027s whole last answer, or why it failed or stopped. Each apart from the text the model reads. Absent on every other source.",
+                      "description": "On a sub-agent\u0027s task: the prompt its parent gave it, apart from the text the model reads. Absent on every other source.",
+                      "nullable": true
+                    },
+                    "reports": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "description": "The sub-agent\u0027s conversation id, or the command\u0027s id."
+                          },
+                          "title": {
+                            "type": "string",
+                            "description": "The sub-agent\u0027s description, or the command on one line."
+                          },
+                          "state": {
+                            "type": "string",
+                            "description": "How a sub-agent\u0027s run ended: \u0060reported\u0060, \u0060partial\u0060, \u0060failed\u0060 or \u0060stopped\u0060 of SubagentStates. Absent on a command\u0027s report.",
+                            "nullable": true
+                          },
+                          "limit": {
+                            "type": "string",
+                            "description": "On \u0060partial\u0060: which limit ended the run, one of SubagentLimits.",
+                            "nullable": true
+                          },
+                          "text": {
+                            "type": "string",
+                            "description": "The sub-agent\u0027s whole last answer, or what it had written when its run was cut off; how a command ended and its output. Absent on a sub-agent that failed before it wrote anything.",
+                            "nullable": true
+                          },
+                          "reason": {
+                            "type": "string",
+                            "description": "On \u0060failed\u0060: why.",
+                            "nullable": true
+                          },
+                          "told": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "What the person wrote to the sub-agent since its last report, each message as they wrote it. Absent when they wrote nothing.",
+                            "nullable": true
+                          }
+                        },
+                        "description": "One report a turn or an input holds (IReadOnlyList\u0026lt;SourceReport\u0026gt;? InputSource.Reports), apart from the text the model reads."
+                      },
+                      "description": "The reports it holds, oldest first: one for each sub-agent that went idle on subagentReport, and one for each command that ended on shell. An input in the inbox holds one; a turn is started by every report that waited for it. Absent on every other source.",
                       "nullable": true
                     }
                   },
@@ -8147,7 +8186,7 @@
           },
           "turnId": {
             "type": "string",
-            "description": "The turn running on the conversation."
+            "description": "The turn running on the conversation: the one that was there, or the one that tells the reports that waited."
           },
           "seq": {
             "type": "integer",
@@ -8155,7 +8194,7 @@
             "format": "int64"
           }
         },
-        "description": "\u0060input.held\u0060 \u2014 the only frame of \u0060POST /turns\u0060 for a message sent while a turn runs on its conversation: the conversation\u0027s inbox holds it. A steer is delivered into turnId, which a surface follows to see it answered; a queued input waits for that turn to end and has a turn of its own, told on the person\u0027s event stream."
+        "description": "\u0060input.held\u0060 \u2014 the only frame of \u0060POST /turns\u0060 for a message sent while a turn runs on its conversation, or while reports of its sub-agents wait to be told, whose turn the message starts and then waits for: the conversation\u0027s inbox holds it. A steer is delivered into turnId, which a surface follows to see it answered; a queued input waits for that turn to end and has a turn of its own, told on the person\u0027s event stream."
       },
       "InputSource": {
         "type": "object",
@@ -8166,28 +8205,28 @@
           },
           "id": {
             "type": "string",
-            "description": "The id of what sent it in its conversation: the monitor\u0027s."
+            "description": "The id of what sent it in its conversation: the monitor\u0027s. Empty on a source with IReadOnlyList\u0026lt;SourceReport\u0026gt;? InputSource.Reports, which name their own."
           },
           "title": {
             "type": "string",
-            "description": "Its name as a person reads it: the monitor\u0027s description."
+            "description": "Its name as a person reads it: the monitor\u0027s description. On a source with IReadOnlyList\u0026lt;SourceReport\u0026gt;? InputSource.Reports, their titles joined by commas."
           },
           "attended": {
             "type": "boolean",
             "description": "True when a person follows the work this input starts, set by a sub-agent\u0027s task and report, whose run is attended or not as the run that started the sub-agent was. Absent on every other source, whose turn runs unattended.",
             "nullable": true
           },
-          "told": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "On a sub-agent\u0027s report: what the person wrote to the sub-agent since its last report, each message as they wrote it, apart from the sub-agent\u0027s answer. Absent when they wrote nothing.",
-            "nullable": true
-          },
           "text": {
             "type": "string",
-            "description": "On a sub-agent\u0027s task: the prompt its parent gave it. On a sub-agent\u0027s report: the sub-agent\u0027s whole last answer, or why it failed or stopped. Each apart from the text the model reads. Absent on every other source.",
+            "description": "On a sub-agent\u0027s task: the prompt its parent gave it, apart from the text the model reads. Absent on every other source.",
+            "nullable": true
+          },
+          "reports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceReport"
+            },
+            "description": "The reports it holds, oldest first: one for each sub-agent that went idle on subagentReport, and one for each command that ended on shell. An input in the inbox holds one; a turn is started by every report that waited for it. Absent on every other source.",
             "nullable": true
           }
         },
@@ -11112,6 +11151,48 @@
         },
         "description": "The answer to \u0060GET /skills\u0060: the skills of the agent\u0027s definition."
       },
+      "SourceReport": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The sub-agent\u0027s conversation id, or the command\u0027s id."
+          },
+          "title": {
+            "type": "string",
+            "description": "The sub-agent\u0027s description, or the command on one line."
+          },
+          "state": {
+            "type": "string",
+            "description": "How a sub-agent\u0027s run ended: \u0060reported\u0060, \u0060partial\u0060, \u0060failed\u0060 or \u0060stopped\u0060 of SubagentStates. Absent on a command\u0027s report.",
+            "nullable": true
+          },
+          "limit": {
+            "type": "string",
+            "description": "On \u0060partial\u0060: which limit ended the run, one of SubagentLimits.",
+            "nullable": true
+          },
+          "text": {
+            "type": "string",
+            "description": "The sub-agent\u0027s whole last answer, or what it had written when its run was cut off; how a command ended and its output. Absent on a sub-agent that failed before it wrote anything.",
+            "nullable": true
+          },
+          "reason": {
+            "type": "string",
+            "description": "On \u0060failed\u0060: why.",
+            "nullable": true
+          },
+          "told": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the person wrote to the sub-agent since its last report, each message as they wrote it. Absent when they wrote nothing.",
+            "nullable": true
+          }
+        },
+        "description": "One report a turn or an input holds (IReadOnlyList\u0026lt;SourceReport\u0026gt;? InputSource.Reports), apart from the text the model reads."
+      },
       "SpeechCapabilities": {
         "type": "object",
         "properties": {
@@ -11620,13 +11701,18 @@
             "description": "Why it failed, on \u0060failed\u0060.",
             "nullable": true
           },
+          "limit": {
+            "type": "string",
+            "description": "Which limit ended its run, on \u0060partial\u0060: one of SubagentLimits.",
+            "nullable": true
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
           },
           "reportedAt": {
             "type": "string",
-            "description": "When it last went idle and reported its answer.",
+            "description": "When it last went idle and reported its answer, or the part of it that it had.",
             "format": "date-time",
             "nullable": true
           },
@@ -11800,13 +11886,18 @@
                   "description": "Why it failed, on \u0060failed\u0060.",
                   "nullable": true
                 },
+                "limit": {
+                  "type": "string",
+                  "description": "Which limit ended its run, on \u0060partial\u0060: one of SubagentLimits.",
+                  "nullable": true
+                },
                 "createdAt": {
                   "type": "string",
                   "format": "date-time"
                 },
                 "reportedAt": {
                   "type": "string",
-                  "description": "When it last went idle and reported its answer.",
+                  "description": "When it last went idle and reported its answer, or the part of it that it had.",
                   "format": "date-time",
                   "nullable": true
                 },
@@ -12426,28 +12517,67 @@
               },
               "id": {
                 "type": "string",
-                "description": "The id of what sent it in its conversation: the monitor\u0027s."
+                "description": "The id of what sent it in its conversation: the monitor\u0027s. Empty on a source with IReadOnlyList\u0026lt;SourceReport\u0026gt;? InputSource.Reports, which name their own."
               },
               "title": {
                 "type": "string",
-                "description": "Its name as a person reads it: the monitor\u0027s description."
+                "description": "Its name as a person reads it: the monitor\u0027s description. On a source with IReadOnlyList\u0026lt;SourceReport\u0026gt;? InputSource.Reports, their titles joined by commas."
               },
               "attended": {
                 "type": "boolean",
                 "description": "True when a person follows the work this input starts, set by a sub-agent\u0027s task and report, whose run is attended or not as the run that started the sub-agent was. Absent on every other source, whose turn runs unattended.",
                 "nullable": true
               },
-              "told": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "On a sub-agent\u0027s report: what the person wrote to the sub-agent since its last report, each message as they wrote it, apart from the sub-agent\u0027s answer. Absent when they wrote nothing.",
-                "nullable": true
-              },
               "text": {
                 "type": "string",
-                "description": "On a sub-agent\u0027s task: the prompt its parent gave it. On a sub-agent\u0027s report: the sub-agent\u0027s whole last answer, or why it failed or stopped. Each apart from the text the model reads. Absent on every other source.",
+                "description": "On a sub-agent\u0027s task: the prompt its parent gave it, apart from the text the model reads. Absent on every other source.",
+                "nullable": true
+              },
+              "reports": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "The sub-agent\u0027s conversation id, or the command\u0027s id."
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "The sub-agent\u0027s description, or the command on one line."
+                    },
+                    "state": {
+                      "type": "string",
+                      "description": "How a sub-agent\u0027s run ended: \u0060reported\u0060, \u0060partial\u0060, \u0060failed\u0060 or \u0060stopped\u0060 of SubagentStates. Absent on a command\u0027s report.",
+                      "nullable": true
+                    },
+                    "limit": {
+                      "type": "string",
+                      "description": "On \u0060partial\u0060: which limit ended the run, one of SubagentLimits.",
+                      "nullable": true
+                    },
+                    "text": {
+                      "type": "string",
+                      "description": "The sub-agent\u0027s whole last answer, or what it had written when its run was cut off; how a command ended and its output. Absent on a sub-agent that failed before it wrote anything.",
+                      "nullable": true
+                    },
+                    "reason": {
+                      "type": "string",
+                      "description": "On \u0060failed\u0060: why.",
+                      "nullable": true
+                    },
+                    "told": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "What the person wrote to the sub-agent since its last report, each message as they wrote it. Absent when they wrote nothing.",
+                      "nullable": true
+                    }
+                  },
+                  "description": "One report a turn or an input holds (IReadOnlyList\u0026lt;SourceReport\u0026gt;? InputSource.Reports), apart from the text the model reads."
+                },
+                "description": "The reports it holds, oldest first: one for each sub-agent that went idle on subagentReport, and one for each command that ended on shell. An input in the inbox holds one; a turn is started by every report that waited for it. Absent on every other source.",
                 "nullable": true
               }
             },
@@ -12837,28 +12967,67 @@
               },
               "id": {
                 "type": "string",
-                "description": "The id of what sent it in its conversation: the monitor\u0027s."
+                "description": "The id of what sent it in its conversation: the monitor\u0027s. Empty on a source with IReadOnlyList\u0026lt;SourceReport\u0026gt;? InputSource.Reports, which name their own."
               },
               "title": {
                 "type": "string",
-                "description": "Its name as a person reads it: the monitor\u0027s description."
+                "description": "Its name as a person reads it: the monitor\u0027s description. On a source with IReadOnlyList\u0026lt;SourceReport\u0026gt;? InputSource.Reports, their titles joined by commas."
               },
               "attended": {
                 "type": "boolean",
                 "description": "True when a person follows the work this input starts, set by a sub-agent\u0027s task and report, whose run is attended or not as the run that started the sub-agent was. Absent on every other source, whose turn runs unattended.",
                 "nullable": true
               },
-              "told": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "On a sub-agent\u0027s report: what the person wrote to the sub-agent since its last report, each message as they wrote it, apart from the sub-agent\u0027s answer. Absent when they wrote nothing.",
-                "nullable": true
-              },
               "text": {
                 "type": "string",
-                "description": "On a sub-agent\u0027s task: the prompt its parent gave it. On a sub-agent\u0027s report: the sub-agent\u0027s whole last answer, or why it failed or stopped. Each apart from the text the model reads. Absent on every other source.",
+                "description": "On a sub-agent\u0027s task: the prompt its parent gave it, apart from the text the model reads. Absent on every other source.",
+                "nullable": true
+              },
+              "reports": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "The sub-agent\u0027s conversation id, or the command\u0027s id."
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "The sub-agent\u0027s description, or the command on one line."
+                    },
+                    "state": {
+                      "type": "string",
+                      "description": "How a sub-agent\u0027s run ended: \u0060reported\u0060, \u0060partial\u0060, \u0060failed\u0060 or \u0060stopped\u0060 of SubagentStates. Absent on a command\u0027s report.",
+                      "nullable": true
+                    },
+                    "limit": {
+                      "type": "string",
+                      "description": "On \u0060partial\u0060: which limit ended the run, one of SubagentLimits.",
+                      "nullable": true
+                    },
+                    "text": {
+                      "type": "string",
+                      "description": "The sub-agent\u0027s whole last answer, or what it had written when its run was cut off; how a command ended and its output. Absent on a sub-agent that failed before it wrote anything.",
+                      "nullable": true
+                    },
+                    "reason": {
+                      "type": "string",
+                      "description": "On \u0060failed\u0060: why.",
+                      "nullable": true
+                    },
+                    "told": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "What the person wrote to the sub-agent since its last report, each message as they wrote it. Absent when they wrote nothing.",
+                      "nullable": true
+                    }
+                  },
+                  "description": "One report a turn or an input holds (IReadOnlyList\u0026lt;SourceReport\u0026gt;? InputSource.Reports), apart from the text the model reads."
+                },
+                "description": "The reports it holds, oldest first: one for each sub-agent that went idle on subagentReport, and one for each command that ended on shell. An input in the inbox holds one; a turn is started by every report that waited for it. Absent on every other source.",
                 "nullable": true
               }
             },

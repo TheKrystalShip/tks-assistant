@@ -16,11 +16,27 @@ public static class SubagentStates
     /// <summary>It went idle with an answer, which its parent has been sent.</summary>
     public const string Reported = "reported";
 
+    /// <summary>
+    /// A limit ended its run before the work was done (<see cref="SubagentInfo.Limit"/>); what it had written was sent to
+    /// its parent, and a follow-up goes on with the work.
+    /// </summary>
+    public const string Partial = "partial";
+
     /// <summary>Its run failed; <see cref="SubagentInfo.Reason"/> says why.</summary>
     public const string Failed = "failed";
 
     /// <summary>Its run was stopped, by the person or with its parent's.</summary>
     public const string Stopped = "stopped";
+}
+
+/// <summary>The limits that end a sub-agent's run before its work is done, as <see cref="SubagentInfo.Limit"/> names them.</summary>
+public static class SubagentLimits
+{
+    /// <summary>It took the most steps a run may take (<see cref="SubagentInfo.MaxSteps"/>).</summary>
+    public const string Steps = "steps";
+
+    /// <summary>The loop guard ended it: it went on repeating itself.</summary>
+    public const string LoopGuard = "loop-guard";
 }
 
 /// <summary>A sub-agent of a conversation, as a surface draws its card, its row in the list and its own conversation.</summary>
@@ -65,9 +81,12 @@ public sealed record SubagentInfo
     /// <summary>Why it failed, on <c>failed</c>.</summary>
     public string? Reason { get; set; }
 
+    /// <summary>Which limit ended its run, on <c>partial</c>: one of <see cref="SubagentLimits"/>.</summary>
+    public string? Limit { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; }
 
-    /// <summary>When it last went idle and reported its answer.</summary>
+    /// <summary>When it last went idle and reported its answer, or the part of it that it had.</summary>
     public DateTimeOffset? ReportedAt { get; set; }
 
     /// <summary>When it was stopped, on <c>stopped</c>.</summary>

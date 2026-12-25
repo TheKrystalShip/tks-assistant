@@ -6,6 +6,9 @@ public static class SubagentReportStates
     /// <summary>It went idle with a final answer, or none.</summary>
     public const string Completed = "completed";
 
+    /// <summary>A limit ended its run before the work was done (<see cref="SubagentReport.Limit"/>).</summary>
+    public const string Partial = "partial";
+
     /// <summary>Its run failed.</summary>
     public const string Failed = "failed";
 
@@ -34,11 +37,14 @@ public sealed record SubagentSpec(
 public sealed record SubagentLink(string ParentKey, SubagentSpec Spec);
 
 /// <summary>
-/// One time a sub-agent's run ended: it went idle (<see cref="SubagentReportStates.Completed"/>), failed, or was stopped.
+/// One time a sub-agent's run ended: it went idle (<see cref="SubagentReportStates.Completed"/>), was cut short by a limit,
+/// failed, or was stopped.
 /// </summary>
 /// <param name="State">One of <see cref="SubagentReportStates"/>.</param>
 /// <param name="At">When.</param>
 /// <param name="ThroughRecordId">The newest turn record of the sub-agent the report covers; what the person wrote after it is for the next one.</param>
 /// <param name="Reason">What a failure or a stop said.</param>
 /// <param name="ParentTold">Whether the parent's inbox was sent a report; false on a stop that came with the parent's own.</param>
-public sealed record SubagentReport(string State, DateTimeOffset At, long ThroughRecordId, string? Reason, bool ParentTold);
+/// <param name="Limit">On <see cref="SubagentReportStates.Partial"/>, which limit ended the run: one of <see cref="TurnLimits"/>.</param>
+public sealed record SubagentReport(
+    string State, DateTimeOffset At, long ThroughRecordId, string? Reason, bool ParentTold, string? Limit = null);
