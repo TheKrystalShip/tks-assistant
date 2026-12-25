@@ -77,7 +77,7 @@ internal static class TurnStream
                 {
                     var gap = new LogGapFrame { Seq = first - 1, FirstSeq = first };
                     await WriteFrameAsync(response, gap.Type, gap.Seq, JsonSerializer.Serialize(gap, AgentContractsJsonContext.Default.LogGapFrame), ct);
-                    cursor = Math.Max(cursor, first - 1);
+                    cursor = first - 1;
                     wrote = true;
                 }
 

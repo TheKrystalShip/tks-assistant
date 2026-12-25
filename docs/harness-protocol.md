@@ -1601,8 +1601,9 @@ turn nobody follows, and a reply nobody follows is not read aloud.
 
 An event names what changed and carries no content beyond what a reader needs to decide what to read
 again. Each person's log is kept in memory and bounded (`Harness:MaxPersonEvents`), and an idle one is
-dropped after `Harness:LogRetention`. A reader whose position is older than the log holds, or newer than
-anything in it because the harness restarted, is told with `log.gap { firstSeq }` and replayed what is
+dropped after `Harness:LogRetention`. Its `seq` goes up by one from the time the log was begun, in milliseconds since 1970, so
+a position from the log of a harness that has restarted is older than every number of the new one. A reader whose position
+is older than the log holds, or newer than anything in it, is told once with `log.gap { firstSeq }` and replayed what is
 held; it re-reads the conversation list. Nothing is promised for a reader that is not connected, so the
 stream is an optimisation and a surface without it is correct, only slower to notice.
 
