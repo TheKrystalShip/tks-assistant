@@ -195,6 +195,23 @@ public sealed class ContextBudgetAgentTests
         _seen[1][1].Content.Should().StartWith(CheckpointRecap.LeadIn);
     }
 
+    // Everything the conversation holds is inside the protected tail and the kept turns: a short conversation in a small window.
+    [Fact]
+    public async Task AnOverflowOfAShortConversation_GivesUpAnEarlierResult_AndTheTurnSucceeds()
+    {
+        await TestTurns.AppendAsync(
+            _store, Conversation, "When does it end?", "On 13 February.",
+            new RecordedToolCall(new Tool("recall"), ToolArguments.Of(("query", "insurance")), "", 1, CallId: "call_before", Read: new string('p', 1200)));
+        var agent = Agent(window: 4000, out _);
+        ScriptStreams(index => index == 0 ? Refused() : Reply(LlmResponse.Text("0117 496 0144.")));
+
+        var events = await DrainAsync(agent, Turn("and the phone number?"));
+
+        events[^1].Kind.Should().Be(AgentEventKind.Final);
+        events[^1].Text.Should().Be("0117 496 0144.");
+        _seen[1].Single(m => m.Role == LlmRole.Tool).Content.Should().Contain("1,200 chars result").And.Contain("call_before");
+    }
+
     [Fact]
     public async Task AnOverflowThatPersists_FailsAfterOneRetry_WithoutCompactingAgain()
     {

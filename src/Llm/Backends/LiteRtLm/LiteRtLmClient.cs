@@ -107,7 +107,7 @@ public sealed class LiteRtLmClient(
                 usage = chunk.Usage ?? usage;
             }
         }
-        catch (LiteRtLmException failed)
+        catch (Exception failed) when (failed is LiteRtLmException or ContextExceededException)
         {
             return Result.Failure<LlmResponse>(failed.Message);
         }
@@ -191,10 +191,27 @@ public sealed class LiteRtLmClient(
                 }
             }
 
+            // What the model wrote until the window was full stands. The conversation that is full goes on in nothing, so the
+            // next request opens one.
+            if (answer.Filled)
+            {
+                yield return new LlmStreamChunk(null, null, true, FinishReason: FinishReasons.Window);
+                yield break;
+            }
+
             if (!answer.Done)
                 throw new LiteRtLmException("The engine ended its answer without finishing it.");
 
-            if (held is not null && !answer.CallsLeftOut)
+            // The engine stops at its limits without a word, and its counts say which it was.
+            var full = window.Current > 0 && answer.PromptTokens + answer.ResponseTokens >= window.Current;
+            if (full && answer.Calls.Count == 0 && string.IsNullOrWhiteSpace(answer.Text.ToString()))
+                throw new ContextExceededException(answer.PromptTokens, window.Current);
+            var ended = answer.Calls.Count > 0 ? null
+                : full ? FinishReasons.Window
+                : options?.MaxTokens is { } most && answer.ResponseTokens >= most ? FinishReasons.Length
+                : null;
+
+            if (held is not null && !answer.CallsLeftOut && !full)
             {
                 held.AddRange(history.Skip(held.Count));
                 var made = new LlmMessage(LlmRole.Assistant, answer.Text.ToString()) { ToolCalls = answer.Calls.Count > 0 ? answer.Calls : null };
@@ -208,7 +225,7 @@ public sealed class LiteRtLmClient(
                     new LiteRtLmAnswer(answer.PromptTokens, answer.ResponseTokens, answer.Prefill, answer.Reopened));
             }
 
-            yield return new LlmStreamChunk(null, null, true, new LlmUsage(answer.PromptTokens, answer.ResponseTokens, window.Current));
+            yield return new LlmStreamChunk(null, null, true, new LlmUsage(answer.PromptTokens, answer.ResponseTokens, window.Current), FinishReason: ended);
         }
         finally
         {
@@ -224,7 +241,13 @@ public sealed class LiteRtLmClient(
         if (chunk.Failure is { } failure)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            throw new LiteRtLmException(chunk.Message ?? $"The engine failed ({failure}).");
+            if (LiteRtLmRefusal.Filled(chunk.Message) && !string.IsNullOrWhiteSpace(answer.Text.ToString()))
+            {
+                answer.Filled = true;
+                return null;
+            }
+
+            throw LiteRtLmRefusal.Read(chunk.Message) as Exception ?? new LiteRtLmException(chunk.Message ?? $"The engine failed ({failure}).");
         }
 
         if (chunk.Done)
@@ -308,8 +331,13 @@ public sealed class LiteRtLmClient(
         && baseline.Count < turnStart
         && Enumerable.Range(0, baseline.Count).All(i => LiteRtLmWire.Same(baseline[i], history[i]))
         && LiteRtLmWire.Same(opened, history[baseline.Count])
+        && !ClearedSinceSent(history.GetRange(baseline.Count, turnStart - baseline.Count))
         // A recorded turn replays one person's message, the one it opens with; another means another turn came between.
         && !history.Skip(baseline.Count + 1).Take(turnStart - baseline.Count - 1).Any(m => m.Role == LlmRole.User);
+
+    // Whether a result of the held turn was cleared after the engine read it: going on would keep what was cleared to make room.
+    private bool ClearedSinceSent(List<LlmMessage> replayed) =>
+        replayed.Any(m => m is { Cleared: true, ToolCallId: { } id } && _held!.Any(h => h.ToolCallId == id && h.Content != m.Content));
 
     // Where the turn's own messages begin among the history the engine is sent: the index in the request, less the
     // leading system messages and the empty model messages the history passes over.
@@ -333,8 +361,18 @@ public sealed class LiteRtLmClient(
         logger.LogInformation(
             "Opening the engine's conversation with {Messages} messages and {Tools} tools{Prefill}",
             messages.Count, tools.Count, prefill ? ", read now" : "");
-        await engine.OpenAsync(
-            new LiteRtLmConversation(system, tools, messages, prefill, Sampling(), _withoutThinking, Keeps(system, tools, messages.Count)), cancellationToken);
+        // The engine closes the conversation it holds before it opens another, so an opening that fails leaves none.
+        _held = null;
+        try
+        {
+            await engine.OpenAsync(
+                new LiteRtLmConversation(system, tools, messages, prefill, Sampling(), _withoutThinking, Keeps(system, tools, messages.Count)), cancellationToken);
+        }
+        catch (LiteRtLmException failed) when (LiteRtLmRefusal.Read(failed.Message) is { } tooLarge)
+        {
+            throw tooLarge;
+        }
+
         _system = system;
         _tools = tools;
         _held = [.. initial];
@@ -384,6 +422,8 @@ public sealed class LiteRtLmClient(
         public List<LlmToolCall> Calls { get; } = [];
 
         public bool Done { get; set; }
+
+        public bool Filled { get; set; }
 
         public bool Repaired { get; set; }
 

@@ -108,7 +108,9 @@ sets its default. A case expecting a tool the harness does not offer,
 to call or to ask for, is not run: its verdict is "not offered", which the report lists apart and counts in no figure.
 
 Because every conversation id starts with `suite-`, the harness answers `web_search` from the recordings in the
-product's `web-search/` folder beside its cases (`WebSearch:ReplayDirectory`) and never reaches the provider. Speech
+product's `web-search/` folder beside its cases (`WebSearch:ReplayDirectory`) and never reaches the provider. A recorded
+result may hold the HTML served at its address (`page`), which `webfetch` of that address reads as it reads any page; any
+other address is fetched from the web. Speech
 and pictures are off, and the harness's state lives in a temporary directory deleted when the run ends.
 
 The fake header source answers the harness's questions for the headers of a call: a call as the person carries the world

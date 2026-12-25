@@ -38,8 +38,23 @@ public record LlmMessage(LlmRole Role, string Content)
     /// </summary>
     public string? ToolCallId { get; init; }
 
-    /// <summary>Whether a tool message ends with a skill's instructions (<see cref="LoadedSkill"/>), so it is never cleared.</summary>
-    public bool HoldsSkill { get; init; }
+    /// <summary>The skill the harness loaded with the call this message answers (tool turns only): its text ends the message.</summary>
+    public LoadedSkill? Skill { get; init; }
+
+    /// <summary>
+    /// Whether <see cref="Skill"/> is what the model goes on from, because the call did nothing: it was held back until the
+    /// skill's steps are read, or it failed.
+    /// </summary>
+    public bool SkillAnswers { get; init; }
+
+    /// <summary>
+    /// The length of what the call answered, when the message stands shorter to fit the window (tool turns only): as a one-line
+    /// account, as a reference to a newer copy, without the skill it held, or cut. Null when it stands whole.
+    /// </summary>
+    public int? WholeLength { get; init; }
+
+    /// <summary>Whether the message stands shorter than the call answered (<see cref="WholeLength"/>).</summary>
+    public bool Cleared => WholeLength is not null;
 
     /// <summary>
     /// Images shown to the model beside <see cref="Content"/>, on a turn that carries any.
@@ -74,4 +89,21 @@ public record LlmMessage(LlmRole Role, string Content)
     /// <summary>A tool-result turn feeding output back to the model.</summary>
     public static LlmMessage Tool(Tool toolName, string content, string? callId = null) =>
         new(LlmRole.Tool, content) { ToolName = toolName, ToolCallId = callId };
+
+    /// <summary>
+    /// This result as <paramref name="content"/>, to fit the window. The skill it ended with is no longer loaded once
+    /// <paramref name="content"/> does not end with its text.
+    /// </summary>
+    public LlmMessage Shortened(string content)
+    {
+        var holds = Skill is { } skill && content.EndsWith(skill.Text, StringComparison.Ordinal);
+        return this with
+        {
+            Content = content, WholeLength = WholeLength ?? Content.Length, Skill = holds ? Skill : null, SkillAnswers = holds && SkillAnswers,
+        };
+    }
+
+    /// <summary>This result as one that ends with <paramref name="skill"/>, loaded with a call that <paramref name="failed"/> or not.</summary>
+    public LlmMessage EndingWith(LoadedSkill? skill, bool failed) =>
+        skill is null ? this : this with { Skill = skill, SkillAnswers = failed };
 }

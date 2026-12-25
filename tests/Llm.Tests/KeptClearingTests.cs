@@ -42,10 +42,13 @@ public sealed class KeptClearingTests : IDisposable
 
     private SqliteConversationStore Open() => new(Options.Create(new ConversationOptions { DatabasePath = _dbPath }));
 
+    private ILlmTokenCounter? _counter;
+    private int _window = Window;
+
     private LlmAgent Agent(SqliteConversationStore store)
     {
         var scheduler = TestScheduler.Over(_client);
-        return new TestContext(scheduler, store, Window, _options).Agent(
+        return new TestContext(scheduler, store, _window, _options, _counter).Agent(
             scheduler, new Reports(), store, Options.Create(new LlmAgentOptions { MaxToolOutputChars = 10_000 }));
     }
 
@@ -112,6 +115,33 @@ public sealed class KeptClearingTests : IDisposable
 
         for (var i = sentInTheFirst; i < _client.Sent.Count; i++)
             Extends(_client.Sent[i], _client.Sent[i - 1]).Should().BeTrue("request {0} follows request {1}", i, i - 1);
+    }
+
+    // In a window this small a turn's own results give way too: whole at first, and the newest cut to what fits.
+    [Fact]
+    public async Task WhatATurnGaveUpToBeAnswered_StaysOutOfTheNextOne_AndIsForgottenWithItsResult()
+    {
+        _window = 1_000;
+        _counter = new ThreeCharactersAToken();
+        await SayAsync(Open(), "first", Numbers(0, 3));
+        _client.Sent[^1].Count(Account).Should().Be(2);
+        _client.Sent[^1].Should().ContainSingle(m => m.Contains("report 2 ", StringComparison.Ordinal)).Which.Should().Contain("[showing lines 1-1 of 1 (last line cut)");
+
+        // With the room the whole results would take, they still stand as the turn left them.
+        _window = 100_000;
+        await RunAsync(Open(), Turn("aside") with { Ephemeral = true }, Client.Says("aside"));
+        _client.Sent[^1].Count(Account).Should().Be(2, "one of them was cut before it was cleared");
+        _client.Sent[^1].Count(m => m.Contains("[showing lines", StringComparison.Ordinal)).Should().Be(1);
+        (await Open().GetModelContextAsync(Plugin, Conversation)).Where(m => m.Role == LlmRole.Tool).Should().OnlyContain(m => m.WholeLength == Report("0").Length);
+
+        await Open().RewriteShownAsync(
+            Plugin, "web:", "report 2 ", beside => beside,
+            call => (call.Read ?? call.Summary).StartsWith("report 2 ", StringComparison.Ordinal) ? call with { Summary = "forgotten", Read = null } : call);
+        (await Open().GetReplayAsync(Plugin, Conversation)).Cleared.Results.Should().NotContain(r => r.Stands.Contains("report 2 ", StringComparison.Ordinal));
+        (await Open().GetModelContextAsync(Plugin, Conversation)).Should().Contain(m => m.Content == "forgotten");
+
+        _window = 1_000;
+        await SayAsync(Open(), "second");
     }
 
     [Fact]
@@ -303,6 +333,12 @@ public sealed class KeptClearingTests : IDisposable
 
         (await store.ListAllConversationsAsync(Plugin)).Single().Should().Be(before);
         (await store.GetHistoryAsync(Plugin, Conversation)).Should().ContainSingle();
+    }
+
+    private sealed class ThreeCharactersAToken : ILlmTokenCounter
+    {
+        public Task<TokenCount?> CountAsync(TokenCountRequest request, CancellationToken cancellationToken = default) =>
+            Task.FromResult<TokenCount?>(new TokenCount(TokenCalibration.Characters(request.Messages, request.Tools) / 3, [], [], []));
     }
 
     private sealed class Reports : IToolDispatcher

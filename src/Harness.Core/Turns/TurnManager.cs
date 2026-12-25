@@ -1565,6 +1565,7 @@ internal sealed class TurnManager : IDisposable
             Reminder = reminder,
             MemoryUses = composed.MemoryUses,
             Dispatcher = dispatcher,
+            RoomMade = baseTools.RoomMade,
             Files = plugin,
             OpeningCalls = opening,
             Resume = resumed,

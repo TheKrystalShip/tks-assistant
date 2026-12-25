@@ -37,7 +37,8 @@ namespace TheKrystalShip.Llm.Agent;
 /// result with a reference, and, with hard stops on, refuses a call or ends the turn with a fixed reply. A
 /// turn with a step limit (<see cref="AgentTurn.Steps"/>) ends as OpenCode's agents do: its last request keeps
 /// its tools, is sent with tools disabled and carries the maximum-steps note, and its text is the reply. A
-/// step that stops at its token limit is continued twice at most. A result cut to its limit ends with a
+/// step that stops at its token limit is continued twice at most, and so is one the window cut off, once room is made; when
+/// none can be, the reply ends where it stands and says so. A result cut to its limit ends with a
 /// marker naming the result's path under <see cref="FileTools.ResultsPath"/>, which <c>read</c> reads on in: the
 /// loop holds the turn's results whole and answers that mount itself, beside the host's own mounts
 /// (<see cref="AgentTurn.Files"/>).
@@ -150,6 +151,8 @@ public class LlmAgent : ILlmAgent
         // text and the text of the step that finished.
         var continued = new StringBuilder();
         var lengthStops = 0;
+        // Set when the window filled while the model wrote: the next request has to be smaller, whatever the estimate says.
+        var windowFull = false;
         // A terminal record was emitted (Ok/Error/CapHit). The finally then captures only the case
         // we can't reach in-body: cancellation / an exception unwinding the iterator before a finish.
         var recorded = false;
@@ -197,6 +200,9 @@ public class LlmAgent : ILlmAgent
             await ResumeAsync(turn, resumed, log, working, trajectory, held, cancellationToken);
             log.Resumes.Add(new TurnResume(trajectory.Count, _clock.GetUtcNow()));
         }
+        // The replay leaves out what was cleared before, so the record alone does not say what the model still reads.
+        if (working.Any(m => m.Cleared))
+            turn.RoomMade?.Invoke(working);
         // Monotonic across the whole turn (every round), so a call the backend gave no id gets a unique,
         // stable one that pairs its tool.start with its tool.result.
         var toolCallSeq = 0;
@@ -255,9 +261,12 @@ public class LlmAgent : ILlmAgent
                 // tool round, so a turn that gathers a lot is fitted as it grows.
                 var fitted = new FitResult();
                 await foreach (var fitEvent in FitAsync(
-                    turn, log, working, tools, turnStart, overflowed: false, allowSummary: !summaryFailed, fitted, cancellationToken))
+                    turn, log, working, tools, turnStart, overflowed: windowFull, allowSummary: !summaryFailed, fitted, guard, cancellationToken))
                     yield return fitEvent;
                 var fit = fitted.Fit;
+                // A reply the full window cut off goes on only in a request that leaves it room.
+                var endsHere = windowFull && !fit.Answerable;
+                windowFull = false;
                 turnStart = fit.TurnStart;
                 summaryFailed |= fit.SummaryFailed;
                 // A summary that folded the call that wrote the todo list leaves the model the list itself.
@@ -272,7 +281,7 @@ public class LlmAgent : ILlmAgent
                 // theirs, and the model is first asked after their results.
                 var opening = iteration == 0 && turn.OpeningCalls.Count > 0;
                 var step = new StepState { ToolCalls = opening ? [.. turn.OpeningCalls] : null };
-                while (!opening)
+                while (!opening && !endsHere)
                 {
                     step = new StepState();
                     var requestChars = TokenCalibration.Characters(working, tools);
@@ -293,7 +302,7 @@ public class LlmAgent : ILlmAgent
                         turn.ConversationId);
                     var refitted = new FitResult();
                     await foreach (var fitEvent in FitAsync(
-                        turn, log, working, tools, turnStart, overflowed: true, allowSummary: true, refitted, cancellationToken))
+                        turn, log, working, tools, turnStart, overflowed: true, allowSummary: true, refitted, guard, cancellationToken))
                         yield return fitEvent;
                     var refit = refitted.Fit;
                     turnStart = refit.TurnStart;
@@ -309,6 +318,24 @@ public class LlmAgent : ILlmAgent
 
                 if (usage is not null)
                     yield return AgentEvent.StepEnded(usage);
+
+                // The window is full and there is nothing left to make room with, or room was made as often as a reply is
+                // continued: what the person has read of the reply stands, and they are told that it ends here.
+                if (endsHere || step.Overflow is not null && continued.Length > 0
+                    || step.FinishReason == FinishReasons.Window && lengthStops >= _options.OutputLimitContinuations)
+                {
+                    _logger.LogWarning(
+                        "The window is full and the reply of conversation {Conversation} ends where it stands", turn.ConversationId);
+                    var ending = "\n\n" + _options.WindowFullNote;
+                    var cutOff = (gated.ToString() + continued + content).Trim() + ending;
+                    streamed.Append(ending);
+                    yield return AgentEvent.Token(ending);
+                    var cutOffId = await PersistTurnAsync(
+                        turn, log, startedAt, trajectory, iterationsRun, TurnOutcome.CapHit, cutOff, usage, null, thinking.ToString());
+                    recorded = true;
+                    yield return AgentEvent.Final(cutOff, usage, cutOffId, TurnOutcome.CapHit, steps: iterationsRun);
+                    yield break;
+                }
 
                 if (error is not null)
                 {
@@ -450,7 +477,7 @@ public class LlmAgent : ILlmAgent
                         if (outputs[i].Skill is { } loaded)
                             read += "\n\n" + loaded.Text;
 
-                        working.Add(LlmMessage.Tool(sent[i].Name, read, calls[i].Id) with { HoldsSkill = outputs[i].Skill is not null });
+                        working.Add(LlmMessage.Tool(sent[i].Name, read, calls[i].Id).EndingWith(outputs[i].Skill, outputs[i].IsError));
                         // The model only sees the string Output (above); the structured Data card is NOT
                         // replayed to the model, but IS persisted in the trajectory so a surface can
                         // re-scaffold the §5·a tool.result (summary + card) from history.
@@ -542,10 +569,11 @@ public class LlmAgent : ILlmAgent
                     continue;
                 }
 
-                // A step that stopped at its token limit is continued: what it wrote stands, and the model
-                // is told to go on in smaller pieces. Past the allowed continuations the turn fails.
-                if (step.FinishReason == FinishReasons.Length)
+                // A step that stopped at its token limit, or because the window was full, is continued: what it wrote stands,
+                // and the model is told to go on in smaller pieces. Past the allowed continuations the turn fails.
+                if (step.FinishReason is FinishReasons.Length or FinishReasons.Window)
                 {
+                    windowFull = step.FinishReason == FinishReasons.Window;
                     lengthStops++;
                     if (lengthStops > _options.OutputLimitContinuations)
                     {
@@ -718,7 +746,7 @@ public class LlmAgent : ILlmAgent
             working.Add(LlmMessage.User(_options.MaxStepsNote));
             await foreach (var fitEvent in FitAsync(
                 turn, log, working, tools, turnStart, overflowed: false,
-                allowSummary: !summaryFailed, new FitResult(), cancellationToken))
+                allowSummary: !summaryFailed, new FitResult(), guard, cancellationToken))
                 yield return fitEvent;
             var closing = new StepState();
             await foreach (var streamEvent in StreamStepAsync(
@@ -902,7 +930,7 @@ public class LlmAgent : ILlmAgent
     /// </summary>
     private async IAsyncEnumerable<AgentEvent> FitAsync(
         AgentTurn turn, TurnLog log, List<LlmMessage> working, IReadOnlyList<LlmToolDefinition> tools, int turnStart,
-        bool overflowed, bool allowSummary, FitResult result,
+        bool overflowed, bool allowSummary, FitResult result, ToolLoopGuard guard,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var request = new ContextFitRequest
@@ -920,6 +948,8 @@ public class LlmAgent : ILlmAgent
             Think = turn.Think,
         };
 
+        var skills = SkillCalls(working);
+
         // The summary is a model call a surface would otherwise wait on in silence, so it is announced
         // before it starts.
         var clearing = await _fitter.ClearAsync(request, cancellationToken);
@@ -929,13 +959,27 @@ public class LlmAgent : ILlmAgent
         if (!clearing.NeedsSummary)
         {
             result.Fit = clearing.ToFit(turnStart);
-            SayOverBudget(turn, log, working, result.Fit);
-            yield break;
+        }
+        else
+        {
+            yield return AgentEvent.Compacting(CompactionStage.Summarizing);
+            result.Fit = await _fitter.SummarizeAsync(request, clearing, cancellationToken);
         }
 
-        yield return AgentEvent.Compacting(CompactionStage.Summarizing);
-        result.Fit = await _fitter.SummarizeAsync(request, clearing, cancellationToken);
         SayOverBudget(turn, log, working, result.Fit);
+        if (!result.Fit.Changed)
+            yield break;
+        var standing = SkillCalls(working).Select(c => c.Id).ToHashSet();
+        foreach (var call in skills.Where(c => !standing.Contains(c.Id)))
+            guard.GaveWay(call);
+        turn.RoomMade?.Invoke(working);
+    }
+
+    // The calls of the skill tool whose text the messages hold.
+    private static List<LlmToolCall> SkillCalls(List<LlmMessage> messages)
+    {
+        var held = messages.Where(m => m.ToolName == ModelContextProjection.SkillTool && SkillText.In(m)).Select(m => m.ToolCallId).ToHashSet();
+        return [.. messages.SelectMany(m => m.ToolCalls ?? []).Where(c => c.Name == ModelContextProjection.SkillTool && held.Contains(c.Id))];
     }
 
     // Once a turn: a request that nothing left to do brings under its budget, and how much of it is the turn's own, which is
@@ -1253,7 +1297,7 @@ public class LlmAgent : ILlmAgent
                 trajectory.Add(result);
                 if (call.Id is { } id)
                     held[id] = new HeldResult(result.Summary, call.Name.Name);
-                working.Add(LlmMessage.Tool(call.Name, result.Read ?? result.Summary, call.Id) with { HoldsSkill = result.Skill is not null });
+                working.Add(LlmMessage.Tool(call.Name, result.Read ?? result.Summary, call.Id).EndingWith(result.Skill, result.IsError));
             }
 
             index++;

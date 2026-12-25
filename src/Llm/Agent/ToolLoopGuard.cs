@@ -111,6 +111,7 @@ internal sealed partial class ToolLoopGuard
     private readonly Dictionary<string, int> _sameToolFailures = new(StringComparer.Ordinal);
     private readonly Dictionary<string, bool> _progressSinceFailure = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (string Hash, int Count)> _noProgress = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _gaveWay = new(StringComparer.Ordinal);
 
     private readonly Dictionary<string, HashSet<string>> _seen = new(StringComparer.Ordinal);
     private readonly HashSet<string> _answers = new(StringComparer.Ordinal);
@@ -268,6 +269,20 @@ internal sealed partial class ToolLoopGuard
                 + "or change the query instead of repeating it unchanged.");
 
         return LoopDecision.Allow(tool, repeat);
+    }
+
+    /// <summary>
+    /// Records that the answer of <paramref name="call"/> left the conversation to make room: the same call brings it back and
+    /// is then no repeat. Once for a call, so two that push each other out are held to the counts like any other loop.
+    /// </summary>
+    public void GaveWay(LlmToolCall call)
+    {
+        var signature = Signature(call);
+        if (!_gaveWay.Add(signature))
+            return;
+        _noProgress.Remove(signature);
+        if (_streakSignature == signature)
+            _streakSignature = null;
     }
 
     /// <summary>

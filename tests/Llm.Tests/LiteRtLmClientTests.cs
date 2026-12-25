@@ -196,6 +196,29 @@ public sealed class LiteRtLmClientTests
         engine.Sent[^1].Text.Should().Be("for a gardener?");
     }
 
+    [Theory]
+    [InlineData(true, 2)]
+    [InlineData(false, 1)]
+    public async Task TheNextTurn_OpensTheConversationAgain_OnlyWhenAResultTheEngineHoldsWasClearedToMakeRoom(bool cleared, int opens)
+    {
+        var engine = new ScriptedEngine(Answer.Calls(new LiteRtLmToolCall("recall", "{}")), Answer.Text("On 13 February."), Answer.Text("0117 496 0144."));
+        var client = Client(engine);
+        var asked = LlmMessage.User("when does it end?");
+        var call = Calls(Call("recall", "{}", "call_a"));
+        var result = LlmMessage.Tool(new Tool("recall"), "The whole policy.", "call_a");
+        await Stream(client, [LlmMessage.System("S"), asked], options: OpensAt(1));
+        await Stream(client, [LlmMessage.System("S"), asked, call, result], options: OpensAt(1));
+
+        var replayed = cleared ? result.Shortened("[recall] (17 chars result)") : result;
+        await Stream(
+            client, [LlmMessage.System("S"), asked, call, replayed, LlmMessage.Assistant("On 13 February."), LlmMessage.User("and the number?")], options: OpensAt(5));
+
+        engine.Opens.Should().HaveCount(opens);
+        engine.Sent[^1].Text.Should().Be("and the number?");
+        if (cleared)
+            engine.Opens[^1].Messages.SelectMany(m => m.ToolResponses ?? []).Should().ContainSingle().Which.Content.Should().Contain("17 chars result");
+    }
+
     [Fact]
     public async Task ARetryOfTheTurnTheEngineHolds_OrAnEarlierMessageChanged_OpensTheConversationAgain()
     {
@@ -438,6 +461,97 @@ public sealed class LiteRtLmClientTests
         engine.Opens.Should().HaveCount(2);
     }
 
+    // LiteRT-LM's own words, for a message that no longer fits the open conversation and for one that was read whole.
+    [Theory]
+    [InlineData("Status Code: 8. Message: Prefill input length exceeds available state entries (remaining capacity: 366).", null)]
+    [InlineData("Status Code: 8. Message: Not enough space left in the context window for the input: 8034 tokens in the context + 356 input tokens >= 8192 max number of tokens.", 8390)]
+    [InlineData("RESOURCE_EXHAUSTED: Input token ids are too long. Exceeding the maximum number of tokens allowed: 8350 >= 8192 [type.googleapis.com/odml.litert_lm.ContextLimitReached='']", null)]
+    public async Task AMessageThatNoLongerFits_IsARequestTooLargeForTheWindow(string words, int? promptTokens)
+    {
+        var client = Client(new ScriptedEngine(Answer.Failed(words), Answer.Failed(words)));
+        var request = new List<LlmMessage> { LlmMessage.System("S"), LlmMessage.User("hi") };
+
+        var refused = await FluentActions.Awaiting(() => Stream(client, request)).Should().ThrowAsync<ContextExceededException>();
+        refused.Which.PromptTokens.Should().Be(promptTokens);
+
+        var asked = await client.ChatAsync(request, [Timer]);
+        asked.Error.Should().Be(ContextExceededException.UserMessage);
+    }
+
+    [Fact]
+    public async Task AWindowThatFillsWhileTheModelWrites_CutsTheReplyThere_AndTheNextRequestOpensAConversation()
+    {
+        var engine = new ScriptedEngine(Answer.CutOff("One, two, "), Answer.Text("Hi."));
+        var client = Client(engine);
+        var request = new List<LlmMessage> { LlmMessage.System("S"), LlmMessage.User("count") };
+
+        var chunks = new List<LlmStreamChunk>();
+        await foreach (var chunk in client.ChatStreamAsync(request))
+            chunks.Add(chunk);
+
+        string.Concat(chunks.Select(c => c.ContentDelta)).Should().Be("One, two, ");
+        chunks[^1].Done.Should().BeTrue();
+        chunks[^1].FinishReason.Should().Be(FinishReasons.Window);
+        (await Stream(client, [.. request, LlmMessage.Assistant("One, two, "), LlmMessage.User("hi")])).Text.Should().Be("Hi.");
+        engine.Opens.Should().HaveCount(2, "a conversation that is full goes on in nothing");
+    }
+
+    // The engine stops at the window's end, and at the most a step may write, as it stops at the end of a reply.
+    [Theory]
+    [InlineData(7_700, 492, FinishReasons.Window, 2)]
+    [InlineData(7_600, 100, FinishReasons.Length, 1)]
+    [InlineData(7_600, 99, null, 1)]
+    public async Task AReplyTheEngineStoppedAtALimit_IsReadAsCutOff(int promptTokens, int responseTokens, string? reason, int opens)
+    {
+        var engine = new ScriptedEngine(Answer.Counted("One, two, ", promptTokens, responseTokens), Answer.Text("Hi."));
+        var client = Client(engine);
+        var request = new List<LlmMessage> { LlmMessage.System("S"), LlmMessage.User("count") };
+
+        var chunks = new List<LlmStreamChunk>();
+        await foreach (var chunk in client.ChatStreamAsync(request, [Timer], new LlmRequestOptions { MaxTokens = reason == FinishReasons.Window ? 2_048 : 100 }))
+            chunks.Add(chunk);
+
+        chunks[^1].FinishReason.Should().Be(reason);
+        chunks[^1].Usage!.UsedTokens.Should().Be(promptTokens + responseTokens);
+        await Stream(client, [.. request, LlmMessage.Assistant("One, two, "), LlmMessage.User("hi")]);
+        engine.Opens.Should().HaveCount(opens);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AWindowThatFillsBeforeAWordIsWritten_IsARequestTooLargeForIt(bool saysNothing)
+    {
+        var client = Client(new ScriptedEngine(saysNothing ? Answer.Counted("", 8_192, 0) : Answer.Failed(Answer.Full)));
+
+        await FluentActions.Awaiting(() => Stream(client, [LlmMessage.System("S"), LlmMessage.User("count")])).Should().ThrowAsync<ContextExceededException>();
+    }
+
+    [Fact]
+    public async Task AConversationTooLargeToOpen_IsRefusedAsSuch_AndLeavesNoneOpen()
+    {
+        var engine = new ScriptedEngine(Answer.Text("Hi."), Answer.Text("Shorter."))
+        {
+            Refuses = c => c.Messages.Count > 2
+                ? "Failed to create conversation: RESOURCE_EXHAUSTED: Input token ids are too long. Exceeding the maximum number of tokens allowed: 8350 >= 8192"
+                : null,
+        };
+        var client = Client(engine);
+        var small = new List<LlmMessage> { LlmMessage.System("S"), LlmMessage.User("hi") };
+        await Stream(client, small);
+
+        var large = new List<LlmMessage>
+        {
+            LlmMessage.System("S"), LlmMessage.User("a"), LlmMessage.Assistant("b"), LlmMessage.User("c"), LlmMessage.Assistant("d"), LlmMessage.User("e"),
+        };
+        await FluentActions.Awaiting(() => Stream(client, large)).Should().ThrowAsync<ContextExceededException>();
+
+        // The engine closed what was open before, so what would have gone on in it is opened again.
+        var next = await Stream(client, [.. small, LlmMessage.Assistant("Hi."), LlmMessage.User("go on")]);
+        next.Text.Should().Be("Shorter.");
+        engine.Opens.Should().HaveCount(3);
+    }
+
     [Fact]
     public async Task APicture_GoesWithThePersonsMessage()
     {
@@ -585,6 +699,13 @@ public sealed class LiteRtLmClientTests
 
         public static Answer Unreadable() => new([new(Failure: LiteRtLmChunk.UnreadableToolCall, Message: "Failed to parse tool calls")]);
 
+        public const string Full = "INTERNAL: Max number of tokens reached, the context window is full.";
+
+        public static Answer CutOff(string text) => new([new(Text: text), new(Failure: LiteRtLmChunk.EngineFailed, Message: Full)]);
+
+        public static Answer Counted(string text, int promptTokens, int responseTokens) =>
+            new([new(Text: text), new(Done: true, PromptTokens: promptTokens, ResponseTokens: responseTokens)]);
+
         public static Answer Failed(string message) => new([new(Failure: LiteRtLmChunk.EngineFailed, Message: message)]);
 
         public static LiteRtLmChunk Finished => new(Done: true, PromptTokens: 120, ResponseTokens: 4);
@@ -604,10 +725,13 @@ public sealed class LiteRtLmClientTests
 
         public ImageInput Pictures { get; init; } = ImageInput.None;
 
+        /// <summary>The words an opening fails with; null for one that opens.</summary>
+        public Func<LiteRtLmConversation, string?> Refuses { get; init; } = _ => null;
+
         public Task OpenAsync(LiteRtLmConversation conversation, CancellationToken cancellationToken)
         {
             Opens.Add(conversation);
-            return Task.CompletedTask;
+            return Refuses(conversation) is { } words ? Task.FromException(new LiteRtLmException(words)) : Task.CompletedTask;
         }
 
         public async IAsyncEnumerable<LiteRtLmChunk> SendAsync(

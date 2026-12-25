@@ -2298,18 +2298,27 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
         }
 
         var changed = 0;
+        var gone = new HashSet<(string CallId, int Characters)>();
+        RecordedToolCall Rewrite(RecordedToolCall call)
+        {
+            var with = calls(call);
+            if (!ReferenceEquals(with, call) && call.CallId is { } callId)
+                gone.Add((callId, (call.Read ?? call.Summary).Length));
+            return with;
+        }
+
         foreach (var (id, kind, payload) in found)
         {
             string? rewritten = null;
             if (kind == KindResult)
             {
                 if (JsonSerializer.Deserialize(payload, StoreJsonContext.Default.TurnResult) is { } result
-                    && calls(result.Call) is var call && !ReferenceEquals(call, result.Call))
+                    && Rewrite(result.Call) is var call && !ReferenceEquals(call, result.Call))
                     rewritten = JsonSerializer.Serialize(result with { Call = call }, StoreJsonContext.Default.TurnResult);
             }
             else if (JsonSerializer.Deserialize(payload, StoreJsonContext.Default.ConversationTurnRecord) is { } turn)
             {
-                var tools = turn.Tools.Select(calls).ToList();
+                var tools = turn.Tools.Select(Rewrite).ToList();
                 var reminder = turn.Reminder is { } beside ? reminders(beside) : null;
                 if (reminder != turn.Reminder || !tools.SequenceEqual(turn.Tools))
                     rewritten = JsonSerializer.Serialize(turn with { Tools = tools, Reminder = reminder }, StoreJsonContext.Default.ConversationTurnRecord);
@@ -2324,6 +2333,7 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
             changed += update.ExecuteNonQuery();
         }
 
+        ForgetCleared(connection, plugin, conversationPrefix, gone);
         return changed;
     }
 }

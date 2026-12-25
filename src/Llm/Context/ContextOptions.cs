@@ -28,6 +28,13 @@ public sealed class ContextOptions
     public double ReserveFraction { get; set; } = 0.15;
 
     /// <summary>
+    /// The least of the window a request may leave for the reply. <see cref="ReserveFraction"/> is the room a request is asked to
+    /// leave; one that leaves less than this cannot be answered at all, so room is made for it out of what is otherwise kept: the
+    /// protected tail's results, then the running turn's own.
+    /// </summary>
+    public double LeastReplyFraction { get; set; } = 0.05;
+
+    /// <summary>
     /// How far a request over its budget is cleared, as a share of the budget. Down to a mark well under it, one clearing makes
     /// room for many steps, and what it took out stays out of every request after it
     /// (<see cref="Interfaces.IConversationStore.AppendClearedAsync"/>), so those begin as the one before them did and the model

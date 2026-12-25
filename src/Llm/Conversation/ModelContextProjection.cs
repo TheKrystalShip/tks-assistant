@@ -1,3 +1,6 @@
+using System.Globalization;
+
+using TheKrystalShip.Llm.Backends;
 using TheKrystalShip.Llm.Models;
 
 namespace TheKrystalShip.Llm.Conversation;
@@ -24,8 +27,8 @@ namespace TheKrystalShip.Llm.Conversation;
 /// <para>
 /// <see cref="SkillTool"/>, <see cref="QuestionTool"/>, <see cref="GenerateImageTool"/> and
 /// <see cref="ViewImageTool"/> hold what is not a reading of anything (a skill's instructions, the questions
-/// put to the person, the account of a picture drawn), so the fitter never clears them, and a call of them
-/// recorded without an id replays its result too. A call that put a question to the person for its tool
+/// put to the person, the account of a picture drawn), so the fitter never clears them as results (a skill's
+/// instructions give way whole, after them), and a call of them recorded without an id replays its result too. A call that put a question to the person for its tool
 /// (<see cref="ToolQuestion.Asks"/>) is held the same way, and says so when the person's next message carried
 /// no answers to it.
 /// </para>
@@ -60,7 +63,7 @@ public static class ModelContextProjection
     /// <summary>The bridge a call the model made through it replays as (<see cref="Agent.ToolBridge"/>).</summary>
     private static readonly Tool BridgeTool = new(Agent.ToolBridge.Name);
 
-    /// <summary>Whether a call of <paramref name="tool"/> holds what is not a reading, and is never cleared.</summary>
+    /// <summary>Whether a call of <paramref name="tool"/> holds what is not a reading, and is never cleared as one.</summary>
     public static bool ReplaysResult(Tool tool) =>
         tool == SkillTool || tool == QuestionTool || tool == GenerateImageTool || tool == ViewImageTool;
 
@@ -95,6 +98,20 @@ public static class ModelContextProjection
         return messages;
     }
 
+    // How much of a message the window had no room for is replayed.
+    private const int UnreadHead = 600;
+
+    /// <summary>
+    /// Whether the turn failed because its request did not fit the window: its message, replayed whole, would keep every later
+    /// request from fitting.
+    /// </summary>
+    private static bool Unread(ConversationTurnRecord turn) =>
+        turn is { Outcome: TurnOutcome.Error, Error: ContextExceededException.UserMessage } && turn.UserPrompt.Length > 2 * UnreadHead;
+
+    private static string Head(string prompt) =>
+        prompt[..(char.IsHighSurrogate(prompt[UnreadHead - 1]) ? UnreadHead - 1 : UnreadHead)]
+        + $"\n[This message was too long to be read: these are its first {UnreadHead} of {prompt.Length.ToString("N0", CultureInfo.InvariantCulture)} characters.]";
+
     /// <summary>
     /// Takes out of <paramref name="messages"/> what the context fitter took out of the requests before
     /// (<see cref="Interfaces.IConversationStore.AppendClearedAsync"/>), so the model reads the same text it read then.
@@ -112,7 +129,7 @@ public static class ModelContextProjection
         {
             var message = messages[i];
             if (message is { Role: LlmRole.Tool, ToolCallId: { } id } && stands.TryGetValue((id, message.Content.Length), out var line))
-                messages[i] = message with { Content = line };
+                messages[i] = message.Shortened(line);
             else if (message.Images?.Any(p => p.Attachment is { } shown && pictures.Contains(shown)) == true)
                 messages[i] = AttachmentMessage.WithoutPictures(message);
         }
@@ -132,7 +149,8 @@ public static class ModelContextProjection
         List<LlmMessage> messages, ConversationTurnRecord turn, bool attributeSpeakers,
         Func<string, StoredAttachment?>? attachment = null, bool unanswered = false)
     {
-        var prompt = attributeSpeakers ? SpeakerAttribution.Compose(turn.UserDisplay, turn.UserPrompt) : turn.UserPrompt;
+        var said = Unread(turn) ? Head(turn.UserPrompt) : turn.UserPrompt;
+        var prompt = attributeSpeakers ? SpeakerAttribution.Compose(turn.UserDisplay, said) : said;
         // The prompt replays with the reminder it was sent with, as the model read it. A continuation has no prompt of its
         // own (it picks up after the turn before it): its reminder, when it was sent one, was a message of its own.
         if (turn.Attachments is not { Count: > 0 } attached)
@@ -186,7 +204,7 @@ public static class ModelContextProjection
                     : ReplayedToolResult;
                 if (call.Question is { Asks: true } && unanswered)
                     read += ToolQuestion.Unanswered;
-                messages.Add(LlmMessage.Tool(call.Bridge is null ? call.Name : BridgeTool, read, call.CallId) with { HoldsSkill = call.Skill is not null });
+                messages.Add(LlmMessage.Tool(call.Bridge is null ? call.Name : BridgeTool, read, call.CallId).EndingWith(call.Skill, call.IsError));
             }
 
             answered = end;
