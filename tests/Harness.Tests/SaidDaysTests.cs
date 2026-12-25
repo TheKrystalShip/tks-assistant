@@ -53,6 +53,22 @@ public class SaidDaysTests
         fx.Scheduler.Requests.ElementAt(2).Messages[^1].Content.Should().Contain("Wed 14 Oct");
     }
 
+    [Theory]
+    [InlineData("Recuérdame el miércoles a las seis de la tarde que llame al fontanero por la ducha.")]
+    [InlineData("Remind me on Wednesday at six in the evening to call the plumber about the shower.")]
+    [InlineData("Recorda'm dimecres a les sis de la tarda que truqui al lampista per la dutxa.")]
+    public async Task A_time_of_day_alone_is_held_to_the_day_said(string said)
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profiles.Kgsm() with { Permissions = [new() { Permission = "monitor", Pattern = "*", Action = "allow" }] });
+        fx.Scheduler.Enqueue(Steps.Call(("monitor", """{"watch":"at 18:00","description":"the plumber","repeat":false}""")), Steps.Say("Done."));
+
+        await using (var stream = await fx.OpenTurnAsync(hash, prompt: said))
+            await stream.ReadToEndAsync();
+
+        fx.Scheduler.Requests.ElementAt(1).Messages[^1].Content.Should().Contain("at 2026-10-14 18:00 (Wednesday)");
+    }
+
     [Fact]
     public async Task The_same_time_asked_for_again_is_made()
     {

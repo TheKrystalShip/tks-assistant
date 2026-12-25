@@ -8,6 +8,12 @@ a heading names the package it belongs to.
 - **The front serves a page's `.onnx` files.** The voice detector's model was a 404, so a voice session on the front's own page listened with no detector:
   nothing lowered the assistant's voice when the person spoke over it, and nothing judged where a sentence ends.
 
+## TheKrystalShip.Harness 19.10.1, Harness.Native 14.9.1: accents are folded in the harness as it is built
+
+- **A word matches however it is accented** in the memory a message brings, in the subjects of the knowledge, and in the day of the week a reminder is held to: "miércoles"
+  and "sábado" were not read as days. The harness is built without culture data, where the framework's own way of taking accents apart answers with the text
+  as it was. `Accents` is a table, and the tests run as the harness is built.
+
 ## TheKrystalShip.Harness 19.10.0, Harness.Native 14.9.0, Agent.Contracts 14.3.0, Assistant.Front 4.3.0: what a person deletes is gone
 
 - **An agent may erase what is deleted** (`Assistant:Agents:<id>:EraseDeleted`): a conversation goes with its files, pictures, sub-agents, monitors,

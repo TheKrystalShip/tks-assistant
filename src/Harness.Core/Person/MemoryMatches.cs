@@ -218,18 +218,7 @@ public sealed class MemoryMatches(IMemoryStore memories, MemorySearch search, Em
     }
 
     // Lower case with the accents taken off, as the store's index folds them.
-    internal static string Fold(string word)
-    {
-        var decomposed = word.ToLowerInvariant().Normalize(NormalizationForm.FormD);
-        var folded = new StringBuilder(decomposed.Length);
-        foreach (var c in decomposed)
-        {
-            if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)
-                folded.Append(c);
-        }
-
-        return folded.ToString().Normalize(NormalizationForm.FormC);
-    }
+    internal static string Fold(string word) => Accents.Fold(word);
 
     /// <summary>
     /// The words that carry no subject, in English, Spanish and Catalan, accents folded: articles, pronouns and

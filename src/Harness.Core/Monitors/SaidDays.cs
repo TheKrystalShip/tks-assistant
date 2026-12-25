@@ -1,5 +1,3 @@
-using System.Globalization;
-using System.Text;
 using System.Text.RegularExpressions;
 
 namespace TheKrystalShip.Harness.Monitors;
@@ -24,7 +22,7 @@ internal static partial class SaidDays
     /// <summary>The day of the week <paramref name="word"/> names, or null when it names none.</summary>
     public static DayOfWeek? Of(string word)
     {
-        var folded = Folded(word);
+        var folded = Accents.Fold(word);
         for (var day = 0; day < Names.Length; day++)
             if (Names[day].Contains(folded))
                 return (DayOfWeek)day;
@@ -37,7 +35,7 @@ internal static partial class SaidDays
     /// </summary>
     public static IReadOnlySet<DayOfWeek> In(string? said)
     {
-        var text = InTheMorning().Replace(Folded(said ?? ""), " ");
+        var text = InTheMorning().Replace(Accents.Fold(said ?? ""), " ");
         return OtherwiseSaid().IsMatch(text)
             ? new HashSet<DayOfWeek>()
             : Word().Matches(text).Select(m => Of(m.Value)).OfType<DayOfWeek>().ToHashSet();
@@ -54,10 +52,6 @@ internal static partial class SaidDays
         local = local.AddDays(7);
         return new DateTimeOffset(local, zone.GetUtcOffset(local));
     }
-
-    // Lower case and with no accents, as people also write the days.
-    private static string Folded(string text) =>
-        string.Concat(text.Normalize(NormalizationForm.FormD).Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)).ToLowerInvariant();
 
     [GeneratedRegex(@"\p{L}+")]
     private static partial Regex Word();

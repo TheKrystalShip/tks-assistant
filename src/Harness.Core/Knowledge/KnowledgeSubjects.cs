@@ -66,16 +66,5 @@ public static class KnowledgeSubjects
         return words;
     }
 
-    internal static string Fold(string word)
-    {
-        var decomposed = word.ToLowerInvariant().Normalize(NormalizationForm.FormD);
-        var folded = new StringBuilder(decomposed.Length);
-        foreach (var c in decomposed)
-        {
-            if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)
-                folded.Append(c);
-        }
-
-        return folded.ToString().Normalize(NormalizationForm.FormC);
-    }
+    internal static string Fold(string word) => Accents.Fold(word);
 }

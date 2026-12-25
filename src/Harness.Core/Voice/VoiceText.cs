@@ -67,21 +67,7 @@ internal static class VoiceText
         return bracketed || Words(trimmed).Count == 0;
     }
 
-    private static char Fold(char c)
-    {
-        c = char.ToLowerInvariant(c);
-        return c switch
-        {
-            'á' or 'à' or 'ä' or 'â' or 'ã' => 'a',
-            'é' or 'è' or 'ë' or 'ê' => 'e',
-            'í' or 'ì' or 'ï' or 'î' => 'i',
-            'ó' or 'ò' or 'ö' or 'ô' or 'õ' => 'o',
-            'ú' or 'ù' or 'ü' or 'û' => 'u',
-            'ñ' => 'n',
-            'ç' => 'c',
-            _ => c,
-        };
-    }
+    private static char Fold(char c) => Accents.Fold(c);
 
     // ---- numbers ------------------------------------------------------------------------------
 
