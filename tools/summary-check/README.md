@@ -16,6 +16,8 @@ export TKS_SUITE_REMOTE=<ssh host>
 tools/suite/elsewhere.sh $C/run.sh ask --way whole --seed 1       # the control
 tools/suite/elsewhere.sh $C/run.sh ask --way own --seed 1       # the summary as a request of its own
 tools/suite/elsewhere.sh $C/run.sh ask --way prefix --seed 1      # the summary asked for in the conversation (SummaryOnPrefix)
+tools/suite/elsewhere.sh $C/run.sh ask --way words --seed 1       # a request of its own in the words of the one in the conversation
+tools/suite/elsewhere.sh $C/run.sh ask --way own --twice --seed 1 # the older half folded first, then all of it over that summary
 tools/suite/elsewhere.sh $C/run.sh turn --mark 0.6 --seed 1       # a long turn cleared down to a mark (ClearToFraction); 1: as far as it must be
 $C/run.sh report $C/results/*.json                                # the figures, side by side; no model
 ```
@@ -31,6 +33,9 @@ the repository. `--only c03` runs one conversation. `--set $C/held-out --out $C/
   held against the summary.
 - **An answer is right when it matches every pattern of its label.** Where a value was corrected in the conversation, an answer that names the old value too is marked `look`: it counts, and a person reads it. Where the reader finds otherwise than the patterns, `by-hand.json` beside the runs says so with the reason, and the report goes by that.
 - **A figure that decides something comes from at least three seeds a side**, on one card.
+
+- **Beside the kinds stand three counts:** the answers that give a corrected value's old one as a fact, and what is right of the questions answered in the older and in the newer half of what is folded. With `--twice` the older
+  half has gone through two summaries.
 
 ## How time is measured
 

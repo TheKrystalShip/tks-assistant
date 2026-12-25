@@ -11,7 +11,11 @@ internal sealed record Call(string Tool, string Arguments, string Result);
 /// <param name="Kept">Whether it stands after the mark, among the turns a fold keeps word for word.</param>
 internal sealed record Turn(int Number, DateTimeOffset At, string Said, IReadOnlyList<Call> Calls, string Reply, bool Kept);
 
-internal sealed record Conversation(string Id, string Title, IReadOnlyList<Turn> Turns);
+internal sealed record Conversation(string Id, string Title, IReadOnlyList<Turn> Turns)
+{
+    /// <summary>How many of the first turns are the older half of what is folded: what a conversation folded twice has under both summaries.</summary>
+    public int Older => Turns.Count(t => !t.Kept) / 2;
+}
 
 /// <summary>The set in <c>set/</c>, whose README says how it is written.</summary>
 internal sealed record TestSet(IReadOnlyList<Conversation> Conversations, IReadOnlyList<Question> Questions, string Instructions)

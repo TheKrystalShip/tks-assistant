@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 
 using TheKrystalShip.Harness.Profiles;
+using TheKrystalShip.Llm.Conversation;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 
@@ -72,12 +73,29 @@ internal sealed class Scripted(ILlmClient inner) : ILlmClient
 {
     public Queue<LlmToolCall> Script { get; } = new();
 
+    /// <summary>
+    /// Whether a summary's own request asks in the words of the one asked for in the conversation: what it keeps and the headings, in place
+    /// of OpenCode's template and rules.
+    /// </summary>
+    public bool OtherWords { get; set; }
+
     /// <summary>Every request that streamed, oldest first.</summary>
     public List<IReadOnlyList<LlmMessage>> Sent { get; } = [];
 
     public Task<Result<LlmResponse>> ChatAsync(
         IReadOnlyList<LlmMessage> messages, IReadOnlyList<LlmToolDefinition>? tools = null, LlmRequestOptions? options = null,
-        CancellationToken cancellationToken = default) => inner.ChatAsync(messages, tools, options, cancellationToken);
+        CancellationToken cancellationToken = default) => inner.ChatAsync(OtherWords ? Reworded(messages) : messages, tools, options, cancellationToken);
+
+    private static IReadOnlyList<LlmMessage> Reworded(IReadOnlyList<LlmMessage> messages)
+    {
+        if (messages[0].Content != ConversationCompactor.SummarizerPrompt)
+            return messages;
+        const string Theirs = ConversationCompactor.Template + "\n\n" + ConversationCompactor.Rules;
+        var asked = messages[1].Content;
+        if (!asked.Contains(Theirs, StringComparison.Ordinal))
+            throw new InvalidOperationException("The summary's request does not hold the words it is to be asked without.");
+        return [messages[0], messages[1] with { Content = asked.Replace(Theirs, ConversationCompactor.TemplateThere, StringComparison.Ordinal) }, .. messages.Skip(2)];
+    }
 
     public async IAsyncEnumerable<LlmStreamChunk> ChatStreamAsync(
         IReadOnlyList<LlmMessage> messages, IReadOnlyList<LlmToolDefinition>? tools = null, LlmRequestOptions? options = null,

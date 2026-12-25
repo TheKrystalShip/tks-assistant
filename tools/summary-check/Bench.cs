@@ -87,12 +87,15 @@ internal sealed class Bench : IAsyncDisposable
     public static string Reminder(DateTimeOffset at) => string.Create(CultureInfo.InvariantCulture,
         $"<system-reminder>\nThe current time is {at:yyyy-MM-dd HH:mm zzz} ({at:dddd}).\n</system-reminder>");
 
-    /// <summary>Writes the conversation into the store as the turns it was, under its own id.</summary>
-    public async Task WriteAsync(Conversation conversation)
+    /// <summary>
+    /// Writes the conversation's turns into the store as the turns they were, under its own id: all of them, or those after the first
+    /// <paramref name="after"/> up to <paramref name="upTo"/>.
+    /// </summary>
+    public async Task WriteAsync(Conversation conversation, int after = 0, int upTo = int.MaxValue)
     {
         var store = Get<IConversationStore>();
-        var calls = 0;
-        foreach (var turn in conversation.Turns)
+        var calls = conversation.Turns.Take(after).Sum(t => t.Calls.Count);
+        foreach (var turn in conversation.Turns.Skip(after).Take(upTo - after))
         {
             await store.AppendTurnAsync(Agent, new ConversationTurnRecord
             {
@@ -113,11 +116,11 @@ internal sealed class Bench : IAsyncDisposable
     }
 
     /// <summary>
-    /// How many tokens a fold is told to keep so that it keeps the turns after the conversation's mark and no other, by the estimate the
-    /// compactor itself makes of a turn.
+    /// How many tokens a fold is told to keep so that it keeps <paramref name="turns"/>, the newest there are, and no other, by the
+    /// estimate the compactor itself makes of a turn.
     /// </summary>
-    public int TailTokens(Conversation conversation) =>
-        conversation.Turns.Where(t => t.Kept).Sum(t =>
+    public int TailTokens(IEnumerable<Turn> turns) =>
+        turns.Sum(t =>
         {
             var messages = new List<LlmMessage> { LlmMessage.User($"{t.Said}\n\n{Reminder(t.At)}") };
             foreach (var call in t.Calls)

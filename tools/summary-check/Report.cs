@@ -12,6 +12,9 @@ internal static class Report
         bool Right(Run run, Question question) =>
             run.Rows.FirstOrDefault(r => r.Id == question.Id) is { } row
             && (byHand.FirstOrDefault(h => h.Run == $"{run.Way}-{run.Seed}" && h.Id == question.Id)?.Right ?? TestSet.Holds(question, row.Answer));
+        bool OldValue(Run run, Question question) =>
+            run.Rows.FirstOrDefault(r => r.Id == question.Id) is { } row
+            && System.Text.RegularExpressions.Regex.IsMatch(row.Answer, question.Old!, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         string Counts(IEnumerable<Run> of, IReadOnlyList<Question> questions) => string.Join(", ", of.Select(r => questions.Count(q => Right(r, q))));
 
         var ways = runs.GroupBy(r => r.Way).OrderByDescending(g => g.Key == "whole").ThenBy(g => g.Key, StringComparer.Ordinal).ToList();
@@ -26,6 +29,11 @@ internal static class Report
         Console.WriteLine($"|---|{string.Concat(ways.Select(_ => "---|"))}");
         foreach (var kind in counted.GroupBy(q => q.Kind).OrderBy(g => g.Key, StringComparer.Ordinal))
             Console.WriteLine($"| {kind.Key}, {kind.Count()} | {string.Join(" | ", ways.Select(w => Counts(w, kind.ToList())))} |");
+        if (counted.Where(q => q.Old is not null).ToList() is { Count: > 0 } corrected)
+            Console.WriteLine($"| the old value given as fact, {corrected.Count} | {string.Join(" | ", ways.Select(w => string.Join(", ", w.Select(r => corrected.Count(q => !Right(r, q) && OldValue(r, q))))))} |");
+        var older = counted.Where(q => q.Turns.All(n => n <= set.Conversations.Single(c => c.Id == q.Conversation).Older)).ToList();
+        Console.WriteLine($"| answered in the older half, {older.Count} | {string.Join(" | ", ways.Select(w => Counts(w, older)))} |");
+        Console.WriteLine($"| in the newer half, {counted.Count - older.Count} | {string.Join(" | ", ways.Select(w => Counts(w, [.. counted.Except(older)])))} |");
         foreach (var conversation in counted.GroupBy(q => q.Conversation))
             Console.WriteLine($"| {conversation.Key}, {conversation.Count()} | {string.Join(" | ", ways.Select(w => Counts(w, conversation.ToList())))} |");
         Console.WriteLine($"| **all, {counted.Count}** | {string.Join(" | ", ways.Select(w => $"**{Counts(w, counted)}**"))} |");
