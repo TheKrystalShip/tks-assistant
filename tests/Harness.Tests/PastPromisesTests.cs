@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Embedding;
 using TheKrystalShip.Harness.Conversations;
+using TheKrystalShip.Harness.Holdings;
 using TheKrystalShip.Harness.Past;
 using TheKrystalShip.Harness.Person;
 using TheKrystalShip.Harness.Profiles;
@@ -187,16 +188,24 @@ public class PastPromisesTests
         }
 
         /// <summary>A conversation of that many turns as it was stored before there was a search.</summary>
-        public async Task StoreAsync(string conversation, int turns)
+        public async Task StoreAsync(string conversation, int turns, string said = "Said")
         {
             var bare = new SqliteConversationStore(Fx.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<ConversationOptions>>(), Fx.Clock);
             for (var i = 0; i < turns; i++)
                 await bare.AppendTurnAsync(Kgsm, new ConversationTurnRecord
                 {
-                    ConversationId = ConversationKeys.Of(Una, conversation), StartedAt = Fx.Clock.GetUtcNow(), CompletedAt = Fx.Clock.GetUtcNow(), UserPrompt = $"Said {i}.",
+                    ConversationId = ConversationKeys.Of(Una, conversation), StartedAt = Fx.Clock.GetUtcNow(), CompletedAt = Fx.Clock.GetUtcNow(), UserPrompt = $"{said} {i}.",
                     SystemPromptHash = "h", Tools = [], Iterations = 1, Outcome = TurnOutcome.Ok, Think = false, Final = "Noted.", TurnKey = $"k{i}",
                 });
         }
+
+        /// <summary>Whether the word stands anywhere in the bytes of the database or of its write-ahead log.</summary>
+        public bool FileHolds(string word) => new[] { "state.db", "state.db-wal" }.Select(name => Path.Combine(Fx.Root, name)).Where(File.Exists).Any(path =>
+        {
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var read = new StreamReader(file, System.Text.Encoding.Latin1);
+            return read.ReadToEnd().Contains(word, StringComparison.OrdinalIgnoreCase);
+        });
 
         public async Task OffAndOnAsync()
         {
@@ -1533,5 +1542,49 @@ public class PastPromisesTests
 
         w.Titles().Should().Equal("");
         (await w.FoundAsync()).Should().Contain("Mondays").And.NotContain(Secret);
+    }
+
+    [Fact]
+    public async Task An_erasure_that_was_stopped_between_two_pieces_goes_on_at_the_next_start_and_leaves_no_word_in_the_file()
+    {
+        await using var w = await new World().ReadyAsync();
+        await w.SayAsync("long", $"The gate code is {Secret}.", "Noted.");
+        await w.StoreAsync("long", 230, "The quokka of day");
+        await w.ReadStoredAsync();
+        await w.EmbedAsync();
+        (w.FileHolds("quokka") && w.FileHolds("lantern")).Should().BeTrue();
+
+        // A harness that ends before the second piece: nothing follows what its index leaves owed.
+        var stopped = new PastIndex(w.Engine, w.Fx.Services.GetRequiredService<HarnessState>(),
+            w.Fx.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<HarnessOptions>>(), NullLogger<PastIndex>.Instance);
+        new HoldingsStore(w.Fx.Services.GetRequiredService<HarnessState>(), w.Fx.Services.GetRequiredService<MemoryIndex>(), stopped).EraseConversations(Kgsm, Una, ["long"]);
+        w.Rows("SELECT record_id FROM past_owed").Should().NotBeEmpty("a piece is a hundred turns at the most");
+        (await w.FoundAsync("quokka")).Should().BeEmpty();
+        (await w.FoundAsync()).Should().BeEmpty();
+
+        // What is said there before the rest is cleared is none of it.
+        await w.SayAsync("long", "The gardener comes on Mondays.", "Good to know.");
+        await new PastRunner(w.Index, w.Engine, w.Fx.Clock, NullLogger<PastRunner>.Instance).SettledAsync();
+
+        (w.FileHolds("quokka") || w.FileHolds("lantern")).Should().BeFalse();
+        (await w.FoundAsync("gardener")).Should().Contain("Mondays");
+    }
+
+    [Fact]
+    public async Task No_word_of_a_forgotten_entry_stays_in_the_file_but_where_the_conversation_keeps_it()
+    {
+        await using var w = await new World().ReadyAsync();
+        var turn = await w.SayAsync("a", $"The gate code is {Secret}.", "Noted.");
+        await w.PutAsync("gate", From("The quokka opens the gate.", "a", turn));
+        await w.EmbedAsync();
+        w.FileHolds("quokka").Should().BeTrue();
+
+        await w.ForgetAsync("gate");
+        await w.Runner.SettledAsync();
+
+        w.FileHolds("quokka").Should().BeFalse();
+        // The conversation keeps what was said in it; without that nothing holds the turn's words, the index least of all.
+        w.Sql("PRAGMA secure_delete = ON; DELETE FROM conversation_entries; PRAGMA wal_checkpoint(TRUNCATE)");
+        w.FileHolds("lantern").Should().BeFalse();
     }
 }

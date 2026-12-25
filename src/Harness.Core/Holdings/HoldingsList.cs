@@ -35,7 +35,7 @@ internal static class HoldingsList
         new("past_owed", null, null, "The numbers of turns whose words are still to leave the index; each goes once they have"),
         new("past_off", null, null, "A person who wants their conversations not searched wants that still"),
 
-        new("emb_*", null, null, "A person's entries and turns leave the index with the memory and the conversations, in the same transaction; the rest is the agents' knowledge"),
+        new("emb_*", null, null, "A person's entries and turns leave the index with the memory and the conversations, the words of many turns in pieces right after (past_owed); the rest is the agents' knowledge"),
         new("person_entries", null, null, "What a person set about themselves is read by every agent, and is theirs to clear"),
         new("harness_knowledge_marks", null, null, "The agents' knowledge, which operators keep"),
         new("harness_memory_index", null, null, "Whether the index was made"),
