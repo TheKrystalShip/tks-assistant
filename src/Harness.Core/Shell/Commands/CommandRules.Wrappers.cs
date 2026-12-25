@@ -490,7 +490,7 @@ internal sealed partial class CommandRules
         else if (!IsOfMachine(content))
             Returned(scope, () => Script(content, scope, null));
         else
-            RunsScript(args[0], scope, loaded: true);
+            Loads(args, scope);
         scope.Sourced = true;
         return "";
     }

@@ -83,6 +83,16 @@ public class CommandSourceTests
     ]);
 
     [Fact]
+    public async Task A_long_edit_is_read_once_from_its_start_to_its_end()
+    {
+        var edits = new[] { $"1{new string(' ', 200_000)}x", $"s|a|{new string('|', 200_000)}x", $"{new string('1', 200_000)}x", $"/a/,{new string('1', 200_000)} x" };
+
+        var met = await Task.Run(() => edits.Select(e => string.Join(", ", Met($"sudo sed -i '{e}' /etc/pacman.conf"))).ToList()).WaitAsync(TimeSpan.FromSeconds(30));
+
+        met.Should().AllBe($"{AlwaysAskRules.Source}: Add a package source");
+    }
+
+    [Fact]
     public void Using_reading_and_taking_away_what_the_system_has_does_not() => new[]
     {
         "sudo apt install vim", "sudo apt update", "sudo apt install -y docker-ce", "sudo dnf install -y docker-ce", "sudo zypper in ar",

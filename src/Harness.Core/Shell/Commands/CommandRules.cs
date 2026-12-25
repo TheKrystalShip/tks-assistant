@@ -70,17 +70,18 @@ internal sealed partial class CommandRules
 
     private readonly CommandPlace _place;
     private readonly List<CommandFinding> _found = [];
-    private readonly List<(string Script, Scope Scope)> _atEnd = [];
+    private readonly List<(string Script, Scope Scope, bool Loaded)> _atEnd = [];
 
     // The home and the project, each by its path and, where a link leads to it, by its real one.
     private readonly string[] _homes;
     private readonly string[] _projects;
     private int _steps;
+    private int _most = MostSteps;
     private int _nested;
 
-    private CommandRules(CommandPlace place, int[] ways, bool asOne, int spent, bool ofDisk = false)
+    private CommandRules(CommandPlace place, DiskReading disk, int[] ways, bool asOne, int spent, bool ofDisk = false)
     {
-        (_place, _given, _asOne, _steps, _ofDisk) = (place, ways, asOne, spent, ofDisk);
+        (_place, _disk, _given, _asOne, _steps, _ofDisk) = (place, disk, ways, asOne, spent, ofDisk);
         _homes = [.. new[] { place.Home, place.Disk.Real(place.Home) }.Select(h => h.TrimEnd('/')).Distinct()];
         _projects = [.. new[] { place.Project, place.Disk.Real(place.Project) }.Select(p => p.TrimEnd('/')).Distinct()];
         _others = [.. place.Downloaded.Others.Where(o => !IsPattern(o))];
@@ -96,12 +97,13 @@ internal sealed partial class CommandRules
 
         var (found, made, ran) = (new List<CommandFinding>(), new List<string>(), new List<string>());
         var scripts = new List<(string Path, bool Loaded, Scope Scope)>();
+        var disk = new DiskReading();
         var ways = new Stack<int[]>([[]]);
         var spent = 0;
         for (var read = 0; ways.TryPop(out var way); read++)
         {
             var asOne = read == MostWays || spent > MostSteps / 2;
-            var rules = new CommandRules(place, way, asOne, spent);
+            var rules = new CommandRules(place, disk, way, asOne, spent);
             var whole = rules.Reads(command, new Scope { Directory = place.Directory });
             found.AddRange(rules._found);
             made.AddRange(rules._made.Where(m => rules._files.GetValueOrDefault(m) == Fetched));
@@ -115,7 +117,7 @@ internal sealed partial class CommandRules
                     ways.Push([.. rules._taken.Take(at).Select(t => t.Way), other]);
         }
 
-        Scripts(place, scripts, found, ran);
+        Scripts(place, disk, scripts, found, ran);
         return new CommandReading([.. found.Distinct()], [.. made.Distinct()], [.. ran.Distinct()]);
     }
 
@@ -128,7 +130,14 @@ internal sealed partial class CommandRules
                 Note(download, Fetched);
             Script(command, scope, null);
             for (var i = 0; i < _atEnd.Count; i++)
-                Script(_atEnd[i].Script, CopyOf(_atEnd[i].Scope).Back(), null);
+            {
+                var (script, inside, loaded) = (_atEnd[i].Script, CopyOf(_atEnd[i].Scope).Back(), _atEnd[i].Loaded);
+                if (loaded)
+                    AsLoaded(inside, () => Script(script, inside, null));
+                else
+                    Script(script, inside, null);
+            }
+
             return true;
         }
         catch (TooMuchException)
@@ -151,7 +160,7 @@ internal sealed partial class CommandRules
     // Gives the reading up where it takes too much, or where the stack, which may be a small one, runs out.
     private void Spend(int steps = 1)
     {
-        if ((_steps += steps) > MostSteps || !RuntimeHelpers.TryEnsureSufficientExecutionStack())
+        if ((_steps += steps) > _most || !RuntimeHelpers.TryEnsureSufficientExecutionStack())
             throw new TooMuchException();
     }
 
@@ -386,6 +395,8 @@ internal sealed partial class CommandRules
                 return Into(branches.Redirects, scope, input, given => Branches(branches, scope, given));
             case BashFunction function:
                 scope.Functions[function.Name] = function.Body;
+                if (_loading)
+                    _disk.Functions.Add(function.Body);
                 _went = true;
                 return "";
             case BashTest { Counts: true } sum:
