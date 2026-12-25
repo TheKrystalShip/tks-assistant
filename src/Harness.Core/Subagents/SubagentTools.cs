@@ -60,6 +60,9 @@ public static class SubagentTools
     /// <summary>OpenCode's text for a sub-agent that went idle without writing a reply.</summary>
     public const string NoText = "Subagent completed without a text response.";
 
+    /// <summary>OpenCode's text for a sub-agent that was stopped.</summary>
+    public const string Cancelled = "Subagent cancelled";
+
     /// <summary>How the report of a sub-agent that a limit ended opens; the parent decides what comes of the rest.</summary>
     public static string PartOfTheWork(string limit) =>
         "This is only part of the work. "

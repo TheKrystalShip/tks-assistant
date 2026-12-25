@@ -88,6 +88,17 @@ public class SourceShapeTests
     }
 
     [Fact]
+    public async Task A_stored_command_s_end_is_read_without_the_sentence_for_the_model()
+    {
+        await using var fx = new HarnessFixture();
+        await HoldAsync(
+            fx, "<background-result kind=\"shell\" id=\"sh_1\" state=\"completed\" command=\"make\">\n...\n</background-result>",
+            """{"kind":"shell","id":"sh_1","title":"make","attended":true,"text":"The background command sh_1 has ended. Tell the person the result, or continue the work it was for.\nbuilt"}""");
+
+        OnlyReportIn(fx).Text.Should().Be("built");
+    }
+
+    [Fact]
     public async Task A_recorded_turn_with_a_single_report_is_read_as_a_list_of_one()
     {
         await using var fx = new HarnessFixture();

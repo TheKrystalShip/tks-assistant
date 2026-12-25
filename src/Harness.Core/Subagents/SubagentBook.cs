@@ -258,7 +258,7 @@ internal sealed class SubagentBook
         info = info with { State = StateOf(report.State) };
         return info.State switch
         {
-            SubagentStates.Reported or SubagentStates.Partial => info with { ReportedAt = report.At, Limit = report.Limit },
+            SubagentStates.Reported or SubagentStates.Partial => info with { ReportedAt = report.At, Limit = report.Limit, Steps = report.Steps },
             SubagentStates.Stopped => info with { StoppedAt = report.At, ParentTold = report.ParentTold ? true : null },
             _ => info with { Reason = report.Reason, ReportedAt = report.ParentTold ? report.At : null },
         };
@@ -391,7 +391,7 @@ internal sealed class SubagentBook
             told.AddRange(entry.Turn.Steers?.Select(s => s.Text.Trim()).Where(t => t.Length > 0) ?? []);
         }
 
-        var limit = turn.Outcome == TurnEndOutcomes.Ok ? turn.Limit : null;
+        var (limit, steps) = turn.Outcome == TurnEndOutcomes.Ok ? (turn.Limit, turn.StepsTaken) : (null, null);
         // What the parent reads of the end, what the sub-agent wrote, and why it failed.
         var (state, wire, text, reason) = turn.Outcome switch
         {
@@ -399,7 +399,7 @@ internal sealed class SubagentBook
                 limit is null ? SubagentReportStates.Completed : SubagentReportStates.Partial,
                 limit is null ? "completed" : "partial",
                 string.IsNullOrWhiteSpace(turn.FinalText) ? SubagentTools.NoText : turn.FinalText, (string?)null),
-            TurnEndOutcomes.Cancelled => (SubagentReportStates.Stopped, "cancelled", "Subagent cancelled", null),
+            TurnEndOutcomes.Cancelled => (SubagentReportStates.Stopped, "cancelled", null, null),
             _ => (SubagentReportStates.Failed, "error", WrittenIn(turn, history),
                 string.IsNullOrWhiteSpace(turn.FailedWith) ? "Subagent failed" : turn.FailedWith),
         };
@@ -420,7 +420,8 @@ internal sealed class SubagentBook
                 body.Append('\n');
             }
 
-            body.Append(reason is null ? text
+            body.Append(state == SubagentReportStates.Stopped ? SubagentTools.Cancelled
+                : reason is null ? text
                 : text is null ? reason
                 : $"{reason}\n\n{SubagentTools.WrittenBefore}\n{text}");
             var parentId = ConversationKeys.IdOf(spec.Subject, link.ParentKey);
@@ -435,6 +436,7 @@ internal sealed class SubagentBook
                         Title = spec.Description,
                         State = StateOf(state),
                         Limit = limit,
+                        Steps = steps,
                         Text = text,
                         Reason = reason,
                         Told = told.Count > 0 ? told : null,
@@ -445,7 +447,7 @@ internal sealed class SubagentBook
 
         await _store.RecordSubagentReportAsync(
             plugin, spec.ChildKey,
-            new SubagentReport(state, now, through, reason, !withParent, limit),
+            new SubagentReport(state, now, through, reason, !withParent, limit, steps),
             CancellationToken.None);
         await PublishAsync(plugin, spec.Subject, link.ParentKey, CancellationToken.None);
     }

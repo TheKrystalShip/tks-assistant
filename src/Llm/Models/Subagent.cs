@@ -46,5 +46,7 @@ public sealed record SubagentLink(string ParentKey, SubagentSpec Spec);
 /// <param name="Reason">What a failure or a stop said.</param>
 /// <param name="ParentTold">Whether the parent's inbox was sent a report; false on a stop that came with the parent's own.</param>
 /// <param name="Limit">On <see cref="SubagentReportStates.Partial"/>, which limit ended the run: one of <see cref="TurnLimits"/>.</param>
+/// <param name="Steps">With the limit <see cref="TurnLimits.Steps"/>, how many steps the run took.</param>
 public sealed record SubagentReport(
-    string State, DateTimeOffset At, long ThroughRecordId, string? Reason, bool ParentTold, string? Limit = null);
+    string State, DateTimeOffset At, long ThroughRecordId, string? Reason, bool ParentTold, string? Limit = null,
+    int? Steps = null);

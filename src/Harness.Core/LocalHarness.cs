@@ -260,7 +260,7 @@ public sealed class LocalHarness
         }
 
         var started = await StartAsync(plugin, request, profile, queued is null, cancellationToken, queued?.Source, provisional, taking);
-        // What it was to start on changed as it started: a wake gained an occurrence, or one of several reports was cancelled.
+        // What it was to start on changed as it started: a wake gained an occurrence, or one of several commands' ends was cancelled.
         return started.Refusal is { Error: HarnessErrors.InputUnknown } && asked.InputId is { } still && _turns.QueuedInput(plugin, still) is not null
             ? await AdmitAsync(plugin, asked, steered, cancellationToken, provisional)
             : started;

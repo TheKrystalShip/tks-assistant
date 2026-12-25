@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Shell;
 using TheKrystalShip.Llm.Models;
 
 namespace TheKrystalShip.Harness.Conversations;
@@ -80,7 +81,7 @@ internal static partial class SourceShapes
                 new SourceReport
                 {
                     Id = source.Id, Title = source.Title, State = state, Told = told,
-                    Text = wrote ? source.Text : null, Reason = failed ? source.Text : null,
+                    Text = wrote && source.Text is { } text ? ShellTool.ForPerson(source.Id, text) : null, Reason = failed ? source.Text : null,
                 },
             ],
         };

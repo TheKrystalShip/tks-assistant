@@ -461,7 +461,7 @@ public class SubagentWaitTests
     }
 
     [Fact]
-    public async Task A_report_cancelled_as_its_turn_starts_leaves_the_others_to_be_told()
+    public async Task An_input_that_changed_as_its_turn_started_is_told_as_it_stands()
     {
         Action? meanwhile = null;
         await using var fx = new HarnessFixture(configure: builder =>
@@ -479,15 +479,41 @@ public class SubagentWaitTests
         Hold(fx, hash, "a", InputSources.SubagentReport, attended: true);
         Hold(fx, hash, "b", InputSources.SubagentReport, attended: true);
         var work = (await DueAsync(fx)).Single();
-        var second = Harness(fx).InboxOf("kgsm", Una, "c1").Inputs[1].InputId;
-        meanwhile = () => Harness(fx).CancelInput("kgsm", Una, "c1", second).Should().BeTrue();
+        var inbox = fx.Services.GetRequiredService<InboxStore>();
+        var second = inbox.All("kgsm")[1];
+        meanwhile = () => inbox.Rewrite("kgsm", second.Id, "<background-result b, and more>", second.Request, second.Source!).Should().BeTrue();
 
         await using (var stream = await StartAsync(fx, hash, work))
-            (await stream.ReadToEndAsync())[0].Data.GetProperty("source").GetProperty("reports").GetArrayLength().Should().Be(1);
+            (await stream.ReadToEndAsync())[0].Data.GetProperty("source").GetProperty("reports").GetArrayLength().Should().Be(2);
 
         meanwhile.Should().BeNull();
-        Asked(fx).Should().Contain("<background-result a>").And.NotContain("<background-result b>");
+        Asked(fx).Should().Contain("<background-result a>").And.Contain("<background-result b, and more>");
         Harness(fx).InboxOf("kgsm", Una, "c1").Inputs.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_held_report_is_neither_sent_now_nor_withdrawn()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        var gate = new TaskCompletionSource();
+        fx.Scheduler.Enqueue(Steps.SayAfter(gate.Task, "Seven players."));
+        await using var running = await fx.OpenTurnAsync(hash, messageId: "p1", prompt: "who is on?");
+        await fx.Scheduler.WaitForRequestsAsync(1);
+        Hold(fx, hash, "a", InputSources.SubagentReport, attended: true);
+        var held = Harness(fx).InboxOf("kgsm", Una, "c1").Inputs.Single();
+        using var client = fx.Client();
+        var address = $"/people/{Una}/conversations/c1/inbox/{held.InputId}";
+
+        (await client.PatchAsync(address, JsonContent.Create(new InboxDeliveryPatch { Delivery = InputDeliveries.Steer }, Json.InboxDeliveryPatch)))
+            .StatusCode.Should().Be(System.Net.HttpStatusCode.NoContent);
+        (await client.DeleteAsync(address)).StatusCode.Should().Be(System.Net.HttpStatusCode.NoContent);
+
+        Harness(fx).InboxOf("kgsm", Una, "c1").Inputs.Should().ContainSingle().Which.Should().BeEquivalentTo(held);
+        gate.SetResult();
+        (await running.ReadToEndAsync()).Should().NotContain(f => f.Type == FrameTypes.InputDelivered);
+        await Harness(fx).TurnsIdleAsync();
+        (await DueAsync(fx)).Should().ContainSingle().Which.InputId.Should().Be(held.InputId);
     }
 
     /// <summary>The store, saying the name of each call before it is made.</summary>

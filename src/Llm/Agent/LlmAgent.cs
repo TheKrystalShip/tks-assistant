@@ -696,7 +696,7 @@ public class LlmAgent : ILlmAgent
             {
                 var keptTurnId = await PersistTurnAsync(turn, log, startedAt, trajectory, iterationsRun, TurnOutcome.CapHit, kept, null, null, thinking.ToString());
                 recorded = true;
-                yield return AgentEvent.Final(kept, null, keptTurnId, TurnOutcome.CapHit, TurnLimits.Steps);
+                yield return AgentEvent.Final(kept, null, keptTurnId, TurnOutcome.CapHit, TurnLimits.Steps, iterationsRun);
                 yield break;
             }
 
@@ -755,7 +755,7 @@ public class LlmAgent : ILlmAgent
 
             var cappedTurnId = await PersistTurnAsync(turn, log, startedAt, trajectory, iterationsRun, TurnOutcome.CapHit, cappedText, closing.Usage, null, thinking.ToString());
             recorded = true;
-            yield return AgentEvent.Final(cappedText, closing.Usage, cappedTurnId, TurnOutcome.CapHit, TurnLimits.Steps);
+            yield return AgentEvent.Final(cappedText, closing.Usage, cappedTurnId, TurnOutcome.CapHit, TurnLimits.Steps, iterationsRun);
         }
         finally
         {

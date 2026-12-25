@@ -185,15 +185,17 @@ internal sealed class InboxStore
     }
 
     /// <summary>Changes what a waiting input says; false when the inbox no longer holds it.</summary>
-    public bool Rewrite(string plugin, string id, string text, string request)
+    public bool Rewrite(string plugin, string id, string text, string request, Agent.Contracts.InputSource source)
     {
         lock (_write)
         {
             using var connection = Open();
             using var cmd = connection.CreateCommand();
-            cmd.CommandText = "UPDATE inbox_entries SET text = $text, request = $request WHERE plugin = $plugin AND id = $id;";
+            cmd.CommandText = "UPDATE inbox_entries SET text = $text, request = $request, source = $source WHERE plugin = $plugin AND id = $id;";
             cmd.Parameters.AddWithValue("$text", text);
             cmd.Parameters.AddWithValue("$request", request);
+            cmd.Parameters.AddWithValue(
+                "$source", JsonSerializer.Serialize(source, Agent.Contracts.AgentContractsJsonContext.Default.InputSource));
             cmd.Parameters.AddWithValue("$plugin", plugin);
             cmd.Parameters.AddWithValue("$id", id);
             return cmd.ExecuteNonQuery() > 0;

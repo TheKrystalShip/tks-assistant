@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace TheKrystalShip.Llm.Models;
 
@@ -80,7 +81,12 @@ public sealed record QuotedEvent(DateTimeOffset At, string Data);
 /// <param name="Events">The occurrences quoted, oldest first.</param>
 /// <param name="Count">Every occurrence the wake stands for.</param>
 /// <param name="Last">When the newest of them happened.</param>
-public sealed record EventWake(string MessageId, IReadOnlyList<QuotedEvent> Events, int Count, DateTimeOffset Last);
+public sealed record EventWake(string MessageId, IReadOnlyList<QuotedEvent> Events, int Count, DateTimeOffset Last)
+{
+    /// <summary>How many occurrences the wake only counts; null when it quotes them all.</summary>
+    [JsonIgnore]
+    public int? Unread => Count > Events.Count ? Count - Events.Count : null;
+}
 
 /// <summary>
 /// A monitor of a conversation, as the harness keeps it: what it watches (a time, a read tool's result or an event type),

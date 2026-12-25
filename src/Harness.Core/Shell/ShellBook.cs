@@ -330,7 +330,8 @@ internal sealed partial class ShellBook : IDisposable
             record.Plugin, record.Subject, record.DisplayName, record.Zone, record.ConversationId, "shell_" + record.Id,
             ShellTool.Report(record.Id, state, record.Command, body),
             SourceShapes.Of(
-                InputSources.Shell, new SourceReport { Id = record.Id, Title = ShellTool.Line(record.Command), Text = body }, record.Attended),
+                InputSources.Shell, new SourceReport { Id = record.Id, Title = ShellTool.Line(record.Command), Text = ShellTool.ForPerson(record.Id, body) },
+                record.Attended),
             record.ProfileHash, joinsRun: false);
 
     private async Task<ToolResultPost> StopAsync(string id, SubagentScope scope)

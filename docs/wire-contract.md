@@ -413,7 +413,8 @@ A person can have the assistant open in several places, and a turn opened in one
   `GET /conversations/{id}/inbox` answers `{ inputs: [{ inputId, delivery, text, messageId, attachments, createdAt }] }`,
   oldest first. `PATCH /conversations/{id}/inbox/{inputId}` with `{ delivery }` switches one between steer and queue
   (one with attachments or answers stays queued), and `DELETE` cancels it; both answer `204`, and cancelling what is
-  no longer held changes nothing. Stopping the running turn leaves the inbox as it is. A delivered steer is in the
+  no longer held changes nothing. A row with a `source` of kind `subagent-report` is a sub-agent's report that waits for the
+  others (§4.2), which both leave as it is: a surface offers neither for it. Stopping the running turn leaves the inbox as it is. A delivered steer is in the
   turn's record as `steers` (§4), drawn as the person's message within the answer it reached.
 
 ---
