@@ -70,6 +70,13 @@ public interface IMemoryStore
     /// </summary>
     Task<bool> ForgetAsync(string person, string agent, string key, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Takes out an entry that no longer holds, when nobody asked for it: erased as <see cref="ForgetAsync"/> erases it, but what was said
+    /// of it in the conversations is not told to go (<see cref="IMemoryIndex.Left"/>). A store that does not tell the two apart forgets it.
+    /// </summary>
+    Task<bool> TidyAsync(string person, string agent, string key, CancellationToken cancellationToken = default) =>
+        ForgetAsync(person, agent, key, cancellationToken);
+
     /// <summary>Every person and agent that has written a memory, each pair once: whose memory a host's sweep visits.</summary>
     Task<IReadOnlyList<(string Person, string Agent)>> OwnersAsync(CancellationToken cancellationToken = default);
 

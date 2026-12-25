@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Agent.Memory;
 using TheKrystalShip.Harness.Conversations;
+using TheKrystalShip.Harness.Past;
 using TheKrystalShip.Harness.Person;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Llm.Conversation;
@@ -29,6 +30,10 @@ namespace TheKrystalShip.Harness.Turns;
 /// profile fields.
 /// </para>
 /// <para>
+/// <b>What it takes out because it no longer holds stays findable</b> where it was said, unless the person asked in the conversation for
+/// something to be forgotten, or may have (<see cref="ForgetWish"/>). That is asked once a review, with the first line it takes out.
+/// </para>
+/// <para>
 /// The turns are counted from the store, from the conversation's last recorded review, so a restart loses no count.
 /// A review is recorded whether it wrote anything or not; one that did leaves a <c>review</c> history entry.
 /// </para>
@@ -40,6 +45,7 @@ internal sealed class MemoryReview(
     IMemoryFinder finder,
     IOptions<MemoryOptions> memoryOptions,
     IOptions<HarnessOptions> options,
+    ForgetWish wish,
     PersonEvents events,
     TimeProvider clock,
     ILogger<MemoryReview> logger) : IDisposable
@@ -149,7 +155,9 @@ internal sealed class MemoryReview(
         var changes = new List<MemoryChange>();
         var dispatcher = new ReviewDispatcher(
             new MemoryTools(memories, finder, memoryOptions.Value, plugin, clock), subject,
-            quote => MemorySources.FindAsync(store, plugin, key, quote, token), changes);
+            quote => MemorySources.FindAsync(store, plugin, key, quote, token),
+            new Lazy<Task<bool>>(async () => !await wish.MayStandInAsync(plugin, key, basis.PromptFamily ?? "", token)),
+            changes);
         var asking = basis with
         {
             UserPrompt = Prompt,
@@ -222,7 +230,8 @@ internal sealed class MemoryReview(
 
     /// <summary>Runs the two memory tools for a review, each against the source its quote names, and refuses everything else.</summary>
     private sealed class ReviewDispatcher(
-        MemoryTools memory, string subject, Func<string, Task<MemorySource?>> find, List<MemoryChange> changes) : IToolDispatcher
+        MemoryTools memory, string subject, Func<string, Task<MemorySource?>> find, Lazy<Task<bool>> tidies, List<MemoryChange> changes)
+        : IToolDispatcher
     {
         public async Task<ToolOutput> ExecuteAsync(LlmToolCall call, CancellationToken cancellationToken = default)
         {
@@ -250,7 +259,7 @@ internal sealed class MemoryReview(
             using (MemoryOwner.BeginTurn(subject))
                 return name == BaseTools.Remember
                     ? await memory.RememberAsync(call, Names, source, Wrote, cancellationToken)
-                    : await memory.ForgetAsync(call, Names, source, Wrote, cancellationToken);
+                    : await memory.ForgetAsync(call, Names, source, Wrote, cancellationToken, () => tidies.Value);
         }
     }
 }

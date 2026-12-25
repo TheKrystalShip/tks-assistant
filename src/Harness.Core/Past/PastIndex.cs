@@ -415,7 +415,8 @@ internal sealed class PastIndex : ITurnIndex
         MarkRead(connection, plugin, scope, null);
     }
 
-    // The keys of the entries that were forgotten and written no more, and of those that are private.
+    // The keys of the entries that were forgotten and written no more, and of those that are private. One that was taken out because it no
+    // longer held is neither.
     private static List<string> Left(SqliteConnection connection, string plugin, string subject)
     {
         using var left = Command(connection,
@@ -423,7 +424,7 @@ internal sealed class PastIndex : ITurnIndex
             SELECT memory_key FROM (
                 SELECT memory_key, kind, payload, ROW_NUMBER() OVER (PARTITION BY memory_key ORDER BY created_at DESC, id DESC) AS n
                 FROM memory_entries WHERE plugin = $plugin AND person = $subject)
-            WHERE n = 1 AND (kind <> 'write' OR json_extract(payload, '$.private') = 1)
+            WHERE n = 1 AND CASE kind WHEN 'write' THEN json_extract(payload, '$.private') = 1 ELSE kind <> 'tidied' END
             """,
             ("$plugin", plugin), ("$subject", subject));
         var keys = new List<string>();

@@ -104,6 +104,7 @@ public static class HarnessCoreServices
         services.AddSingleton<Past.PastIndex>();
         services.AddSingleton<ITurnIndex>(sp => sp.GetRequiredService<Past.PastIndex>());
         services.AddSingleton<Past.PastSearch>();
+        services.AddSingleton<Past.ForgetWish>();
         services.AddSingleton<Past.PastRunner>();
         services.AddSingleton<MemoryIndex>();
         services.AddSingleton<IMemoryFinder>(sp => sp.GetRequiredService<MemorySearch>());

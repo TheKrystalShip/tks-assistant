@@ -40,6 +40,9 @@ public sealed class SqliteMemoryStore : IMemoryStore
     /// </summary>
     private const string KindForgotten = "forgotten";
 
+    /// <summary>A memory that no longer held and was taken out with nobody asking: gone like a forgotten one, and what was said of it is not.</summary>
+    private const string KindTidied = "tidied";
+
     private readonly string _connectionString;
     private readonly string _databasePath;
     private readonly TimeProvider _clock;
@@ -191,7 +194,10 @@ public sealed class SqliteMemoryStore : IMemoryStore
         Complete(cancellationToken, () => ReadFile(person, agent, key, fileId));
 
     public Task<bool> ForgetAsync(string person, string agent, string key, CancellationToken cancellationToken = default) =>
-        Complete(cancellationToken, () => Forget(person, agent, key));
+        Complete(cancellationToken, () => TakeOut(person, agent, key, KindForgotten));
+
+    public Task<bool> TidyAsync(string person, string agent, string key, CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () => TakeOut(person, agent, key, KindTidied));
 
     public Task<int> CountAsync(string person, string agent, CancellationToken cancellationToken = default) =>
         Complete(cancellationToken, () => Count(person, agent));
@@ -308,7 +314,7 @@ public sealed class SqliteMemoryStore : IMemoryStore
         }
     }
 
-    private bool Forget(string person, string agent, string key)
+    private bool TakeOut(string person, string agent, string key, string kind)
     {
         if (string.IsNullOrEmpty(person) || string.IsNullOrEmpty(agent) || string.IsNullOrEmpty(key))
             return false;
@@ -327,10 +333,11 @@ public sealed class SqliteMemoryStore : IMemoryStore
                 _index.Prepare(connection);
                 InTransaction(connection, transaction =>
                 {
-                    _index.Left(connection, transaction, person, agent, key, Origins(connection, transaction, person, agent, key));
+                    if (kind == KindForgotten)
+                        _index.Left(connection, transaction, person, agent, key, Origins(connection, transaction, person, agent, key));
                     // What the key was ever written with is erased in place; the tombstone appended after it is what stands.
                     Erase(connection, transaction, person, agent, key);
-                    Insert(connection, transaction, person, agent, key, KindForgotten, _clock.GetUtcNow(), string.Empty);
+                    Insert(connection, transaction, person, agent, key, kind, _clock.GetUtcNow(), string.Empty);
                     DeleteFiles(connection, transaction, person, agent, key);
                     _index.Forget(connection, transaction, person, agent, key);
                 });

@@ -32,9 +32,11 @@ public sealed class SqliteMemoryStoreTests : IDisposable
     {
         public void Left(
             Microsoft.Data.Sqlite.SqliteConnection connection, Microsoft.Data.Sqlite.SqliteTransaction transaction, string person, string agent,
-            string key, IReadOnlyList<TheKrystalShip.Llm.Interfaces.MemoryOrigin> origins)
-        {
-        }
+            string key, IReadOnlyList<TheKrystalShip.Llm.Interfaces.MemoryOrigin> origins) =>
+            Gone.Add(key);
+
+        /// <summary>The keys whose text was told to leave where it was said.</summary>
+        public List<string> Gone { get; } = [];
 
         private readonly Dictionary<(string, string, string), MemoryRecord> _committed = [];
         private readonly List<Action> _pending = [];
@@ -202,6 +204,25 @@ public sealed class SqliteMemoryStoreTests : IDisposable
         RawRowCount("web:alice", "game").Should().Be(3);
         Scalar("SELECT COUNT(*) FROM memory_entries WHERE payload LIKE '%Factorio%' OR payload LIKE '%Terraria%'").Should().Be(0);
         _index.Checkpoints.Should().BeGreaterThan(0);
+    }
+
+    [Fact]
+    public void Tidy_ErasesAsForgettingDoes_AndTellsNothingOfItToLeaveWhereItWasSaid()
+    {
+        var store = Create();
+        store.Write("web:alice", Memory("home", "Lives in Girona.", "By the river."));
+        store.Write("web:alice", Memory("game", "Prefers Factorio."));
+
+        store.Tidy("web:alice", TestPlugin, "home").Should().BeTrue();
+        store.Tidy("web:alice", TestPlugin, "home").Should().BeFalse("nothing stands there any more");
+        store.Get("web:alice", TestPlugin, "home").Should().BeNull();
+        store.Count("web:alice", TestPlugin).Should().Be(1);
+        _index.Held.Should().NotContainKey(("web:alice", TestPlugin, "home"));
+        Scalar("SELECT COUNT(*) FROM memory_entries WHERE payload LIKE '%Girona%' OR payload LIKE '%river%'").Should().Be(0);
+        _index.Gone.Should().BeEmpty();
+
+        store.Forget("web:alice", TestPlugin, "game").Should().BeTrue();
+        _index.Gone.Should().Equal("game");
     }
 
     [Fact]

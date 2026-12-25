@@ -104,11 +104,12 @@ public sealed class MemoryTools(IMemoryStore memories, IMemoryFinder finder, Mem
 
     /// <summary>
     /// Removes the line holding some text, and tells <paramref name="wrote"/> of the line once it is removed, with
-    /// <paramref name="source"/> as what showed it was wrong.
+    /// <paramref name="source"/> as what showed it was wrong. <paramref name="tidies"/> is asked once the line is known: whether it is taken
+    /// out because it no longer holds, with nobody asking for it (<see cref="IMemoryStore.TidyAsync"/>).
     /// </summary>
     public async Task<ToolOutput> ForgetAsync(
         LlmToolCall call, MemoryToolNames names, MemorySource? source, Action<MemoryChange>? wrote,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, Func<Task<bool>>? tidies = null)
     {
         if (!TryOwner(out var owner, out var refusal))
             return refusal;
@@ -122,7 +123,9 @@ public sealed class MemoryTools(IMemoryStore memories, IMemoryFinder finder, Mem
         var matching = standing.FirstOrDefault(m => string.Equals(m.Key, text, StringComparison.Ordinal)) is { } keyed
             ? [keyed]
             : standing.Where(m => Line(m.Summary).Contains(text, StringComparison.OrdinalIgnoreCase)).ToList();
-        if (matching.Count == 1 && await memories.ForgetAsync(owner, plugin, matching[0].Key, cancellationToken))
+        if (matching.Count == 1 && await (tidies is not null && await tidies()
+                ? memories.TidyAsync(owner, plugin, matching[0].Key, cancellationToken)
+                : memories.ForgetAsync(owner, plugin, matching[0].Key, cancellationToken)))
         {
             wrote?.Invoke(new MemoryChange(false, matching[0].Key, matching[0].Summary, source));
             return ToolOutput.Card(

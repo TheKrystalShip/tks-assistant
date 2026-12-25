@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Harness.Past;
+using TheKrystalShip.Harness.Person;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 
@@ -478,6 +479,108 @@ public class PastIndexTests
         }
 
         Items(fx).Should().ContainSingle().Which.Text.Should().Be($"{Plumber}\nok");
+    }
+
+    // A line saved in one conversation, read in another, and taken out by the review of a third in which the person says they moved.
+    private static async Task<string> TidiedAsync(HarnessFixture fx, string moved)
+    {
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        await SayAsync(fx, hash, "m1", $"I live by the {Plumber}", conversation: "c1", steps: [Remember("Lives in Girona."), Steps.Say("Kept.")]);
+        var key = (await EntryAsync(fx)).Key;
+        await SayAsync(fx, hash, "m2", $"where do I live, {Kitchen}?", conversation: "c2",
+            steps: [Steps.Call(("recall", $$"""{"query":"{{key}}"}""")), Steps.Say("Girona.")]);
+        await SayAsync(fx, hash, "m3", "hello", conversation: "c3");
+        await SayAsync(fx, hash, "m4", moved, conversation: "c3",
+            steps: [Steps.Say("ok"), Steps.Call(("forget", $$"""{"text":"{{key}}","quote":"{{moved[^12..]}}"}""")), Steps.Say("Done.")]);
+        await fx.Services.GetRequiredService<LocalHarness>().ReviewsIdleAsync();
+        (await fx.Client().GetFromJsonAsync(HarnessRoutes.Memories(Una), Json.Default.MemoryList))!.Memories.Should().BeEmpty();
+        return hash;
+    }
+
+    [Theory]
+    [InlineData("no")]
+    [InlineData(" No.\n")]
+    public async Task What_a_review_takes_out_with_nobody_asking_stays_findable_where_it_was_said(string answer)
+    {
+        await using var fx = Harness(("Harness:MemoryReviewEvery", "2"));
+        fx.Scheduler.AsideText = answer;
+
+        await TidiedAsync(fx, "I moved, and live in Barcelona now");
+
+        var asked = fx.Scheduler.Asides.Should().ContainSingle().Subject.Messages.Single().Content;
+        asked.Should().EndWith("- hello\n- I moved, and live in Barcelona now\n");
+        void Found()
+        {
+            Holds(fx, Plumber).Should().BeTrue();
+            Holds(fx, Kitchen).Should().BeTrue();
+        }
+
+        Found();
+        Again(fx);
+        Found();
+        // Nor is it taken for something the person had forgotten when what is stored is read for the first time.
+        Unsearched(fx);
+        ReadAll(fx);
+        Found();
+        (await HistoryAsync(fx, "c2")).Entries.Single().Turn!.Tools.Single().Summary.Should().Be(ForgettingMemoryStore.Tidied);
+    }
+
+    [Theory]
+    [InlineData("yes")]
+    [InlineData("No idea")]
+    [InlineData(null)]
+    public async Task What_a_review_takes_out_and_the_person_asked_for_or_may_have_is_not_found(string? answer)
+    {
+        await using var fx = Harness(("Harness:MemoryReviewEvery", "2"));
+        fx.Scheduler.AsideText = answer;
+
+        await TidiedAsync(fx, "forget where I lived, please");
+
+        fx.Scheduler.Asides.Should().ContainSingle();
+        for (var again = false; ; again = true)
+        {
+            Holds(fx, Plumber).Should().BeFalse();
+            Holds(fx, Kitchen).Should().BeFalse();
+            if (again)
+                break;
+            Again(fx);
+        }
+    }
+
+    [Fact]
+    public async Task More_than_is_read_counts_as_asked_and_a_message_is_read_at_both_ends()
+    {
+        await using var fx = Harness(("Harness:MemoryReviewEvery", "2"));
+        fx.Scheduler.AsideText = "no";
+        var hash = await TidiedAsync(fx, $"{new string('a', 3_000)} and forget where I lived");
+        fx.Scheduler.Asides.Single().Messages.Single().Content.Should().EndWith("a … " + new string('a', 1_000 - " and forget where I lived".Length) + " and forget where I lived\n");
+
+        await SayAsync(fx, hash, "n0", "my cat is Tom", conversation: "long", steps: [Remember("Has a cat."), Steps.Say("Kept.")]);
+        var key = (await EntryAsync(fx)).Key;
+        for (var i = 1; i < 7; i++)
+        {
+            await SayAsync(fx, hash, $"n{i}", new string('b', 2_500), conversation: "long");
+            await fx.Services.GetRequiredService<LocalHarness>().ReviewsIdleAsync();
+        }
+
+        await SayAsync(fx, hash, "n7", "Tom is gone", conversation: "long",
+            steps: [Steps.Say("ok"), Steps.Call(("forget", $$"""{"text":"{{key}}","quote":"Tom is gone"}""")), Steps.Say("Done.")]);
+        await fx.Services.GetRequiredService<LocalHarness>().ReviewsIdleAsync();
+
+        fx.Scheduler.Asides.Should().ContainSingle("what was written there is more than is read");
+        Items(fx).Should().NotContain(i => i.Text.Contains("Tom", StringComparison.Ordinal) && i.Text.Contains("cat", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Without_the_search_nobody_is_asked_and_a_review_s_line_counts_as_asked_for()
+    {
+        await using var fx = Harness(("Harness:MemoryReviewEvery", "2"), ("Harness:PastConversations:Enabled", "false"));
+        fx.Scheduler.AsideText = "no";
+
+        await TidiedAsync(fx, "I moved, and live in Barcelona now");
+
+        fx.Scheduler.Asides.Should().BeEmpty();
+        (await HistoryAsync(fx, "c2")).Entries.Single().Turn!.Tools.Single().Summary.Should().Be(ForgettingMemoryStore.Redacted);
     }
 
     [Fact]
