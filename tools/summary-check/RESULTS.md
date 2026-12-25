@@ -1,6 +1,6 @@
 # What came out
 
-Gemma 4 12B (Google's QAT Q4_0 file) on an RTX 3080 Ti, the live server's flags, December 2026, three seeds a side. The rows are in `results/`. Every answer that its patterns called wrong or `look` was read by a person;
+Gemma 4 12B (Google's QAT Q4_0 file) on an RTX 3080 Ti, the live server's flags, December 2026, three seeds a side. The rows are in `results/`. Every answer that its patterns called wrong or `look` was read by the agent that ran them;
 `by-hand.json` holds the verdicts that changed.
 
 ## What a summary forgets
