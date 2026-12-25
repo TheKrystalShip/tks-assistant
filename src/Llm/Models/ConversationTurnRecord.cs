@@ -216,9 +216,11 @@ public sealed record ConversationTurnRecord
 /// <param name="Told">What the person wrote to the sub-agent, on a record that holds its one report in its own fields.</param>
 /// <param name="Text">On a sub-agent's task, its prompt; on a record that holds its one report in its own fields, the report's text.</param>
 /// <param name="Reports">The reports that started the turn, oldest first; null on every other source.</param>
+/// <param name="Times">How many times a monitor fired, on a wake that tells more than one; null on every other source.</param>
+/// <param name="Unread">How many of those the wake only counted; null when it quoted them all.</param>
 public sealed record TurnSource(
     string Kind, string Id, string Title, IReadOnlyList<string>? Told = null, string? Text = null,
-    IReadOnlyList<TurnReport>? Reports = null);
+    IReadOnlyList<TurnReport>? Reports = null, int? Times = null, int? Unread = null);
 
 /// <summary>A report that started a turn: a sub-agent's, or the end of a command that ran in the background.</summary>
 /// <param name="Id">The sub-agent's conversation id, or the command's id.</param>
@@ -228,8 +230,9 @@ public sealed record TurnSource(
 /// <param name="Text">What the sub-agent wrote, or how the command ended and its output.</param>
 /// <param name="Reason">Why the sub-agent failed.</param>
 /// <param name="Told">What the person wrote to the sub-agent since its last report.</param>
+/// <param name="Steps">How many steps a run took that the step limit ended.</param>
 public sealed record TurnReport(
-    string Id, string Title, string? State, string? Limit, string? Text, string? Reason, IReadOnlyList<string>? Told);
+    string Id, string Title, string? State, string? Limit, string? Text, string? Reason, IReadOnlyList<string>? Told, int? Steps = null);
 
 /// <summary>The limits that end a turn before its work is done.</summary>
 public static class TurnLimits

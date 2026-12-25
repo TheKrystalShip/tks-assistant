@@ -21,8 +21,9 @@ internal static partial class SourceShapes
     public static TurnSource Stored(InputSource source) => new(
         source.Kind, source.Id, source.Title, Text: source.Text,
         Reports: source.Reports is { } reports
-            ? [.. reports.Select(r => new TurnReport(r.Id, r.Title, r.State, r.Limit, r.Text, r.Reason, r.Told))]
-            : null);
+            ? [.. reports.Select(r => new TurnReport(r.Id, r.Title, r.State, r.Limit, r.Text, r.Reason, r.Told, r.Steps))]
+            : null,
+        Times: source.Times, Unread: source.Unread);
 
     /// <summary>The source a turn's record keeps; <paramref name="message"/> is the text the model read.</summary>
     public static InputSource Of(TurnSource stored, string message) => Read(
@@ -32,10 +33,12 @@ internal static partial class SourceShapes
             Id = stored.Id,
             Title = stored.Title,
             Text = stored.Text,
+            Times = stored.Times,
+            Unread = stored.Unread,
             Reports = stored.Reports is { } reports
                 ? [.. reports.Select(r => new SourceReport
                 {
-                    Id = r.Id, Title = r.Title, State = r.State, Limit = r.Limit, Text = r.Text, Reason = r.Reason, Told = r.Told,
+                    Id = r.Id, Title = r.Title, State = r.State, Limit = r.Limit, Text = r.Text, Reason = r.Reason, Told = r.Told, Steps = r.Steps,
                 })]
                 : null,
         },
@@ -66,6 +69,8 @@ internal static partial class SourceShapes
             }
             : null;
         var failed = state == SubagentStates.Failed;
+        // What such a source says of a stopped run is the model's word for it, and nothing the sub-agent wrote.
+        var wrote = !failed && state != SubagentStates.Stopped;
         return source with
         {
             Id = "",
@@ -75,7 +80,7 @@ internal static partial class SourceShapes
                 new SourceReport
                 {
                     Id = source.Id, Title = source.Title, State = state, Told = told,
-                    Text = failed ? null : source.Text, Reason = failed ? source.Text : null,
+                    Text = wrote ? source.Text : null, Reason = failed ? source.Text : null,
                 },
             ],
         };

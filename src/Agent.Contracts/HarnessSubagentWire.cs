@@ -84,6 +84,9 @@ public sealed record SubagentInfo
     /// <summary>Which limit ended its run, on <c>partial</c>: one of <see cref="SubagentLimits"/>.</summary>
     public string? Limit { get; set; }
 
+    /// <summary>How many steps its run took, on <c>partial</c> with the limit <see cref="SubagentLimits.Steps"/>.</summary>
+    public int? Steps { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; }
 
     /// <summary>When it last went idle and reported its answer, or the part of it that it had.</summary>

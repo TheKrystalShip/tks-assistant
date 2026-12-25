@@ -8096,9 +8096,15 @@
                             "description": "On \u0060partial\u0060: which limit ended the run, one of SubagentLimits.",
                             "nullable": true
                           },
+                          "steps": {
+                            "type": "integer",
+                            "description": "On \u0060partial\u0060 with the limit steps: how many steps the run took.",
+                            "format": "int32",
+                            "nullable": true
+                          },
                           "text": {
                             "type": "string",
-                            "description": "The sub-agent\u0027s whole last answer, or what it had written when its run was cut off; how a command ended and its output. Absent on a sub-agent that failed before it wrote anything.",
+                            "description": "The sub-agent\u0027s whole last answer, or what it had written when its run failed; how a command ended and its output. It holds no word that is for the model alone. Absent on a sub-agent that was stopped, or failed before it wrote anything.",
                             "nullable": true
                           },
                           "reason": {
@@ -8118,6 +8124,18 @@
                         "description": "One report a turn or an input holds (IReadOnlyList\u0026lt;SourceReport\u0026gt;? InputSource.Reports), apart from the text the model reads."
                       },
                       "description": "The reports it holds, oldest first: one for each sub-agent that went idle on subagentReport, and one for each command that ended on shell. An input in the inbox holds one; a turn is started by every report that waited for it. Absent on every other source.",
+                      "nullable": true
+                    },
+                    "times": {
+                      "type": "integer",
+                      "description": "On a monitor\u0027s wake that tells more than one occurrence: how many times it fired in all. Absent on a wake for one.",
+                      "format": "int32",
+                      "nullable": true
+                    },
+                    "unread": {
+                      "type": "integer",
+                      "description": "Beside \u0060times\u0060: how many of those the wake only counts, since its quote has no room for them. The quote holds the others, oldest first, one empty line between two. Absent when it holds them all.",
+                      "format": "int32",
                       "nullable": true
                     }
                   },
@@ -8227,6 +8245,18 @@
               "$ref": "#/components/schemas/SourceReport"
             },
             "description": "The reports it holds, oldest first: one for each sub-agent that went idle on subagentReport, and one for each command that ended on shell. An input in the inbox holds one; a turn is started by every report that waited for it. Absent on every other source.",
+            "nullable": true
+          },
+          "times": {
+            "type": "integer",
+            "description": "On a monitor\u0027s wake that tells more than one occurrence: how many times it fired in all. Absent on a wake for one.",
+            "format": "int32",
+            "nullable": true
+          },
+          "unread": {
+            "type": "integer",
+            "description": "Beside \u0060times\u0060: how many of those the wake only counts, since its quote has no room for them. The quote holds the others, oldest first, one empty line between two. Absent when it holds them all.",
+            "format": "int32",
             "nullable": true
           }
         },
@@ -11172,9 +11202,15 @@
             "description": "On \u0060partial\u0060: which limit ended the run, one of SubagentLimits.",
             "nullable": true
           },
+          "steps": {
+            "type": "integer",
+            "description": "On \u0060partial\u0060 with the limit steps: how many steps the run took.",
+            "format": "int32",
+            "nullable": true
+          },
           "text": {
             "type": "string",
-            "description": "The sub-agent\u0027s whole last answer, or what it had written when its run was cut off; how a command ended and its output. Absent on a sub-agent that failed before it wrote anything.",
+            "description": "The sub-agent\u0027s whole last answer, or what it had written when its run failed; how a command ended and its output. It holds no word that is for the model alone. Absent on a sub-agent that was stopped, or failed before it wrote anything.",
             "nullable": true
           },
           "reason": {
@@ -11706,6 +11742,12 @@
             "description": "Which limit ended its run, on \u0060partial\u0060: one of SubagentLimits.",
             "nullable": true
           },
+          "steps": {
+            "type": "integer",
+            "description": "How many steps its run took, on \u0060partial\u0060 with the limit steps.",
+            "format": "int32",
+            "nullable": true
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -11889,6 +11931,12 @@
                 "limit": {
                   "type": "string",
                   "description": "Which limit ended its run, on \u0060partial\u0060: one of SubagentLimits.",
+                  "nullable": true
+                },
+                "steps": {
+                  "type": "integer",
+                  "description": "How many steps its run took, on \u0060partial\u0060 with the limit steps.",
+                  "format": "int32",
                   "nullable": true
                 },
                 "createdAt": {
@@ -12556,9 +12604,15 @@
                       "description": "On \u0060partial\u0060: which limit ended the run, one of SubagentLimits.",
                       "nullable": true
                     },
+                    "steps": {
+                      "type": "integer",
+                      "description": "On \u0060partial\u0060 with the limit steps: how many steps the run took.",
+                      "format": "int32",
+                      "nullable": true
+                    },
                     "text": {
                       "type": "string",
-                      "description": "The sub-agent\u0027s whole last answer, or what it had written when its run was cut off; how a command ended and its output. Absent on a sub-agent that failed before it wrote anything.",
+                      "description": "The sub-agent\u0027s whole last answer, or what it had written when its run failed; how a command ended and its output. It holds no word that is for the model alone. Absent on a sub-agent that was stopped, or failed before it wrote anything.",
                       "nullable": true
                     },
                     "reason": {
@@ -12578,6 +12632,18 @@
                   "description": "One report a turn or an input holds (IReadOnlyList\u0026lt;SourceReport\u0026gt;? InputSource.Reports), apart from the text the model reads."
                 },
                 "description": "The reports it holds, oldest first: one for each sub-agent that went idle on subagentReport, and one for each command that ended on shell. An input in the inbox holds one; a turn is started by every report that waited for it. Absent on every other source.",
+                "nullable": true
+              },
+              "times": {
+                "type": "integer",
+                "description": "On a monitor\u0027s wake that tells more than one occurrence: how many times it fired in all. Absent on a wake for one.",
+                "format": "int32",
+                "nullable": true
+              },
+              "unread": {
+                "type": "integer",
+                "description": "Beside \u0060times\u0060: how many of those the wake only counts, since its quote has no room for them. The quote holds the others, oldest first, one empty line between two. Absent when it holds them all.",
+                "format": "int32",
                 "nullable": true
               }
             },
@@ -13006,9 +13072,15 @@
                       "description": "On \u0060partial\u0060: which limit ended the run, one of SubagentLimits.",
                       "nullable": true
                     },
+                    "steps": {
+                      "type": "integer",
+                      "description": "On \u0060partial\u0060 with the limit steps: how many steps the run took.",
+                      "format": "int32",
+                      "nullable": true
+                    },
                     "text": {
                       "type": "string",
-                      "description": "The sub-agent\u0027s whole last answer, or what it had written when its run was cut off; how a command ended and its output. Absent on a sub-agent that failed before it wrote anything.",
+                      "description": "The sub-agent\u0027s whole last answer, or what it had written when its run failed; how a command ended and its output. It holds no word that is for the model alone. Absent on a sub-agent that was stopped, or failed before it wrote anything.",
                       "nullable": true
                     },
                     "reason": {
@@ -13028,6 +13100,18 @@
                   "description": "One report a turn or an input holds (IReadOnlyList\u0026lt;SourceReport\u0026gt;? InputSource.Reports), apart from the text the model reads."
                 },
                 "description": "The reports it holds, oldest first: one for each sub-agent that went idle on subagentReport, and one for each command that ended on shell. An input in the inbox holds one; a turn is started by every report that waited for it. Absent on every other source.",
+                "nullable": true
+              },
+              "times": {
+                "type": "integer",
+                "description": "On a monitor\u0027s wake that tells more than one occurrence: how many times it fired in all. Absent on a wake for one.",
+                "format": "int32",
+                "nullable": true
+              },
+              "unread": {
+                "type": "integer",
+                "description": "Beside \u0060times\u0060: how many of those the wake only counts, since its quote has no room for them. The quote holds the others, oldest first, one empty line between two. Absent when it holds them all.",
+                "format": "int32",
                 "nullable": true
               }
             },

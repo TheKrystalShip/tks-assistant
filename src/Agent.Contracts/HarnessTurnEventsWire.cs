@@ -220,6 +220,17 @@ public sealed record InputSource
     /// started by every report that waited for it. Absent on every other source.
     /// </summary>
     public IReadOnlyList<SourceReport>? Reports { get; set; }
+
+    /// <summary>
+    /// On a monitor's wake that tells more than one occurrence: how many times it fired in all. Absent on a wake for one.
+    /// </summary>
+    public int? Times { get; set; }
+
+    /// <summary>
+    /// Beside <c>times</c>: how many of those the wake only counts, since its quote has no room for them. The quote holds the
+    /// others, oldest first, one empty line between two. Absent when it holds them all.
+    /// </summary>
+    public int? Unread { get; set; }
 }
 
 /// <summary>One report a turn or an input holds (<see cref="InputSource.Reports"/>), apart from the text the model reads.</summary>
@@ -240,9 +251,12 @@ public sealed record SourceReport
     /// <summary>On <c>partial</c>: which limit ended the run, one of <see cref="SubagentLimits"/>.</summary>
     public string? Limit { get; set; }
 
+    /// <summary>On <c>partial</c> with the limit <see cref="SubagentLimits.Steps"/>: how many steps the run took.</summary>
+    public int? Steps { get; set; }
+
     /// <summary>
-    /// The sub-agent's whole last answer, or what it had written when its run was cut off; how a command ended and its
-    /// output. Absent on a sub-agent that failed before it wrote anything.
+    /// The sub-agent's whole last answer, or what it had written when its run failed; how a command ended and its output. It holds
+    /// no word that is for the model alone. Absent on a sub-agent that was stopped, or failed before it wrote anything.
     /// </summary>
     public string? Text { get; set; }
 

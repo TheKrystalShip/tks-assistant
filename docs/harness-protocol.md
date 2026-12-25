@@ -1096,8 +1096,9 @@ permission `monitor`, its pattern the source (`clock`, `poll`, `event`), with `a
   assistant checks when it is woken.
 - **A call's first look** is made inside the call, as the person, refusing any ask; when `until` already matches, no
   monitor is made.
-- **A wake** is held in the conversation's inbox, queued, with `source: { kind: "monitor", id, title }` (`title` the
-  monitor's description); its turn is unattended and its message id names the monitor and the wake's count. It carries
+- **A wake** is held in the conversation's inbox, queued, with `source: { kind: "monitor", id, title, times?, unread? }` (`title` the
+  monitor's description; `times` how many occurrences it tells, when it tells more than one, and `unread` how many of those it
+  only counts, §5.9); its turn is unattended and its message id names the monitor and the wake's count. It carries
   the silence note only for a wake on any change of a result, and a wake answered with `[SILENT]` watches on, still
   counted as the one wake it was. A length of time in a result (`20 minutes left`) is no change. It carries the person's
   message the monitor was made for and quotes what was reported, a poll's changed lines (`+` new, `-` gone) quoted apart before it.
@@ -1206,12 +1207,12 @@ set to the prompt on a follow-up. A call that is refused is a failed call whose 
   with the work. A run that failed or was interrupted is `error`: the reason, then what the child had written by then. When
   the person wrote to the child since its last report, the
   text opens with those messages. Its source is
-  `{ kind: "subagent-report", title: <description>, attended?, reports: [{ id, title, state, limit?, text?, reason?, told? }] }`,
+  `{ kind: "subagent-report", title: <description>, attended?, reports: [{ id, title, state, limit?, steps?, text?, reason?, told? }] }`,
   a list for one report as for many: `id` is the child's conversation id, `title` its description, `state` one of the states a
-  surface draws (below), `limit` which limit ended a `partial` run, `text` the child's whole last answer or what it had written
-  when it was cut off, `reason` why it failed, and `told` what the person wrote to the child since its last report, each message
-  as they wrote it (a surface draws it as "You told it"), apart from the message the
-  model reads.
+  surface draws (below), `limit` which limit ended a `partial` run and `steps`, for the step limit, how many it took, `text` the
+  child's whole last answer or what it had written when its run failed (absent on one that was stopped), `reason` why it failed,
+  and `told` what the person wrote to the child since its last report, each message as they wrote it (a surface draws it as "You
+  told it"), apart from the message the model reads.
 - **One turn tells every report.** A report waits in the inbox until none of the conversation's sub-agents works any more, or
   until ten minutes after the first report that waits. A child works while its task or a follow-up waits in its inbox, while a
   turn of it runs, waits on the person's permission or was left unfinished by a restart, and until its own report is held.
@@ -1228,11 +1229,11 @@ set to the prompt on a follow-up. A call that is refused is a failed call whose 
   (`parentTold` is absent); on a child's turn it stops that child alone, and the parent is told in a report with state
   `cancelled`. A child's end is never notified to the person: its turn ends with `silent: true`.
 - **A child as a surface draws it** is a `SubagentInfo`: `{ id, parentId, parentTitle?, description, prompt?, state, step?,
-  maxSteps?, followUp?, turnId?, ask?, reason?, limit?, createdAt, reportedAt?, stoppedAt?, parentTold?, unattended?, asked? }`.
+  maxSteps?, followUp?, turnId?, ask?, reason?, limit?, steps?, createdAt, reportedAt?, stoppedAt?, parentTold?, unattended?, asked? }`.
   `state` is `working` (`step` of up to `maxSteps`, and `followUp` while it works again after a report or a stop),
   `waiting` (`ask` is the permission request a call of its run waits on, answered on `turnId` by the permission route, §6.2,
   from the parent's chat or the child's; either answer ends the ask for both), `reported` (`reportedAt`), `partial`
-  (`reportedAt`; `limit` is `steps` or `loop-guard`, the limit that ended its run before the work was done), `failed`
+  (`reportedAt`; `limit` is `steps` or `loop-guard`, the limit that ended its run before the work was done, and `steps` how many it took on the first), `failed`
   (`reason`) or `stopped` (`stoppedAt`; `parentTold` when the person stopped the child alone). `prompt` and `parentTitle`
   are present only on the child's own history.
 - **Where a surface reads them.** `GET .../conversations/{id}` answers `subagents` (a conversation's children, oldest first)

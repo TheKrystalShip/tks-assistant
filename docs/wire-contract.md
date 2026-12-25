@@ -539,7 +539,7 @@ when it was sent, with that turn's `turnId`. A sub-agent is a conversation like 
 A sub-agent is a `SubagentInfo`:
 
 ```
-{ id, parentId, parentTitle?, description, prompt?, state, step?, maxSteps?, followUp?, turnId?, ask?, reason?, limit?,
+{ id, parentId, parentTitle?, description, prompt?, state, step?, maxSteps?, followUp?, turnId?, ask?, reason?, limit?, steps?,
   createdAt, reportedAt?, stoppedAt?, parentTold?, unattended?, asked? }
 ```
 
@@ -549,7 +549,7 @@ A sub-agent is a `SubagentInfo`:
   (`ask` is the permission request of a call of its run; it is answered with `turnId` and `ask.requestId` on the route of
   an ask, §7.1, from the parent's chat or the sub-agent's own, and either answer ends it in both), `reported`
   (`reportedAt`), `partial` (`reportedAt`; a limit ended its run before the work was done, and `limit` is which: `steps`, the
-  most steps a run may take, or `loop-guard`, the guard against a run that repeats itself), `failed` (`reason`) or `stopped`
+  most steps a run may take, with how many it took in `steps`, or `loop-guard`, the guard against a run that repeats itself), `failed` (`reason`) or `stopped`
   (`stoppedAt`; `parentTold` when the person stopped it alone, so its thread reads "Stopped by you; the parent is told").
 - The call's tool card in the parent's turn is the sub-agent as it stood then; a follow-up's card carries `asked`, what the
   assistant asked it again. A call refused at the cap, or a `sessionID` that is no child of the conversation, is a failed
@@ -557,9 +557,9 @@ A sub-agent is a `SubagentInfo`:
   by `subagents.updated`.
 - Reports are the parent's next turn, with `source: { kind: "subagent-report", title, attended?, reports }`, `title` being the
   reports' titles joined by commas. `reports` is a list for one report as for many, oldest first, each
-  `{ id, title, state?, limit?, text?, reason?, told? }`: `id` and `title` are the sub-agent's and its description, `state` is
-  `reported`, `partial` (with `limit`), `failed` (with `reason`) or `stopped`, `text` is the sub-agent's whole last answer or
-  what it had written when it was cut off (absent on one that failed before it wrote anything), and `told` is what the person
+  `{ id, title, state?, limit?, steps?, text?, reason?, told? }`: `id` and `title` are the sub-agent's and its description, `state` is
+  `reported`, `partial` (with `limit`, and `steps` as above), `failed` (with `reason`) or `stopped`, `text` is the sub-agent's whole last answer or
+  what it had written when it failed (absent on one that was stopped, or failed before it wrote anything), and `told` is what the person
   wrote to the sub-agent since its last report, each message as they wrote it. An inbox row carries the same `source` with its
   one report; the `source` of `turn.admitted`, `turn.started` and the history turn holds every report the turn was started by.
 - The end of background commands is a turn with `source: { kind: "shell", title, attended?, reports }`, each report being
@@ -801,7 +801,10 @@ event type and `arguments` its argument values as text; `until` the text it wait
 `lastCheck` `{ at, saw, failed }`. Each change arrives as `monitors.updated`.
 
 A monitor's wake is a turn nobody started: its `turn.admitted`, `turn.started` and history turn carry `unattended: true`
-and `source: { kind: "monitor", id, title }`, `title` being the monitor's description, and an inbox row it waits as carries
+and `source: { kind: "monitor", id, title, times?, unread? }`, `title` being the monitor's description, `times` how many times
+it fired in all when the wake tells more than one, and `unread` how many of those are counted and not in the quote. The first
+`<quoted>` block of the wake's text then holds `times - unread` occurrences, oldest first, one empty line between two, and none
+has an empty line of its own. Both change while the wake waits, as more joins it (`inbox.updated`). And an inbox row it waits as carries
 the same `source`. A wake for followed work carries `source: { kind: "work", id, title }`, and its text quotes how each work
 stands as `<quoted source="title">`. `monitor`'s result carries the monitor as its `card`, a monitor as `GET /monitors` lists it. A stored
 turn may carry a `source` of a kind this contract does not name, which a surface draws by its `kind` and `title`.

@@ -4,6 +4,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Conversations;
 
 namespace TheKrystalShip.Harness.Tests;
 
@@ -109,7 +110,21 @@ public class SourceShapeTests
         (source.Kind, source.Title).Should().Be((InputSources.SubagentReport, "Backups"));
         source.Reports.Should().ContainSingle().Which.Should().BeEquivalentTo(new SourceReport
         {
-            Id = "sa_1", Title = "Backups", State = SubagentStates.Stopped, Text = "Subagent cancelled", Told = ["stop there"],
+            Id = "sa_1", Title = "Backups", State = SubagentStates.Stopped, Told = ["stop there"],
         });
+    }
+
+    [Fact]
+    public void A_source_keeps_every_number_it_has_in_a_turns_record()
+    {
+        var wake = new InputSource { Kind = InputSources.Monitor, Id = "mon_1", Title = "New recipes", Times = 24, Unread = 14 };
+        var report = new InputSource
+        {
+            Kind = InputSources.SubagentReport, Title = "Backups",
+            Reports = [new SourceReport { Id = "sa_1", Title = "Backups", State = SubagentStates.Partial, Limit = SubagentLimits.Steps, Steps = 20, Text = "Four." }],
+        };
+
+        SourceShapes.Of(SourceShapes.Stored(wake), "").Should().BeEquivalentTo(wake);
+        SourceShapes.Of(SourceShapes.Stored(report), "").Should().BeEquivalentTo(report);
     }
 }
