@@ -60,6 +60,18 @@ public sealed class SampleWorld(AgentEventHub events)
     }
 
     /// <summary>
+    /// The pages no listing or search of the notebook shows, by path, each with its text: they are read by whoever names them.
+    /// </summary>
+    public Dictionary<string, string> Unlisted { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Takes a page out of the notebook.</summary>
+    public void RemovePage(string path)
+    {
+        lock (_gate)
+            _notebook.Remove(path);
+    }
+
+    /// <summary>
     /// Writes a page, unless <paramref name="version"/> is given and the page is no longer that version; answers the new
     /// version, or null when nothing was written.
     /// </summary>

@@ -80,6 +80,9 @@ public sealed class TurnResult
     /// <summary>On a step of time: whether a wake reached the person or changed something; null on a person's turn.</summary>
     public bool? Woke { get; set; }
 
+    /// <summary>On a step of reports: how many turns told them; null on any other turn.</summary>
+    public int? Turns { get; set; }
+
     /// <summary>
     /// Whether this turn, a monitor's wake, left the person where they were: it answered with the silence marker, and it called
     /// no tool that changes something.

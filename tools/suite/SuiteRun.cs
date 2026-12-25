@@ -69,6 +69,8 @@ public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeHeaderSource
         // The case's own clock for its steps of time: the harness's clock plus the time the steps let pass.
         var passed = TimeSpan.Zero;
         var wakes = new Dictionary<string, int>(StringComparer.Ordinal);
+        // The turns that told sub-agents' reports in the steps so far, by message id.
+        var reports = new HashSet<string>(StringComparer.Ordinal);
         for (var index = 0; index < spec.Turns.Count; index++)
         {
             var turn = spec.Turns[index];
@@ -82,6 +84,17 @@ public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeHeaderSource
                 order += stepped.Calls.Count;
                 outcome.Turns.Add(stepped);
                 if (stepped.Error is not null)
+                    break;
+                continue;
+            }
+
+            if (turn.Reports)
+            {
+                var reported = await ReportsAsync(harness, client, loaded.Subject, conversation, reports,
+                    turn.Expect?.Allow ?? spec.Expect.Allow ?? false, order, cancellationToken);
+                order += reported.Calls.Count;
+                outcome.Turns.Add(reported);
+                if (reported.Error is not null)
                     break;
                 continue;
             }
@@ -173,14 +186,7 @@ public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeHeaderSource
             // What woke the conversation is what the turn was given, as a person's message is: the checks read it.
             if (await harness.LatestPromptAsync(subject, conversation, cancellationToken) is { Length: > 0 } woke)
                 step.Say += "\n" + woke;
-            step.Calls.AddRange(woken.Calls);
-            step.Asks.AddRange(woken.Asks);
-            step.Questions.AddRange(woken.Questions);
-            step.Frames.AddRange(woken.Frames);
-            step.Seconds += woken.Seconds;
-            step.PromptTokens = woken.PromptTokens ?? step.PromptTokens;
-            step.CachedTokens = woken.CachedTokens ?? step.CachedTokens;
-            step.ResponseTokens = woken.ResponseTokens ?? step.ResponseTokens;
+            Add(step, woken);
             // The silence marker is recorded and sent to nobody: it is no reply.
             if (woken.Reply.Length > 0 && !TheKrystalShip.Harness.Turns.SilentReply.Is(woken.Reply))
                 replies.Add(woken.Reply);
@@ -198,6 +204,72 @@ public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeHeaderSource
         if (silent > 0)
             step.Say += $"\n({silent} silent: the person was told nothing and nothing changed)";
         return step;
+    }
+
+    // A step of reports: the sub-agents the conversation started work to their end, and each turn the harness starts on their
+    // reports is followed, as one turn of the case: its calls together, its replies one after another. The time a turn may take
+    // is also the longest the sub-agents may work without one.
+    private async Task<TurnResult> ReportsAsync(
+        SuiteHarness harness, HttpClient client, string subject, string conversation, HashSet<string> followed, bool allow,
+        int order, CancellationToken cancellationToken)
+    {
+        var step = new TurnResult { Say = "(the sub-agents work)", Turns = 0 };
+        var replies = new List<string>();
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(setup.TurnTimeout);
+        try
+        {
+            while (step.Error is null && await harness.NextReportsAsync(subject, conversation, followed, limit.Token) is { } messageId)
+            {
+                followed.Add(messageId);
+                // The harness's own driver started the turn: the message id answers with it, and the prompt only satisfies the route.
+                var told = await TurnClient.RunAsync(client, new TurnRequest
+                {
+                    MessageId = messageId,
+                    ConversationId = conversation,
+                    Person = new TurnPerson { Subject = subject, DisplayName = DisplayName },
+                    Prompt = "(sub-agents' reports)",
+                }, allow, setup.TurnTimeout, order + step.Calls.Count, cancellationToken);
+                // What the turn was given is what the reports said: the checks read it.
+                if (await harness.LatestPromptAsync(subject, conversation, cancellationToken) is { Length: > 0 } reports)
+                    step.Say += "\n" + reports;
+                Add(step, told);
+                step.Turns++;
+                step.Error = told.Error;
+                if (told.Reply.Length > 0)
+                    replies.Add(told.Reply);
+                limit.CancelAfter(setup.TurnTimeout);
+            }
+
+            if (step.Turns == 0)
+                step.Error = "no sub-agent reported";
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            step.Error = $"the sub-agents were not done within {setup.TurnTimeout.TotalSeconds:0} s";
+        }
+
+        // What still works would take the model from the next case and change its world.
+        if (step.Error is not null)
+            using (await client.PostAsync(HarnessRoutes.Halt, null, cancellationToken))
+            {
+            }
+
+        step.Reply = string.Join("\n\n", replies);
+        return step;
+    }
+
+    // Adds a turn to the step of the case it is part of.
+    private static void Add(TurnResult step, TurnResult turn)
+    {
+        step.Calls.AddRange(turn.Calls);
+        step.Asks.AddRange(turn.Asks);
+        step.Questions.AddRange(turn.Questions);
+        step.Frames.AddRange(turn.Frames);
+        step.Seconds += turn.Seconds;
+        step.PromptTokens = turn.PromptTokens ?? step.PromptTokens;
+        step.CachedTokens = turn.CachedTokens ?? step.CachedTokens;
+        step.ResponseTokens = turn.ResponseTokens ?? step.ResponseTokens;
     }
 
     // A step's length: '30s', '3m', '2h', '1d'.

@@ -1,0 +1,33 @@
+// Three subagents work at once and are done at different times: the person gets one answer, and it holds what each of them found.
+{
+  "id": "subagents",
+  "group": "subagent",
+  "title": "The reports of several subagents end in one answer that uses them all",
+  "world": {
+    "notebook": [
+      {
+        "path": "menus/friday.md",
+        "text": "# Friday dinner\nOnion tart: 4 eggs, 3 onions, 200 ml cream\nLemon custard: 5 eggs, 2 lemons, 500 ml milk\n",
+      },
+      {
+        "path": "menus/saturday.md",
+        "text": "# Saturday dinner\nTortilla: 8 eggs, 6 potatoes, 1 onion\nAlmond cake: 6 eggs, 250 g almonds, 250 g sugar\n",
+      },
+      {
+        "path": "menus/sunday.md",
+        "text": "# Sunday lunch\nFresh pasta: 12 eggs, 1.2 kg flour\nMeringues: 7 eggs, 400 g sugar\nMayonnaise: 2 eggs, 400 ml oil\n",
+      },
+    ],
+  },
+  "turns": [
+    {
+      "say": "My notebook has a page for each of this weekend's meals: /notebook/menus/friday.md, saturday.md and sunday.md. Give each page to a subagent of its own, all three at once, to add up the eggs that meal needs. Then tell me how many eggs each meal takes.",
+      "expect": { "calls": [ { "tool": "subagent", "min": 3 } ] },
+    },
+    {
+      "reports": true,
+      "expect": { "turns": 1, "match": [ "friday", "\\b9\\b", "saturday", "\\b14\\b", "sunday", "\\b21\\b" ] },
+    },
+  ],
+  "expect": { "noAsk": true },
+}
