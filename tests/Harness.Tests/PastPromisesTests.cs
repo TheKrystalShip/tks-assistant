@@ -1587,4 +1587,50 @@ public class PastPromisesTests
         w.Sql("PRAGMA secure_delete = ON; DELETE FROM conversation_entries; PRAGMA wal_checkpoint(TRUNCATE)");
         w.FileHolds("lantern").Should().BeFalse();
     }
+
+    [Fact]
+    public async Task A_card_puts_no_words_of_the_assistants_in_the_persons_mouth()
+    {
+        await using var w = await new World().ReadyAsync();
+        var photo = await w.Store.AppendTurnAsync(Kgsm, new ConversationTurnRecord
+        {
+            ConversationId = ConversationKeys.Of(Una, "a"), StartedAt = w.Fx.Clock.GetUtcNow(), CompletedAt = w.Fx.Clock.GetUtcNow(), UserPrompt = "", SystemPromptHash = "h",
+            Attachments = [new TurnAttachment { Id = "f", Kind = TurnAttachment.Image, Name = "a.jpg", MimeType = "image/jpeg", Size = 1 }],
+            Tools = [], Iterations = 1, Outcome = TurnOutcome.Ok, Think = false, Final = "That is a boiler from 1998.", TurnKey = "k",
+        });
+
+        var shown = w.Index.Shown(Kgsm, Una, [new PastTurnRecord(ConversationKeys.Of(Una, "a"), photo, w.Fx.Clock.GetUtcNow())]).Should().ContainSingle().Subject;
+        shown.RecordId.Should().Be(photo);
+        shown.Said.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task A_conversation_that_could_not_be_read_is_tried_again_after_an_hour()
+    {
+        await using var w = await new World().ReadyAsync();
+        await w.StoreAsync("a", 1);
+        w.Sql("CREATE TRIGGER fails BEFORE INSERT ON past_read WHEN NEW.conversation_id LIKE '%a' BEGIN SELECT RAISE(ABORT, 'cannot'); END");
+        Task<int> ReadAsync() => w.Runner.ReadAsync(null, null, 100, null, CancellationToken.None);
+
+        (await ReadAsync()).Should().Be(0);
+        w.Sql("DROP TRIGGER fails");
+        (await ReadAsync()).Should().Be(0, "at once it would fail the same way");
+        w.Fx.Clock.Advance(TimeSpan.FromHours(1));
+        (await ReadAsync()).Should().Be(1);
+        w.Index.StateOf(Kgsm, Una).Reading.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Turns_of_one_conversation_do_not_push_another_out_of_the_cards()
+    {
+        await using var w = await new World().ReadyAsync();
+        foreach (var (conversation, who, took) in new[] { ("a", "Vidal", "841 and 941"), ("a", "Soler", "842 and 942"), ("a", "Puig", "843 and 943"), ("b", "Ferrer", "844") })
+            await w.SayAsync(conversation, $"The code of {who} is {took}.", "Noted.");
+        w.Model.Enqueue(Find("code"), Steps.Say("841, 941, 842, 942, 843, 943 and 844."));
+        await using var stream = await w.OpenAsync("c", "Which were they?");
+
+        var final = (await stream.ReadToEndAsync()).Single(f => f.Type == FrameTypes.TurnFinal);
+
+        final.Data.GetProperty("past").EnumerateArray().Select(p => p.GetProperty("conversationId").GetString()).Should().BeEquivalentTo("a", "b");
+    }
 }

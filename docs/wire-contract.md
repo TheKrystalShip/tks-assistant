@@ -690,7 +690,7 @@ person and agent, as the memory is. What was forgotten, what was private and wha
 - **A `PastTurn`** is `{ conversationId, recordId?, title, at, said?, deleted? }`, one turn of a past conversation. A chat shows a
   card with the conversation's `title`, the day of `at` and the person's words, `said`, and opens the conversation at the history
   entry `recordId` (§4). With no `recordId` the conversation shows the turn no more: the card opens it as it stands. `said` is absent
-  then, and while the search is off. `deleted` is true when the conversation was deleted since: the card says so and opens nothing. `title` is
+  then, for a message that was a file alone, and while the search is off. `deleted` is true when the conversation was deleted since: the card says so and opens nothing. `title` is
   then empty where deleting erases, and also when the message the conversation is called after was forgotten; the card then says "Past
   conversation". A turn that was forgotten since is in no list.
 - **`past.found`** (`{ turns: [PastTurn] }`) comes once, before the answer, on a turn whose message past turns answer: a chat shows it as a

@@ -2182,7 +2182,7 @@ the switch goes off and on. The conversations themselves stay as they are, and n
 conversation is called and `at` when the turn began; `said` is the start of what the person wrote in it, on one line; `deleted` is
 true when the conversation was deleted since, and `title` is then empty when it was erased. A surface opens the conversation at the
 history entry `recordId`. A turn the conversation shows no more, since the person took it back, has neither `recordId` nor `said`,
-and its conversation opens as it stands. While the person has the search switched off, no turn has `said`. `past.found` lists the turns that stand beside the message, and `turn.final`'s `past` the turns the
+and its conversation opens as it stands. While the person has the search switched off, no turn has `said`, nor has ever one whose message was a file alone. `past.found` lists the turns that stand beside the message, and `turn.final`'s `past` the turns the
 reply drew on, whichever way they were found: the harness compares what the reply says with what each turn said and names at
 most three, one for a conversation, so the model writes no link. A turn the harness picked as an answer is named for one word the reply shares
 with it and the question does not hold, any other turn for two, or for a figure. The history answers both as the conversations stand when it

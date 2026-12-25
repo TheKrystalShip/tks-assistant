@@ -78,8 +78,7 @@ internal sealed partial class PastIndex
             if (held is not null && IsOut(connection, plugin, held.Id))
                 continue;
             var takenBack = held is not null && SqliteConversationStore.IsTakenBack(connection, plugin, past.ConversationId, held.Id);
-            var said = held is null || deleted || takenBack || !searched ? null
-                : TurnFacts.SaidIn(held.Turn) is { Length: > 0 } words ? words : held.Turn.Final?.Trim();
+            var said = held is null || deleted || takenBack || !searched ? null : TurnFacts.SaidIn(held.Turn);
             var named = held is not null
                 && (SqliteConversationStore.FirstAsked(connection, plugin, past.ConversationId) is not { } first || !IsOut(connection, plugin, first.Id));
             shown.Add(new PastTurn

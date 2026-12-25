@@ -64,7 +64,7 @@ public sealed record PastTurn
     public DateTimeOffset At { get; set; }
 
     /// <summary>
-    /// The start of what the person wrote in the turn, on one line; of the reply when they wrote no words. Absent when the
+    /// The start of what the person wrote in the turn, on one line. Absent when their message was a file alone, when the
     /// conversation was deleted or shows the turn no more, and while the person has the search switched off.
     /// </summary>
     public string? Said { get; set; }
