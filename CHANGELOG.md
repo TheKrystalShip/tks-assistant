@@ -3,6 +3,11 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Assistant.Front 4.3.2: a dozing phone is told at once
+
+- **Pushes are sent at high urgency** (TheKrystalShip.Notifications 1.5.1). At the default a push service may hold a message until the phone next wakes on
+  its own, so a monitor's reminder could come long after its time.
+
 ## TheKrystalShip.Assistant.Front 4.3.1: a page the front serves hears the person talk over the assistant
 
 - **The front serves a page's `.onnx` files.** The voice detector's model was a 404, so a voice session on the front's own page listened with no detector:
