@@ -165,7 +165,7 @@ internal sealed partial class CommandRules
     private static readonly HashSet<string> Broad = new(StringComparer.Ordinal)
     {
         "-type", "-xtype", "-mindepth", "-maxdepth", "-depth", "-d", "-xdev", "-mount", "-print", "-print0", "-ls", "-delete", "-follow", "-noleaf", "-true", "-o", "-or", "-a", "-and",
-        "-exec", "-execdir", "-ok", "-okdir", "-ignore_readdir_race", "-warn", "-nowarn",
+        "-ignore_readdir_race", "-warn", "-nowarn",
     };
 
     private string Find(List<string> args, Scope scope, string? input)
