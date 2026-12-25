@@ -1,0 +1,140 @@
+<fetched_page url="https://www.apicultura.example/alimentacio" title="Feeding bees">
+Syrup two to one in early autumn. Fondant from the first frosts.
+
+Food | Sugar % | Kilos | Below degrees | Eaten in days | Euros a kilo
+Pollen cake Neu | 80 | 5 | 15 | 30 | 1.47
+Candy Sorra | 60 | 1 | 13 | 30 | 2.43
+Candy Lluna | 59 | 5 | 6 | 31 | 2.83
+Fondant Vela | 97 | 5 | 8 | 17 | 2.93
+Syrup Jonc | 71 | 1 | -3 | 5 | 5.89
+Fondant Roca | 50 | 14 | 5 | 39 | 6.19
+Candy Alba | 65 | 1 | 3 | 32 | 4.67
+Syrup Neu | 63 | 5 | -3 | 4 | 3.59
+Pollen cake Pinya | 84 | 14 | -4 | 36 | 1.98
+Pollen cake Brisa | 55 | 5 | 7 | 7 | 5.26
+Candy Horta | 60 | 5 | 5 | 6 | 2.20
+Fondant Taronja | 93 | 2.5 | 8 | 10 | 5.77
+Fondant Estel | 82 | 2.5 | 3 | 8 | 2.91
+Syrup Onada | 91 | 2.5 | 15 | 31 | 4.53
+Candy Illa | 80 | 2.5 | 7 | 11 | 2.50
+Fondant Onada | 68 | 1 | 8 | 9 | 2.17
+Fondant Lluna | 75 | 1 | -5 | 11 | 2.09
+Syrup Sorra | 56 | 5 | 11 | 31 | 3.74
+Fondant Xaloc | 84 | 1 | 9 | 31 | 5.31
+Pollen cake Jonc | 82 | 1 | 3 | 13 | 5.12
+Fondant Lluna | 58 | 14 | 3 | 9 | 1.54
+Candy Cala | 51 | 5 | 5 | 32 | 5.56
+Fondant Gavina | 59 | 5 | 7 | 17 | 4.18
+Candy Dama | 69 | 2.5 | 14 | 12 | 1.65
+Candy Horta | 58 | 1 | -4 | 28 | 2.66
+Pollen cake Marina | 92 | 2.5 | 16 | 28 | 4.17
+Syrup Alba | 62 | 14 | -4 | 23 | 6.56
+Fondant Estel | 90 | 1 | 5 | 39 | 4.27
+Syrup Brisa | 77 | 14 | 0 | 37 | 6.48
+Syrup Roca | 88 | 14 | -4 | 9 | 2.34
+Fondant Onada | 81 | 2.5 | 12 | 11 | 4.41
+Pollen cake Pinya | 56 | 2.5 | 11 | 28 | 6.88
+Syrup Horta | 94 | 1 | 9 | 16 | 4.16
+Syrup Taronja | 62 | 5 | 1 | 31 | 1.28
+Syrup Taronja | 58 | 2.5 | -5 | 8 | 1.89
+Candy Roca | 94 | 2.5 | 0 | 20 | 4.94
+Candy Illa | 94 | 2.5 | -2 | 12 | 2.33
+Fondant Xaloc | 94 | 1 | 7 | 35 | 6.79
+Fondant Illa | 81 | 2.5 | 3 | 7 | 5.24
+Pollen cake Illa | 97 | 2.5 | 11 | 26 | 1.48
+Fondant Cala | 96 | 1 | -3 | 22 | 3.82
+Pollen cake Brisa | 76 | 14 | -4 | 20 | 4.52
+Pollen cake Roca | 97 | 2.5 | 7 | 27 | 2.41
+Fondant Faro | 72 | 2.5 | 13 | 22 | 4.65
+Syrup Estel | 90 | 2.5 | 11 | 6 | 2.61
+Fondant Vela | 65 | 2.5 | 17 | 16 | 2.75
+Candy Dama | 53 | 2.5 | -2 | 30 | 3.57
+Pollen cake Illa | 94 | 2.5 | -1 | 24 | 2.94
+Syrup Horta | 97 | 1 | 1 | 32 | 6.26
+Syrup Dama | 52 | 1 | -2 | 14 | 2.22
+Pollen cake Neu | 72 | 1 | 4 | 13 | 4.12
+Pollen cake Lluna | 66 | 2.5 | -4 | 17 | 6.49
+Candy Illa | 63 | 5 | -5 | 18 | 1.09
+Syrup Dama | 66 | 1 | 6 | 37 | 4.07
+Syrup Vela | 51 | 5 | 4 | 5 | 3.00
+Pollen cake Gavina | 59 | 14 | -3 | 19 | 3.17
+Pollen cake Onada | 77 | 5 | 16 | 34 | 6.20
+Pollen cake Sorra | 82 | 5 | -2 | 14 | 6.09
+Fondant Brisa | 80 | 2.5 | 4 | 23 | 3.56
+Pollen cake Sorra | 60 | 1 | 3 | 19 | 3.50
+Candy Vela | 98 | 5 | 6 | 37 | 4.16
+Candy Cala | 88 | 2.5 | -3 | 18 | 3.43
+Syrup Neu | 59 | 2.5 | 13 | 7 | 5.60
+Fondant Dama | 51 | 2.5 | 12 | 13 | 3.27
+Syrup Brisa | 66 | 1 | -5 | 32 | 1.03
+Syrup Brisa | 92 | 1 | -2 | 27 | 5.54
+Candy Sorra | 74 | 1 | 14 | 35 | 4.12
+Pollen cake Lluna | 84 | 5 | 12 | 12 | 2.88
+Fondant Neu | 59 | 14 | 7 | 3 | 5.68
+Fondant Onada | 85 | 1 | 7 | 19 | 3.03
+Syrup Pinya | 74 | 14 | 8 | 35 | 1.19
+Fondant Neu | 90 | 5 | 16 | 35 | 5.79
+Candy Faro | 64 | 1 | -5 | 22 | 6.34
+Fondant Faro | 53 | 14 | 10 | 10 | 1.58
+Candy Faro | 74 | 14 | 7 | 30 | 1.74
+Pollen cake Dama | 74 | 1 | 10 | 36 | 4.14
+Candy Illa | 82 | 2.5 | 9 | 13 | 6.09
+Candy Marina | 95 | 5 | 2 | 33 | 4.27
+Pollen cake Marina | 70 | 14 | 17 | 5 | 1.72
+Pollen cake Pinya | 95 | 1 | -1 | 24 | 3.73
+Candy Taronja | 86 | 2.5 | -1 | 34 | 3.61
+Fondant Faro | 57 | 2.5 | -2 | 19 | 1.38
+Syrup Estel | 74 | 2.5 | -5 | 39 | 2.04
+Pollen cake Lluna | 78 | 1 | 13 | 32 | 5.85
+Fondant Brisa | 93 | 5 | 15 | 6 | 5.75
+Candy Alba | 92 | 1 | -1 | 15 | 1.50
+Syrup Dama | 76 | 14 | -2 | 38 | 5.54
+Candy Roca | 84 | 14 | 4 | 32 | 4.20
+Syrup Marina | 90 | 14 | 16 | 11 | 3.70
+Candy Sorra | 98 | 5 | -4 | 34 | 5.00
+Syrup Horta | 65 | 5 | -1 | 25 | 3.13
+Pollen cake Xaloc | 50 | 1 | -4 | 14 | 2.94
+Syrup Pinya | 88 | 14 | 2 | 24 | 6.53
+Syrup Alba | 92 | 1 | 15 | 36 | 2.48
+Candy Xaloc | 96 | 1 | 6 | 24 | 1.58
+Syrup Dama | 65 | 5 | 7 | 4 | 2.21
+Candy Jonc | 91 | 1 | 17 | 9 | 2.97
+Fondant Marina | 58 | 2.5 | 11 | 32 | 6.82
+Candy Estel | 97 | 14 | 3 | 37 | 1.06
+Syrup Onada | 91 | 5 | 16 | 34 | 2.71
+Pollen cake Dama | 84 | 5 | 6 | 12 | 2.17
+Fondant Jonc | 63 | 5 | 4 | 12 | 2.73
+Pollen cake Gavina | 84 | 2.5 | 11 | 22 | 4.61
+Pollen cake Alba | 59 | 14 | 4 | 16 | 6.54
+Syrup Faro | 50 | 5 | -4 | 28 | 5.54
+Pollen cake Estel | 84 | 14 | 11 | 4 | 6.31
+Candy Alba | 57 | 1 | -2 | 4 | 5.88
+Syrup Jonc | 82 | 1 | 1 | 7 | 6.77
+Syrup Xaloc | 59 | 1 | 14 | 37 | 6.79
+Pollen cake Lluna | 65 | 1 | 1 | 3 | 3.75
+Fondant Estel | 55 | 5 | 12 | 12 | 3.22
+Pollen cake Brisa | 59 | 5 | 13 | 15 | 5.98
+Syrup Lluna | 51 | 2.5 | -5 | 9 | 3.40
+Candy Illa | 88 | 14 | 15 | 36 | 5.04
+Fondant Marina | 90 | 5 | 7 | 5 | 1.01
+Syrup Estel | 58 | 5 | -4 | 18 | 3.12
+Syrup Jonc | 95 | 14 | 9 | 18 | 4.18
+Candy Neu | 83 | 5 | 1 | 11 | 1.35
+Syrup Vela | 84 | 14 | 7 | 4 | 5.63
+Fondant Brisa | 86 | 2.5 | 10 | 39 | 4.87
+Fondant Cala | 96 | 14 | 16 | 35 | 3.27
+Candy Alba | 74 | 14 | 14 | 21 | 2.56
+Syrup Sorra | 64 | 1 | 16 | 4 | 1.38
+Pollen cake Pinya | 73 | 1 | -5 | 18 | 1.28
+Pollen cake Marina | 81 | 14 | 16 | 14 | 5.18
+Pollen cake Faro | 85 | 14 | 8 | 33 | 1.61
+Pollen cake Horta | 66 | 1 | 7 | 10 | 1.74
+Syrup Roca | 59 | 14 | 17 | 3 | 5.75
+Candy Sorra | 54 | 1 | -1 | 9 | 5.59
+Syrup Illa | 81 | 5 | 5 | 33 | 5.19
+Candy Vela | 74 | 14 | 13 | 20 | 1.60
+Pollen cake Cala | 57 | 14 | -2 | 7 | 6.60
+Pollen cake Xaloc | 64 | 1 | 7 | 13 | 3.98
+Candy Dama | 91 | 2.5 | 11 | 35 | 5.19
+Candy Vela | 92 | 2.5 | 10 | 36 | 3.24
+</fetched_page>

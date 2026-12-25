@@ -45,6 +45,9 @@ public sealed record ContextFitRequest
     /// <summary>Whether a model call may be spent on a summary.</summary>
     public bool AllowSummary { get; init; } = true;
 
+    /// <summary>Whether what is cleared stays out of the conversation's later requests; a turn that leaves nothing behind keeps nothing.</summary>
+    public bool Keep { get; init; } = true;
+
     /// <summary>Whether the request runs with reasoning on; the chat template renders the prompt differently when it does.</summary>
     public bool Think { get; init; }
 }
@@ -75,6 +78,9 @@ public sealed record ContextFit(
 /// <param name="PerImage">The tokens an image in the request counts as; 0 when it carries none the model reads.</param>
 public sealed record ContextClearing(int Window, int Budget, int Estimate, int Cleared, bool NeedsSummary, int PerImage = 0)
 {
+    /// <summary>What stage 1 took out and stage 2 has yet to keep; nothing when it is kept already.</summary>
+    internal ClearedContext Taken { get; init; } = ClearedContext.Nothing;
+
     internal ContextFit ToFit(int turnStart) => new(turnStart, Estimate, Budget, Cleared, false, false);
 }
 
@@ -83,7 +89,8 @@ public sealed record ContextClearing(int Window, int Budget, int Estimate, int C
 /// size is counted exactly when the backend has a counter (<see cref="ILlmTokenCounter"/>), whose cache makes a
 /// request cost the counting of its new messages, and otherwise estimated (<see cref="TokenCalibration"/>); it is
 /// compared with the window less a reserve for the reply. Over budget, it works in two stages and stops at the first that
-/// is enough:
+/// is enough. The first goes on past the budget to <see cref="ContextOptions.ClearToFraction"/> of it, and what it took out is
+/// kept with the conversation, so that the requests after it begin with the same text:
 /// <list type="number">
 /// <item>Hermes Agent's prune, with no model call: a tool result repeated byte for byte is kept once, its
 /// older copies replaced with a reference to the newer; then results older than the protected tail of
@@ -238,7 +245,9 @@ public sealed class ContextFitter
 
         // Each round clears what the size measured says is enough, then measures again: a clearing guessed from
         // characters can fall short of an exact count, and the next round clears more.
-        var target = request.Overflowed ? 0 : budget;
+        var limit = request.Overflowed ? 0 : budget;
+        var target = (int)(limit * Math.Clamp(_options.ClearToFraction, 0, 1));
+        var before = messages.ToArray();
         var cleared = Deduplicate(messages, ref chars);
         var hidden = 0;
         for (var round = 0; round < MaxClearingRounds; round++)
@@ -249,7 +258,8 @@ public sealed class ContextFitter
             var tokens = size.Counted ? Proportion(size.Text, chars) : Calibrated(request.Family);
             var clearedNow = ClearOutputs(messages, tokens, ref chars, target, Images(messages, perImage));
             var hiddenNow = HideImages(messages, request.TurnStart, tokens, perImage, target, ref chars);
-            if (tokens(chars) + Images(messages, perImage) > target)
+            // The running turn's own pictures give way only when the request does not fit with them.
+            if (tokens(chars) + Images(messages, perImage) > limit)
                 hiddenNow += HideShownThisTurn(messages, request.TurnStart, ref chars);
             cleared += clearedNow;
             hidden += hiddenNow;
@@ -273,7 +283,48 @@ public sealed class ContextFitter
         }
 
         var needsSummary = (request.Overflowed || estimate > budget) && request.AllowSummary && request.TurnStart > Lead(messages, request.TurnStart);
-        return new ContextClearing(window, budget, estimate, cleared, needsSummary, perImage);
+        var taken = Keeps(request) ? Taken(before, messages) : ClearedContext.Nothing;
+        if (needsSummary)
+            return new ContextClearing(window, budget, estimate, cleared, true, perImage) { Taken = taken };
+
+        await KeepAsync(request, taken);
+        return new ContextClearing(window, budget, estimate, cleared, false, perImage);
+    }
+
+    private bool Keeps(ContextFitRequest request) => request.Keep && _options.ClearToFraction < 1;
+
+    /// <summary>What clearing took out: the results that now stand as another text, and the attachments no longer shown.</summary>
+    private static ClearedContext Taken(IReadOnlyList<LlmMessage> before, List<LlmMessage> after)
+    {
+        var results = new List<ClearedResult>();
+        var pictures = new List<string>();
+        for (var i = 0; i < before.Count; i++)
+        {
+            if (ReferenceEquals(before[i], after[i]))
+                continue;
+            if (after[i] is { Role: LlmRole.Tool, ToolCallId: { } id })
+                results.Add(new ClearedResult(id, before[i].Content.Length, after[i].Content));
+            else if (before[i].Images is { } shown)
+                pictures.AddRange(shown.Select(p => p.Attachment).OfType<string>().Distinct(StringComparer.Ordinal));
+        }
+
+        return new ClearedContext(results, pictures);
+    }
+
+    // The request is sent as it was cleared whether or not it could be written down: the next turn then clears for itself.
+    private async Task KeepAsync(ContextFitRequest request, ClearedContext taken)
+    {
+        if (taken.IsEmpty)
+            return;
+
+        try
+        {
+            await _store.AppendClearedAsync(request.Plugin, request.ConversationId, taken, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not keep what was cleared from {Conversation}", request.ConversationId);
+        }
     }
 
     // Clearing and measuring again stops after this many rounds; what is still over budget goes to a summary.
@@ -330,8 +381,16 @@ public sealed class ContextFitter
         var summarized = false;
         var failed = false;
         var turnStart = request.TurnStart;
+        var kept = clearing.Taken;
         try
         {
+            // A summary ends what was cleared before it. The running turn's own results stand as they were cleared, and so they
+            // are written down again after it.
+            var turnCalls = messages.Skip(turnStart).Select(m => m.ToolCallId).OfType<string>().ToHashSet(StringComparer.Ordinal);
+            var until = Keeps(request) && turnCalls.Count > 0
+                ? (await _store.GetReplayAsync(request.Plugin, request.ConversationId, cancellationToken)).Cleared.With(clearing.Taken)
+                : clearing.Taken;
+
             var outcome = await _compactor.CompactAsync(
                 request.Plugin, request.ConversationId, request.Family, tail, cancellationToken);
             if (outcome.IsFailure)
@@ -356,9 +415,13 @@ public sealed class ContextFitter
                 // The rebuilt history shows its images again; those that do not fit stand as lines.
                 HideImagesOverBytes(messages, turnStart, ref chars);
                 var size = await MeasureAsync(request, messages, chars, clearing.PerImage, cancellationToken);
+                var before = messages.ToArray();
                 HideImages(
                     messages, turnStart, size.Counted ? Proportion(size.Text, chars) : Calibrated(request.Family),
                     clearing.PerImage, budget, ref chars);
+                kept = Keeps(request)
+                    ? new ClearedContext([.. until.Results.Where(r => turnCalls.Contains(r.CallId))], Taken(before, messages).Pictures)
+                    : ClearedContext.Nothing;
                 estimate = (await MeasureAsync(request, messages, chars, clearing.PerImage, cancellationToken)).Tokens;
                 _logger.LogInformation(
                     "Compacted {Conversation} to fit the window; request now {Tokens} of {Budget} tokens",
@@ -371,6 +434,7 @@ public sealed class ContextFitter
             _logger.LogWarning(ex, "Could not compact {Conversation} to fit the window", request.ConversationId);
         }
 
+        await KeepAsync(request, kept);
         return new ContextFit(turnStart, estimate, budget, cleared, summarized, failed);
     }
 
@@ -537,10 +601,9 @@ public sealed class ContextFitter
         if (messages[i].Images is not { Count: > 0 } images)
             return 0;
 
-        var lines = string.Join("\n\n", images.Select(image => image.HiddenAs ?? AttachmentMessage.Hidden(image.Name ?? "image")));
-        var content = string.IsNullOrEmpty(messages[i].Content) ? lines : lines + "\n\n" + messages[i].Content;
-        chars += content.Length - messages[i].Content.Length;
-        messages[i] = messages[i] with { Content = content, Images = null };
+        var without = AttachmentMessage.WithoutPictures(messages[i]);
+        chars += without.Content.Length - messages[i].Content.Length;
+        messages[i] = without;
         return images.Count;
     }
 }

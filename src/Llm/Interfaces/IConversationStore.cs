@@ -189,6 +189,14 @@ public interface IConversationStore
         string plugin, string conversationId, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Records what a request of the conversation was sent without, to make room: every later replay leaves it out in the same
+    /// way (<see cref="ConversationReplay.Cleared"/>), so a turn's request begins as the one before it did. It holds until the
+    /// next checkpoint, whose tail replays whole, and the turns' records are untouched.
+    /// </summary>
+    Task AppendClearedAsync(
+        string plugin, string conversationId, ClearedContext cleared, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Starts the conversation over: subsequent <see cref="GetModelContextAsync"/> replays nothing that came
     /// before this point. Non-destructive in exactly the way <see cref="AddCheckpointAsync(string, string, string, CancellationToken)"/> is — every turn
     /// stays in the history, and a transcript still shows the whole thing.
@@ -397,12 +405,12 @@ public interface IConversationStore
         string plugin, string conversationId, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Rewrites every stored result of <paramref name="tool"/> in <paramref name="plugin"/>'s conversations whose key
-    /// starts with <paramref name="conversationPrefix"/> and whose text holds <paramref name="marker"/>: the text the model
-    /// read becomes <paramref name="replacement"/>, in the turn's record and in the result recorded as the call answered.
-    /// Answers how many stored entries changed. How a person's forgotten memory leaves the conversations that read it.
+    /// Rewrites what the model was shown in the plugin's conversations whose key begins with <paramref name="conversationPrefix"/>, where
+    /// it holds <paramref name="marker"/>: what stood beside a message, and the calls with their results. Each function answers its text or
+    /// call as it is to stand from now on, in the record, in a running turn's entries and so in everything a conversation replays. Answers
+    /// how many entries changed.
     /// </summary>
-    Task<int> RedactResultsAsync(
-        string plugin, string conversationPrefix, string tool, string marker, string replacement,
+    Task<int> RewriteShownAsync(
+        string plugin, string conversationPrefix, string marker, Func<string, string> reminders, Func<RecordedToolCall, RecordedToolCall> calls,
         CancellationToken cancellationToken = default);
 }

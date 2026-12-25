@@ -1,0 +1,85 @@
+<fetched_page url="https://www.formacio-lab.example/cursos" title="Courses">
+Courses for people in laboratories
+
+Course | Hours | How | Begins | Places | Price
+Statistical process control | 40 | online | February | 25 | 380
+Internal audits, ISO 9001 | 24 | in class | March | 15 | 420
+Spreadsheets for beginners | 44 | in class | March | 18 | 390
+Microscopy for beginners | 32 | online | May | 28 | 160
+Colour measurement for beginners | 28 | in class | January | 11 | 220
+Spreadsheets for beginners | 52 | both | May | 10 | 720
+Sampling for beginners | 28 | online | March | 14 | 370
+Rheology in practice | 20 | online | March | 15 | 530
+Sampling in practice | 16 | online | January | 8 | 810
+Validation II | 56 | in class | January | 19 | 730
+Safety with solvents I | 40 | both | October | 8 | 140
+Chromatography in practice | 20 | both | April | 20 | 550
+Calibration I | 68 | online | March | 15 | 470
+Rheology II | 28 | in class | March | 19 | 150
+Chromatography II | 64 | both | May | 13 | 650
+Chromatography I | 52 | online | January | 8 | 510
+Microscopy in practice | 72 | in class | May | 8 | 510
+Rheology for beginners | 16 | both | April | 9 | 570
+Sampling II | 64 | in class | October | 18 | 110
+Chromatography in practice | 24 | in class | January | 17 | 830
+Sampling I | 12 | in class | April | 16 | 460
+Rheology for beginners | 52 | online | January | 20 | 130
+Colour measurement II | 8 | online | March | 11 | 120
+Chromatography I | 8 | online | April | 28 | 560
+Calibration II | 32 | online | May | 16 | 280
+Spreadsheets in practice | 32 | online | October | 20 | 220
+Rheology II | 28 | online | April | 19 | 140
+Colour measurement for beginners | 40 | online | May | 20 | 520
+Safety with solvents II | 56 | online | January | 15 | 640
+Microscopy in practice | 52 | both | April | 21 | 450
+Spreadsheets I | 36 | in class | October | 24 | 880
+Spreadsheets for beginners | 28 | both | January | 25 | 320
+Microscopy for beginners | 28 | online | January | 16 | 720
+Sampling I | 72 | both | January | 16 | 450
+Safety with solvents I | 40 | online | October | 26 | 250
+Rheology II | 60 | both | April | 21 | 610
+Safety with solvents I | 56 | online | October | 26 | 600
+Chromatography for beginners | 16 | in class | April | 24 | 450
+Validation for beginners | 60 | both | January | 16 | 510
+Sampling I | 40 | in class | March | 26 | 780
+Sampling I | 24 | online | March | 20 | 410
+Spreadsheets in practice | 40 | online | April | 15 | 830
+Microscopy I | 48 | both | October | 13 | 130
+Safety with solvents II | 32 | in class | March | 21 | 540
+Rheology in practice | 16 | online | January | 29 | 530
+Sampling in practice | 24 | both | May | 11 | 650
+Rheology I | 76 | both | October | 29 | 650
+Safety with solvents for beginners | 76 | online | March | 20 | 880
+Calibration for beginners | 56 | in class | March | 13 | 700
+Safety with solvents for beginners | 24 | online | March | 14 | 500
+Chromatography in practice | 68 | online | October | 11 | 290
+Rheology for beginners | 8 | in class | March | 24 | 210
+Rheology in practice | 16 | in class | May | 16 | 120
+Safety with solvents I | 52 | both | May | 19 | 430
+Chromatography in practice | 24 | in class | January | 13 | 890
+Rheology for beginners | 16 | both | May | 18 | 250
+Sampling II | 32 | both | April | 11 | 820
+Microscopy II | 28 | online | March | 16 | 690
+Microscopy I | 28 | both | May | 15 | 880
+Validation for beginners | 64 | in class | January | 16 | 890
+Safety with solvents for beginners | 16 | online | May | 19 | 810
+Colour measurement for beginners | 36 | in class | October | 18 | 460
+Calibration I | 76 | in class | October | 12 | 140
+Colour measurement II | 44 | online | May | 20 | 850
+Safety with solvents I | 72 | in class | January | 12 | 120
+Microscopy II | 28 | online | March | 28 | 130
+Chromatography II | 20 | online | April | 24 | 610
+Calibration in practice | 20 | online | March | 26 | 220
+Chromatography I | 56 | online | March | 23 | 170
+Safety with solvents II | 28 | both | January | 25 | 800
+Chromatography in practice | 32 | in class | January | 24 | 660
+Colour measurement I | 28 | in class | April | 28 | 550
+Chromatography I | 8 | in class | March | 23 | 350
+Colour measurement II | 12 | online | January | 11 | 430
+Calibration for beginners | 20 | both | January | 24 | 830
+Validation in practice | 72 | online | January | 10 | 450
+Chromatography in practice | 64 | both | April | 15 | 510
+Colour measurement for beginners | 20 | both | January | 9 | 140
+Microscopy I | 36 | both | March | 11 | 660
+Safety with solvents I | 32 | in class | January | 24 | 850
+</fetched_page>

@@ -181,9 +181,7 @@ public sealed class MemoryMatches(IMemoryStore memories, MemorySearch search, Em
         if (shown.Count == 0)
             return MemoryMatchResult.None;
 
-        var text = new StringBuilder(
-            "Saved entries that may bear on this message, best match first. Use one only when it bears on the request; "
-            + $"to read all of one, call the '{BaseTools.Recall}' tool with its key.\n");
+        var text = new StringBuilder(EntriesLead);
         foreach (var match in shown)
         {
             text.Append("- ").Append(RecallTool.KeyMark(match.Memory.Key)).Append(RecallTool.Heading(match.Memory, zone, today)).Append('\n');
@@ -200,6 +198,41 @@ public sealed class MemoryMatches(IMemoryStore memories, MemorySearch search, Em
                 _ => MemoryMatchKinds.Words,
             })).ToList();
         return new MemoryMatchResult(text.ToString().TrimEnd('\n'), used);
+    }
+
+    /// <summary>The opening of the reminder's section of saved entries, and its line break.</summary>
+    private const string EntriesLead =
+        "Saved entries that may bear on this message, best match first. Use one only when it bears on the request; "
+        + $"to read all of one, call the '{BaseTools.Recall}' tool with its key.\n";
+
+    /// <summary>
+    /// <paramref name="reminder"/> without the saved entry <paramref name="key"/>, and without its section when that held no other. An entry
+    /// is a line that opens with its key and the lines set in under it.
+    /// </summary>
+    internal static string Without(string reminder, string key)
+    {
+        var section = reminder.IndexOf(EntriesLead, StringComparison.Ordinal);
+        if (section < 0)
+            return reminder;
+
+        var (kept, leaves, left) = (new StringBuilder(), false, false);
+        var at = section + EntriesLead.Length;
+        while (at < reminder.Length)
+        {
+            var next = reminder.IndexOf('\n', at) is >= 0 and var end ? end + 1 : reminder.Length;
+            var line = reminder[at..next];
+            if (line.StartsWith("- key ", StringComparison.Ordinal))
+                leaves = line.StartsWith("- " + RecallTool.KeyMark(key), StringComparison.Ordinal);
+            else if (!line.StartsWith("  ", StringComparison.Ordinal))
+                break;
+            if (leaves)
+                left = true;
+            else
+                kept.Append(line);
+            at = next;
+        }
+
+        return !left ? reminder : reminder[..section] + (kept.Length == 0 ? "" : EntriesLead + kept) + reminder[at..];
     }
 
     /// <summary>

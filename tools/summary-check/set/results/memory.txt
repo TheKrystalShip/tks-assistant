@@ -1,0 +1,69 @@
+<fetched_page url="https://www.memoria.example/hp-microserver-gen8" title="Memory for the MicroServer Gen8">
+HP ProLiant MicroServer Gen8: what memory it takes
+Two slots, 16 GB at most. DDR3 ECC UDIMM alone. RDIMM and LRDIMM do not start.
+
+Module | GB | Kind | Speed | Volts | Starts | Reported by | Price
+Micron 90563 | 8 | ECC UDIMM | 10600E | 1.5 | yes | 50 | 45
+Micron 83850 | 4 | UDIMM | 12800U | 1.5 | sometimes | 28 | 26
+Crucial 60464 | 8 | ECC UDIMM | 10600E | 1.5 | yes | 12 | 48
+Micron 54577 | 8 | ECC UDIMM | 10600E | 1.35 | yes | 12 | 48
+Hynix 99536 | 2 | ECC UDIMM | 12800E | 1.35 | yes | 14 | 17
+Hynix 45729 | 2 | ECC UDIMM | 12800E | 1.35 | yes | 20 | 17
+Kingston 98707 | 8 | ECC UDIMM | 12800E | 1.35 | yes | 1 | 48
+Crucial 64136 | 8 | RDIMM | 10600R | 1.35 | no | 30 | 42
+Kingston 16356 | 2 | RDIMM | 10600R | 1.5 | no | 7 | 15
+Hynix 64498 | 8 | RDIMM | 12800R | 1.5 | no | 3 | 46
+Crucial 78721 | 4 | RDIMM | 10600R | 1.35 | no | 36 | 22
+Hynix 32404 | 2 | UDIMM | 10600U | 1.5 | sometimes | 8 | 17
+Crucial 31639 | 2 | UDIMM | 10600U | 1.35 | sometimes | 12 | 14
+Micron 59122 | 2 | RDIMM | 10600R | 1.35 | no | 26 | 11
+Kingston 33450 | 8 | ECC UDIMM | 12800E | 1.35 | yes | 46 | 46
+Micron 73282 | 4 | UDIMM | 10600U | 1.35 | sometimes | 44 | 26
+Hynix 92483 | 4 | ECC UDIMM | 10600E | 1.35 | yes | 42 | 22
+Kingston 12569 | 2 | ECC UDIMM | 10600E | 1.35 | yes | 30 | 12
+Samsung 41690 | 2 | UDIMM | 10600U | 1.5 | sometimes | 33 | 13
+Crucial 16865 | 2 | ECC UDIMM | 12800E | 1.35 | yes | 19 | 12
+Crucial 75507 | 4 | UDIMM | 12800U | 1.35 | sometimes | 58 | 22
+Micron 72100 | 8 | ECC UDIMM | 12800E | 1.35 | yes | 16 | 43
+Samsung 34800 | 2 | UDIMM | 12800U | 1.35 | sometimes | 28 | 18
+Hynix 28961 | 8 | ECC UDIMM | 12800E | 1.35 | yes | 39 | 47
+Crucial 70881 | 8 | ECC UDIMM | 12800E | 1.5 | yes | 55 | 48
+Hynix 11791 | 2 | ECC UDIMM | 12800E | 1.35 | yes | 22 | 18
+Crucial 65939 | 2 | RDIMM | 10600R | 1.35 | no | 3 | 15
+Crucial 92241 | 8 | RDIMM | 10600R | 1.5 | no | 32 | 48
+Micron 92062 | 2 | ECC UDIMM | 12800E | 1.35 | yes | 54 | 11
+Micron 63678 | 2 | UDIMM | 12800U | 1.35 | sometimes | 12 | 10
+Crucial 47782 | 4 | UDIMM | 12800U | 1.35 | sometimes | 25 | 20
+Micron 30252 | 4 | RDIMM | 12800R | 1.35 | no | 9 | 20
+Crucial 52164 | 2 | UDIMM | 10600U | 1.5 | sometimes | 42 | 14
+Crucial 29154 | 2 | ECC UDIMM | 12800E | 1.35 | yes | 58 | 16
+Micron 37356 | 4 | UDIMM | 12800U | 1.35 | sometimes | 50 | 24
+Hynix 88268 | 8 | RDIMM | 12800R | 1.35 | no | 40 | 46
+Crucial 22637 | 2 | ECC UDIMM | 12800E | 1.5 | yes | 37 | 10
+Samsung 18683 | 8 | ECC UDIMM | 10600E | 1.5 | yes | 12 | 46
+Micron 11104 | 8 | ECC UDIMM | 12800E | 1.35 | yes | 55 | 42
+Kingston 30578 | 4 | RDIMM | 12800R | 1.35 | no | 51 | 21
+Kingston 91948 | 8 | RDIMM | 10600R | 1.5 | no | 20 | 47
+Hynix 74433 | 8 | UDIMM | 12800U | 1.35 | sometimes | 3 | 47
+Kingston 67571 | 4 | ECC UDIMM | 12800E | 1.5 | yes | 40 | 28
+Samsung 85879 | 4 | ECC UDIMM | 12800E | 1.5 | yes | 58 | 25
+Kingston 14635 | 2 | RDIMM | 12800R | 1.35 | no | 26 | 18
+Kingston 67235 | 8 | ECC UDIMM | 10600E | 1.5 | yes | 31 | 47
+Hynix 77137 | 4 | ECC UDIMM | 12800E | 1.35 | yes | 9 | 26
+Hynix 75330 | 8 | RDIMM | 10600R | 1.5 | no | 15 | 44
+Kingston 29900 | 4 | UDIMM | 12800U | 1.35 | sometimes | 37 | 27
+Hynix 84476 | 8 | RDIMM | 10600R | 1.5 | no | 46 | 42
+Micron 95808 | 2 | ECC UDIMM | 10600E | 1.35 | yes | 29 | 10
+Hynix 20829 | 2 | RDIMM | 12800R | 1.35 | no | 53 | 18
+Micron 24050 | 2 | UDIMM | 10600U | 1.35 | sometimes | 1 | 17
+Crucial 34822 | 4 | RDIMM | 12800R | 1.5 | no | 27 | 23
+Kingston 11693 | 8 | ECC UDIMM | 10600E | 1.35 | yes | 49 | 44
+Micron 25926 | 2 | ECC UDIMM | 12800E | 1.5 | yes | 57 | 17
+Kingston 95192 | 4 | UDIMM | 12800U | 1.35 | sometimes | 51 | 25
+Samsung 17099 | 4 | RDIMM | 10600R | 1.35 | no | 18 | 23
+Micron 60830 | 2 | RDIMM | 10600R | 1.35 | no | 28 | 12
+Crucial 47714 | 2 | RDIMM | 10600R | 1.5 | no | 33 | 12
+Samsung 90289 | 4 | UDIMM | 12800U | 1.5 | sometimes | 38 | 23
+Hynix 98508 | 8 | RDIMM | 12800R | 1.5 | no | 14 | 40
+Crucial 43330 | 8 | ECC UDIMM | 10600E | 1.35 | yes | 5 | 43
+</fetched_page>

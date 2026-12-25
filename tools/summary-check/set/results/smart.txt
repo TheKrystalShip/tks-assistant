@@ -1,0 +1,64 @@
+smartctl 7.4 2023-08-01 r5530 [x86_64-linux] (local build)
+=== START OF INFORMATION SECTION ===
+Model Family:     Western Digital Red
+Device Model:     WDC WD40EFRX-68N32N0
+User Capacity:    4,000,787,030,016 bytes [4.00 TB]
+Rotation Rate:    5400 rpm
+SMART overall-health self-assessment test result: PASSED
+
+ID# ATTRIBUTE_NAME          VALUE WORST THRESH TYPE      UPDATED  RAW_VALUE
+  1 Raw_Read_Error_Rate        200   198    51    Pre-fail  Always   0
+  2 Spin_Up_Time               199   197     0    Old_age   Always   0
+  3 Start_Stop_Count           198   196     0    Old_age   Always   0
+  4 Reallocated_Sector_Ct      197   195    51    Pre-fail  Always   24
+  5 Seek_Error_Rate            196   194     0    Old_age   Always   0
+  6 Power_On_Hours             195   193     0    Old_age   Always   58211
+  7 Spin_Retry_Count           194   192    51    Pre-fail  Always   0
+  8 Calibration_Retry_Count    193   191     0    Old_age   Always   0
+  9 Power_Cycle_Count          192   190     0    Old_age   Always   61
+ 10 Power-Off_Retract_Count    191   189    51    Pre-fail  Always   0
+ 11 Load_Cycle_Count           190   188     0    Old_age   Always   2213
+ 12 Temperature_Celsius        189   187     0    Old_age   Always   39
+ 13 Reallocated_Event_Count    188   186    51    Pre-fail  Always   0
+ 14 Current_Pending_Sector     187   185     0    Old_age   Always   8
+ 15 Offline_Uncorrectable      186   184     0    Old_age   Always   0
+ 16 UDMA_CRC_Error_Count       185   183    51    Pre-fail  Always   0
+ 17 Multi_Zone_Error_Rate      184   182     0    Old_age   Always   0
+
+SMART Self-test log
+# 1  Short offline       Completed without error       00%     57932         -
+# 2  Short offline       Completed without error       00%     57764         -
+# 3  Short offline       Completed without error       00%     57596         -
+# 4  Short offline       Completed without error       00%     57428         -
+# 5  Short offline       Completed without error       00%     57260         -
+# 6  Short offline       Completed without error       00%     57092         -
+# 7  Short offline       Completed without error       00%     56924         -
+# 8  Short offline       Completed without error       00%     56756         -
+# 9  Short offline       Completed without error       00%     56588         -
+#10  Short offline       Completed without error       00%     56420         -
+#11  Short offline       Completed without error       00%     56252         -
+#12  Short offline       Completed without error       00%     56084         -
+#13  Short offline       Completed without error       00%     55916         -
+#14  Short offline       Completed without error       00%     55748         -
+#15  Short offline       Completed without error       00%     55580         -
+#16  Short offline       Completed without error       00%     55412         -
+#17  Short offline       Completed without error       00%     55244         -
+#18  Short offline       Completed without error       00%     55076         -
+#19  Short offline       Completed without error       00%     54908         -
+#20  Short offline       Completed without error       00%     54740         -
+
+Error log, newest first
+Error 40 occurred at disk power-on lifetime: 58190 hours
+  ER 40 41 13 88 2c d3 40  UNC at LBA = 0x06a86de4a
+Error 39 occurred at disk power-on lifetime: 58183 hours
+  ER 40 41 bf 1b 33 2c 40  UNC at LBA = 0x08ef98ac8
+Error 38 occurred at disk power-on lifetime: 58176 hours
+  ER 40 41 c6 d1 33 35 40  UNC at LBA = 0x10e70252c
+Error 37 occurred at disk power-on lifetime: 58169 hours
+  ER 40 41 1f 32 4b 99 40  UNC at LBA = 0x0c172ba07
+Error 36 occurred at disk power-on lifetime: 58162 hours
+  ER 40 41 96 79 44 a7 40  UNC at LBA = 0x01dcc06f8
+Error 35 occurred at disk power-on lifetime: 58155 hours
+  ER 40 41 15 d5 f3 77 40  UNC at LBA = 0x05d6499e4
+Error 34 occurred at disk power-on lifetime: 58148 hours
+  ER 40 41 44 64 74 6d 40  UNC at LBA = 0x19ec17a4f

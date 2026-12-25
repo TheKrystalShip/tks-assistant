@@ -269,21 +269,29 @@ each request whether the request fits and, when it does not, what to drop.
   more that a newer result repeats byte for byte stands as `[Duplicate tool output — same content as a
   more recent call]`. Then results older than the newest `ProtectLastMessages` (20) messages are
   replaced, oldest first, with Hermes's one-line account of the call, `[tool] k=v k=v (N chars
-  result; read it again with read, path "/conversation/results/tc_3")`, until the request fits; `read` of that path
+  result; read it again with read, path "/conversation/results/tc_3")`, until the request is down to a mark,
+  `ClearToFraction` of the budget (60 percent), so that one clearing makes room for many steps; `read` of that path
   reads the recorded result from the store. Then the replayed history's images give
   way, oldest first, each standing as a line that names it. The running turn's images stay, and a
   skill's body, a result a skill was loaded with, a question and the account of a picture are never cleared. A model that reads no
   images is sent none.
+- **What was cleared stays cleared.** The fitter writes what it took out as an entry of the conversation
+  (`IConversationStore.AppendClearedAsync`: each result by its call id, its length and the text that stands for it, and the
+  attachments no longer shown), and every replay leaves it out in the same words, a turn that is resumed and a branch
+  included, so a turn's request begins with the text of the one before it. It holds until the next checkpoint, whose tail
+  replays whole; the running turn's own results are written again after a checkpoint made in its middle. A rewind takes back
+  what was cleared in the turns it takes back. With `ClearToFraction` at 1 nothing is kept and clearing stops at the budget.
 - **Stage 2, a checkpoint.** If clearing is not enough, the replayed history is folded into a
   summary by a request of its own: a short system prompt that forbids continuing the conversation, no
   tools, the previous summary alongside the turns to fold in (so a checkpoint updates the last one),
   on the conversation's own family and slot. A verbatim tail of whole turns, at most `TailFraction` of
   the window (a fifth), stays behind the summary, so a tool call is never parted from its result. The
   turn in progress is never summarized.
-- **The summary** is OpenCode's: its template (Objective, Requirements, Decisions, Work State with
-  Completed, Active and Blocked, Next Move, Relevant Records, Important Context) and rules, its update
-  prompt when a previous summary is given, with its rewrite of a checkpoint in an earlier format, and
-  its nudge, sent once, when a reply leaves the template out. Relevant Records stands where OpenCode
+- **The summary** has OpenCode's headings (Objective, Requirements, Decisions, Work State, Next Move, Relevant Records,
+  Important Context) under words that say by kind what to keep: names, numbers, decisions with their reasons and what was turned
+  down, corrections, what is open. Its request has OpenCode's update prompt when a previous summary is given, with its
+  rewrite of a checkpoint in an earlier format, and its nudge, sent once, when a reply leaves the headings out. A request that fails is tried once more, its turns in
+  requests that each carry at most half as much. Relevant Records stands where OpenCode
   lists files. It replays behind a lead-in saying it is background, the latest user message is what to
   answer, and the tools are still available.
 - **Prepared ahead.** Unless `PrepareAhead` is off (as for a backend that holds one conversation, which a
@@ -293,6 +301,10 @@ each request whether the request fits and, when it does not, what to drop.
   after the folded ones kept verbatim, when they fit `PreparedTailFraction` (two fifths) of the window
   and the conversation still replays the checkpoint the summary was written from; otherwise the summary
   is written afresh. OpenCode's background summary.
+- **What a summary forgets** is measured by [`tools/summary-check`](tools/summary-check/README.md), which also tries another
+  wording for what it keeps.
+- **Still over.** A turn whose request stays over its budget with everything cleared and folded is logged once, with how
+  many of the messages are its own, which are never folded.
 - **Visible.** The loop emits `AgentEventKind.Compacting` (`clearing`, `summarizing`) before a
   stage that costs time, so a surface shows the wait instead of stalling; the harness carries it as
   the `context.compacting` frame.
@@ -730,3 +742,6 @@ sends a message and shows the answer, then stops what it started and checks that
 development tools and nothing of the host's; of the host it reaches the model server alone. Each case sets up a folder, asks in a
 person's words and is judged by what is left behind and what the reply says. The cases stand in five levels, from a single command to a
 longer piece of work, and `--check` proves them with no model: each fails untouched and passes with a solution.
+
+`tools/summary-check/run.sh` measures what the summary of a long conversation forgets: ten invented conversations are folded, and the live
+model is asked for what stood only in the folded part. Its [README](tools/summary-check/README.md) says how it is run and judged.

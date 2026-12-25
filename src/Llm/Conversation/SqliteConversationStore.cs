@@ -60,6 +60,9 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
     // What one memory review of the conversation did, written whether it wrote anything or not: the count of turns
     // that start the next one runs from the latest. Bookkeeping about the conversation, as a rule is.
     private const string KindReview = "review";
+    // What a request of the conversation was sent without, to make room: the replay leaves it out in the same way until the
+    // next checkpoint. Bookkeeping about the conversation, as a rule is.
+    private const string KindCleared = "cleared";
     // A conversation brought into being before it holds a turn, so "start a fresh conversation" is
     // something the leaf DID rather than an id a client is holding on to. Content, not bookkeeping: it
     // is what makes an empty conversation exist and list.
@@ -403,7 +406,7 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
     // them: rating an old chat — or flipping its thinking switch, or undoing a change — must not bump
     // it to the top of its owner's list, and none of them must out-id a tombstone and resurrect a hidden chat.
     // The three schedule kinds are entries a stored conversation may hold that nothing reads.
-    private const string NotBookkeepingSql = "kind NOT IN ($feedback, $preference, 'confirmation', 'branched', 'rewound', 'moved', 'rule', 'schedule', 'schedule-removed', 'schedule-run', 'subagent', 'subagent-report', 'review', 'superseded')";
+    private const string NotBookkeepingSql = "kind NOT IN ($feedback, $preference, 'confirmation', 'branched', 'rewound', 'moved', 'rule', 'schedule', 'schedule-removed', 'schedule-run', 'subagent', 'subagent-report', 'review', 'superseded', 'cleared')";
 
     // Whether an id holds anything but bookkeeping. Flipping a switch on a chat that was never started
     // writes a preference and nothing else, and such an id is not a conversation: it has no beginning
@@ -1183,14 +1186,17 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
         // bound — a room keyed to a channel is one conversation for the life of that channel — while
         // the replay is the latest checkpoint, the verbatim tail it keeps and the turns after it, so
         // only that is read.
-        var entries = LoadEntries(plugin, conversationId, fromLastCheckpoint: true);
+        var taken = new List<ClearedMark>();
+        var entries = LoadEntries(plugin, conversationId, fromLastCheckpoint: true, taken);
 
         string? summary = null;
+        long checkpoint = 0;
         for (var i = entries.Count - 1; i >= 0; i--)
         {
             if (entries[i].Kind == ConversationEntryKind.Checkpoint)
             {
                 summary = entries[i].CheckpointSummary;
+                checkpoint = entries[i].Id;
                 break;
             }
         }
@@ -1210,7 +1216,10 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
             turns.Add(entries[i]);
         }
 
-        return new ConversationReplay(string.IsNullOrWhiteSpace(summary) ? null : summary, turns);
+        return new ConversationReplay(string.IsNullOrWhiteSpace(summary) ? null : summary, turns)
+        {
+            Cleared = taken.Where(t => t.Id > checkpoint).Aggregate(ClearedContext.Nothing, (all, next) => all.With(next.What)),
+        };
     }
 
     private bool SetTurnFeedback(
@@ -1647,16 +1656,17 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
     /// resolved from a truncated log would answer from the newest fragment as though nothing preceded it.
     /// </para>
     /// </remarks>
-    private List<ConversationEntry> LoadEntries(string plugin, string conversationId, bool fromLastCheckpoint = false)
+    private List<ConversationEntry> LoadEntries(
+        string plugin, string conversationId, bool fromLastCheckpoint = false, List<ClearedMark>? cleared = null)
     {
         // A conversation with neither a branch's cut nor a rewind reads from its own log, narrowed in SQL when asked.
         if (ReadBranch(plugin, conversationId) is null && !HasRewinds(plugin, conversationId))
-            return LoadOwnEntries(plugin, conversationId, fromLastCheckpoint, upTo: null, rewindsUpTo: null);
+            return LoadOwnEntries(plugin, conversationId, fromLastCheckpoint, upTo: null, rewindsUpTo: null, cleared);
 
         // The replay window of a branch can begin in the conversation it was made from (a checkpoint of its own may
         // keep an inherited tail), and a rewind can take back the latest checkpoint, so the window is cut from the whole
         // chain.
-        var chain = LoadChain(plugin, conversationId, upTo: null, rewindsUpTo: null);
+        var chain = LoadChain(plugin, conversationId, upTo: null, rewindsUpTo: null, cleared);
         if (!fromLastCheckpoint)
             return chain;
 
@@ -1673,11 +1683,17 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
     // inherited turn), each marked with the conversation that holds it, and then the branch's own. Nothing is copied; every
     // entry is read from where it is stored. Of the rewinds, only those written no later than <paramref name="rewindsUpTo"/>
     // apply (a branch is not changed by a rewind of the conversation it was made from after it was made); null applies all.
-    private List<ConversationEntry> LoadChain(string plugin, string conversationId, long? upTo, long? rewindsUpTo)
+    // <paramref name="cleared"/> is given what the requests of the conversation were sent without, the parent's first.
+    private List<ConversationEntry> LoadChain(
+        string plugin, string conversationId, long? upTo, long? rewindsUpTo, List<ClearedMark>? cleared = null)
     {
-        var own = LoadOwnEntries(plugin, conversationId, fromLastCheckpoint: false, upTo, rewindsUpTo);
+        var ownCleared = cleared is null ? null : new List<ClearedMark>();
+        var own = LoadOwnEntries(plugin, conversationId, fromLastCheckpoint: false, upTo, rewindsUpTo, ownCleared);
         if (ReadBranch(plugin, conversationId) is not { } branch)
+        {
+            cleared?.AddRange(ownCleared!);
             return own;
+        }
 
         long? madeAt;
         List<RewindMark> rewinds;
@@ -1694,17 +1710,18 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
         var parentRewinds = rewindsUpTo is { } outer ? Math.Min(madeAt ?? outer, outer) : madeAt;
         List<ConversationEntry> entries =
         [
-            .. LoadChain(plugin, branch.Parent, cut, parentRewinds)
+            .. LoadChain(plugin, branch.Parent, cut, parentRewinds, cleared)
                 .Select(e => e with { HomeConversationId = e.HomeConversationId ?? branch.Parent }),
             .. own,
         ];
+        cleared?.AddRange(ownCleared!);
         return entries;
     }
 
     // The entries stored under one conversation id. Turns and checkpoints past <paramref name="upTo"/> are
     // left out; a verdict or a decision is read wherever it was recorded, because it belongs to its record.
     private List<ConversationEntry> LoadOwnEntries(
-        string plugin, string conversationId, bool fromLastCheckpoint, long? upTo, long? rewindsUpTo)
+        string plugin, string conversationId, bool fromLastCheckpoint, long? upTo, long? rewindsUpTo, List<ClearedMark>? cleared = null)
     {
         using var connection = Open();
         // Rewinds hide a stretch of the log, so a narrowed read, which starts at a checkpoint, is never made of a conversation that has one.
@@ -1745,9 +1762,9 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
             var createdAt = DateTimeOffset.Parse(reader.GetString(2));
             var payload = reader.GetString(3);
 
-            if (upTo is { } cut && id > cut && kind is KindTurn or KindCheckpoint or KindStarted or KindStep or KindResult)
+            if (upTo is { } cut && id > cut && kind is KindTurn or KindCheckpoint or KindStarted or KindStep or KindResult or KindCleared)
                 continue;
-            if (rewinds.Count > 0 && (kind is KindTurn or KindCheckpoint or KindStarted or KindStep or KindResult) && IsRewound(rewinds, id))
+            if (rewinds.Count > 0 && (kind is KindTurn or KindCheckpoint or KindStarted or KindStep or KindResult or KindCleared) && IsRewound(rewinds, id))
                 continue;
 
             if (kind == KindDeleted || kind == KindBranched || kind == KindMoved || kind == KindRewound)
@@ -1765,6 +1782,12 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
                         ? null
                         : new TurnFeedback(recorded.Rating.Value, recorded.Note, createdAt);
                 }
+                continue;
+            }
+            if (kind == KindCleared)
+            {
+                if (cleared is not null && JsonSerializer.Deserialize(payload, StoreJsonContext.Default.ClearedContext) is { } without)
+                    cleared.Add(new ClearedMark(id, without));
                 continue;
             }
             if (kind == KindSuperseded)
@@ -2235,73 +2258,72 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
         return connection;
     }
 
-    public Task<int> RedactResultsAsync(
-        string plugin, string conversationPrefix, string tool, string marker, string replacement,
+    public Task<int> RewriteShownAsync(
+        string plugin, string conversationPrefix, string marker, Func<string, string> reminders, Func<RecordedToolCall, RecordedToolCall> calls,
         CancellationToken cancellationToken = default) =>
-        Complete(cancellationToken, () => RedactResults(Required(plugin), conversationPrefix, tool, marker, replacement));
-
-    private int RedactResults(string plugin, string conversationPrefix, string tool, string marker, string replacement)
-    {
-        if (string.IsNullOrEmpty(conversationPrefix) || string.IsNullOrEmpty(marker))
-            return 0;
-
-        RecordedToolCall Redact(RecordedToolCall call) =>
-            call.Name.Name == tool && (call.Summary.Contains(marker, StringComparison.Ordinal)
-                                       || call.Read?.Contains(marker, StringComparison.Ordinal) == true)
-                ? call with { Summary = replacement, Read = null }
-                : call;
-
-        lock (_writeGate)
+        Complete(cancellationToken, () =>
         {
-            using var connection = Open();
-            var found = new List<(long Id, string Kind, string Payload)>();
-            using (var select = connection.CreateCommand())
+            if (string.IsNullOrEmpty(conversationPrefix) || string.IsNullOrEmpty(marker))
+                return 0;
+            lock (_writeGate)
             {
-                // The marker is looked for in the stored JSON first, so only the entries that can hold it are read.
-                select.CommandText =
-                    """
-                    SELECT id, kind, payload FROM conversation_entries
-                    WHERE plugin = $plugin AND substr(conversation_id, 1, length($prefix)) = $prefix
-                      AND kind IN ($turn, $result) AND instr(payload, $marker) > 0;
-                    """;
-                select.Parameters.AddWithValue("$plugin", plugin);
-                select.Parameters.AddWithValue("$prefix", conversationPrefix);
-                select.Parameters.AddWithValue("$turn", KindTurn);
-                select.Parameters.AddWithValue("$result", KindResult);
-                select.Parameters.AddWithValue("$marker", marker);
-                using var reader = select.ExecuteReader();
-                while (reader.Read())
-                    found.Add((reader.GetInt64(0), reader.GetString(1), reader.GetString(2)));
+                using var connection = Open();
+                return RewriteShown(connection, Required(plugin), conversationPrefix, marker, reminders, calls);
             }
+        });
 
-            var changed = 0;
-            foreach (var (id, kind, payload) in found)
-            {
-                string? rewritten = null;
-                if (kind == KindTurn
-                    && JsonSerializer.Deserialize(payload, StoreJsonContext.Default.ConversationTurnRecord) is { } turn)
-                {
-                    var tools = turn.Tools.Select(Redact).ToList();
-                    if (!tools.SequenceEqual(turn.Tools))
-                        rewritten = JsonSerializer.Serialize(turn with { Tools = tools }, StoreJsonContext.Default.ConversationTurnRecord);
-                }
-                else if (kind == KindResult
-                         && JsonSerializer.Deserialize(payload, StoreJsonContext.Default.TurnResult) is { } result
-                         && Redact(result.Call) is var call && !ReferenceEquals(call, result.Call))
-                {
-                    rewritten = JsonSerializer.Serialize(result with { Call = call }, StoreJsonContext.Default.TurnResult);
-                }
-
-                if (rewritten is null)
-                    continue;
-                using var update = connection.CreateCommand();
-                update.CommandText = "UPDATE conversation_entries SET payload = $payload WHERE id = $id;";
-                update.Parameters.AddWithValue("$payload", rewritten);
-                update.Parameters.AddWithValue("$id", id);
-                changed += update.ExecuteNonQuery();
-            }
-
-            return changed;
+    private static int RewriteShown(
+        SqliteConnection connection, string plugin, string conversationPrefix, string marker, Func<string, string> reminders,
+        Func<RecordedToolCall, RecordedToolCall> calls)
+    {
+        var found = new List<(long Id, string Kind, string Payload)>();
+        using (var select = connection.CreateCommand())
+        {
+            // The marker is looked for in the stored JSON first, so only the entries that can hold it are read.
+            select.CommandText =
+                """
+                SELECT id, kind, payload FROM conversation_entries
+                WHERE plugin = $plugin AND substr(conversation_id, 1, length($prefix)) = $prefix
+                  AND kind IN ($turn, $started, $result) AND instr(payload, $marker) > 0;
+                """;
+            select.Parameters.AddWithValue("$plugin", plugin);
+            select.Parameters.AddWithValue("$prefix", conversationPrefix);
+            select.Parameters.AddWithValue("$turn", KindTurn);
+            select.Parameters.AddWithValue("$started", KindStarted);
+            select.Parameters.AddWithValue("$result", KindResult);
+            select.Parameters.AddWithValue("$marker", marker);
+            using var reader = select.ExecuteReader();
+            while (reader.Read())
+                found.Add((reader.GetInt64(0), reader.GetString(1), reader.GetString(2)));
         }
+
+        var changed = 0;
+        foreach (var (id, kind, payload) in found)
+        {
+            string? rewritten = null;
+            if (kind == KindResult)
+            {
+                if (JsonSerializer.Deserialize(payload, StoreJsonContext.Default.TurnResult) is { } result
+                    && calls(result.Call) is var call && !ReferenceEquals(call, result.Call))
+                    rewritten = JsonSerializer.Serialize(result with { Call = call }, StoreJsonContext.Default.TurnResult);
+            }
+            else if (JsonSerializer.Deserialize(payload, StoreJsonContext.Default.ConversationTurnRecord) is { } turn)
+            {
+                var tools = turn.Tools.Select(calls).ToList();
+                var reminder = turn.Reminder is { } beside ? reminders(beside) : null;
+                if (reminder != turn.Reminder || !tools.SequenceEqual(turn.Tools))
+                    rewritten = JsonSerializer.Serialize(turn with { Tools = tools, Reminder = reminder }, StoreJsonContext.Default.ConversationTurnRecord);
+            }
+
+            if (rewritten is null)
+                continue;
+            using var update = connection.CreateCommand();
+            update.CommandText = "UPDATE conversation_entries SET payload = $payload WHERE id = $id;";
+            update.Parameters.AddWithValue("$payload", rewritten);
+            update.Parameters.AddWithValue("$id", id);
+            changed += update.ExecuteNonQuery();
+        }
+
+        return changed;
     }
 }

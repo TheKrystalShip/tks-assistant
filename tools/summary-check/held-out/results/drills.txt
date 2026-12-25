@@ -1,0 +1,85 @@
+<fetched_page url="https://www.kinderhandball.example/uebungen" title="Drills">
+Drills for girls and boys of ten and eleven
+Nobody waits longer than thirty seconds. If a line gets long, make two of it.
+
+Before a tournament do nothing new. Take four things they can do, make them quicker, and end with a game. Every girl should have thrown at the goal ten times when she goes home. Praise the pass, not only the goal. In the last training stop a little early.
+
+Name | For | Girls | Minutes | Balls | Level | Where
+catch in the jump | play | 10 | 15 | one for two | easy | half field
+numbers called out | passing | 11 | 15 | one ball each | hard | a corner
+three against two | warm up | 11 | 5 | one ball each | hard | a corner
+last one back | passing | 9 | 15 | one for two | middle | whole field
+mirror your partner | play | 6 | 8 | one for all | easy | whole field
+wing to wing | passing | 7 | 5 | one ball each | middle | goal area
+catch in the jump | play | 12 | 10 | one for two | easy | goal area
+two lines, one ball | passing | 14 | 8 | one for all | middle | a corner
+fake and go | passing | 14 | 15 | one ball each | easy | a corner
+tag in pairs | play | 5 | 10 | one for all | hard | whole field
+numbers called out | defence | 8 | 10 | one ball each | easy | whole field
+numbers called out | play | 14 | 12 | one ball each | hard | goal area
+three against two | defence | 8 | 15 | one for two | easy | half field
+goalkeeper starts it | shooting | 12 | 10 | one for two | middle | goal area
+tag in pairs | play | 5 | 10 | one for all | easy | goal area
+wing to wing | shooting | 6 | 15 | one for all | middle | a corner
+wing to wing | play | 8 | 15 | one for two | easy | half field
+mirror your partner | passing | 5 | 5 | one for two | middle | goal area
+last one back | passing | 7 | 12 | one for all | easy | whole field
+two lines, one ball | defence | 12 | 5 | one for two | hard | goal area
+numbers called out | play | 4 | 5 | one for two | middle | half field
+goalkeeper starts it | passing | 5 | 10 | one ball each | hard | whole field
+last one back | play | 9 | 8 | one for all | hard | half field
+fake and go | play | 8 | 12 | one ball each | easy | half field
+three against two | warm up | 11 | 15 | one ball each | middle | half field
+three against two | defence | 14 | 15 | one for all | middle | whole field
+two lines, one ball | shooting | 10 | 12 | one ball each | easy | goal area
+three against two | passing | 7 | 8 | one for two | easy | goal area
+wing to wing | defence | 7 | 10 | one ball each | middle | a corner
+throw at the crossbar | passing | 5 | 10 | one for two | easy | a corner
+last one back | play | 4 | 15 | one for all | hard | half field
+steal it back | defence | 10 | 5 | one ball each | hard | half field
+bounce through the gate | shooting | 7 | 15 | one for two | middle | whole field
+mirror your partner | passing | 11 | 15 | one ball each | hard | goal area
+run round the cones | defence | 6 | 12 | one for two | middle | goal area
+two lines, one ball | play | 12 | 12 | one for all | hard | whole field
+two lines, one ball | warm up | 11 | 10 | one for all | easy | half field
+three against two | shooting | 8 | 5 | one for two | hard | whole field
+run round the cones | warm up | 5 | 15 | one for two | hard | half field
+numbers called out | defence | 14 | 10 | one for all | easy | half field
+bounce through the gate | play | 14 | 10 | one for two | middle | half field
+throw at the crossbar | defence | 10 | 15 | one for all | middle | a corner
+fake and go | play | 13 | 15 | one for all | easy | a corner
+goalkeeper starts it | shooting | 8 | 10 | one for two | middle | half field
+last one back | shooting | 9 | 8 | one for all | middle | goal area
+numbers called out | defence | 12 | 12 | one ball each | easy | goal area
+two lines, one ball | play | 10 | 15 | one for two | middle | half field
+two lines, one ball | shooting | 10 | 12 | one ball each | easy | whole field
+run round the cones | shooting | 9 | 10 | one ball each | easy | half field
+three against two | passing | 7 | 12 | one for all | hard | goal area
+throw at the crossbar | shooting | 12 | 5 | one for all | middle | goal area
+bounce through the gate | passing | 7 | 8 | one for all | hard | half field
+three against two | shooting | 12 | 10 | one for all | middle | half field
+goalkeeper starts it | play | 9 | 15 | one ball each | hard | goal area
+bounce through the gate | defence | 8 | 12 | one ball each | middle | whole field
+two lines, one ball | defence | 6 | 10 | one for two | middle | whole field
+goalkeeper starts it | shooting | 10 | 15 | one for two | easy | whole field
+pass and follow | play | 10 | 5 | one for two | middle | a corner
+pass and follow | defence | 13 | 15 | one for two | easy | whole field
+throw at the crossbar | defence | 4 | 15 | one for all | middle | goal area
+three against two | passing | 9 | 15 | one for all | middle | a corner
+last one back | shooting | 11 | 5 | one for two | hard | a corner
+wing to wing | defence | 7 | 8 | one for two | easy | whole field
+last one back | defence | 7 | 15 | one for all | hard | goal area
+goalkeeper starts it | defence | 14 | 8 | one ball each | middle | whole field
+throw at the crossbar | defence | 11 | 15 | one ball each | hard | a corner
+two lines, one ball | shooting | 10 | 15 | one for all | hard | goal area
+pass and follow | passing | 10 | 12 | one for all | hard | half field
+run round the cones | warm up | 14 | 15 | one ball each | middle | a corner
+last one back | passing | 4 | 15 | one for two | easy | goal area
+run round the cones | shooting | 10 | 15 | one for all | easy | half field
+two lines, one ball | defence | 9 | 10 | one ball each | easy | a corner
+steal it back | play | 11 | 15 | one for two | middle | whole field
+throw at the crossbar | shooting | 4 | 12 | one for two | hard | whole field
+fake and go | shooting | 13 | 5 | one for all | middle | half field
+bounce through the gate | warm up | 9 | 8 | one for all | middle | a corner
+catch in the jump | defence | 7 | 8 | one for all | easy | a corner
+</fetched_page>

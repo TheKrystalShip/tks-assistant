@@ -121,21 +121,22 @@ internal sealed class TestConversationStore : IConversationStore
     public Task<IReadOnlyList<LlmMessage>> GetModelContextAsync(
         string plugin, string conversationId, bool attributeSpeakers = false,
         CancellationToken cancellationToken = default) =>
-        Task.FromResult<IReadOnlyList<LlmMessage>>(Project(
-            _byConversation.TryGetValue((plugin, conversationId), out var entries) ? entries : [],
-            attributeSpeakers));
+        // The same projection the real store uses, so a test observes what the model observes.
+        Task.FromResult<IReadOnlyList<LlmMessage>>(ModelContextProjection.Replay(Replay(plugin, conversationId), attributeSpeakers));
 
     public Task<ConversationReplay> GetReplayAsync(
         string plugin, string conversationId, CancellationToken cancellationToken = default) =>
-        Task.FromResult(Replay(_byConversation.TryGetValue((plugin, conversationId), out var entries) ? entries : []));
-
-    private static List<LlmMessage> Project(IReadOnlyList<ConversationEntry> entries, bool attributeSpeakers) =>
-        // The same projection the real store uses, so a test observes what the model observes.
-        ModelContextProjection.Replay(Replay(entries), attributeSpeakers);
+        Task.FromResult(Replay(plugin, conversationId));
 
     // Mirrors the real store: the latest checkpoint's summary, the turns it keeps behind it, and every
     // turn after it. A checkpoint carrying nothing is a reset and replays no summary.
-    private static ConversationReplay Replay(IReadOnlyList<ConversationEntry> entries)
+    private ConversationReplay Replay(string plugin, string conversationId) => Replay(
+        _byConversation.GetValueOrDefault((plugin, conversationId)) ?? [],
+        checkpoint => Cleared.Where(c => c.Plugin == plugin && c.ConversationId == conversationId && c.After == checkpoint));
+
+    private static ConversationReplay Replay(
+        IReadOnlyList<ConversationEntry> entries,
+        Func<int, IEnumerable<(string Plugin, string ConversationId, int After, ClearedContext What)>> cleared)
     {
         var lastCheckpoint = -1;
         for (var i = entries.Count - 1; i >= 0; i--)
@@ -155,7 +156,21 @@ internal sealed class TestConversationStore : IConversationStore
                 && (p.index > lastCheckpoint || (replayFrom is { } from && p.entry.Id >= from)))
             .Select(p => p.entry)
             .ToList();
-        return new ConversationReplay(string.IsNullOrWhiteSpace(summary) ? null : summary, turns);
+        return new ConversationReplay(string.IsNullOrWhiteSpace(summary) ? null : summary, turns)
+        {
+            Cleared = cleared(lastCheckpoint).Aggregate(ClearedContext.Nothing, (all, next) => all.With(next.What)),
+        };
+    }
+
+    /// <summary>What the requests of a conversation were sent without, each with the checkpoint it was written after.</summary>
+    public List<(string Plugin, string ConversationId, int After, ClearedContext What)> Cleared { get; } = new();
+
+    public Task AppendClearedAsync(
+        string plugin, string conversationId, ClearedContext cleared, CancellationToken cancellationToken = default)
+    {
+        var entries = _byConversation.GetValueOrDefault((plugin, conversationId)) ?? [];
+        Cleared.Add((plugin, conversationId, entries.FindLastIndex(e => e.Kind == ConversationEntryKind.Checkpoint), cleared));
+        return Task.CompletedTask;
     }
 
     /// <summary>The heads of turns that write their steps, by key, in the order they began.</summary>
@@ -481,9 +496,9 @@ internal sealed class TestConversationStore : IConversationStore
     }
 
     /// <summary>The model-replay projection across all stored turns — the view the agent persists into.</summary>
-    public IReadOnlyList<LlmMessage> Messages => Project(_entries, attributeSpeakers: false);
+    public IReadOnlyList<LlmMessage> Messages => ModelContextProjection.Replay(Replay(_entries, _ => []), attributeSpeakers: false);
 
-    public Task<int> RedactResultsAsync(
-        string plugin, string conversationPrefix, string tool, string marker, string replacement,
+    public Task<int> RewriteShownAsync(
+        string plugin, string conversationPrefix, string marker, Func<string, string> reminders, Func<RecordedToolCall, RecordedToolCall> calls,
         CancellationToken cancellationToken = default) => Task.FromResult(0);
 }

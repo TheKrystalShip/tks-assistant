@@ -9,6 +9,9 @@ namespace TheKrystalShip.Llm.Models;
 /// <param name="Turns">The replayed turn entries, each carrying its durable id.</param>
 public sealed record ConversationReplay(string? Summary, IReadOnlyList<ConversationEntry> Turns)
 {
+    /// <summary>What the turns replay without, since the latest checkpoint; a checkpoint's own tail replays whole.</summary>
+    public ClearedContext Cleared { get; init; } = ClearedContext.Nothing;
+
     /// <summary>A conversation with nothing to replay.</summary>
     public static ConversationReplay Empty { get; } = new(null, []);
 }

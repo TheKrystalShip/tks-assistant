@@ -1,0 +1,80 @@
+<fetched_page url="https://www.majoristes.example/girona/food" title="Food wholesalers">
+Food wholesalers in the province of Girona
+Those marked public sell to anybody; the others ask for a tax number.
+
+Name | Town | Sells to | Has | Smallest order | Saturday
+Roca Cash | Salt | with a tax number | napkins, wooden stirrers, cloves 250 g | 0 euros | 9-13
+Faro Cash | Olot | with a tax number | apple juice 5 l, chocolate 1 kg, napkins | 100 euros | closed
+Brisa Majoristes | Banyoles | public | milk 6 x 1 l, apple juice 10 l, paper cups 200 ml | 30 euros | 8-14
+Gavina Distribucions | Olot | with a tax number | sugar 5 kg, apple juice 5 l, wooden stirrers | 50 euros | 9-13
+Neu Alimentació | Olot | public | napkins, apple juice 5 l, paper cups 200 ml | 0 euros | closed
+Faro Alimentació | Salt | public | wooden stirrers, cinnamon 500 g, napkins | 0 euros | closed
+Horta Distribucions | Salt | public | napkins, milk 6 x 1 l, wooden stirrers | 0 euros | 8-14
+Lluna Distribucions | Girona | with a tax number | cloves 250 g, paper cups 200 ml, wooden stirrers | 30 euros | closed
+Illa Alimentació | Girona | public | napkins, sugar 5 kg, wooden stirrers | 30 euros | closed
+Neu Majoristes | Figueres | with a tax number | apple juice 10 l, apple juice 5 l, milk 6 x 1 l | 0 euros | 8-14
+Marina Distribucions | Banyoles | public | wooden stirrers, napkins, cloves 250 g | 0 euros | 8-14
+Onada Alimentació | Cassà | public | paper cups 200 ml, paper cups 250 ml, wooden stirrers | 100 euros | closed
+Jonc Alimentació | Olot | with a tax number | napkins, apple juice 10 l, apple juice 5 l | 0 euros | closed
+Pinya Alimentació | Figueres | with a tax number | apple juice 10 l, apple juice 5 l, chocolate 1 kg | 100 euros | 9-13
+Vela Distribucions | Banyoles | public | paper cups 250 ml, wooden stirrers, chocolate 1 kg | 30 euros | closed
+Onada Majoristes | Figueres | public | apple juice 5 l, cloves 250 g, chocolate 1 kg | 100 euros | 8-14
+Dama Distribucions | Cassà | with a tax number | napkins, apple juice 5 l, cloves 250 g | 30 euros | closed
+Horta Alimentació | Banyoles | with a tax number | apple juice 10 l, sugar 5 kg, cinnamon 500 g | 30 euros | 8-14
+Cala Majoristes | Figueres | public | milk 6 x 1 l, cloves 250 g, cinnamon 500 g | 0 euros | 8-14
+Lluna Majoristes | Salt | with a tax number | napkins, apple juice 5 l, milk 6 x 1 l | 50 euros | 9-13
+Estel Distribucions | Figueres | public | wooden stirrers, cinnamon 500 g, apple juice 10 l | 30 euros | closed
+Alba Alimentació | Vic | with a tax number | paper cups 200 ml, sugar 5 kg, cloves 250 g | 100 euros | 9-13
+Onada Cash | Banyoles | public | wooden stirrers, milk 6 x 1 l, paper cups 200 ml | 0 euros | 8-14
+Brisa Cash | Figueres | public | napkins, paper cups 200 ml, cloves 250 g | 30 euros | closed
+Pinya Majoristes | Banyoles | public | apple juice 5 l, wooden stirrers, cinnamon 500 g | 50 euros | 8-14
+Estel Cash | Vic | public | apple juice 5 l, wooden stirrers, sugar 5 kg | 0 euros | closed
+Taronja Cash | Banyoles | with a tax number | napkins, paper cups 250 ml, cloves 250 g | 30 euros | 8-14
+Alba Majoristes | Salt | public | milk 6 x 1 l, paper cups 250 ml, napkins | 0 euros | 9-13
+Xaloc Majoristes | Olot | with a tax number | paper cups 250 ml, milk 6 x 1 l, napkins | 50 euros | 9-13
+Sorra Majoristes | Vic | with a tax number | apple juice 10 l, napkins, cinnamon 500 g | 0 euros | closed
+Cala Alimentació | Salt | with a tax number | cloves 250 g, wooden stirrers, apple juice 5 l | 0 euros | 9-13
+Gavina Majoristes | Salt | with a tax number | napkins, cinnamon 500 g, chocolate 1 kg | 30 euros | 9-13
+Neu Cash | Olot | with a tax number | sugar 5 kg, apple juice 5 l, paper cups 250 ml | 30 euros | 8-14
+Jonc Cash | Olot | public | milk 6 x 1 l, cinnamon 500 g, paper cups 200 ml | 100 euros | 9-13
+Jonc Cash | Salt | with a tax number | milk 6 x 1 l, paper cups 250 ml, wooden stirrers | 0 euros | 8-14
+Jonc Cash | Banyoles | with a tax number | paper cups 250 ml, wooden stirrers, napkins | 100 euros | 8-14
+Onada Distribucions | Celrà | public | paper cups 200 ml, chocolate 1 kg, napkins | 50 euros | closed
+Cala Alimentació | Olot | with a tax number | paper cups 250 ml, apple juice 5 l, cinnamon 500 g | 30 euros | 9-13
+Sorra Cash | Figueres | public | wooden stirrers, apple juice 10 l, paper cups 200 ml | 0 euros | closed
+Cala Cash | Banyoles | public | apple juice 5 l, chocolate 1 kg, apple juice 10 l | 0 euros | 9-13
+Gavina Alimentació | Olot | with a tax number | paper cups 200 ml, apple juice 5 l, napkins | 50 euros | 8-14
+Brisa Alimentació | Olot | public | cloves 250 g, paper cups 250 ml, milk 6 x 1 l | 100 euros | 8-14
+Xaloc Cash | Girona | public | milk 6 x 1 l, wooden stirrers, cinnamon 500 g | 50 euros | 9-13
+Gavina Majoristes | Cassà | with a tax number | paper cups 200 ml, paper cups 250 ml, cinnamon 500 g | 30 euros | 9-13
+Horta Majoristes | Banyoles | with a tax number | milk 6 x 1 l, paper cups 200 ml, paper cups 250 ml | 0 euros | 9-13
+Faro Cash | Salt | with a tax number | cloves 250 g, paper cups 200 ml, wooden stirrers | 0 euros | 8-14
+Gavina Cash | Cassà | public | apple juice 5 l, milk 6 x 1 l, paper cups 250 ml | 100 euros | closed
+Onada Alimentació | Girona | public | napkins, wooden stirrers, sugar 5 kg | 0 euros | 8-14
+Onada Cash | Figueres | public | cloves 250 g, paper cups 200 ml, apple juice 10 l | 30 euros | closed
+Brisa Cash | Banyoles | with a tax number | cinnamon 500 g, chocolate 1 kg, sugar 5 kg | 100 euros | closed
+Xaloc Distribucions | Olot | public | apple juice 10 l, milk 6 x 1 l, napkins | 50 euros | closed
+Dama Distribucions | Olot | public | paper cups 250 ml, paper cups 200 ml, apple juice 5 l | 0 euros | 8-14
+Pinya Cash | Girona | public | cloves 250 g, apple juice 5 l, napkins | 0 euros | 9-13
+Taronja Alimentació | Olot | with a tax number | chocolate 1 kg, sugar 5 kg, apple juice 10 l | 100 euros | 9-13
+Pinya Alimentació | Girona | public | sugar 5 kg, cinnamon 500 g, apple juice 5 l | 100 euros | closed
+Jonc Cash | Banyoles | public | apple juice 10 l, paper cups 200 ml, apple juice 5 l | 30 euros | 8-14
+Illa Distribucions | Banyoles | public | paper cups 250 ml, cinnamon 500 g, sugar 5 kg | 100 euros | 9-13
+Onada Majoristes | Figueres | public | sugar 5 kg, napkins, cinnamon 500 g | 0 euros | 8-14
+Roca Alimentació | Cassà | with a tax number | wooden stirrers, napkins, apple juice 10 l | 100 euros | closed
+Taronja Alimentació | Vic | with a tax number | chocolate 1 kg, cinnamon 500 g, apple juice 10 l | 50 euros | closed
+Faro Majoristes | Olot | public | milk 6 x 1 l, cloves 250 g, apple juice 5 l | 30 euros | closed
+Onada Distribucions | Girona | with a tax number | apple juice 5 l, cinnamon 500 g, apple juice 10 l | 30 euros | 9-13
+Sorra Alimentació | Figueres | public | milk 6 x 1 l, paper cups 200 ml, chocolate 1 kg | 50 euros | closed
+Brisa Cash | Figueres | with a tax number | napkins, wooden stirrers, apple juice 5 l | 100 euros | closed
+Dama Distribucions | Salt | public | apple juice 10 l, cinnamon 500 g, milk 6 x 1 l | 100 euros | 8-14
+Onada Distribucions | Girona | public | apple juice 5 l, chocolate 1 kg, paper cups 200 ml | 100 euros | 8-14
+Taronja Cash | Cassà | with a tax number | paper cups 250 ml, cinnamon 500 g, paper cups 200 ml | 50 euros | 8-14
+Jonc Alimentació | Salt | with a tax number | napkins, paper cups 200 ml, wooden stirrers | 0 euros | closed
+Illa Distribucions | Salt | public | wooden stirrers, paper cups 250 ml, napkins | 50 euros | 9-13
+Onada Majoristes | Olot | public | cinnamon 500 g, milk 6 x 1 l, cloves 250 g | 50 euros | 9-13
+Xaloc Majoristes | Girona | with a tax number | napkins, wooden stirrers, sugar 5 kg | 0 euros | 8-14
+Gavina Majoristes | Celrà | with a tax number | paper cups 200 ml, chocolate 1 kg, wooden stirrers | 30 euros | 9-13
+Onada Majoristes | Salt | with a tax number | apple juice 10 l, napkins, cloves 250 g | 30 euros | closed
+Taronja Cash | Olot | with a tax number | wooden stirrers, paper cups 250 ml, apple juice 10 l | 30 euros | closed
+</fetched_page>

@@ -1,0 +1,90 @@
+<fetched_page url="https://www.kystpoliti.example/how-we-work/islands" title="Islands">
+When something serious happens on an island
+How the police work where there is one constable or none.
+
+- The constable on the spot closes the place off, writes down who was there, and moves nothing. He questions nobody formally.
+- The serious crime team of the mainland takes over, as a rule within 24 hours; bad weather has made it three days.
+- Until then the constable may ask a retired officer or a doctor who lives there to help him. What they note counts as evidence if it is signed.
+- The post-mortem is done at the regional hospital, never on the island. The pathologist comes over only when the body cannot be moved.
+- The harbour log is public for thirty years back. The person who keeps it has to show it the same day.
+- The next of kin are told in person, not by telephone.
+
+Cases, how long the team took to arrive
+Island | People | Constables | Came by | After | What | Year | Outcome
+Torsund | 1300 | 1 | boat | 17 h | sudden death | 2007 | no crime
+Kvalnes | 220 | 1 | boat | 5 h | sudden death | 2007 | solved
+Grasoy | 900 | 1 | helicopter | 4 h | sudden death | 2004 | solved
+Nesoy | 900 | 1 | boat | 2 h | assault | 2013 | no crime
+Kvalnes | 900 | 1 | ferry | 13 h | theft | 2006 | solved
+Grasoy | 480 | 2 | boat | 11 h | missing person | 2020 | solved
+Nesoy | 310 | 1 | boat | 26 h | missing person | 2022 | solved
+Grasoy | 900 | 1 | ferry | 2 h | assault | 2000 | open
+Hvaldur | 140 | 1 | helicopter | 12 h | sudden death | 2018 | open
+Hvaldur | 220 | 1 | boat | 8 h | theft | 2012 | no crime
+Nesoy | 220 | 1 | ferry | 26 h | theft | 2003 | solved
+Storvik | 900 | 0 | ferry | 14 h | sudden death | 2023 | solved
+Storvik | 900 | 1 | helicopter | 25 h | fire | 2018 | solved
+Nesoy | 310 | 3 | helicopter | 9 h | theft | 2013 | solved
+Kvalnes | 900 | 3 | ferry | 23 h | assault | 1996 | no crime
+Nesoy | 220 | 0 | boat | 3 h | assault | 2023 | no crime
+Torsund | 1300 | 1 | boat | 13 h | sudden death | 2011 | open
+Kvalnes | 650 | 3 | boat | 15 h | theft | 2001 | solved
+Grasoy | 1300 | 3 | helicopter | 4 h | sudden death | 2008 | solved
+Lyngholm | 900 | 1 | ferry | 25 h | assault | 2003 | solved
+Torsund | 140 | 3 | helicopter | 2 h | sudden death | 2018 | no crime
+Lyngholm | 900 | 1 | helicopter | 19 h | theft | 1998 | solved
+Nesoy | 1300 | 1 | ferry | 4 h | assault | 2001 | solved
+Hvaldur | 900 | 3 | helicopter | 21 h | missing person | 1996 | solved
+Grasoy | 140 | 3 | helicopter | 12 h | fire | 2002 | no crime
+Grasoy | 310 | 3 | helicopter | 18 h | accident at sea | 2016 | no crime
+Torsund | 650 | 3 | helicopter | 2 h | assault | 2010 | solved
+Nesoy | 1300 | 2 | ferry | 4 h | assault | 2011 | solved
+Storvik | 650 | 1 | boat | 7 h | fire | 2000 | open
+Kvalnes | 220 | 1 | boat | 22 h | fire | 2017 | open
+Kvalnes | 900 | 0 | boat | 21 h | sudden death | 1995 | open
+Torsund | 220 | 1 | ferry | 4 h | accident at sea | 1998 | solved
+Kvalnes | 900 | 1 | ferry | 3 h | accident at sea | 2023 | solved
+Nesoy | 650 | 1 | ferry | 20 h | accident at sea | 2010 | solved
+Hvaldur | 650 | 0 | helicopter | 25 h | theft | 2013 | solved
+Lyngholm | 1300 | 1 | helicopter | 17 h | accident at sea | 2021 | no crime
+Lyngholm | 480 | 2 | ferry | 23 h | fire | 1996 | solved
+Storvik | 220 | 1 | boat | 24 h | accident at sea | 2001 | solved
+Nesoy | 1300 | 1 | boat | 16 h | theft | 1998 | open
+Torsund | 650 | 1 | helicopter | 21 h | theft | 2018 | no crime
+Nesoy | 650 | 3 | helicopter | 2 h | theft | 2017 | no crime
+Lyngholm | 220 | 1 | ferry | 3 h | accident at sea | 2024 | no crime
+Torsund | 140 | 1 | ferry | 15 h | accident at sea | 2001 | solved
+Grasoy | 480 | 2 | ferry | 15 h | missing person | 2011 | solved
+Torsund | 310 | 1 | ferry | 3 h | accident at sea | 2012 | open
+Nesoy | 220 | 3 | boat | 23 h | theft | 2000 | solved
+Kvalnes | 480 | 1 | helicopter | 9 h | assault | 2021 | solved
+Hvaldur | 1300 | 2 | boat | 24 h | theft | 2017 | open
+Hvaldur | 1300 | 2 | helicopter | 19 h | missing person | 1998 | no crime
+Hvaldur | 140 | 3 | ferry | 21 h | missing person | 1997 | open
+Torsund | 220 | 1 | boat | 2 h | assault | 2017 | open
+Grasoy | 220 | 2 | helicopter | 6 h | sudden death | 2020 | no crime
+Grasoy | 650 | 3 | helicopter | 15 h | accident at sea | 1994 | solved
+Hvaldur | 310 | 1 | helicopter | 6 h | missing person | 2023 | solved
+Hvaldur | 310 | 0 | helicopter | 2 h | theft | 1994 | open
+Nesoy | 900 | 1 | boat | 14 h | assault | 2011 | solved
+Grasoy | 480 | 3 | ferry | 26 h | theft | 2000 | solved
+Nesoy | 480 | 1 | ferry | 22 h | fire | 2008 | solved
+Torsund | 480 | 0 | boat | 6 h | accident at sea | 2019 | solved
+Lyngholm | 140 | 1 | boat | 2 h | theft | 2008 | no crime
+Storvik | 480 | 2 | helicopter | 2 h | theft | 2020 | no crime
+Nesoy | 480 | 0 | ferry | 11 h | sudden death | 2017 | solved
+Nesoy | 310 | 2 | ferry | 18 h | theft | 2020 | solved
+Storvik | 140 | 1 | boat | 16 h | missing person | 2009 | no crime
+Grasoy | 140 | 0 | boat | 16 h | assault | 2019 | solved
+Hvaldur | 650 | 1 | boat | 7 h | assault | 2019 | no crime
+Torsund | 650 | 1 | helicopter | 7 h | theft | 1994 | solved
+Torsund | 480 | 1 | ferry | 14 h | theft | 2011 | solved
+Hvaldur | 1300 | 2 | ferry | 2 h | missing person | 2005 | solved
+Grasoy | 650 | 1 | helicopter | 25 h | sudden death | 2000 | solved
+Storvik | 310 | 1 | ferry | 2 h | accident at sea | 2024 | solved
+Hvaldur | 650 | 2 | helicopter | 25 h | accident at sea | 2022 | open
+Lyngholm | 480 | 1 | boat | 23 h | fire | 2006 | solved
+Torsund | 220 | 3 | boat | 22 h | assault | 2022 | solved
+Nesoy | 900 | 1 | ferry | 4 h | theft | 2006 | no crime
+Hvaldur | 1300 | 1 | helicopter | 24 h | theft | 2023 | solved
+</fetched_page>

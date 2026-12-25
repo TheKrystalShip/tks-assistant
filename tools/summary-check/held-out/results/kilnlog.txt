@@ -1,0 +1,96 @@
+Kiln log, autumn
+Glaze firings only. Peak read with a cone and a probe on each shelf. Hold is the time at the peak, cooling until 90 degrees.
+
+Programme: 80 degrees an hour to 600, 150 to 1,100, 60 to the peak, hold, then off. Aim 1,230. The lid stays shut until 90. New elements in May. The probe of the bottom shelf was checked against ice and boiling water on 5 September: right.
+
+Firing | Day | Shelf | Glaze | Peak | Hold | Cooling | Pieces | Seconds | Fault
+212 | 29/08 | top | honey | 1226 | 20 min | 11 h | 13 | 1 | crawling
+212 | 29/08 | middle | blue | 1236 | 20 min | 9 h | 14 | 0 | -
+212 | 29/08 | bottom | blue | 1250 | 15 min | 11 h | 16 | 3 | glaze ran
+213 | 31/08 | top | blue | 1227 | 20 min | 11 h | 10 | 1 | crawling
+213 | 31/08 | middle | honey | 1232 | 15 min | 9 h | 13 | 0 | -
+213 | 31/08 | bottom | honey | 1251 | 10 min | 10 h | 15 | 5 | glaze ran
+214 | 02/09 | top | honey | 1229 | 15 min | 9 h | 15 | 0 | -
+214 | 02/09 | middle | blue | 1233 | 10 min | 12 h | 15 | 0 | -
+214 | 02/09 | bottom | green | 1250 | 20 min | 9 h | 13 | 5 | pinholes
+215 | 05/09 | top | green | 1232 | 15 min | 11 h | 15 | 0 | -
+215 | 05/09 | middle | blue | 1228 | 10 min | 12 h | 13 | 0 | -
+215 | 05/09 | bottom | green | 1252 | 10 min | 9 h | 12 | 2 | warped
+216 | 08/09 | top | blue | 1224 | 15 min | 9 h | 16 | 1 | pinholes
+216 | 08/09 | middle | blue | 1235 | 10 min | 12 h | 9 | 1 | pinholes
+216 | 08/09 | bottom | blue | 1248 | 15 min | 10 h | 10 | 3 | pinholes
+217 | 10/09 | top | green | 1224 | 10 min | 9 h | 11 | 1 | crawling
+217 | 10/09 | middle | blue | 1235 | 15 min | 11 h | 9 | 0 | -
+217 | 10/09 | bottom | green | 1250 | 15 min | 10 h | 15 | 2 | glaze ran
+218 | 13/09 | top | blue | 1229 | 15 min | 12 h | 11 | 1 | crawling
+218 | 13/09 | middle | green | 1228 | 10 min | 10 h | 11 | 0 | -
+218 | 13/09 | bottom | green | 1248 | 15 min | 11 h | 16 | 3 | pinholes
+219 | 15/09 | top | blue | 1225 | 10 min | 9 h | 14 | 1 | crawling
+219 | 15/09 | middle | green | 1230 | 15 min | 11 h | 15 | 1 | crawling
+219 | 15/09 | bottom | honey | 1250 | 15 min | 11 h | 10 | 2 | warped
+220 | 18/09 | top | blue | 1225 | 15 min | 11 h | 12 | 1 | crawling
+220 | 18/09 | middle | blue | 1233 | 15 min | 11 h | 13 | 1 | pinholes
+220 | 18/09 | bottom | green | 1248 | 15 min | 11 h | 12 | 2 | warped
+221 | 21/09 | top | blue | 1227 | 15 min | 10 h | 9 | 1 | pinholes
+221 | 21/09 | middle | blue | 1233 | 10 min | 11 h | 15 | 1 | pinholes
+221 | 21/09 | bottom | honey | 1252 | 15 min | 12 h | 16 | 3 | pinholes
+222 | 23/09 | top | blue | 1228 | 10 min | 9 h | 15 | 1 | crawling
+222 | 23/09 | middle | honey | 1235 | 15 min | 10 h | 11 | 0 | -
+222 | 23/09 | bottom | blue | 1248 | 10 min | 11 h | 10 | 4 | glaze ran
+223 | 26/09 | top | honey | 1231 | 15 min | 11 h | 16 | 0 | -
+223 | 26/09 | middle | honey | 1229 | 20 min | 12 h | 13 | 1 | crawling
+223 | 26/09 | bottom | blue | 1253 | 20 min | 12 h | 11 | 3 | glaze ran
+224 | 29/09 | top | honey | 1231 | 20 min | 12 h | 10 | 1 | crawling
+224 | 29/09 | middle | blue | 1233 | 15 min | 10 h | 12 | 1 | crawling
+224 | 29/09 | bottom | blue | 1252 | 15 min | 9 h | 14 | 2 | glaze ran
+225 | 01/10 | top | green | 1232 | 20 min | 10 h | 13 | 1 | pinholes
+225 | 01/10 | middle | honey | 1230 | 10 min | 11 h | 11 | 1 | pinholes
+225 | 01/10 | bottom | blue | 1252 | 10 min | 12 h | 14 | 4 | glaze ran
+226 | 04/10 | top | blue | 1232 | 15 min | 9 h | 12 | 1 | pinholes
+226 | 04/10 | middle | green | 1229 | 15 min | 10 h | 10 | 0 | -
+226 | 04/10 | bottom | blue | 1250 | 15 min | 11 h | 16 | 3 | pinholes
+227 | 07/10 | top | blue | 1228 | 15 min | 9 h | 10 | 1 | pinholes
+227 | 07/10 | middle | blue | 1231 | 10 min | 12 h | 12 | 0 | -
+227 | 07/10 | bottom | blue | 1250 | 15 min | 9 h | 14 | 4 | pinholes
+228 | 10/10 | top | blue | 1226 | 20 min | 11 h | 10 | 0 | -
+228 | 10/10 | middle | blue | 1231 | 20 min | 11 h | 12 | 1 | pinholes
+228 | 10/10 | bottom | green | 1245 | 15 min | 9 h | 15 | 2 | pinholes
+229 | 12/10 | top | blue | 1224 | 10 min | 12 h | 9 | 1 | crawling
+229 | 12/10 | middle | green | 1228 | 20 min | 9 h | 12 | 0 | -
+229 | 12/10 | bottom | honey | 1251 | 15 min | 11 h | 12 | 2 | warped
+230 | 15/10 | top | blue | 1227 | 15 min | 9 h | 13 | 0 | -
+230 | 15/10 | middle | blue | 1235 | 15 min | 10 h | 12 | 0 | -
+230 | 15/10 | bottom | blue | 1246 | 20 min | 12 h | 9 | 3 | glaze ran
+231 | 17/10 | top | blue | 1231 | 10 min | 10 h | 10 | 0 | -
+231 | 17/10 | middle | blue | 1236 | 20 min | 10 h | 10 | 1 | crawling
+231 | 17/10 | bottom | blue | 1247 | 15 min | 12 h | 11 | 2 | glaze ran
+232 | 19/10 | top | blue | 1224 | 15 min | 9 h | 12 | 1 | crawling
+232 | 19/10 | middle | blue | 1236 | 20 min | 11 h | 11 | 0 | -
+232 | 19/10 | bottom | blue | 1248 | 15 min | 11 h | 14 | 3 | glaze ran
+233 | 22/10 | top | green | 1227 | 10 min | 10 h | 9 | 0 | -
+233 | 22/10 | middle | blue | 1236 | 15 min | 10 h | 12 | 1 | pinholes
+233 | 22/10 | bottom | honey | 1249 | 15 min | 12 h | 13 | 2 | glaze ran
+234 | 25/10 | top | blue | 1230 | 10 min | 10 h | 12 | 1 | crawling
+234 | 25/10 | middle | blue | 1229 | 15 min | 10 h | 11 | 0 | -
+234 | 25/10 | bottom | blue | 1247 | 15 min | 12 h | 11 | 2 | glaze ran
+235 | 27/10 | top | green | 1228 | 10 min | 12 h | 11 | 0 | -
+235 | 27/10 | middle | green | 1235 | 20 min | 10 h | 14 | 0 | -
+235 | 27/10 | bottom | blue | 1253 | 15 min | 11 h | 14 | 2 | glaze ran
+236 | 30/10 | top | green | 1226 | 20 min | 11 h | 14 | 0 | -
+236 | 30/10 | middle | honey | 1230 | 15 min | 12 h | 9 | 0 | -
+236 | 30/10 | bottom | blue | 1248 | 15 min | 11 h | 10 | 2 | glaze ran
+237 | 01/11 | top | green | 1224 | 15 min | 10 h | 11 | 1 | crawling
+237 | 01/11 | middle | blue | 1236 | 15 min | 12 h | 10 | 0 | -
+237 | 01/11 | bottom | blue | 1245 | 15 min | 11 h | 13 | 4 | warped
+238 | 03/11 | top | green | 1231 | 10 min | 10 h | 10 | 0 | -
+238 | 03/11 | middle | blue | 1228 | 15 min | 12 h | 14 | 1 | crawling
+238 | 03/11 | bottom | honey | 1246 | 10 min | 12 h | 16 | 2 | glaze ran
+239 | 06/11 | top | blue | 1228 | 10 min | 12 h | 15 | 1 | crawling
+239 | 06/11 | middle | green | 1236 | 20 min | 11 h | 16 | 1 | pinholes
+239 | 06/11 | bottom | blue | 1251 | 15 min | 12 h | 15 | 4 | warped
+240 | 08/11 | top | blue | 1227 | 20 min | 10 h | 15 | 0 | -
+240 | 08/11 | middle | honey | 1236 | 20 min | 10 h | 12 | 1 | pinholes
+240 | 08/11 | bottom | blue | 1247 | 15 min | 9 h | 11 | 4 | warped
+241 | 11/11 | top | honey | 1224 | 15 min | 12 h | 10 | 1 | pinholes
+241 | 11/11 | middle | honey | 1233 | 10 min | 12 h | 13 | 0 | -
+241 | 11/11 | bottom | blue | 1248 | 15 min | 9 h | 14 | 4 | pinholes

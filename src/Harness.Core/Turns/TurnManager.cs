@@ -1055,6 +1055,8 @@ internal sealed class TurnManager : IDisposable
             // What the turn showed of followed work is told, before anything behind it reads what is news.
             if (Monitors is { } following)
                 await SettleWorkAsync(turn, following);
+            // Before anything behind it reads the conversation.
+            await LeaveOutForgottenAsync(turn);
 
             // The end is told before the turn behind this one is let in, so a follower reads them in order.
             var (silent, notifyAfter) = await ReachOfAsync(turn);
@@ -1088,6 +1090,23 @@ internal sealed class TurnManager : IDisposable
                 Track(SettleAsync(turn, reviewed, settled));
             RetainAudio(turn);
             _ = RetireAsync(turn);
+        }
+    }
+
+    // A turn is recorded with what stood beside its message as it began: an entry forgotten or made private since leaves it now.
+    private async Task LeaveOutForgottenAsync(HarnessTurn turn)
+    {
+        if (turn.ReviewBasis?.MemoryUses is not { Count: > 0 } beside)
+            return;
+        try
+        {
+            await ForgettingMemoryStore.LeaveOutAsync(
+                _memories, _store, turn.Request.Person.Subject, turn.Plugin, [.. beside.Where(m => !m.Knowledge).Select(m => m.Key)], turn.BeganAt,
+                CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "What was forgotten while turn {Turn} ran could not be taken from its record", turn.Id);
         }
     }
 

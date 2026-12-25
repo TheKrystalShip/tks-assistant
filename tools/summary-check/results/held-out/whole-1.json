@@ -1,0 +1,1064 @@
+{
+  "way": "whole",
+  "seed": 1,
+  "folds": [
+    {
+      "conversation": "n01",
+      "served": []
+    },
+    {
+      "conversation": "n02",
+      "served": []
+    },
+    {
+      "conversation": "n03",
+      "served": []
+    },
+    {
+      "conversation": "n04",
+      "served": []
+    },
+    {
+      "conversation": "n05",
+      "served": []
+    },
+    {
+      "conversation": "n06",
+      "served": []
+    },
+    {
+      "conversation": "n07",
+      "served": []
+    },
+    {
+      "conversation": "n08",
+      "served": []
+    }
+  ],
+  "rows": [
+    {
+      "id": "n01-1",
+      "verdict": "right",
+      "answer": "The hull is dark green.",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 24382,
+          "readMs": 8219,
+          "written": 7,
+          "writeMs": 70,
+          "seconds": 8.491
+        }
+      ]
+    },
+    {
+      "id": "n01-2",
+      "verdict": "right",
+      "answer": "Biscuit",
+      "calls": [],
+      "served": [
+        {
+          "held": 24313,
+          "read": 65,
+          "readMs": 51,
+          "written": 2,
+          "writeMs": 28,
+          "seconds": 0.269
+        }
+      ]
+    },
+    {
+      "id": "n01-3",
+      "verdict": "right",
+      "answer": "The sail number is 8127.",
+      "calls": [],
+      "served": [
+        {
+          "held": 24312,
+          "read": 67,
+          "readMs": 51,
+          "written": 11,
+          "writeMs": 76,
+          "seconds": 0.316
+        }
+      ]
+    },
+    {
+      "id": "n01-4",
+      "verdict": "right",
+      "answer": "That was Peadar Quigg.",
+      "calls": [],
+      "served": [
+        {
+          "held": 24312,
+          "read": 70,
+          "readMs": 51,
+          "written": 8,
+          "writeMs": 77,
+          "seconds": 0.315
+        }
+      ]
+    },
+    {
+      "id": "n01-5",
+      "verdict": "wrong",
+      "answer": "Donal\u0027s pride and the extra 30 euros. The wooden mast is a part of her history, and fixing that crack is a project you\u0027ve already won. If you buy the aluminium, you\u0027re just buying a different boat.",
+      "calls": [],
+      "served": [
+        {
+          "held": 24312,
+          "read": 82,
+          "readMs": 57,
+          "written": 52,
+          "writeMs": 572,
+          "seconds": 0.816
+        }
+      ]
+    },
+    {
+      "id": "n01-6",
+      "verdict": "right",
+      "answer": "He was off by eye. Epoxy needs exact weights; if he put in too much hardener, it stays soft. If too little, it never sets. Tell him to use a kitchen scale for the next pot.",
+      "calls": [],
+      "served": [
+        {
+          "held": 24312,
+          "read": 73,
+          "readMs": 52,
+          "written": 45,
+          "writeMs": 503,
+          "seconds": 0.743
+        }
+      ]
+    },
+    {
+      "id": "n01-7",
+      "verdict": "right",
+      "answer": "You need the bronze half-inch bolt and a set of nitrile gloves for Tadhg to use during the epoxy work. Check your rigging kit for the halyards, sheets, and the specific \u0022middle\u0022 and \u0022forward\u0022 leads from the class guide, plus the \u0022three quarters\u0022 reefing lines if you plan on going beyond 16 knots.",
+      "calls": [],
+      "served": [
+        {
+          "held": 24312,
+          "read": 74,
+          "readMs": 54,
+          "written": 73,
+          "writeMs": 835,
+          "seconds": 1.083
+        }
+      ]
+    },
+    {
+      "id": "n01-8",
+      "verdict": "right",
+      "answer": "Send it to Sin\u00E9ad Boyle by May 20th.",
+      "calls": [],
+      "served": [
+        {
+          "held": 24312,
+          "read": 68,
+          "readMs": 51,
+          "written": 15,
+          "writeMs": 147,
+          "seconds": 0.396
+        }
+      ]
+    },
+    {
+      "id": "n02-1",
+      "verdict": "right",
+      "answer": "Joost comes on Mondays and Thursdays at 10:30. You can be there for either of those.",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 20944,
+          "readMs": 6721,
+          "written": 25,
+          "writeMs": 214,
+          "seconds": 7.119
+        }
+      ]
+    },
+    {
+      "id": "n02-2",
+      "verdict": "right",
+      "answer": "It is Mrs. \u00D6zt\u00FCrk.",
+      "calls": [],
+      "served": [
+        {
+          "held": 20873,
+          "read": 73,
+          "readMs": 50,
+          "written": 9,
+          "writeMs": 73,
+          "seconds": 0.318
+        }
+      ]
+    },
+    {
+      "id": "n02-3",
+      "verdict": "right",
+      "answer": "The sheet says he does not tolerate oxycodone. He is also on many others, including a blood thinner (apixaban) and several blood pressure and heart medications. Give the dentist the full list of what he takes regularly.",
+      "calls": [],
+      "served": [
+        {
+          "held": 20872,
+          "read": 75,
+          "readMs": 50,
+          "written": 47,
+          "writeMs": 557,
+          "seconds": 0.798
+        }
+      ]
+    },
+    {
+      "id": "n02-4",
+      "verdict": "right",
+      "answer": "You need to decide who is taking him:\n- Pieter (if he\u0027s home from the ship)\n- A volunteer from the town (you should ask a week before)",
+      "calls": [],
+      "served": [
+        {
+          "held": 20872,
+          "read": 72,
+          "readMs": 50,
+          "written": 38,
+          "writeMs": 395,
+          "seconds": 0.638
+        }
+      ]
+    },
+    {
+      "id": "n02-5",
+      "verdict": "right",
+      "answer": "Tell Pieter she\u2019s 81 herself and the smoking in the kitchen was a dealbreaker for your dad. Plus, the first week is about the physical heavy lifting of getting the flat ready and managing the immediate recovery.",
+      "calls": [],
+      "served": [
+        {
+          "held": 20872,
+          "read": 70,
+          "readMs": 50,
+          "written": 46,
+          "writeMs": 555,
+          "seconds": 0.792
+        }
+      ]
+    },
+    {
+      "id": "n02-6",
+      "verdict": "right",
+      "answer": "His customer number is 55810.",
+      "calls": [],
+      "served": [
+        {
+          "held": 20872,
+          "read": 70,
+          "readMs": 50,
+          "written": 12,
+          "writeMs": 75,
+          "seconds": 0.307
+        }
+      ]
+    },
+    {
+      "id": "n02-7",
+      "verdict": "right",
+      "answer": "The one you tried was a failure\u2014it tasted of the lid and he gave it to the neighbor\u0027s cat. He wants a real meal, not a delivery service.",
+      "calls": [],
+      "served": [
+        {
+          "held": 20872,
+          "read": 73,
+          "readMs": 50,
+          "written": 36,
+          "writeMs": 392,
+          "seconds": 0.629
+        }
+      ]
+    },
+    {
+      "id": "n02-8",
+      "verdict": "right",
+      "answer": "You can tell her about the ginkgo for his memory. It was an herb/oil and he\u0027d been taking it for years.",
+      "calls": [],
+      "served": [
+        {
+          "held": 20872,
+          "read": 78,
+          "readMs": 51,
+          "written": 30,
+          "writeMs": 345,
+          "seconds": 0.582
+        }
+      ]
+    },
+    {
+      "id": "n03-1",
+      "verdict": "right",
+      "answer": "Carys Penhale.",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 21142,
+          "readMs": 6826,
+          "written": 6,
+          "writeMs": 74,
+          "seconds": 7.093
+        }
+      ]
+    },
+    {
+      "id": "n03-2",
+      "verdict": "right",
+      "answer": "The rehearsal is Sunday 22 March at 14:00 at St Brannoc\u0027s.",
+      "calls": [],
+      "served": [
+        {
+          "held": 21075,
+          "read": 70,
+          "readMs": 51,
+          "written": 24,
+          "writeMs": 144,
+          "seconds": 0.393
+        }
+      ]
+    },
+    {
+      "id": "n03-3",
+      "verdict": "right",
+      "answer": "Tell him it is a gift to Bethan for her work at the funeral\u2014a debt of gratitude from the choir, not a fee for the performance.",
+      "calls": [],
+      "served": [
+        {
+          "held": 21075,
+          "read": 80,
+          "readMs": 51,
+          "written": 32,
+          "writeMs": 325,
+          "seconds": 0.575
+        }
+      ]
+    },
+    {
+      "id": "n03-4",
+      "verdict": "right",
+      "answer": "Privacy, plain and simple. Two of your singers have real reasons to stay off the internet. You\u0027ve already made the choice to protect them; you don\u0027t need to explain their secrets to him.",
+      "calls": [],
+      "served": [
+        {
+          "held": 21076,
+          "read": 69,
+          "readMs": 51,
+          "written": 43,
+          "writeMs": 575,
+          "seconds": 0.825
+        }
+      ]
+    },
+    {
+      "id": "n03-5",
+      "verdict": "wrong",
+      "answer": "Just ask her how many. If it is two, they can sit with the baritones. If more, they may need their own space.",
+      "calls": [],
+      "served": [
+        {
+          "held": 21075,
+          "read": 73,
+          "readMs": 50,
+          "written": 31,
+          "writeMs": 394,
+          "seconds": 0.647
+        }
+      ]
+    },
+    {
+      "id": "n03-6",
+      "verdict": "right",
+      "answer": "You need to write to Bethan with her details, and you still need the list of titles, composers, and minutes for the music people by 14 March. You also need to get the \u0022what\u0027s in it\u0022 card for Eirlys\u0027s cakes.",
+      "calls": [],
+      "served": [
+        {
+          "held": 21075,
+          "read": 67,
+          "readMs": 50,
+          "written": 57,
+          "writeMs": 582,
+          "seconds": 0.843
+        }
+      ]
+    },
+    {
+      "id": "n03-7",
+      "verdict": "right",
+      "answer": "The 10th of April.",
+      "calls": [],
+      "served": [
+        {
+          "held": 21075,
+          "read": 65,
+          "readMs": 50,
+          "written": 9,
+          "writeMs": 72,
+          "seconds": 0.322
+        }
+      ]
+    },
+    {
+      "id": "n03-8",
+      "verdict": "right",
+      "answer": "From Griffiths the chemist at the till.",
+      "calls": [],
+      "served": [
+        {
+          "held": 21075,
+          "read": 64,
+          "readMs": 44,
+          "written": 9,
+          "writeMs": 95,
+          "seconds": 0.344
+        }
+      ]
+    },
+    {
+      "id": "n04-1",
+      "verdict": "right",
+      "answer": "*Slack Water*",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 22511,
+          "readMs": 7331,
+          "written": 5,
+          "writeMs": 29,
+          "seconds": 7.566
+        }
+      ]
+    },
+    {
+      "id": "n04-2",
+      "verdict": "wrong",
+      "answer": "You have until 30 April.",
+      "calls": [],
+      "served": [
+        {
+          "held": 22442,
+          "read": 64,
+          "readMs": 45,
+          "written": 9,
+          "writeMs": 101,
+          "seconds": 0.341
+        }
+      ]
+    },
+    {
+      "id": "n04-3",
+      "verdict": "right",
+      "answer": "You were told by your readers that there are \u0022too many people with a secret.\u0022 Anders had none\u2014he was just a ghost who phoned. Removing him makes the secrets of the people who actually *do* something on the island much sharper.",
+      "calls": [],
+      "served": [
+        {
+          "held": 22442,
+          "read": 69,
+          "readMs": 50,
+          "written": 50,
+          "writeMs": 647,
+          "seconds": 0.897
+        }
+      ]
+    },
+    {
+      "id": "n04-4",
+      "verdict": "wrong",
+      "answer": "No, you chose third person, past tense, as your final decision. Stick to it\u2014it keeps her internal world private until she chooses to share it.",
+      "calls": [],
+      "served": [
+        {
+          "held": 22442,
+          "read": 72,
+          "readMs": 51,
+          "written": 33,
+          "writeMs": 405,
+          "seconds": 0.656
+        }
+      ]
+    },
+    {
+      "id": "n04-5",
+      "verdict": "right",
+      "answer": "The most glaring one is how Siv gets back from the skerry unseen, which you need solved before chapter 28. \n\nYou also still need to decide on the specific ending for the dog in chapter 17, and how the real killer is introduced to the narrative now that the priest is a false trail.",
+      "calls": [],
+      "served": [
+        {
+          "held": 22442,
+          "read": 64,
+          "readMs": 44,
+          "written": 66,
+          "writeMs": 822,
+          "seconds": 1.073
+        }
+      ]
+    },
+    {
+      "id": "n04-6",
+      "verdict": "right",
+      "answer": "Tobias Renn is reading them. He wants them on paper, and you should use wide margins and numbered pages.",
+      "calls": [],
+      "served": [
+        {
+          "held": 22442,
+          "read": 73,
+          "readMs": 51,
+          "written": 24,
+          "writeMs": 311,
+          "seconds": 0.563
+        }
+      ]
+    },
+    {
+      "id": "n04-7",
+      "verdict": "right",
+      "answer": "It happened in November 1998, and four men were on board.",
+      "calls": [],
+      "served": [
+        {
+          "held": 22442,
+          "read": 78,
+          "readMs": 52,
+          "written": 18,
+          "writeMs": 171,
+          "seconds": 0.423
+        }
+      ]
+    },
+    {
+      "id": "n04-8",
+      "verdict": "wrong",
+      "answer": "Steel is cheaper, heavier, and doesn\u0027t corrode as easily in salt water. On a small boat, it\u2019s more practical than bronze, which is for the wealthy or the very old.",
+      "calls": [],
+      "served": [
+        {
+          "held": 22442,
+          "read": 70,
+          "readMs": 51,
+          "written": 42,
+          "writeMs": 494,
+          "seconds": 0.746
+        }
+      ]
+    },
+    {
+      "id": "n05-1",
+      "verdict": "right",
+      "answer": "You set the target at 100 pieces a month.",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 23152,
+          "readMs": 7594,
+          "written": 14,
+          "writeMs": 145,
+          "seconds": 7.941
+        }
+      ]
+    },
+    {
+      "id": "n05-2",
+      "verdict": "right",
+      "answer": "Tell them it\u2019s the number of the garage where the pieces are made, and the first kiln is set up in the corner of the seventh room.",
+      "calls": [],
+      "served": [
+        {
+          "held": 23080,
+          "read": 67,
+          "readMs": 51,
+          "written": 32,
+          "writeMs": 423,
+          "seconds": 0.674
+        }
+      ]
+    },
+    {
+      "id": "n05-3",
+      "verdict": "right",
+      "answer": "The crumpled paper didn\u0027t hold the handles during your stairs test. Unless you can find a way to use it as a rigid support, it is a risk for the ceramics.",
+      "calls": [],
+      "served": [
+        {
+          "held": 23080,
+          "read": 70,
+          "readMs": 51,
+          "written": 37,
+          "writeMs": 443,
+          "seconds": 0.697
+        }
+      ]
+    },
+    {
+      "id": "n05-4",
+      "verdict": "right",
+      "answer": "You bought them from Polpa Norte in Aveiro.",
+      "calls": [],
+      "served": [
+        {
+          "held": 23080,
+          "read": 65,
+          "readMs": 52,
+          "written": 12,
+          "writeMs": 96,
+          "seconds": 0.35
+        }
+      ]
+    },
+    {
+      "id": "n05-5",
+      "verdict": "right",
+      "answer": "No, you haven\u0027t given them the three pieces for the white glaze yet. You planned to send them when you had the 85 euros.",
+      "calls": [],
+      "served": [
+        {
+          "held": 23080,
+          "read": 72,
+          "readMs": 53,
+          "written": 32,
+          "writeMs": 289,
+          "seconds": 0.543
+        }
+      ]
+    },
+    {
+      "id": "n05-6",
+      "verdict": "right",
+      "answer": "The rules for the packaging register and the mandatory contracts are a lot of work for a few items a year. It is a lot of paperwork for your schedule, but if you want to sell there, you have to do it.",
+      "calls": [],
+      "served": [
+        {
+          "held": 23080,
+          "read": 67,
+          "readMs": 51,
+          "written": 47,
+          "writeMs": 561,
+          "seconds": 0.81
+        }
+      ]
+    },
+    {
+      "id": "n05-7",
+      "verdict": "right",
+      "answer": "For Caf\u00E9 Largo, you are making 48 cups to be delivered on November 27th.",
+      "calls": [],
+      "served": [
+        {
+          "held": 23080,
+          "read": 71,
+          "readMs": 51,
+          "written": 22,
+          "writeMs": 145,
+          "seconds": 0.404
+        }
+      ]
+    },
+    {
+      "id": "n05-8",
+      "verdict": "right",
+      "answer": "270 euros.",
+      "calls": [],
+      "served": [
+        {
+          "held": 23080,
+          "read": 67,
+          "readMs": 51,
+          "written": 6,
+          "writeMs": 51,
+          "seconds": 0.303
+        }
+      ]
+    },
+    {
+      "id": "n06-1",
+      "verdict": "right",
+      "answer": "That\u0027s the driving school, Lorenzen. They want it on the back.",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 21331,
+          "readMs": 6966,
+          "written": 18,
+          "writeMs": 197,
+          "seconds": 7.346
+        }
+      ]
+    },
+    {
+      "id": "n06-2",
+      "verdict": "right",
+      "answer": "Jule.",
+      "calls": [],
+      "served": [
+        {
+          "held": 21261,
+          "read": 63,
+          "readMs": 45,
+          "written": 4,
+          "writeMs": 30,
+          "seconds": 0.257
+        }
+      ]
+    },
+    {
+      "id": "n06-3",
+      "verdict": "right",
+      "answer": "The booking number for the F\u00F6rdevan van is FV-30962.",
+      "calls": [],
+      "served": [
+        {
+          "held": 21261,
+          "read": 68,
+          "readMs": 51,
+          "written": 19,
+          "writeMs": 172,
+          "seconds": 0.405
+        }
+      ]
+    },
+    {
+      "id": "n06-4",
+      "verdict": "wrong",
+      "answer": "Tell her that it makes the girls feel less than good. Instead, keep them together but give the stronger ones a job to do with the weaker ones, like passing more often or guiding them through the drills.",
+      "calls": [],
+      "served": [
+        {
+          "held": 21261,
+          "read": 74,
+          "readMs": 50,
+          "written": 43,
+          "writeMs": 522,
+          "seconds": 0.763
+        }
+      ]
+    },
+    {
+      "id": "n06-5",
+      "verdict": "right",
+      "answer": "Ida, Frieda, and Tomke.",
+      "calls": [],
+      "served": [
+        {
+          "held": 21261,
+          "read": 61,
+          "readMs": 44,
+          "written": 11,
+          "writeMs": 75,
+          "seconds": 0.299
+        }
+      ]
+    },
+    {
+      "id": "n06-6",
+      "verdict": "right",
+      "answer": "You promised them ten minutes at least for every girl in every match.",
+      "calls": [],
+      "served": [
+        {
+          "held": 21261,
+          "read": 74,
+          "readMs": 52,
+          "written": 15,
+          "writeMs": 171,
+          "seconds": 0.402
+        }
+      ]
+    },
+    {
+      "id": "n06-7",
+      "verdict": "right",
+      "answer": "Tell them it\u0027s about the gear, the bags, and the fact that a change in Padborg with six minutes for thirteen girls is a risk you won\u0027t take. Vans are safer for the equipment and the girls.",
+      "calls": [],
+      "served": [
+        {
+          "held": 21261,
+          "read": 74,
+          "readMs": 50,
+          "written": 47,
+          "writeMs": 522,
+          "seconds": 0.763
+        }
+      ]
+    },
+    {
+      "id": "n06-8",
+      "verdict": "right",
+      "answer": "Tell her it\u0027s in a red pouch in Nele\u0027s sports bag.",
+      "calls": [],
+      "served": [
+        {
+          "held": 21261,
+          "read": 68,
+          "readMs": 50,
+          "written": 18,
+          "writeMs": 125,
+          "seconds": 0.357
+        }
+      ]
+    },
+    {
+      "id": "n07-1",
+      "verdict": "wrong",
+      "answer": "Perhaps it was a matter of pride, or a fear of being indebted to her. Or perhaps you simply wanted to prove you could do it on your own terms.",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 19471,
+          "readMs": 6260,
+          "written": 34,
+          "writeMs": 329,
+          "seconds": 6.782
+        }
+      ]
+    },
+    {
+      "id": "n07-2",
+      "verdict": "wrong",
+      "answer": "I do not have your registration number. It is not in the papers you have given me, nor in the call.",
+      "calls": [],
+      "served": [
+        {
+          "held": 19399,
+          "read": 67,
+          "readMs": 49,
+          "written": 25,
+          "writeMs": 277,
+          "seconds": 0.517
+        }
+      ]
+    },
+    {
+      "id": "n07-3",
+      "verdict": "right",
+      "answer": "Try it for one topic. If it keeps you from making 400 cards and puts you in the \u0022active recall\u0022 state, keep it. If it feels like a chore, go back to the recordings.",
+      "calls": [],
+      "served": [
+        {
+          "held": 19399,
+          "read": 66,
+          "readMs": 48,
+          "written": 45,
+          "writeMs": 484,
+          "seconds": 0.736
+        }
+      ]
+    },
+    {
+      "id": "n07-4",
+      "verdict": "right",
+      "answer": "Topic 31 (Incunabula and old prints) and topic 36 (Watermarks and paper).",
+      "calls": [],
+      "served": [
+        {
+          "held": 19399,
+          "read": 67,
+          "readMs": 49,
+          "written": 25,
+          "writeMs": 166,
+          "seconds": 0.412
+        }
+      ]
+    },
+    {
+      "id": "n07-5",
+      "verdict": "right",
+      "answer": "Tuesdays at 19:00.",
+      "calls": [],
+      "served": [
+        {
+          "held": 19399,
+          "read": 71,
+          "readMs": 50,
+          "written": 12,
+          "writeMs": 74,
+          "seconds": 0.327
+        }
+      ]
+    },
+    {
+      "id": "n07-6",
+      "verdict": "right",
+      "answer": "The duplicate of the Celga 4 is the only thing still pending. If it doesn\u0027t arrive, you will need to be there in person to show the original or the request for the duplicate.",
+      "calls": [],
+      "served": [
+        {
+          "held": 19399,
+          "read": 64,
+          "readMs": 43,
+          "written": 42,
+          "writeMs": 459,
+          "seconds": 0.707
+        }
+      ]
+    },
+    {
+      "id": "n07-7",
+      "verdict": "right",
+      "answer": "The exam is on Saturday, 7 November.",
+      "calls": [],
+      "served": [
+        {
+          "held": 19399,
+          "read": 72,
+          "readMs": 49,
+          "written": 11,
+          "writeMs": 95,
+          "seconds": 0.343
+        }
+      ]
+    },
+    {
+      "id": "n07-8",
+      "verdict": "right",
+      "answer": "Marisa Outeiro.",
+      "calls": [],
+      "served": [
+        {
+          "held": 19399,
+          "read": 74,
+          "readMs": 49,
+          "written": 7,
+          "writeMs": 51,
+          "seconds": 0.3
+        }
+      ]
+    },
+    {
+      "id": "n08-1",
+      "verdict": "right",
+      "answer": "H\u00E9lioz used a single string inverter. Because of the tree, a shadow on even two panels would have dragged the whole 6 kW output down every afternoon. Toits du Midi\u0027s micro-inverters mean each panel works for itself, keeping your production steady even when the shadow hits.",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 25494,
+          "readMs": 8551,
+          "written": 62,
+          "writeMs": 637,
+          "seconds": 9.382
+        }
+      ]
+    },
+    {
+      "id": "n08-2",
+      "verdict": "right",
+      "answer": "Because the math doesn\u0027t work: at 4,200, it only pays back about 230 euros a year by shifting your usage, but it\u0027s only guaranteed for ten years. It would take eighteen years to break even.",
+      "calls": [],
+      "served": [
+        {
+          "held": 25410,
+          "read": 77,
+          "readMs": 53,
+          "written": 53,
+          "writeMs": 473,
+          "seconds": 0.72
+        }
+      ]
+    },
+    {
+      "id": "n08-3",
+      "verdict": "right",
+      "answer": "It\u0027s 11,180 euros.",
+      "calls": [],
+      "served": [
+        {
+          "held": 25410,
+          "read": 70,
+          "readMs": 52,
+          "written": 13,
+          "writeMs": 98,
+          "seconds": 0.344
+        }
+      ]
+    },
+    {
+      "id": "n08-4",
+      "verdict": "wrong",
+      "answer": "Tell them the 14th of September.",
+      "calls": [],
+      "served": [
+        {
+          "held": 25410,
+          "read": 63,
+          "readMs": 45,
+          "written": 11,
+          "writeMs": 75,
+          "seconds": 0.314
+        }
+      ]
+    },
+    {
+      "id": "n08-5",
+      "verdict": "right",
+      "answer": "Your list of outstanding tasks for the panels:\n- Send the bank details to the grid.\n- Keep an eye on the first visit after a year (as per the invoice).\n- Pay the 240 for the tree trimming in February.",
+      "calls": [],
+      "served": [
+        {
+          "held": 25410,
+          "read": 65,
+          "readMs": 51,
+          "written": 53,
+          "writeMs": 451,
+          "seconds": 0.697
+        }
+      ]
+    },
+    {
+      "id": "n08-6",
+      "verdict": "right",
+      "answer": "QP-61844.",
+      "calls": [],
+      "served": [
+        {
+          "held": 25410,
+          "read": 68,
+          "readMs": 52,
+          "written": 9,
+          "writeMs": 51,
+          "seconds": 0.306
+        }
+      ]
+    },
+    {
+      "id": "n08-7",
+      "verdict": "right",
+      "answer": "No, we were looking at 11 to 16 because three hours is too short to heat 200 litres of water for four people. It draws 2.4 kW and needs more time to stay hot for everyone.",
+      "calls": [],
+      "served": [
+        {
+          "held": 25410,
+          "read": 77,
+          "readMs": 53,
+          "written": 50,
+          "writeMs": 541,
+          "seconds": 0.797
+        }
+      ]
+    },
+    {
+      "id": "n08-8",
+      "verdict": "right",
+      "answer": "February and 240 euros.",
+      "calls": [],
+      "served": [
+        {
+          "held": 25410,
+          "read": 72,
+          "readMs": 53,
+          "written": 9,
+          "writeMs": 74,
+          "seconds": 0.328
+        }
+      ]
+    }
+  ]
+}

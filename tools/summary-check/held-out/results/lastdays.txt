@@ -1,0 +1,113 @@
+<fetched_page url="https://www.comparaenvios.example/natal-2026" title="Last days before Christmas">
+Last days for parcels before Christmas 2026
+A parcel handed over by the day and hour named arrives on 24 December at the latest, as the firms promise it. Nobody pays if it does not.
+
+From the last week of November on all firms run a day behind on Mondays. The mountains and the islands lose another day in bad weather. What goes to an office arrives by the 22nd or not until January. Express goes on Saturdays only where the last column says so.
+
+To | Firm | Normal | Express | Until | Surcharge | Saturday
+Lisbon | Andorinha | 19 Dec | 21 Dec | 16:00 | 3.50 | no
+Lisbon | Rola | 19 Dec | 21 Dec | 14:00 | 1.50 | no
+Lisbon | Falcão | 19 Dec | 21 Dec | 17:00 | 1.50 | yes
+Lisbon | Garça Encomendas | 20 Dec | 22 Dec | 17:00 | 1.50 | yes
+Lisbon | Pardal | 18 Dec | 20 Dec | 14:00 | 1.50 | yes
+Lisbon | Melro Rápido | 20 Dec | 22 Dec | 14:00 | 0 | yes
+Lisbon | Cegonha | 18 Dec | 20 Dec | 17:00 | 0 | no
+Porto | Andorinha | 19 Dec | 21 Dec | 12:00 | 1.50 | yes
+Porto | Rola | 18 Dec | 20 Dec | 14:00 | 3.50 | yes
+Porto | Falcão | 18 Dec | 20 Dec | 17:00 | 1.50 | yes
+Porto | Garça Encomendas | 19 Dec | 21 Dec | 14:00 | 2.00 | no
+Porto | Pardal | 19 Dec | 21 Dec | 16:00 | 3.50 | yes
+Porto | Melro Rápido | 19 Dec | 21 Dec | 16:00 | 3.50 | no
+Porto | Cegonha | 18 Dec | 20 Dec | 16:00 | 0 | yes
+Braga | Andorinha | 20 Dec | 22 Dec | 12:00 | 1.50 | yes
+Braga | Rola | 19 Dec | 21 Dec | 12:00 | 2.00 | no
+Braga | Falcão | 20 Dec | 22 Dec | 16:00 | 2.00 | yes
+Braga | Garça Encomendas | 19 Dec | 21 Dec | 12:00 | 2.00 | no
+Braga | Pardal | 20 Dec | 22 Dec | 12:00 | 3.50 | no
+Braga | Melro Rápido | 18 Dec | 20 Dec | 14:00 | 1.50 | yes
+Braga | Cegonha | 19 Dec | 21 Dec | 17:00 | 3.50 | yes
+Faro | Andorinha | 18 Dec | 20 Dec | 16:00 | 0 | yes
+Faro | Rola | 19 Dec | 21 Dec | 14:00 | 2.00 | yes
+Faro | Falcão | 18 Dec | 20 Dec | 17:00 | 2.00 | no
+Faro | Garça Encomendas | 18 Dec | 20 Dec | 16:00 | 1.50 | no
+Faro | Pardal | 19 Dec | 21 Dec | 16:00 | 1.50 | yes
+Faro | Melro Rápido | 18 Dec | 20 Dec | 14:00 | 2.00 | no
+Faro | Cegonha | 18 Dec | 20 Dec | 14:00 | 0 | no
+Évora | Andorinha | 20 Dec | 22 Dec | 16:00 | 1.50 | no
+Évora | Rola | 19 Dec | 21 Dec | 12:00 | 0 | no
+Évora | Falcão | 18 Dec | 20 Dec | 14:00 | 2.00 | no
+Évora | Garça Encomendas | 20 Dec | 22 Dec | 12:00 | 2.00 | yes
+Évora | Pardal | 18 Dec | 20 Dec | 14:00 | 1.50 | no
+Évora | Melro Rápido | 20 Dec | 22 Dec | 12:00 | 2.00 | yes
+Évora | Cegonha | 19 Dec | 21 Dec | 17:00 | 3.50 | no
+Coimbra | Andorinha | 18 Dec | 20 Dec | 16:00 | 3.50 | no
+Coimbra | Rola | 20 Dec | 22 Dec | 14:00 | 1.50 | no
+Coimbra | Falcão | 19 Dec | 21 Dec | 17:00 | 1.50 | no
+Coimbra | Garça Encomendas | 18 Dec | 20 Dec | 17:00 | 1.50 | no
+Coimbra | Pardal | 18 Dec | 20 Dec | 14:00 | 1.50 | yes
+Coimbra | Melro Rápido | 19 Dec | 21 Dec | 12:00 | 2.00 | yes
+Coimbra | Cegonha | 19 Dec | 21 Dec | 14:00 | 2.00 | yes
+Azores | Andorinha | 13 Dec | 15 Dec | 17:00 | 0 | yes
+Azores | Rola | 14 Dec | 16 Dec | 14:00 | 3.50 | no
+Azores | Falcão | 13 Dec | 15 Dec | 12:00 | 3.50 | yes
+Azores | Garça Encomendas | 13 Dec | 15 Dec | 12:00 | 0 | yes
+Azores | Pardal | 15 Dec | 17 Dec | 14:00 | 3.50 | yes
+Azores | Melro Rápido | 15 Dec | 17 Dec | 17:00 | 1.50 | no
+Azores | Cegonha | 15 Dec | 17 Dec | 14:00 | 0 | no
+Madeira | Andorinha | 16 Dec | 18 Dec | 14:00 | 1.50 | yes
+Madeira | Rola | 15 Dec | 17 Dec | 16:00 | 0 | yes
+Madeira | Falcão | 14 Dec | 16 Dec | 17:00 | 1.50 | no
+Madeira | Garça Encomendas | 14 Dec | 16 Dec | 12:00 | 2.00 | yes
+Madeira | Pardal | 15 Dec | 17 Dec | 17:00 | 0 | no
+Madeira | Melro Rápido | 15 Dec | 17 Dec | 14:00 | 2.00 | no
+Madeira | Cegonha | 16 Dec | 18 Dec | 14:00 | 1.50 | yes
+Madrid | Andorinha | 16 Dec | 18 Dec | 14:00 | 2.00 | yes
+Madrid | Rola | 16 Dec | 18 Dec | 12:00 | 3.50 | yes
+Madrid | Falcão | 17 Dec | 19 Dec | 14:00 | 2.00 | yes
+Madrid | Garça Encomendas | 18 Dec | 20 Dec | 14:00 | 1.50 | no
+Madrid | Pardal | 16 Dec | 18 Dec | 12:00 | 0 | no
+Madrid | Melro Rápido | 18 Dec | 20 Dec | 12:00 | 1.50 | no
+Madrid | Cegonha | 17 Dec | 19 Dec | 12:00 | 1.50 | no
+Barcelona | Andorinha | 17 Dec | 19 Dec | 12:00 | 3.50 | yes
+Barcelona | Rola | 17 Dec | 19 Dec | 12:00 | 1.50 | no
+Barcelona | Falcão | 17 Dec | 19 Dec | 17:00 | 0 | yes
+Barcelona | Garça Encomendas | 18 Dec | 20 Dec | 17:00 | 1.50 | yes
+Barcelona | Pardal | 18 Dec | 20 Dec | 16:00 | 3.50 | yes
+Barcelona | Melro Rápido | 17 Dec | 19 Dec | 17:00 | 1.50 | yes
+Barcelona | Cegonha | 16 Dec | 18 Dec | 14:00 | 1.50 | yes
+Seville | Andorinha | 17 Dec | 19 Dec | 16:00 | 2.00 | yes
+Seville | Rola | 17 Dec | 19 Dec | 17:00 | 2.00 | no
+Seville | Falcão | 18 Dec | 20 Dec | 12:00 | 3.50 | no
+Seville | Garça Encomendas | 16 Dec | 18 Dec | 17:00 | 0 | no
+Seville | Pardal | 18 Dec | 20 Dec | 17:00 | 3.50 | yes
+Seville | Melro Rápido | 17 Dec | 19 Dec | 16:00 | 1.50 | no
+Seville | Cegonha | 18 Dec | 20 Dec | 12:00 | 1.50 | no
+Valencia | Andorinha | 18 Dec | 20 Dec | 12:00 | 1.50 | no
+Valencia | Rola | 17 Dec | 19 Dec | 17:00 | 0 | yes
+Valencia | Falcão | 18 Dec | 20 Dec | 14:00 | 2.00 | no
+Valencia | Garça Encomendas | 16 Dec | 18 Dec | 17:00 | 3.50 | yes
+Valencia | Pardal | 18 Dec | 20 Dec | 12:00 | 2.00 | yes
+Valencia | Melro Rápido | 16 Dec | 18 Dec | 17:00 | 0 | no
+Valencia | Cegonha | 18 Dec | 20 Dec | 12:00 | 2.00 | no
+Bilbao | Andorinha | 18 Dec | 20 Dec | 12:00 | 3.50 | no
+Bilbao | Rola | 18 Dec | 20 Dec | 16:00 | 0 | no
+Bilbao | Falcão | 17 Dec | 19 Dec | 12:00 | 3.50 | no
+Bilbao | Garça Encomendas | 18 Dec | 20 Dec | 12:00 | 1.50 | no
+Bilbao | Pardal | 18 Dec | 20 Dec | 12:00 | 3.50 | yes
+Bilbao | Melro Rápido | 17 Dec | 19 Dec | 14:00 | 1.50 | yes
+Bilbao | Cegonha | 16 Dec | 18 Dec | 12:00 | 2.00 | yes
+Canaries | Andorinha | 13 Dec | 15 Dec | 14:00 | 3.50 | no
+Canaries | Rola | 14 Dec | 16 Dec | 17:00 | 1.50 | no
+Canaries | Falcão | 14 Dec | 16 Dec | 14:00 | 1.50 | yes
+Canaries | Garça Encomendas | 15 Dec | 17 Dec | 14:00 | 3.50 | no
+Canaries | Pardal | 14 Dec | 16 Dec | 17:00 | 0 | yes
+Canaries | Melro Rápido | 15 Dec | 17 Dec | 17:00 | 0 | yes
+Canaries | Cegonha | 15 Dec | 17 Dec | 17:00 | 0 | yes
+Balearics | Andorinha | 17 Dec | 19 Dec | 12:00 | 1.50 | yes
+Balearics | Rola | 15 Dec | 17 Dec | 14:00 | 3.50 | yes
+Balearics | Falcão | 16 Dec | 18 Dec | 14:00 | 0 | yes
+Balearics | Garça Encomendas | 17 Dec | 19 Dec | 16:00 | 2.00 | no
+Balearics | Pardal | 17 Dec | 19 Dec | 14:00 | 0 | no
+Balearics | Melro Rápido | 17 Dec | 19 Dec | 16:00 | 2.00 | yes
+Balearics | Cegonha | 17 Dec | 19 Dec | 12:00 | 0 | yes
+</fetched_page>

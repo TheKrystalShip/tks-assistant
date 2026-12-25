@@ -1,0 +1,68 @@
+# h01 The allotment
+@ 2026-10-18 18:20
+> I got an allotment from the town! plot 27, 60 square metres, down by the river. I never grew anything bigger than basil
+Congratulations. Sixty square metres feed two people with vegetables for a good part of the year, and nobody plants all of it the first winter. What is on it now?
+> weeds and brambles, and a shed that Mr. Pujades left me with his tools. the padlock opens with 4196
+A shed with tools is half the start. Look through them before you buy anything: a hoe, a rake and a pair of gloves are enough for now.
+> one thing. when you give me steps, never more than three at a time please, with long lists I get lost
+Three at a time at most, then, and the next ones when those are done.
+> ok so what first
+1. Cut the brambles down to the ground. 2. Walk the plot after rain and see where the water stands. 3. Test the soil before you choose what to plant.
+> my turn for the water is tuesday and friday from 7 to 8 in the evening, they gave me a paper
+Tuesday and Friday from 19:00 to 20:00. In November you will hardly need it, but whoever misses the turn usually waits for the next one.
+> tested the soil with a kit, it says 8.1, and with vinegar it makes bubbles like crazy
+That is a limy soil, quite alkaline. Cabbages, garlic, beans and spinach like it. Plants that want acid ground will turn yellow in it.
+> pity, I wanted blueberries. so no blueberries?
+No blueberries: they need a pH near 5, and with 8.1 and lime in the ground no amount of peat holds that for long. Currants stand it much better.
+> what can I still sow now? the garden centre has a page
+! webfetch {"url":"https://www.hortdelriu.example/calendari"} < sowing.txt
+For the end of October: garlic, broad beans, peas, and onions as small plants. All of them stand the cold and ask for little work.
+> garlic it is. Fermina from the plot next to mine gave me heads of purple garlic, I planted 40 cloves this afternoon
+A good start. Pointed end up, about five centimetres deep, fifteen apart; they are ready when the leaves turn yellow in June.
+> and broad beans, three rows. which ones?
+! webfetch {"url":"https://www.hortdelriu.example/llavors/faves"} < seeds.txt
+Aguadulce is the usual one for sowing in autumn, early and hardy. Two packets do three rows of your length.
+> got two packets of Aguadulce at Can Batllori, 3.20 each. sown
+Then they come up in two or three weeks. Heap some earth against the stems when they are a hand high, for the wind.
+> something is eating them!! the shoots are gone, at night
+Slugs or snails most likely at this time of year. A yoghurt pot sunk into the ground with some beer in it draws them; look in the morning.
+> two nights of beer and nothing in it. so I went at 11 at night with a torch and it's MICE, they dig out the seeds
+Then the beer was for the wrong guest. Lay wire mesh with small holes flat over the rows and pin it down, until the plants are ten centimetres high.
+> mesh is on since thursday and they leave them alone
+Good. Lift it when the leaves push against it, and sow the gaps again now, there is still time.
+> can I burn the brambles? I send you the rules of the allotments
+! read {"path":"/conversation/attachments/rules.txt"} < rules.txt
+With a permit of the town hall and only between 15 October and 15 March, away from the trees and with water at hand. It also says that a neighbour may object.
+> no, I won't burn. Quirze on 26 has asthma. I'll drive them to the recycling yard, two trips
+That is kinder. Tie them in bundles with the thorns inwards; the yard takes garden waste free from private people.
+> the fee is 45 a year right? they took 72 from my account
+The paper says 45, and the key has a deposit. Ask what the 72 are made of.
+> it went up, 52 this year and 20 for the key which I get back
+So 52 euros a year, and 20 that come back when you return the key.
+> compost: I have four pallets from a carpenter. does that make a heap that's big enough
+Four pallets make a box of about a cubic metre, which is just the size at which a heap gets warm. Mix green and brown, half and half, and keep it as damp as a wrung cloth.
+> they changed the water for the winter: now I have wednesday and saturday, 8 to 9 in the morning
+Noted: Wednesday and Saturday from 8:00 to 9:00 while the winter timetable holds.
+> the riding school gives horse manure for free. how much do I need
+About three kilos a square metre, and well rotted, at least half a year old. For half the plot that is some 90 kilos.
+> my cousin Ivet has a trailer, we go on the 14th in the morning
+Take a fork, boots and a sheet to cover it. If it still steams and smells sharp it is too fresh: then heap it and leave it until spring.
+> bad news, my back. the doctor says no digging at all
+Then do not dig: lay cardboard over the cut weeds, wet it, and put ten centimetres of compost or old manure on top. The worms do the rest, and in spring you plant straight into it.
+> I like that. the bicycle shop has cardboard, big boxes
+Bicycle boxes are perfect. Take off the tape and the staples, and leave out what is printed in bright colours.
+> I'd like a small greenhouse too. I have to ask the town if it's allowed, Mrs. Colom at the environment office. haven't done it yet
+Ask her for the size too: many towns allow up to a certain height, and nothing with a foundation.
+> so the plan: garlic and beans on the right, cardboard beds on the left for the tomatoes in may, and flowers at the end by the river. my daughter wants sunflowers
+A good plan, and it leaves the left side the whole winter to get ready. Sunflowers go in at the end of April, against the north side so that they shade nothing.
+@ 2026-11-16 19:05
+> which tomatoes are good for a beginner? look at this list
+! webfetch {"url":"https://www.hortdelriu.example/llavors/tomaquets"} < tomatoes.txt
+Look for the ones marked easy that bear early: a cherry tomato and one for salad are enough for the first year. Leave the big ribbed ones for later, they split and catch every illness.
+> and these tools of the old man, how do I get the rust off
+! webfetch {"url":"https://www.eines.example/manteniment"} < tools.txt
+A night in vinegar, then a wire brush, then a thin coat of linseed oil on metal and wood. Sharpen the hoe with a flat file on one side only.
+> the river smells a bit today, is that normal
+When it is low and warm, leaves rot on the banks and smell. If you see foam or dead fish, tell the town; otherwise it goes with the next rain.
+> haha ok. it's nice there, even with the smell
+Take a chair the next time. Half of an allotment is sitting in it.

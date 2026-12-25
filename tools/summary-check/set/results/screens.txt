@@ -1,0 +1,124 @@
+<fetched_page url="https://www.banysgirones.example/screens" title="Shower screens">
+Shower screens
+Tempered glass, coated on the inner side. Heights 195 and 200 cm. The profile takes up 15 mm.
+
+Model | Type | For a tray of | Glass mm | Profile | Bar | Height | Price
+Dama | sliding | 110 | 8 | white | to the ceiling | 195 | 458.00
+Pinya | hinged | 120 | 8 | brushed steel | to the ceiling | 195 | 255.00
+Horta | hinged | 110 | 6 | white | none | 195 | 202.00
+Taronja | hinged | 100 | 5 | chrome | to the wall | 200 | 133.00
+Cala | hinged | 100 | 6 | brushed steel | none | 200 | 432.00
+Dama | fixed panel | 110 | 5 | chrome | none | 200 | 384.00
+Gavina | hinged | 120 | 8 | black | to the ceiling | 200 | 377.00
+Illa | fixed panel | 90 | 5 | white | to the ceiling | 195 | 133.00
+Faro | folding | 90 | 8 | chrome | to the ceiling | 200 | 471.00
+Faro | folding | 120 | 6 | brushed steel | to the ceiling | 200 | 334.00
+Xaloc | fixed panel | 110 | 6 | brushed steel | to the wall | 200 | 436.00
+Roca | fixed panel | 100 | 6 | white | none | 200 | 128.00
+Neu | folding | 90 | 6 | white | to the ceiling | 200 | 303.00
+Jonc | sliding | 90 | 8 | brushed steel | to the ceiling | 195 | 319.00
+Dama | fixed panel | 100 | 6 | chrome | to the wall | 200 | 388.00
+Marina | hinged | 90 | 5 | black | to the wall | 195 | 238.00
+Illa | hinged | 100 | 5 | black | none | 200 | 270.00
+Marina | fixed panel | 100 | 8 | black | to the ceiling | 200 | 317.00
+Horta | folding | 110 | 6 | chrome | to the wall | 200 | 361.00
+Lluna | fixed panel | 110 | 5 | black | to the wall | 195 | 475.00
+Estel | sliding | 110 | 6 | brushed steel | to the wall | 200 | 145.00
+Dama | hinged | 110 | 8 | brushed steel | to the ceiling | 195 | 348.00
+Horta | fixed panel | 100 | 8 | black | to the wall | 195 | 463.00
+Horta | hinged | 90 | 8 | brushed steel | to the ceiling | 200 | 361.00
+Lluna | fixed panel | 110 | 5 | chrome | to the wall | 200 | 177.00
+Brisa | sliding | 90 | 5 | white | to the wall | 195 | 315.00
+Vela | sliding | 90 | 6 | brushed steel | to the ceiling | 195 | 272.00
+Cala | hinged | 100 | 6 | chrome | none | 195 | 492.00
+Alba | hinged | 90 | 5 | brushed steel | to the ceiling | 200 | 271.00
+Marina | hinged | 90 | 6 | black | to the ceiling | 200 | 230.00
+Sorra | folding | 90 | 8 | chrome | to the ceiling | 200 | 416.00
+Neu | folding | 110 | 8 | brushed steel | to the wall | 195 | 313.00
+Roca | sliding | 120 | 8 | chrome | to the wall | 195 | 219.00
+Illa | fixed panel | 100 | 5 | brushed steel | none | 195 | 133.00
+Gavina | hinged | 120 | 6 | black | none | 195 | 441.00
+Cala | sliding | 110 | 6 | black | to the ceiling | 195 | 429.00
+Marina | folding | 100 | 8 | white | to the ceiling | 200 | 394.00
+Jonc | fixed panel | 100 | 8 | brushed steel | to the wall | 200 | 364.00
+Jonc | fixed panel | 100 | 5 | chrome | none | 200 | 369.00
+Marina | hinged | 110 | 8 | black | to the wall | 195 | 227.00
+Sorra | fixed panel | 100 | 8 | black | to the ceiling | 200 | 423.00
+Roca | hinged | 100 | 6 | black | none | 200 | 292.00
+Sorra | folding | 90 | 5 | chrome | to the ceiling | 200 | 207.00
+Jonc | sliding | 100 | 5 | black | to the ceiling | 200 | 425.00
+Pinya | fixed panel | 120 | 5 | brushed steel | none | 195 | 481.00
+Taronja | sliding | 90 | 8 | black | none | 200 | 219.00
+Taronja | fixed panel | 100 | 6 | brushed steel | to the wall | 195 | 515.00
+Cala | sliding | 100 | 5 | black | to the ceiling | 200 | 283.00
+Neu | fixed panel | 110 | 5 | white | to the ceiling | 195 | 353.00
+Roca | fixed panel | 110 | 5 | brushed steel | to the ceiling | 195 | 505.00
+Brisa | folding | 100 | 5 | chrome | to the ceiling | 195 | 264.00
+Onada | fixed panel | 100 | 5 | brushed steel | none | 200 | 367.00
+Gavina | folding | 100 | 8 | brushed steel | to the ceiling | 195 | 533.00
+Jonc | sliding | 100 | 8 | chrome | to the ceiling | 195 | 383.00
+Brisa | sliding | 100 | 5 | brushed steel | to the ceiling | 195 | 240.00
+Horta | fixed panel | 100 | 8 | white | to the wall | 200 | 407.00
+Horta | sliding | 110 | 5 | black | to the wall | 200 | 539.00
+Faro | fixed panel | 120 | 8 | white | to the ceiling | 200 | 513.00
+Horta | fixed panel | 120 | 5 | brushed steel | to the wall | 200 | 222.00
+Sorra | hinged | 90 | 6 | brushed steel | to the wall | 200 | 393.00
+Lluna | folding | 110 | 6 | white | none | 195 | 531.00
+Alba | hinged | 90 | 5 | black | to the wall | 200 | 249.00
+Pinya | folding | 120 | 6 | chrome | to the ceiling | 195 | 481.00
+Cala | hinged | 90 | 8 | black | none | 200 | 532.00
+Onada | folding | 110 | 6 | brushed steel | none | 200 | 482.00
+Illa | folding | 110 | 6 | black | to the wall | 195 | 494.00
+Jonc | fixed panel | 120 | 8 | brushed steel | none | 195 | 240.00
+Roca | fixed panel | 90 | 5 | brushed steel | none | 195 | 425.00
+Gavina | sliding | 120 | 5 | black | to the ceiling | 195 | 139.00
+Lluna | hinged | 90 | 8 | black | to the wall | 195 | 492.00
+Cala | fixed panel | 100 | 8 | brushed steel | to the wall | 195 | 292.00
+Lluna | folding | 120 | 8 | chrome | none | 200 | 129.00
+Brisa | fixed panel | 90 | 8 | brushed steel | to the wall | 195 | 533.00
+Estel | fixed panel | 110 | 6 | chrome | to the wall | 195 | 360.00
+Lluna | sliding | 100 | 6 | white | to the ceiling | 200 | 219.00
+Roca | sliding | 100 | 8 | brushed steel | to the wall | 200 | 365.00
+Faro | fixed panel | 90 | 8 | brushed steel | to the ceiling | 200 | 212.00
+Faro | folding | 110 | 8 | white | to the ceiling | 200 | 119.00
+Brisa | hinged | 90 | 8 | black | to the wall | 195 | 150.00
+Lluna | fixed panel | 100 | 6 | brushed steel | to the ceiling | 200 | 414.00
+Estel | hinged | 120 | 5 | chrome | to the wall | 200 | 325.00
+Gavina | hinged | 90 | 8 | white | none | 195 | 425.00
+Jonc | hinged | 110 | 6 | black | to the wall | 200 | 175.00
+Neu | fixed panel | 120 | 6 | white | to the wall | 200 | 163.00
+Jonc | sliding | 110 | 5 | chrome | to the ceiling | 200 | 481.00
+Pinya | fixed panel | 110 | 8 | white | none | 200 | 402.00
+Estel | hinged | 110 | 6 | brushed steel | to the wall | 195 | 350.00
+Roca | hinged | 90 | 6 | brushed steel | to the ceiling | 200 | 487.00
+Estel | sliding | 90 | 6 | black | to the wall | 200 | 429.00
+Gavina | folding | 110 | 6 | brushed steel | to the ceiling | 195 | 171.00
+Taronja | folding | 110 | 5 | black | to the ceiling | 195 | 327.00
+Pinya | fixed panel | 110 | 6 | white | to the ceiling | 200 | 501.00
+Neu | hinged | 110 | 6 | brushed steel | to the wall | 200 | 493.00
+Gavina | folding | 120 | 8 | brushed steel | none | 200 | 261.00
+Faro | fixed panel | 120 | 6 | black | to the wall | 195 | 136.00
+Alba | sliding | 90 | 8 | black | to the wall | 195 | 369.00
+Gavina | sliding | 100 | 5 | brushed steel | to the ceiling | 195 | 133.00
+Vela | folding | 120 | 8 | chrome | to the wall | 195 | 374.00
+Horta | sliding | 100 | 6 | brushed steel | to the ceiling | 195 | 187.00
+Marina | hinged | 120 | 6 | black | to the ceiling | 200 | 511.00
+Horta | hinged | 110 | 8 | chrome | to the wall | 195 | 346.00
+Neu | hinged | 90 | 8 | chrome | none | 195 | 460.00
+Pinya | folding | 120 | 8 | black | to the wall | 195 | 311.00
+Onada | fixed panel | 100 | 6 | brushed steel | to the ceiling | 200 | 529.00
+Onada | fixed panel | 90 | 5 | brushed steel | to the wall | 195 | 347.00
+Horta | fixed panel | 100 | 5 | white | to the ceiling | 195 | 254.00
+Dama | sliding | 110 | 8 | chrome | to the ceiling | 195 | 272.00
+Cala | sliding | 120 | 6 | brushed steel | to the wall | 200 | 386.00
+Vela | folding | 90 | 8 | white | to the wall | 195 | 205.00
+Xaloc | hinged | 90 | 6 | chrome | none | 200 | 538.00
+Cala | sliding | 100 | 6 | chrome | none | 195 | 142.00
+Horta | hinged | 100 | 5 | black | none | 195 | 245.00
+Horta | sliding | 100 | 6 | white | none | 200 | 227.00
+Vela | sliding | 90 | 5 | brushed steel | to the wall | 200 | 262.00
+Pinya | fixed panel | 120 | 6 | brushed steel | to the ceiling | 195 | 304.00
+Horta | fixed panel | 100 | 6 | white | to the wall | 200 | 226.00
+Sorra | folding | 90 | 8 | white | to the wall | 195 | 148.00
+Gavina | sliding | 90 | 5 | black | to the wall | 200 | 179.00
+</fetched_page>
