@@ -170,6 +170,9 @@ public static class AlwaysAskRules
     /// <summary>Running what this command or an earlier one of the conversation downloaded, or installing it as a package.</summary>
     public const string Download = "download";
 
+    /// <summary>Adding a source the system installs packages from, or trusting the key of one.</summary>
+    public const string Source = "source";
+
     /// <summary>Deleting a system folder, a home or the project's whole folder.</summary>
     public const string Delete = "delete";
 

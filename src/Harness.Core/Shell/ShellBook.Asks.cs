@@ -10,7 +10,7 @@ internal sealed partial class ShellBook
 {
     // Of a command that meets several rules, the one its ask is under: what cannot be undone goes first.
     private static readonly string[] Gravest =
-        [AlwaysAskRules.Disk, AlwaysAskRules.Delete, AlwaysAskRules.Download, AlwaysAskRules.Publish, AlwaysAskRules.Push, AlwaysAskRules.Unclear];
+        [AlwaysAskRules.Disk, AlwaysAskRules.Delete, AlwaysAskRules.Download, AlwaysAskRules.Source, AlwaysAskRules.Publish, AlwaysAskRules.Push, AlwaysAskRules.Unclear];
 
     private readonly DownloadBook _downloads = new();
 

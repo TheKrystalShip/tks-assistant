@@ -50,7 +50,7 @@ public class AlwaysAskTests
         var list = await ListAsync(fx);
 
         list.Always!.Select(a => (a.Rule, a.Folder, a.Asks)).Should().Equal(
-            (AlwaysAskRules.Push, Project, true), (AlwaysAskRules.Download, null, true), (AlwaysAskRules.Delete, null, true),
+            (AlwaysAskRules.Push, Project, true), (AlwaysAskRules.Download, null, true), (AlwaysAskRules.Source, null, true), (AlwaysAskRules.Delete, null, true),
             (AlwaysAskRules.Disk, null, true), (AlwaysAskRules.Publish, null, true), (AlwaysAskRules.Unclear, null, true));
         list.Rules.Any(r => r is { Permission: ShellTool.Name, Action: PermissionActions.Ask }).Should().Be(eachCommandAsks);
     }
@@ -95,7 +95,7 @@ public class AlwaysAskTests
         await using var fx = Fixture("every");
         await fx.RegisterAsync(Profiles.Kgsm());
 
-        foreach (var rule in new[] { AlwaysAskRules.Download, AlwaysAskRules.Delete, AlwaysAskRules.Disk, AlwaysAskRules.Publish, AlwaysAskRules.Unclear })
+        foreach (var rule in new[] { AlwaysAskRules.Download, AlwaysAskRules.Source, AlwaysAskRules.Delete, AlwaysAskRules.Disk, AlwaysAskRules.Publish, AlwaysAskRules.Unclear })
             (await SetAsync(fx, rule, asks: false)).Should().Be(HttpStatusCode.BadRequest, rule);
         (await SetAsync(fx, "nothing", asks: false)).Should().Be(HttpStatusCode.NotFound);
 

@@ -752,7 +752,7 @@ and the call waits, for as long as the turn lasts, until the person answers. The
 | `edits` | what the call would edit, `[{ path, before, after, startLine? }]` as a change carries them; a client draws the diff |
 | `notification` | whether a push notification's buttons may answer it; when it is `false` the notification offers Reject alone |
 | `reasked` | `true` when the ask is put again because what the person was shown changed since they answered it, so a surface says so |
-| `rule` | on a command that always asks, which rule it met: `push`, `download`, `delete`, `disk`, `publish` or `unclear`; `always` is then empty and `summary` is the whole command. A surface says that it always asks, and offers no Always allow |
+| `rule` | on a command that always asks, which rule it met: `push`, `download`, `source`, `delete`, `disk`, `publish` or `unclear`; `always` is then empty and `summary` is the whole command. A surface says that it always asks, and offers no Always allow |
 
 `POST /turns/{turnId}/permissions/{requestId}` takes `{ reply, message? }` and answers `204`. The front adds where the answer came
 from, which a caller does not send (`source`, below):

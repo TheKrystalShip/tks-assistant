@@ -1403,7 +1403,7 @@ recorded with `permission.reply` `here`, and its `tool.success` or `tool.failed`
 
 **Commands that always ask.** On a host with a shell, unless `Harness:Shell:Ask` is `none`, a command that meets one of the harness's own
 rules asks the person every time: no approval, no rule and no conversation setting answers it, and only a deny goes before it. The ask's `request` carries `rule`,
-one of `push`, `download`, `delete`, `disk`, `publish` and `unclear` (a command whose parts are only known when it runs, or that cannot be read to its end; never for what is so in a script it runs), an
+one of `push`, `download`, `source`, `delete`, `disk`, `publish` and `unclear` (a command whose parts are only known when it runs, or that cannot be read to its end; never for what is so in a script it runs), an
 empty `always`, what it would do as its `title` ("Push to origin", "Delete /etc"), and the whole command as its `summary`. One that meets several has the gravest as its `rule` and says each in its
 `title`; `unclear` stands only alone. `always` in the list above holds each as
 `{ rule, title, folder?, asks }`, and is absent where nothing asks. `folder`, on `push` alone, is the project's folder, where the person may switch the rule off:

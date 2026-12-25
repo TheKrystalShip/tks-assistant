@@ -26,6 +26,7 @@ internal static class AlwaysAskBook
     [
         (AlwaysAskRules.Push, "Push to a remote"),
         (AlwaysAskRules.Download, "Run what it downloads"),
+        (AlwaysAskRules.Source, "Add a package source"),
         (AlwaysAskRules.Delete, "Delete a system folder, a home or the project"),
         (AlwaysAskRules.Disk, "Overwrite a disk"),
         (AlwaysAskRules.Publish, "Publish a package"),
