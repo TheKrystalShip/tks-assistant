@@ -39,6 +39,9 @@ internal sealed class Caller
     /// <summary>Whether the person may read other people's conversations with the agent.</summary>
     public required bool MayReview { get; init; }
 
+    /// <summary>Whether the person may delete everything the assistant keeps of them, whether or not they may use it.</summary>
+    public required bool MayDelete { get; init; }
+
     public override string ToString() => $"Caller {{ Subject = {Subject}, Agent = {Agent} }}";
 }
 
@@ -67,13 +70,18 @@ internal sealed class SignIns(AuthClient auth, IOptions<FrontOptions> options, T
     public int Count => _remembered.Count;
 
     /// <summary>The caller a bearer token is, or a <see cref="SignInException"/> saying why nobody.</summary>
-    public async Task<Caller> ResolveAsync(string? siteToken, CancellationToken cancellationToken)
+    public Task<Caller> ResolveAsync(string? siteToken, CancellationToken cancellationToken) => ResolveAsync(siteToken, orDelete: false, cancellationToken);
+
+    /// <summary>The same for a person who may use the assistant or may delete what it keeps of them.</summary>
+    public Task<Caller> ResolveForHoldingsAsync(string? siteToken, CancellationToken cancellationToken) => ResolveAsync(siteToken, orDelete: true, cancellationToken);
+
+    private async Task<Caller> ResolveAsync(string? siteToken, bool orDelete, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(siteToken))
             throw new SignInException(401, "unauthorized", "Sign in to use the assistant.");
 
         var caller = await ResolveTokenAsync(siteToken, cancellationToken);
-        if (!caller.MayUse)
+        if (!caller.MayUse && !(orDelete && caller.Caller.MayDelete))
             throw new SignInException(403, Relay.WireErrors.NotEntitled, "You may not use this assistant.");
         return caller.Caller;
     }
@@ -158,6 +166,7 @@ internal sealed class SignIns(AuthClient auth, IOptions<FrontOptions> options, T
                 MayDraw = assistantActions.Contains(AssistantApplication.Draw),
                 MaySeeModels = assistantActions.Contains(AssistantApplication.Models),
                 MayReview = siteActions.Contains(agent.Value.ReviewAction),
+                MayDelete = siteActions.Contains(agent.Value.DeleteAction),
             },
             siteActions.Contains(agent.Value.UseAction)), until);
     }

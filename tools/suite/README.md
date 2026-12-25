@@ -29,6 +29,16 @@ tools/suite/sample/suite.sh                  # every sample case
 tools/suite/sample/suite.sh --filter search  # the cases whose id or group holds "search"
 ```
 
+Around a run, for any product:
+
+```sh
+tools/suite/alone.sh <command>                          # with the live assistant stopped, and started again after
+tools/suite/rate.sh <suite folder> <times> <text>...    # how often of so many each case whose id or group holds a text passes
+```
+
+The live assistant lends the graphics card while nobody uses it and may stop the model server under a run, so a whole run goes through
+`alone.sh`.
+
 The runner itself:
 
 ```

@@ -74,6 +74,7 @@ namespace TheKrystalShip.Agent.Contracts;
 [JsonSerializable(typeof(CompleteRequest))]
 [JsonSerializable(typeof(CompleteResponse))]
 [JsonSerializable(typeof(ConversationInfo))]
+[JsonSerializable(typeof(PersonHoldings))]
 [JsonSerializable(typeof(ConversationList))]
 [JsonSerializable(typeof(TurnStartedEvent))]
 [JsonSerializable(typeof(TurnEndedEvent))]

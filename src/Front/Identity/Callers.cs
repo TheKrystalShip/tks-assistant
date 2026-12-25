@@ -9,6 +9,12 @@ namespace TheKrystalShip.Assistant.Front.Identity;
 internal interface ICallers
 {
     Task<Caller> SignInAsync(HttpContext http);
+
+    /// <summary>
+    /// The same for what is kept of the caller, which they may see and delete once the assistant is no longer theirs to use. It
+    /// starts no grant.
+    /// </summary>
+    Task<Caller> SignInForHoldingsAsync(HttpContext http);
 }
 
 /// <summary>
@@ -17,13 +23,18 @@ internal interface ICallers
 /// </summary>
 internal sealed class TokenCallers(SignIns signIns, GrantKeeper grants) : ICallers
 {
-    public async Task<Caller> SignInAsync(HttpContext http)
+    public Task<Caller> SignInForHoldingsAsync(HttpContext http) => signIns.ResolveForHoldingsAsync(TokenOf(http), http.RequestAborted);
+
+    private static string? TokenOf(HttpContext http)
     {
         var header = http.Request.Headers.Authorization.ToString();
         const string scheme = "Bearer ";
-        var token = header.StartsWith(scheme, StringComparison.OrdinalIgnoreCase) ? header[scheme.Length..].Trim() : null;
+        return header.StartsWith(scheme, StringComparison.OrdinalIgnoreCase) ? header[scheme.Length..].Trim() : null;
+    }
 
-        var caller = await signIns.ResolveAsync(token, http.RequestAborted);
+    public async Task<Caller> SignInAsync(HttpContext http)
+    {
+        var caller = await signIns.ResolveAsync(TokenOf(http), http.RequestAborted);
         await grants.EnsureAsync(caller.Subject, caller.AssistantToken!, http.RequestAborted);
         return caller;
     }
@@ -38,6 +49,8 @@ internal sealed class TokenCallers(SignIns signIns, GrantKeeper grants) : ICalle
 internal sealed class LocalCallers(IOptions<FrontOptions> options) : ICallers
 {
     private readonly FrontOptions _options = options.Value;
+
+    public Task<Caller> SignInForHoldingsAsync(HttpContext http) => SignInAsync(http);
 
     public Task<Caller> SignInAsync(HttpContext http)
     {
@@ -62,6 +75,7 @@ internal sealed class LocalCallers(IOptions<FrontOptions> options) : ICallers
             MayDraw = true,
             MaySeeModels = true,
             MayReview = true,
+            MayDelete = true,
         });
     }
 }

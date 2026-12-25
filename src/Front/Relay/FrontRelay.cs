@@ -28,6 +28,7 @@ internal sealed class FrontRelay(
     HarnessClient harness,
     IOptions<FrontOptions> options,
     PersonWatcher watcher,
+    Notices notices,
     PresenceBook presence,
     FrontEventHub hub,
     TimeProvider clock,
@@ -49,6 +50,8 @@ internal sealed class FrontRelay(
             routes.MapMethods(route.Pattern, [route.Method], Authed((http, caller) => RelayAsync(http, caller, route)));
 
         Map(routes, "GET", "/agent", AgentAsync);
+        routes.MapMethods("/holdings", ["GET"], AuthedBy(callers.SignInForHoldingsAsync, HoldingsAsync));
+        routes.MapMethods("/holdings", ["DELETE"], AuthedBy(callers.SignInForHoldingsAsync, DeleteHoldingsAsync));
         Map(routes, "POST", "/turn", TurnAsync);
         Map(routes, "GET", "/turns/{turnId}/events", TurnEventsAsync);
         Map(routes, "DELETE", "/turns/{turnId}", CancelTurnAsync);
@@ -70,11 +73,13 @@ internal sealed class FrontRelay(
     /// Signs the caller in and notes that they are to be followed, then runs
     /// <paramref name="handler"/>. A sign-in or a harness that refuses is the answer.
     /// </summary>
-    public RequestDelegate Authed(Func<HttpContext, Caller, Task> handler) => async http =>
+    public RequestDelegate Authed(Func<HttpContext, Caller, Task> handler) => AuthedBy(SignInAsync, handler);
+
+    private RequestDelegate AuthedBy(Func<HttpContext, Task<Caller>> signIn, Func<HttpContext, Caller, Task> handler) => async http =>
     {
         try
         {
-            var caller = await SignInAsync(http);
+            var caller = await signIn(http);
             await handler(http, caller);
         }
         catch (SignInException ex)
@@ -108,6 +113,35 @@ internal sealed class FrontRelay(
         if (list.Agents.FirstOrDefault(a => a.Id == caller.Agent) is not { } agent)
             throw new HarnessException(StatusCodes.Status503ServiceUnavailable, HarnessErrors.AgentUnavailable, $"The harness does not serve {caller.Agent}.");
         await WriteJsonAsync(http.Response, StatusCodes.Status200OK, agent with { Problem = null }, Contracts.AgentInfo);
+    }
+
+    // ---- what is kept of the caller -------------------------------------------------------------
+
+    private Task HoldingsAsync(HttpContext http, Caller caller) =>
+        ForwardAsync(http, () => harness.ForwardAsync(caller.Agent, HttpMethod.Get, HarnessRoutes.Holdings(caller.Subject), null, "application/json", http.RequestAborted, null));
+
+    // All of it, at the harness and here. A delete the page stops waiting for is finished all the same; one that fails may be sent
+    // again, and finds what was left.
+    private async Task DeleteHoldingsAsync(HttpContext http, Caller caller)
+    {
+        if (!caller.MayDelete)
+        {
+            await Refusals.WriteAsync(http.Response, StatusCodes.Status403Forbidden, "What this assistant keeps is not yours to delete here.", HarnessErrors.Forbidden);
+            return;
+        }
+
+        await ForwardAsync(http, async () =>
+        {
+            var reply = await harness.ForwardAsync(caller.Agent, HttpMethod.Delete, HarnessRoutes.Holdings(caller.Subject), null, "application/json", CancellationToken.None, null);
+            if (reply.IsSuccess)
+            {
+                notices.Forget(caller.Agent, caller.Subject);
+                watcher.Forget(caller.Agent, caller.Subject);
+                logger.LogInformation("Everything kept of a person by {Agent} was deleted, as they asked", caller.Agent);
+            }
+
+            return reply;
+        });
     }
 
     // ---- relayed routes -----------------------------------------------------------------------
@@ -189,8 +223,15 @@ internal sealed class FrontRelay(
         var query = http.Request.QueryString.Value;
         await ForwardAsync(
             http,
-            () => harness.ForwardAsync(agent, new HttpMethod(route.Method), path + query, body, contentType, http.RequestAborted,
-                route.Gate == Gate.Models ? caller.Subject : null),
+            async () =>
+            {
+                var reply = await harness.ForwardAsync(agent, new HttpMethod(route.Method), path + query, body, contentType, http.RequestAborted,
+                    route.Gate == Gate.Models ? caller.Subject : null);
+                // What was told of a conversation goes with it.
+                if (reply.IsSuccess && route is { Method: "DELETE", Pattern: "/conversations/{id}" })
+                    notices.Forget(agent, caller.Subject, http.Request.RouteValues["id"]!.ToString());
+                return reply;
+            },
             file: route.Shape == Shape.Download);
 
         // The knowledge, the tool switches and the hooks reach every person's conversations with the agent, so who changed them is in

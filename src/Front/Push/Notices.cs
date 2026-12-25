@@ -164,6 +164,15 @@ internal sealed class Notices(INotifier notifier, IOptions<FrontOptions> options
         }
     }
 
+    /// <summary>Deletes everything told to a person of an agent, or of one conversation with it. Their devices stay registered.</summary>
+    public void Forget(string agent, string subject, string? conversationId = null)
+    {
+        if (Active)
+            notifier.ForgetAbout(subject, conversationId is null
+                ? new Dictionary<string, string> { ["agent"] = agent }
+                : new Dictionary<string, string> { ["agent"] = agent, ["conversationId"] = conversationId });
+    }
+
     // Reject is always offered. Allow once is offered only for an ask a notification's button may allow.
     private static NotificationButton[] ButtonsOf(Notice notice, PermissionRequest request)
     {

@@ -22,6 +22,16 @@ internal static class PersonEndpoints
     {
         const string Tag = "person";
 
+        routes.MapGet("/people/{subject}/holdings", HoldingsAsync)
+            .WithName("readHoldings").WithTags(Tag)
+            .Produces<PersonHoldings>()
+            .Produces<HarnessError>(StatusCodes.Status400BadRequest);
+
+        routes.MapDelete("/people/{subject}/holdings", EraseAsync)
+            .WithName("eraseHoldings").WithTags(Tag)
+            .Produces<PersonHoldings>()
+            .Produces<HarnessError>(StatusCodes.Status400BadRequest);
+
         routes.MapGet("/people/{subject}/profile", ReadAsync)
             .WithName("readPerson").WithTags(Tag)
             .Produces<PersonProfile>()
@@ -39,6 +49,22 @@ internal static class PersonEndpoints
             .Produces(StatusCodes.Status204NoContent)
             .Produces<HarnessError>(StatusCodes.Status400BadRequest)
             .Produces<HarnessError>(StatusCodes.Status404NotFound);
+    }
+
+    private static async Task<IResult> HoldingsAsync(string subject, HttpContext http, [FromServices] LocalHarness harness)
+    {
+        var held = await harness.HoldingsAsync(AgentScope.AgentOf(http), subject, http.RequestAborted);
+        return held.Refusal is { } refusal
+            ? HarnessEndpoints.Refusal(refusal)
+            : Results.Json(held.Value!, AgentContractsJsonContext.Default.PersonHoldings);
+    }
+
+    private static async Task<IResult> EraseAsync(string subject, HttpContext http, [FromServices] LocalHarness harness)
+    {
+        var left = await harness.EraseHoldingsAsync(AgentScope.AgentOf(http), subject, CancellationToken.None);
+        return left.Refusal is { } refusal
+            ? HarnessEndpoints.Refusal(refusal)
+            : Results.Json(left.Value!, AgentContractsJsonContext.Default.PersonHoldings);
     }
 
     private static async Task<IResult> ReadAsync(string subject, HttpContext http, [FromServices] LocalHarness harness)

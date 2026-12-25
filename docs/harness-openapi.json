@@ -2340,6 +2340,84 @@
         }
       }
     },
+    "/people/{subject}/holdings": {
+      "get": {
+        "tags": [
+          "person"
+        ],
+        "operationId": "readHoldings",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonHoldings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "person"
+        ],
+        "operationId": "eraseHoldings",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonHoldings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/people/{subject}/profile": {
       "get": {
         "tags": [
@@ -10344,6 +10422,48 @@
           }
         },
         "description": "One field of what the assistant knows about a person: a fixed, typed fact such as their name, their home or the people close to them. The harness ships the base fields; a plugin\u0027s profile adds its own (IReadOnlyList\u0026lt;PersonField\u0026gt;? PluginProfile.PersonFields). Code knows the types and no field, so a new field is data."
+      },
+      "PersonHoldings": {
+        "type": "object",
+        "properties": {
+          "conversations": {
+            "type": "integer",
+            "description": "The conversations their list shows.",
+            "format": "int32"
+          },
+          "attachments": {
+            "type": "integer",
+            "description": "The files they attached and the pictures drawn for them.",
+            "format": "int32"
+          },
+          "memories": {
+            "type": "integer",
+            "description": "What the agent remembers of them.",
+            "format": "int32"
+          },
+          "memoryFiles": {
+            "type": "integer",
+            "description": "The files kept with it.",
+            "format": "int32"
+          },
+          "monitors": {
+            "type": "integer",
+            "description": "Their monitors that stand.",
+            "format": "int32"
+          },
+          "bytes": {
+            "type": "integer",
+            "description": "What their files take, in bytes.",
+            "format": "int64"
+          },
+          "limitBytes": {
+            "type": "integer",
+            "description": "The most their files may take; absent when there is no limit.",
+            "format": "int64",
+            "nullable": true
+          }
+        },
+        "description": "The answer to \u0060GET\u0060 and \u0060DELETE /people/{subject}/holdings\u0060: what the harness keeps of a person under the agent. After a \u0060DELETE\u0060 it is what is still there, which is nothing when all of it was erased."
       },
       "PersonProfile": {
         "type": "object",

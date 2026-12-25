@@ -18,7 +18,7 @@
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
     <InvariantGlobalization>true</InvariantGlobalization>
 
-    <Version>4.2.1</Version>
+    <Version>4.3.0</Version>
     <Authors>Heisenberg</Authors>
     <NeutralLanguage>en</NeutralLanguage>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
@@ -37,7 +37,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="TheKrystalShip.Notifications" Version="1.1.0" />
+    <PackageReference Include="TheKrystalShip.Notifications" Version="1.5.0" />
     <!-- Microsoft.Data.Sqlite asks for the 2.1 native bundle at a floor that carries GHSA-2m69-gcr7-jv3q;
          naming the patched 2.1 release here lifts the front onto it. -->
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.13" />

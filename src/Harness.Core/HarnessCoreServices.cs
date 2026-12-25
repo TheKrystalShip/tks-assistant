@@ -196,7 +196,10 @@ public static class HarnessCoreServices
             sp.GetRequiredService<ModelJobCatalog>(),
             sp.GetRequiredService<Knowledge.KnowledgeRunner>(),
             sp.GetService<IAgentTools>(),
-            sp.GetRequiredService<Shell.ShellBook>()));
+            sp.GetRequiredService<Shell.ShellBook>(),
+            new Holdings.HoldingsStore(sp.GetRequiredService<HarnessState>(), sp.GetRequiredService<MemoryIndex>()),
+            sp.GetService<Holdings.IHoldingRules>(),
+            sp.GetRequiredService<ImageService>()));
         services.AddSingleton<Voice.VoiceSessions>();
         services.AddSingleton(sp => new Voice.VoiceDesk(
             sp.GetRequiredService<LocalHarness>(), sp.GetRequiredService<TurnManager>(), sp.GetRequiredService<ProfileRegistry>(),

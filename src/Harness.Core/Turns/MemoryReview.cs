@@ -50,7 +50,7 @@ internal sealed class MemoryReview(
     private static readonly MemoryToolNames Names = new(BaseTools.Remember, BaseTools.Forget);
 
     private readonly Lock _gate = new();
-    private readonly HashSet<string> _running = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (CancellationTokenSource Stop, Task Run)> _running = new(StringComparer.Ordinal);
     private readonly List<Task> _tasks = [];
     private readonly CancellationTokenSource _shutdown = new();
 
@@ -69,16 +69,18 @@ internal sealed class MemoryReview(
         var running = $"{turn.Plugin}\n{turn.ConversationKey}";
         lock (_gate)
         {
-            if (!_running.Add(running))
+            if (_running.ContainsKey(running))
                 return Task.CompletedTask;
 
+            var stop = CancellationTokenSource.CreateLinkedTokenSource(_shutdown.Token);
+            var token = stop.Token;
             var task = Task.Run(async () =>
             {
                 try
                 {
-                    await RunAsync(turn, basis, every);
+                    await RunAsync(turn, basis, every, token);
                 }
-                catch (OperationCanceledException) when (_shutdown.IsCancellationRequested)
+                catch (OperationCanceledException) when (token.IsCancellationRequested)
                 {
                 }
                 catch (Exception ex)
@@ -89,11 +91,30 @@ internal sealed class MemoryReview(
                 {
                     lock (_gate)
                         _running.Remove(running);
+                    stop.Dispose();
                 }
             });
+            _running[running] = (stop, task);
             _tasks.Add(task);
             return task;
         }
+    }
+
+    /// <summary>
+    /// Stops the reviews of the plugin's conversations whose key <paramref name="which"/> takes, and completes once they have:
+    /// none of them writes anything after.
+    /// </summary>
+    public Task StopAsync(string plugin, Func<string, bool> which)
+    {
+        List<Task> stopping = [];
+        lock (_gate)
+            foreach (var (key, review) in _running)
+                if (key.Split('\n', 2) is [var its, var conversation] && its == plugin && which(conversation))
+                {
+                    review.Stop.Cancel();
+                    stopping.Add(review.Run);
+                }
+        return Task.WhenAll(stopping);
     }
 
     /// <summary>Completes when no review is running or due to start.</summary>
@@ -114,9 +135,8 @@ internal sealed class MemoryReview(
         }
     }
 
-    private async Task RunAsync(HarnessTurn turn, AgentTurn basis, int every)
+    private async Task RunAsync(HarnessTurn turn, AgentTurn basis, int every, CancellationToken token)
     {
-        var token = _shutdown.Token;
         var plugin = turn.Plugin;
         var key = turn.ConversationKey;
         // A sub-agent writes no memory, so its conversation is never reviewed.
@@ -163,6 +183,7 @@ internal sealed class MemoryReview(
         // A review that ended without an answer is asked again by the next turn that finds it due.
         if (!answered)
             return;
+        token.ThrowIfCancellationRequested();
 
         var record = new MemoryReviewRecord(
             clock.GetUtcNow(),

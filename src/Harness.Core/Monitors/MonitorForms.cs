@@ -18,6 +18,9 @@ internal static class MonitorForms
     private static readonly Regex EveryForm = new(
         @"^every\s+(?<span>.+?)(?:\s+(?:at|from)\s+(?<first>.+))?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    private static readonly Regex TimeThenDay = new(
+        @"^(?<time>\d{1,2}:\d\d)\s+(?:on\s+)?(?<day>\d{4}-\d\d-\d\d|\p{L}+)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
     /// <summary>When a time comes, read from <c>watch</c>, or why it cannot be; null when it is none of the forms.</summary>
     public sealed record ParsedWhen(string Kind, DateTimeOffset At, int? EverySeconds = null, string? Cron = null, string? Error = null)
     {
@@ -99,10 +102,16 @@ internal static class MonitorForms
     private static DateTimeOffset? LocalTime(string text, TimeZoneInfo zone, DateTimeOffset now)
     {
         text = text.Trim();
+        // The time and then the day, '18:00 on 2026-12-05' or '18:00 wednesday': the same two, the day first.
+        if (TimeThenDay.Match(text) is { Success: true } turned)
+            text = $"{turned.Groups["day"].Value} {turned.Groups["time"].Value}";
+        if (text.Split(' ', 2) is [var word, var clock] && SaidDays.Of(word) is { } weekday
+            && TimeOnly.TryParseExact(clock, ["HH:mm", "H:mm"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var hour))
+            return SaidDays.Next(weekday, hour.ToTimeSpan(), zone, now);
         if (DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out var stamped)
             && (text.EndsWith('Z') || text.Contains('+') || text.LastIndexOf('-') > 9))
             return stamped;
-        if (DateTime.TryParseExact(text, ["yyyy-MM-ddTHH:mm", "yyyy-MM-ddTHH:mm:ss", "yyyy-MM-dd HH:mm"],
+        if (DateTime.TryParseExact(text, ["yyyy-MM-ddTHH:mm", "yyyy-MM-ddTHH:mm:ss", "yyyy-MM-dd HH:mm", "yyyy-MM-dd HH:mm:ss"],
                 CultureInfo.InvariantCulture, DateTimeStyles.None, out var local))
             return new DateTimeOffset(local, zone.GetUtcOffset(local));
         if (TimeOnly.TryParseExact(text, ["HH:mm", "H:mm"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var time))

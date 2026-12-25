@@ -1067,3 +1067,31 @@ public sealed record AttachmentLimits
     /// <summary>The largest document an upload takes, in bytes: the size an image may be.</summary>
     public long MaxDocumentBytes { get; set; }
 }
+
+/// <summary>
+/// The answer to <c>GET</c> and <c>DELETE /people/{subject}/holdings</c>: what the harness keeps of a person under the agent.
+/// After a <c>DELETE</c> it is what is still there, which is nothing when all of it was erased.
+/// </summary>
+public sealed record PersonHoldings
+{
+    /// <summary>The conversations their list shows.</summary>
+    public int Conversations { get; set; }
+
+    /// <summary>The files they attached and the pictures drawn for them.</summary>
+    public int Attachments { get; set; }
+
+    /// <summary>What the agent remembers of them.</summary>
+    public int Memories { get; set; }
+
+    /// <summary>The files kept with it.</summary>
+    public int MemoryFiles { get; set; }
+
+    /// <summary>Their monitors that stand.</summary>
+    public int Monitors { get; set; }
+
+    /// <summary>What their files take, in bytes.</summary>
+    public long Bytes { get; set; }
+
+    /// <summary>The most their files may take; absent when there is no limit.</summary>
+    public long? LimitBytes { get; set; }
+}

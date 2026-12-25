@@ -30,6 +30,16 @@ internal sealed class FakeNotifier : INotifier
             Updated.Add((person, key, change));
         return Task.FromResult<Delivery?>(new Delivery(0));
     }
+
+    public Task<Delivery?> SettleAsync(string person, string key, string detail, CancellationToken ct = default) => Task.FromResult<Delivery?>(null);
+
+    public bool MarkRead(string person, string key) => false;
+
+    public bool Forget(string person, string key) => false;
+
+    public int ForgetAbout(string person, IReadOnlyDictionary<string, string> about) => 0;
+
+    public int ForgetPerson(string person) => 0;
 }
 
 internal sealed class FakeOutcomes : ITurnOutcomes

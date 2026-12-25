@@ -81,6 +81,15 @@ public sealed class AgentOptions
     /// <summary>The directory the program starts in. Empty starts it in the harness's own.</summary>
     public string WorkingDirectory { get; set; } = "";
 
+    /// <summary>
+    /// Whether a conversation a person deletes is erased with its files. Off, it leaves their list and stays, for the people the
+    /// product lets review conversations.
+    /// </summary>
+    public bool EraseDeleted { get; set; }
+
+    /// <summary>The most bytes one person's files may take under the agent; absent, there is no limit.</summary>
+    public long? PersonBytes { get; set; }
+
     /// <summary>Whether the agent has a server the harness calls, over HTTP or stdio.</summary>
     internal bool HasServer => Url.Length > 0 || Command.Length > 0;
 

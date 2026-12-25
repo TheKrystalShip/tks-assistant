@@ -276,7 +276,7 @@ internal static class ConversationEndpoints
             return NoSubject();
 
         return HarnessEndpoints.NoContentOr(
-            await harness.HideConversationAsync(AgentScope.AgentOf(http), subject, id, http.RequestAborted));
+            await harness.DeleteConversationAsync(AgentScope.AgentOf(http), subject, id, http.RequestAborted));
     }
 
     private static async Task<IResult> FeedbackAsync(

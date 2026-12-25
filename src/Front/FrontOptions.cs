@@ -170,6 +170,9 @@ public sealed class FrontAgentOptions
     /// <summary>The action that opens review for this agent.</summary>
     internal string ReviewAction => $"{Application}:assistant.review";
 
+    /// <summary>The action of deleting everything the assistant keeps of oneself, which outlives <see cref="UseAction"/>.</summary>
+    internal string DeleteAction => $"{Application}:own.delete";
+
     /// <summary>The address on the site that opens a conversation.</summary>
     internal string ConversationUrl(string conversationId) =>
         Origin.TrimEnd('/') + ConversationPath.Replace("{conversationId}", Uri.EscapeDataString(conversationId), StringComparison.Ordinal);

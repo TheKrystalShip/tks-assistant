@@ -140,6 +140,17 @@ internal sealed class PersonWatcher(
         }
     }
 
+    /// <summary>Stops following a person under an agent, whose things there are gone, until they are seen again.</summary>
+    public void Forget(string agent, string subject)
+    {
+        lock (_gate)
+        {
+            if (_watches.TryGetValue((agent, subject), out var watch))
+                Drop((agent, subject), watch);
+            Persist();
+        }
+    }
+
     /// <summary>Stops following people not seen within the retention window.</summary>
     internal void Expire()
     {

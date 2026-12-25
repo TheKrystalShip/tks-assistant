@@ -1,5 +1,6 @@
 using System.Globalization;
 using TheKrystalShip.Llm.Agent;
+using TheKrystalShip.Harness.Images;
 using TheKrystalShip.Harness.Notices;
 using TheKrystalShip.Harness.Events;
 using TheKrystalShip.Harness.Subagents;
@@ -45,6 +46,9 @@ public sealed class LocalHarness
     /// <summary>The longest note a person may leave with a thumbs-down.</summary>
     public const int MaxFeedbackNote = 2000;
 
+    private readonly Holdings.HoldingsStore? _holdings;
+    private readonly Holdings.IHoldingRules _holdingRules;
+    private readonly ImageService? _drawings;
     private readonly ProfileRegistry _registry;
     private readonly MemoryReading _reading;
     private readonly MemoryProposals _proposals;
@@ -81,9 +85,13 @@ public sealed class LocalHarness
         IApprovalStore approvals, IPersonStore personStore, PersonKnowledge person, IOptions<PersonOptions> personLimits,
         IOptions<HarnessOptions> options, IOptions<LlmBackendOptions> backend, SubagentBook subagents, NoticeBook notices, ILogger<LocalHarness> logger,
         ContextBreakdowns breakdowns, ConversationWarmer conversationWarmer, MemoryReading reading, MemoryProposals proposals,
-        Models.ModelJobCatalog models, Knowledge.KnowledgeRunner knowledgeRunner, IAgentTools? agents = null, Shell.ShellBook? shell = null)
+        Models.ModelJobCatalog models, Knowledge.KnowledgeRunner knowledgeRunner, IAgentTools? agents = null, Shell.ShellBook? shell = null,
+        Holdings.HoldingsStore? holdings = null, Holdings.IHoldingRules? holdingRules = null, ImageService? drawings = null)
     {
         _shell = shell;
+        _holdings = holdings;
+        _holdingRules = holdingRules ?? new Holdings.NoHoldingRules();
+        _drawings = drawings;
         _knowledgeRunner = knowledgeRunner;
         _models = models;
         _proposals = proposals;
@@ -587,14 +595,70 @@ public sealed class LocalHarness
     /// </summary>
     public void RecoverCommands() => _shell?.Recover();
 
+    // The longest what a person had going is waited for before it is erased.
+    private static readonly TimeSpan StopsWithin = TimeSpan.FromSeconds(30);
+
+    /// <summary>What is kept of a person under the agent, or null for a host that keeps no count.</summary>
+    public async Task<Answer<PersonHoldings>> HoldingsAsync(string plugin, string subject, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(subject) || Llm.Models.MemoryOwners.IsKnowledge(subject) || _holdings is not { } holdings)
+            return Answer<PersonHoldings>.Refused(HarnessErrors.BadRequest, "The person's subject is required.");
+        var listed = await _conversations.ListConversationsAsync(plugin, ConversationKeys.ScopeOf(subject), cancellationToken: cancellationToken);
+        return Answer<PersonHoldings>.Of(holdings.Of(plugin, subject, listed.Count) with { LimitBytes = _holdingRules.LimitOf(plugin) });
+    }
+
     /// <summary>
-    /// Hides a person's conversation: a <c>deleted</c> entry that takes it out of their list while every entry
-    /// stays. Hiding what is hidden, or what never existed, is the state asked for.
+    /// Erases everything the harness keeps of a person under the agent: what they have going is stopped first, so nothing is
+    /// written after. Answers what is still there. What they set about themselves stays, which every agent reads.
     /// </summary>
-    public async Task<HarnessError?> HideConversationAsync(string plugin, string subject, string id, CancellationToken cancellationToken)
+    public async Task<Answer<PersonHoldings>> EraseHoldingsAsync(string plugin, string subject, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(subject) || Llm.Models.MemoryOwners.IsKnowledge(subject) || _holdings is not { } holdings)
+            return Answer<PersonHoldings>.Refused(HarnessErrors.BadRequest, "The person's subject is required.");
+
+        var going = (await _conversations.ListConversationsAsync(plugin, ConversationKeys.ScopeOf(subject), includeDeleted: true, cancellationToken: cancellationToken))
+            .Select(c => ConversationKeys.IdOf(subject, c.ConversationId)).ToList();
+        await StopAsync(plugin, subject, _ => true, going);
+        holdings.ErasePerson(plugin, subject);
+        foreach (var id in going)
+            _events.Publish(plugin, subject, new ConversationDeletedEvent { ConversationId = id });
+        _logger.LogInformation("Everything kept of a person under {Plugin} was erased", plugin);
+        return await HoldingsAsync(plugin, subject, cancellationToken);
+    }
+
+    // Stops what runs in the person's conversations. It is not the request's to cut short: half of it stopped is worse than a wait.
+    private async Task StopAsync(string plugin, string subject, Func<string, bool> which, IReadOnlyList<string> ids)
+    {
+        using var within = new CancellationTokenSource(StopsWithin);
+        foreach (var id in ids)
+            _shell?.Erase(plugin, subject, id);
+        _drawings?.CancelAll(plugin, subject, which);
+        await _turns.StopConversationsAsync(plugin, subject, which, within.Token);
+        if (_turns.Monitors is { } monitors)
+            await monitors.EndAsync(plugin, subject, which, within.Token);
+    }
+
+    /// <summary>
+    /// Deletes a person's conversation. For an agent whose host erases what is deleted, it is gone with its files, its
+    /// sub-agents and its monitors (<see cref="Holdings.HoldingsList"/>). For any other a <c>deleted</c> entry takes it out of
+    /// the person's list while every entry stays. Deleting what is deleted, or what never existed, is the state asked for.
+    /// </summary>
+    public async Task<HarnessError?> DeleteConversationAsync(string plugin, string subject, string id, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(subject))
             return Error(HarnessErrors.BadRequest, "The person's subject is required.");
+        if (_holdings is { } holdings && _holdingRules.Erases(plugin))
+        {
+            string[] ids = [id, .. holdings.ChildrenOf(plugin, subject, id)];
+            await StopAsync(plugin, subject, ids.Contains, ids);
+            // A turn that was stopped may have made one more.
+            ids = [id, .. holdings.ChildrenOf(plugin, subject, id)];
+            holdings.EraseConversations(plugin, subject, ids);
+            foreach (var gone in ids)
+                _events.Publish(plugin, subject, new ConversationDeletedEvent { ConversationId = gone });
+            return null;
+        }
+
         await _conversations.SoftDeleteAsync(plugin, ConversationKeys.Of(subject, id), cancellationToken);
         _shell?.StopAll(plugin, subject, id);
         if (_turns.Monitors is { } monitors)
@@ -795,6 +859,12 @@ public sealed class LocalHarness
 
     // ---- attachments --------------------------------------------------------------------------
 
+    // Why the person's files may take no more, or null when these fit.
+    private HarnessError? Full(string plugin, string subject, long more) =>
+        more > 0 && _holdings is { } holdings && _holdingRules.LimitOf(plugin) is { } limit && holdings.Of(plugin, subject, 0).Bytes + more > limit
+            ? Error(HarnessErrors.StorageFull, $"Your files here take {limit / 1_000_000} MB, the most they may. Delete a chat or something remembered with a file first.")
+            : null;
+
     /// <summary>Takes a file a person attaches, for a turn of theirs to name; answers what it was taken as.</summary>
     public async Task<Answer<AttachmentInfo>> UploadAttachmentAsync(
         string plugin, string subject, string? name, byte[] bytes, CancellationToken cancellationToken)
@@ -816,6 +886,8 @@ public sealed class LocalHarness
             MimeType = taken.MimeType,
             Size = taken.Bytes.Length,
         };
+        if (Full(plugin, subject, taken.Bytes.Length) is { } full)
+            return Answer<AttachmentInfo>.Refused(full.Error, full.Message);
         await _attachments.SaveAsync(plugin, ConversationKeys.ScopeOf(subject), attachment, taken.Bytes, cancellationToken);
         return Answer<AttachmentInfo>.Of(ConversationShapes.AttachmentInfoOf(attachment));
     }
@@ -896,6 +968,9 @@ public sealed class LocalHarness
                     stored.Read()));
             }
         }
+
+        if (Full(plugin, subject, (files ?? []).Where(f => current?.Files?.Any(own => own.Id == f.File.Id) != true).Sum(f => (long)f.Bytes.Length)) is { } full)
+            return Answer<MemoryEntry>.Refused(full.Error, full.Message);
 
         // Where it came from: a Remember names its conversation and message, and a correction keeps what the entry had.
         var (origin, source, kept) = (current?.Origin, current?.Source, current?.Kept ?? false);

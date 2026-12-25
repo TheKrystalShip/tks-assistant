@@ -210,9 +210,11 @@ internal sealed partial class ShellBook : IDisposable
     private const long ReadableBytes = 8 * 1024 * 1024;
 
     // A conversation's own folder, so one conversation's file tools never list another's.
-    private string FolderOf(SubagentScope scope) => Path.Combine(
+    private string FolderOf(SubagentScope scope) => FolderOf(scope.Plugin, scope.Subject, scope.ConversationId);
+
+    private string FolderOf(string plugin, string subject, string conversationId) => Path.Combine(
         _folder, Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
-            System.Text.Encoding.UTF8.GetBytes($"{scope.Plugin}\n{scope.Subject}\n{scope.ConversationId}")))[..12]);
+            System.Text.Encoding.UTF8.GetBytes($"{plugin}\n{subject}\n{conversationId}")))[..12]);
 
     // Where the conversation's commands start: where the last one left it, or the host's folder when that is gone.
     private string DirectoryOf(SubagentScope scope, out string? gone)
@@ -243,6 +245,15 @@ internal sealed partial class ShellBook : IDisposable
             running.Quiet = true;
             running.Process.Stop();
         }
+    }
+
+    /// <summary>Stops every command of a conversation that is erased, and removes what they printed.</summary>
+    internal void Erase(string plugin, string subject, string conversationId)
+    {
+        StopAll(plugin, subject, conversationId);
+        var folder = FolderOf(plugin, subject, conversationId);
+        if (Directory.Exists(folder))
+            Directory.Delete(folder, recursive: true);
     }
 
     /// <summary>Ends every command as the harness ends. The background ones' records stay, so their conversations are told when it starts again.</summary>

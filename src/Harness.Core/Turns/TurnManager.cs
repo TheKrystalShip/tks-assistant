@@ -316,7 +316,9 @@ internal sealed class TurnManager : IDisposable
             Source = turn.Source,
         });
         Subagents?.Notify(plugin, turn.ConversationKey);
-        Track(Task.Run(() => RunAsync(turn, lane)));
+        var run = Task.Run(() => RunAsync(turn, lane));
+        _runOf[turn.Id] = run;
+        Track(run);
         return new Admission(turn, true, false);
     }
 
@@ -781,6 +783,38 @@ internal sealed class TurnManager : IDisposable
     /// <summary>The conversations' sub-agents, which a turn's <c>subagent</c> tool acts on; set by the book itself.</summary>
     internal SubagentBook? Subagents { get; set; }
 
+    // Each turn's run while it goes on, by the turn's id: a turn is over for whoever erases it once this is.
+    private readonly ConcurrentDictionary<string, Task> _runOf = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Stops everything of the person's conversations whose id <paramref name="which"/> takes: their queued inputs, their turns
+    /// and their memory reviews. Completes once none of it can write any more, and forgets the logs of the turns that ended.
+    /// </summary>
+    internal async Task StopConversationsAsync(string plugin, string subject, Func<string, bool> which, CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            foreach (var held in _inbox.All(plugin).Where(r => r.Subject == subject && which(r.ConversationId)).Select(r => r.ConversationId).Distinct().ToList())
+                ClearInbox(plugin, subject, held);
+
+            var turns = _byId.Values.Where(t => t.Plugin == plugin && t.Request.Person.Subject == subject && which(t.Request.ConversationId)).ToList();
+            foreach (var turn in turns.Where(t => !t.Finished).OrderByDescending(t => t.StartedAt))
+                Cancel(plugin, turn.Id);
+            var runs = turns.Select(t => _runOf.GetValueOrDefault(t.Id)).OfType<Task>().Where(r => !r.IsCompleted).ToList();
+            if (runs.Count == 0)
+            {
+                foreach (var turn in turns)
+                    Forget(turn);
+                break;
+            }
+
+            await Task.WhenAll(runs).WaitAsync(cancellationToken);
+        }
+
+        if (_review is { } review)
+            await review.StopAsync(plugin, key => ConversationKeys.Split(key) is { } split && split.Subject == subject && which(split.ConversationId)).WaitAsync(cancellationToken);
+    }
+
     /// <summary>Completes when no memory review is running or due to start.</summary>
     public Task ReviewsIdleAsync() => _review?.IdleAsync() ?? Task.CompletedTask;
 
@@ -1051,6 +1085,7 @@ internal sealed class TurnManager : IDisposable
     private void Forget(HarnessTurn turn)
     {
         _byId.TryRemove(new KeyValuePair<string, HarnessTurn>(turn.Id, turn));
+        _runOf.TryRemove(turn.Id, out _);
         _byMessage.TryRemove(new KeyValuePair<string, HarnessTurn>(
             MessageKey(turn.Plugin, turn.Request.Person.Subject, turn.Request.MessageId), turn));
         lock (_audio)

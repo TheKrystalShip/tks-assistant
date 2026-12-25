@@ -375,7 +375,7 @@ internal static class NativeCalls
             case "conversations.hide":
             {
                 var call = Read(json, NativeJsonContext.Default.HideCall);
-                var refusal = await harness.HideConversationAsync(call.Plugin, call.Subject, call.ConversationId, none);
+                var refusal = await harness.DeleteConversationAsync(call.Plugin, call.Subject, call.ConversationId, none);
                 return Reply(new DoneReply(refusal), NativeJsonContext.Default.DoneReply);
             }
             case "turns.rate":

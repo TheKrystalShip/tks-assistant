@@ -65,7 +65,7 @@ internal sealed class ImageService(
     private IReadOnlyList<PresetInfo>? _presets;
     private DateTimeOffset _presetsAt;
 
-    private sealed record Running(string Plugin, string Subject, CancellationTokenSource Cancel);
+    private sealed record Running(string Plugin, string Subject, string ConversationId, CancellationTokenSource Cancel);
 
     /// <summary>Whether the harness is set to draw pictures at all.</summary>
     public bool Enabled => options.Value.Enabled && !string.IsNullOrWhiteSpace(options.Value.SocketPath);
@@ -514,10 +514,20 @@ internal sealed class ImageService(
         }
     }
 
+    /// <summary>Withdraws every job of the person's in the conversations whose id <paramref name="which"/> takes.</summary>
+    internal void CancelAll(string plugin, string subject, Func<string, bool> which)
+    {
+        List<string> theirs;
+        lock (_gate)
+            theirs = [.. _running.Where(r => r.Value.Plugin == plugin && r.Value.Subject == subject && which(r.Value.ConversationId)).Select(r => r.Key)];
+        foreach (var id in theirs)
+            Cancel(plugin, subject, id);
+    }
+
     private void Register(string imageId, ImageContext context, CancellationTokenSource cancel)
     {
         lock (_gate)
-            _running[imageId] = new Running(context.Plugin, context.Subject, cancel);
+            _running[imageId] = new Running(context.Plugin, context.Subject, context.ConversationId, cancel);
     }
 
     private void Leave(string imageId, ImageContext context)

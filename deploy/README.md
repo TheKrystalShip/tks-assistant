@@ -46,6 +46,8 @@ restart.
 | Key | Meaning |
 |---|---|
 | `Harness__Listen` | The address served: the unit gives `unix:/run/tks-assistant/harness.sock`, in a runtime directory only the service's account enters, since the harness takes no key. A loopback `http://` address is the other choice, for a host no other account runs on; any other address stops the harness at start. |
+| `Assistant__Agents__<id>__EraseDeleted` | Whether a conversation a person deletes is erased. Off by default: it leaves their list and stays for review. |
+| `Assistant__Agents__<id>__PersonBytes` | The most bytes one person's files may take under the agent. No limit by default. |
 | `Assistant__Agents__<id>__HeaderSource` | Where a product's agent takes the headers of each call: the front's socket, `unix:/run/tks-assistant-front/headers.sock`. |
 | `Llm__Endpoint` | The model server, `http://127.0.0.1:8081` by default. |
 | `Llm__LlamaCpp__ApiKey` | The key the model server holds for this harness. |

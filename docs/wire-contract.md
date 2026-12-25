@@ -431,7 +431,7 @@ route of this contract is `404 not-found`, whoever asks.
 | `POST /conversations` | `{ conversationId? }` → `ConversationInfo`; `201` when created, `200` when the caller already had it. Without an id one is minted |
 | `GET /conversations/{id}` | → `{ id, think, entries: [..], branchedFrom?, branches: [..], subagent?, subagents: [..] }`, oldest first (§4.2) |
 | `POST /conversations/{id}/branches` | `{ conversationId?, throughRecordId? }` → `ConversationInfo` of the branch; `201` when created, `200` when the id already is that branch cut at the same turn. Without an id one is minted. `400` when `throughRecordId` is not a turn the conversation holds, or the id names another conversation; `404 not-found` for an unknown conversation |
-| `DELETE /conversations/{id}` | → `204`. Hides the conversation from the list; every turn stays recorded, and a later turn in it brings it back |
+| `DELETE /conversations/{id}` | → `204`. Takes the conversation from the list, with what was told of it in the notifications. For an agent whose host erases what is deleted it is gone, with its files, its sub-agents and its monitors; for any other every turn stays recorded, and a later turn in it brings it back |
 | `POST /conversations/{id}/turns/{recordId}/feedback` | `{ rating?: "up"\|"down", note? }` → `204`. No rating withdraws a verdict; a note is kept on `down` only. `404 not-found` when the turn is not in that conversation or one it inherits (§4.1) |
 | `GET /conversations/{id}/context` | → `{ countAvailable, lines: [{ key, tokens, count? }], tokens?, windowTokens, reserveTokens, freeTokens?, running, measured? }`. What is in the conversation's context window now, itemized. `lines` holds every key, in this order: `system-prompt`, `product-instructions`, `base-tools`, `product-tools` (the deferred ones included), `skills` (the catalog and the skills loaded), `memory`, `summary`, `messages`, `replies`, `tool-calls` (every tool round trip but a skill's, calls and results) and `images` (`count` is how many). Every line is counted by the model's own tokenizer over the prompt its chat template renders, template wrapping included, so the lines add up to `tokens`, the size of the request the model reads, which is what the context fitter decides from; the images are the backend's per-image cost. A backend that cannot count (`countAvailable` false) gives `lines` empty and no `tokens` or `freeTokens`. `running` says the figures are those of the request the conversation's running turn is working on, its tool results so far included; otherwise they are the request its next turn would open with, before that turn's own prompt. `reserveTokens` is the window's share kept for the reply, and `freeTokens` is the window less the reserve less `tokens`, never below 0. `measured` is the backend's own count of the latest request (`TurnUsage`), absent when it has counted none. `503 agent-unavailable` when the agent has served no definition yet |
 | `POST /conversations/{id}/compact` | `{}` → `{ compacted, messagesCompacted, summary }`. Summarises the conversation in place to free context, under the agent's current profile. A conversation with too little history is `compacted: false`; a model that fails is `503` and the history is untouched |
@@ -644,6 +644,16 @@ shows and sets them in its settings.
 - **A field the agent does not read is `404`.**
 
 ---
+
+### 5.2 · What is kept: `/holdings`
+
+| Route | Answers |
+|---|---|
+| `GET /holdings` | `{ conversations, attachments, memories, memoryFiles, monitors, bytes, limitBytes? }`: what the assistant keeps of the caller for this agent, and the most their files may take |
+| `DELETE /holdings` | erases all of it, for good, and answers the same of what is still there. What they are answered on its way is stopped first. Their profile, their registered devices and their standing sign-in stay, since they serve every agent. It may be sent again, and finds what the first left |
+
+Both are for whoever holds the application's `assistant.use` or its `own.delete`, and deleting asks for `own.delete`, so a person the assistant
+was taken from can still take away what it kept. An upload or a memory's file past `limitBytes` is refused `409` `storage-full`.
 
 ## 6 · Commands: `GET /commands`, `POST /commands/{name}`
 

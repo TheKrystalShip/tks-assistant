@@ -296,6 +296,8 @@ public sealed partial class MonitorBook
                     + "'every 1d at 08:00' (again, 5 minutes or more apart), or a five-field cron, '0 8 * * 1-5'.");
             if (when.Error is { } error)
                 return AgentCallResult.Failure(error);
+            if (when.Kind == ClockKinds.Once && AnotherDay(scope, when.At, now) is { } another)
+                return AgentCallResult.Failure(another);
             // A time written to come again does, whatever repeat says: every 1d is the plainer of the two.
             var once = when.Kind == ClockKinds.Once || (args.Repeat is null && onceGiven == true);
             record = record with
@@ -651,6 +653,36 @@ public sealed partial class MonitorBook
         await SaveAsync(stopped, cancellationToken);
         Changed?.Invoke();
         return stopped;
+    }
+
+    // The times that were questioned once, by the conversation and what the person said there.
+    private readonly ConcurrentDictionary<string, bool> _questioned = new(StringComparer.Ordinal);
+
+    // Why a time is not on the day the person named, or null when it is, or they named none. It is said once: a day they named may
+    // be about something else, and the same time asked for again is made.
+    private string? AnotherDay(MonitorScope scope, DateTimeOffset at, DateTimeOffset now)
+    {
+        if (scope.WokenBy is not null || SaidDays.In(scope.Asked) is not { Count: > 0 } said)
+            return null;
+        var local = TimeZoneInfo.ConvertTime(at, scope.Zone);
+        var asked = $"{scope.Plugin}\n{scope.Subject}\n{scope.ConversationId}\n{scope.Asked}\n{at:O}";
+        if (said.Contains(local.DayOfWeek) || _questioned.TryRemove(asked, out _))
+            return null;
+        _questioned[asked] = true;
+        var days = said.Select(d => TimeZoneInfo.ConvertTime(SaidDays.Next(d, local.TimeOfDay, scope.Zone, now), scope.Zone)).Order()
+            .Select(d => d.ToString("'at' yyyy-MM-dd HH:mm '('dddd')'", CultureInfo.InvariantCulture));
+        return $"Nothing was made: {local.ToString("yyyy-MM-dd 'is a' dddd", CultureInfo.InvariantCulture)}, and the person said "
+            + $"{string.Join(" and ", said.Order())}, which is {string.Join(" or ", days)}. Call monitor again with that time, or with this one if they meant it.";
+    }
+
+    /// <summary>
+    /// Ends the person's monitors whose conversation <paramref name="which"/> takes, telling nobody. Once it completes nothing writes
+    /// one of them again, so their rows can go.
+    /// </summary>
+    internal async Task EndAsync(string plugin, string subject, Func<string, bool> which, CancellationToken cancellationToken)
+    {
+        foreach (var m in (await _store.ListAsync(plugin, subject, cancellationToken)).Where(m => which(m.ConversationId)))
+            await StopAsync(plugin, subject, m.Id, StoppedByThePerson, cancellationToken);
     }
 
     // ---- what the person and the reminder read ---------------------------------------------

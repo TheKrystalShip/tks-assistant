@@ -3,6 +3,20 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 19.10.0, Harness.Native 14.9.0, Agent.Contracts 14.3.0, Assistant.Front 4.3.0: what a person deletes is gone
+
+- **An agent may erase what is deleted** (`Assistant:Agents:<id>:EraseDeleted`): a conversation goes with its files, pictures, sub-agents, monitors,
+  notices and queued inputs, overwritten in the database and carried out of its log. What was remembered from it stays. A fork keeps the turns it holds
+  until it goes too. Off, a deleted conversation leaves the person's list and stays for review, as before.
+- **`GET` and `DELETE /holdings`**: what the assistant keeps of a person for one agent, and all of it erased, after what is on its way is stopped. For whoever
+  holds the application's `own.delete`, whether or not they may still use the assistant. `HoldingsList` says of every table what becomes of it, and a
+  test fails for one that is not in it.
+- **A limit on a person's files** (`Assistant:Agents:<id>:PersonBytes`), past which an upload is refused `storage-full`.
+- **The notifications about a deleted conversation go with it**, on every site.
+- **A reminder falls on the day the person said.** A time on another day of the week than the one they named, in English, Spanish or Catalan, is
+  questioned once with the right date. A monitor takes `at wednesday 18:00` and `at 18:00 on 2026-12-30` too.
+- `tools/suite/alone.sh` runs a command with the card and the model server to itself, and `rate.sh` says how often a case passes, for any product's suite.
+
 ## TheKrystalShip.Harness 19.9.0, Harness.Native 14.8.0: a stranger's words send nothing out unseen
 
 - **A conversation the person gave a file asks before the web**: every search, and an address that neither they nor anything read wrote. A letter

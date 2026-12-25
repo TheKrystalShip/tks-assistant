@@ -530,7 +530,7 @@ public class ShellTests
                     (await client.PostAsync(HarnessRoutes.Halt, null)).EnsureSuccessStatusCode();
                 break;
             case "delete":
-                await Harness(fx).HideConversationAsync("kgsm", Una, "c1", CancellationToken.None);
+                await Harness(fx).DeleteConversationAsync("kgsm", Una, "c1", CancellationToken.None);
                 break;
             default:
                 fx.Services.GetRequiredService<ShellBook>().Dispose();

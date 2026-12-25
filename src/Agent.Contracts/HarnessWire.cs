@@ -227,7 +227,13 @@ public static class HarnessRoutes
     /// <summary><c>GET</c> lists a person's conversations under the plugin; <c>POST</c> starts one.</summary>
     public static string Conversations(string subject) => $"/people/{Uri.EscapeDataString(subject)}/conversations";
 
-    /// <summary><c>GET</c> reads a conversation's history; <c>DELETE</c> hides the conversation.</summary>
+    /// <summary>
+    /// <c>GET</c>: what the harness keeps of a person under the agent (<see cref="PersonHoldings"/>); <c>DELETE</c> erases all of
+    /// it and answers what is still there. What the person set about themselves stays.
+    /// </summary>
+    public static string Holdings(string subject) => $"/people/{Uri.EscapeDataString(subject)}/holdings";
+
+    /// <summary><c>GET</c> reads a conversation's history; <c>DELETE</c> takes it from the person's list, and erases it for an agent whose host says so.</summary>
     public static string Conversation(string subject, string conversationId) =>
         $"{Conversations(subject)}/{Uri.EscapeDataString(conversationId)}";
 
@@ -397,6 +403,9 @@ public static class HarnessErrors
 
     /// <summary>What was to be written new already stands.</summary>
     public const string Conflict = "conflict";
+
+    /// <summary>The person's files take as much as they may under the agent.</summary>
+    public const string StorageFull = "storage-full";
 
     /// <summary>The conversation's inbox holds as many inputs as it may.</summary>
     public const string QueueFull = "queue-full";

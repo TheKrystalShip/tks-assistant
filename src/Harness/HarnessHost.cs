@@ -186,6 +186,7 @@ internal static class AssistantServices
         services.Configure<AssistantOptions>(configuration.GetSection(AssistantOptions.Section));
         services.AddSingleton<IValidateOptions<AssistantOptions>, AgentsValidation>();
         services.AddOptions<AssistantOptions>().ValidateOnStart();
+        services.AddSingleton<Holdings.IHoldingRules, AgentHoldingRules>();
 
         services.AddSingleton(_ => new HeaderSourceHttp());
         services.AddSingleton<AgentHeaders>();

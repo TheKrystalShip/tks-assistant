@@ -418,7 +418,7 @@ public class McpWorkTests
         var hash = await world.ReadyAsync();
         await ImportAsync(world, hash, "soups");
 
-        await world.Harness.Services.GetRequiredService<LocalHarness>().HideConversationAsync("sample", Una, "c1", CancellationToken.None);
+        await world.Harness.Services.GetRequiredService<LocalHarness>().DeleteConversationAsync("sample", Una, "c1", CancellationToken.None);
 
         (await FollowedAsync(world)).EndedAt.Should().NotBeNull();
     }
