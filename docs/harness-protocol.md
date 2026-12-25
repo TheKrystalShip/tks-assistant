@@ -375,8 +375,8 @@ loads a skill with `skill`.
   is not deferred, or already brought in in the conversation, is not named. When the profile's deferred tools are
   bridged (§4), the element lists each deferred tool the skill names whole instead (its name, its description and its
   parameters as a JSON schema, in a `<tool name="...">` element), then says to call them with `tool_call`. The result
-  replays with the skill (§5), and the tools stay callable for the conversation. A skill that lists none loads its
-  instructions alone.
+  replays with the skill (§5), and the tools stay callable while the conversation holds it. A skill that lists none loads its
+  instructions alone. A skill whose instructions gave way to make room (§4) loads whole again, with its tools named again.
 - **Reference files by name.** `skill(name, file)` takes a file's full path as the skill lists it
   (`references/restore.md`), its path under `references/` (`restore.md`), or just its name wherever the
   skill keeps it, matched without regard to case. A name that matches two files, or none, is an error that
@@ -525,7 +525,9 @@ does. The first call before that, declared or bridged, needs the skill, and the 
   answered with that alone, with no skill loaded, and is not brought in.
 
 The instructions a call loaded are read after the result's own cut and notes, whole whatever the tool's `resultLimit`,
-replay with the call, and are never cleared from the context; the recorded call's `summary` holds the result alone. A
+replay with the call, and leave the context whole or not at all; the recorded call's `summary` holds the result alone. When a
+skill an earlier turn loaded gave way to make room for a reply, its tools are again as before it was loaded, with one difference:
+a reading runs with nothing after it. A
 deferred tool no skill lists runs like any other. The declared tools never change within a conversation: the tools are rendered ahead of the conversation, and a tool added mid-conversation would have the
 backend read the conversation again (llama-server from the tools on, LiteRT-LM from the start).
 

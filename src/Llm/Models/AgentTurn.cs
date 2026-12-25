@@ -202,6 +202,12 @@ public sealed record AgentTurn
     public Action<string, bool>? CallStopped { get; init; }
 
     /// <summary>
+    /// Told of the request's messages each time room was made in them, before they are sent: a host that keeps what the
+    /// conversation holds (the skills loaded in it) goes by what the model still reads. Null tells nobody.
+    /// </summary>
+    public Action<IReadOnlyList<LlmMessage>>? RoomMade { get; init; }
+
+    /// <summary>
     /// When true, enables the model's thinking/reasoning mode for this turn. The model
     /// generates an internal chain-of-thought before producing its final answer.
     /// Defaults to false (no thinking); the host resolves this from the client's request

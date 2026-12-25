@@ -272,9 +272,9 @@ each request whether the request fits and, when it does not, what to drop.
   replaced, oldest first, with Hermes's one-line account of the call, `[tool] k=v k=v (N chars
   result; read it again with read, path "/conversation/results/tc_3")`, until the request fits; `read` of that path
   reads the recorded result from the store. Then the replayed history's images give
-  way, oldest first, each standing as a line that names it. The running turn's images stay, and a
-  skill's body, a result a skill was loaded with, a question and the account of a picture are never cleared. A model that reads no
-  images is sent none.
+  way, oldest first, each standing as a line that names it. The running turn's images stay, and so do a
+  skill's body and a result a skill was loaded with; a question and the account of a picture are never cleared. A model that
+  reads no images is sent none.
 - **Stage 2, a checkpoint.** If clearing is not enough, the replayed history is folded into a
   summary by a request of its own: a short system prompt that forbids continuing the conversation, no
   tools, the previous summary alongside the turns to fold in (so a checkpoint updates the last one),
@@ -283,10 +283,17 @@ each request whether the request fits and, when it does not, what to drop.
   turn in progress is never summarized.
 - **Room for a reply.** A request that still leaves the reply less than `LeastReplyFraction` of the window (5 percent), or that
   the backend refused, cannot be answered, so what the stages keep gives way as far as it must: the history's results inside
-  the protected tail, then those of the running turn's earlier rounds, each as its one-line account, and last the newest
-  results, cut to one length from the longest down with the line to read on from. In a small window the prompt and the tools can
-  take more than the budget by themselves, and this is what makes room there. The running turn's results give way only when
-  the request was counted or refused, never for an estimate.
+  the protected tail, then the history's skills; the results of the running turn's earlier rounds, then their skills; the
+  skill loaded last, unless the newest round answered with it; and last the newest results, cut to one length from the longest
+  down with the line to read on from. A result stands as its one-line account. A skill gives way whole and never in part, and a
+  line in its place names the call that loads it again (`SkillText`); a skill loaded beside a reading gives way before the
+  reading is cut. In a small window the prompt and the tools can
+  take more than the budget by themselves, and this is what makes room there. What the running turn holds gives way only
+  when the request was counted or refused, never for an estimate.
+- **A skill that gave way is not loaded.** The host is told of the messages after each fit (`AgentTurn.RoomMade`), so `skill`
+  answers with the whole text again and not with "already loaded above", whether the text gave way or a summary folded it. A
+  change of a skill an earlier turn loaded is held back again until its steps are read; a reading runs without them, since the
+  room is for what it reads. The loop guard takes the first load after a skill gave way for no repeat.
   The tail behind a summary is then no longer than what is left beside the prompt, the tools and the turn. A cleared result is
   marked (`LlmMessage.Cleared`), so a backend that keeps a conversation open opens it again without it, and a warm-up reads
   the conversation as cleared.

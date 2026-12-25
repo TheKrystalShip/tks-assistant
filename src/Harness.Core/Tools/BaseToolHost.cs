@@ -156,8 +156,18 @@ internal sealed class BaseToolHost : IToolDispatcher
         return ToolOutput.Failure(text) with { Refused = true, TurnedAway = true, Skill = loaded };
     }
 
-    /// <summary>Loads the one skill of <paramref name="skills"/> for a call that needs it; null when there are several, or it is loaded.</summary>
-    public LoadedSkill? LoadFor(IReadOnlyList<string> skills) => skills is [var one] ? _skills.LoadFor(one) : null;
+    /// <summary>
+    /// Loads the one skill of <paramref name="skills"/> for a call that needs it; null when there are several, it is loaded, or
+    /// the call <paramref name="ran"/> without it after it gave way (<see cref="SkillTools.LoadFor"/>).
+    /// </summary>
+    public LoadedSkill? LoadFor(IReadOnlyList<string> skills, bool ran = false) => skills is [var one] ? _skills.LoadFor(one, ran) : null;
+
+    /// <summary>Takes note of what the model still reads after room was made in the request's messages.</summary>
+    public void RoomMade(IReadOnlyList<LlmMessage> messages)
+    {
+        if (_skills.RoomMade(messages) is { Count: > 0 } gone)
+            _deferred.GaveWay(gone, _skills.Holds);
+    }
 
     public async Task<ToolOutput> ExecuteAsync(LlmToolCall call, CancellationToken cancellationToken = default)
     {

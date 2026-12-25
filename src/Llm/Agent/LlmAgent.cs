@@ -255,7 +255,7 @@ public class LlmAgent : ILlmAgent
                 // tool round, so a turn that gathers a lot is fitted as it grows.
                 var fitted = new FitResult();
                 await foreach (var fitEvent in FitAsync(
-                    turn, working, tools, turnStart, overflowed: false, allowSummary: !summaryFailed, fitted, cancellationToken))
+                    turn, working, tools, turnStart, overflowed: false, allowSummary: !summaryFailed, fitted, guard, cancellationToken))
                     yield return fitEvent;
                 var fit = fitted.Fit;
                 turnStart = fit.TurnStart;
@@ -293,7 +293,7 @@ public class LlmAgent : ILlmAgent
                         turn.ConversationId);
                     var refitted = new FitResult();
                     await foreach (var fitEvent in FitAsync(
-                        turn, working, tools, turnStart, overflowed: true, allowSummary: true, refitted, cancellationToken))
+                        turn, working, tools, turnStart, overflowed: true, allowSummary: true, refitted, guard, cancellationToken))
                         yield return fitEvent;
                     var refit = refitted.Fit;
                     turnStart = refit.TurnStart;
@@ -450,7 +450,7 @@ public class LlmAgent : ILlmAgent
                         if (outputs[i].Skill is { } loaded)
                             read += "\n\n" + loaded.Text;
 
-                        working.Add(LlmMessage.Tool(sent[i].Name, read, calls[i].Id) with { HoldsSkill = outputs[i].Skill is not null });
+                        working.Add(LlmMessage.Tool(sent[i].Name, read, calls[i].Id).EndingWith(outputs[i].Skill, outputs[i].IsError));
                         // The model only sees the string Output (above); the structured Data card is NOT
                         // replayed to the model, but IS persisted in the trajectory so a surface can
                         // re-scaffold the §5·a tool.result (summary + card) from history.
@@ -718,7 +718,7 @@ public class LlmAgent : ILlmAgent
             working.Add(LlmMessage.User(_options.MaxStepsNote));
             await foreach (var fitEvent in FitAsync(
                 turn, working, tools, turnStart, overflowed: false,
-                allowSummary: !summaryFailed, new FitResult(), cancellationToken))
+                allowSummary: !summaryFailed, new FitResult(), guard, cancellationToken))
                 yield return fitEvent;
             var closing = new StepState();
             await foreach (var streamEvent in StreamStepAsync(
@@ -902,7 +902,7 @@ public class LlmAgent : ILlmAgent
     /// </summary>
     private async IAsyncEnumerable<AgentEvent> FitAsync(
         AgentTurn turn, List<LlmMessage> working, IReadOnlyList<LlmToolDefinition> tools, int turnStart,
-        bool overflowed, bool allowSummary, FitResult result,
+        bool overflowed, bool allowSummary, FitResult result, ToolLoopGuard guard,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var request = new ContextFitRequest
@@ -919,6 +919,8 @@ public class LlmAgent : ILlmAgent
             Think = turn.Think,
         };
 
+        var skills = SkillCalls(working);
+
         // The summary is a model call a surface would otherwise wait on in silence, so it is announced
         // before it starts.
         var clearing = await _fitter.ClearAsync(request, cancellationToken);
@@ -928,11 +930,26 @@ public class LlmAgent : ILlmAgent
         if (!clearing.NeedsSummary)
         {
             result.Fit = clearing.ToFit(turnStart);
-            yield break;
+        }
+        else
+        {
+            yield return AgentEvent.Compacting(CompactionStage.Summarizing);
+            result.Fit = await _fitter.SummarizeAsync(request, clearing, cancellationToken);
         }
 
-        yield return AgentEvent.Compacting(CompactionStage.Summarizing);
-        result.Fit = await _fitter.SummarizeAsync(request, clearing, cancellationToken);
+        if (!result.Fit.Changed)
+            yield break;
+        var standing = SkillCalls(working).Select(c => c.Id).ToHashSet();
+        foreach (var call in skills.Where(c => !standing.Contains(c.Id)))
+            guard.GaveWay(call);
+        turn.RoomMade?.Invoke(working);
+    }
+
+    // The calls of the skill tool whose text the messages hold.
+    private static List<LlmToolCall> SkillCalls(List<LlmMessage> messages)
+    {
+        var held = messages.Where(m => m.ToolName == ModelContextProjection.SkillTool && SkillText.In(m)).Select(m => m.ToolCallId).ToHashSet();
+        return [.. messages.SelectMany(m => m.ToolCalls ?? []).Where(c => c.Name == ModelContextProjection.SkillTool && held.Contains(c.Id))];
     }
 
     /// <summary>Carries the outcome of <see cref="FitAsync"/>, which streams events and cannot return it.</summary>
@@ -1237,7 +1254,7 @@ public class LlmAgent : ILlmAgent
                 trajectory.Add(result);
                 if (call.Id is { } id)
                     held[id] = new HeldResult(result.Summary, call.Name.Name);
-                working.Add(LlmMessage.Tool(call.Name, result.Read ?? result.Summary, call.Id) with { HoldsSkill = result.Skill is not null });
+                working.Add(LlmMessage.Tool(call.Name, result.Read ?? result.Summary, call.Id).EndingWith(result.Skill, result.IsError));
             }
 
             index++;

@@ -2,6 +2,7 @@ using System.Text.Json;
 
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Llm.Backends;
+using TheKrystalShip.Llm.Context;
 using TheKrystalShip.Llm.Conversation;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
@@ -16,12 +17,14 @@ namespace TheKrystalShip.Agent.Skills;
 /// <para>
 /// <b>The body stays in context.</b> The conversation replays a past <c>skill</c> result verbatim
 /// (<see cref="ModelContextProjection.SkillTool"/>), so a skill loaded earlier is still in front of the
-/// model until a compaction checkpoint folds the turn. Loading it again would spend the same tokens
-/// twice, so a repeat of a result the conversation already holds returns a short stub instead.
+/// model until a compaction checkpoint folds the turn or its text gives way to make room for a reply. Loading it
+/// again would spend the same tokens twice, so a repeat of a result the conversation already holds returns a short
+/// stub instead.
 /// </para>
 /// <para>
 /// "Already holds" is exact: the result about to be returned is compared with the results the turn so
-/// far and the history (<see cref="LoadedIn"/>) contain. A skill whose body changed since it was
+/// far and the history (<see cref="LoadedIn"/>) contain, less those the model no longer reads
+/// (<see cref="RoomMade"/>), which load whole again. A skill whose body changed since it was
 /// loaded renders differently and loads again. Build one instance per turn.
 /// </para>
 /// <para>
@@ -64,6 +67,7 @@ public sealed class SkillTools : IToolDispatcher
 
     private readonly Dictionary<string, ProfileSkill> _skills;
     private readonly HashSet<string> _held;
+    private readonly HashSet<string> _gaveWay = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _lock = new();
     private readonly Func<ProfileSkill, string?>? _attach;
     private readonly Func<ProfileSkill, string?>? _again;
@@ -79,8 +83,8 @@ public sealed class SkillTools : IToolDispatcher
     /// empty answer attaches nothing.
     /// </param>
     /// <param name="again">
-    /// Asked for the text to put after the stub when a skill's instructions are loaded again: the host names the
-    /// skill's tools and how to call them. Null or an empty answer adds nothing.
+    /// Asked for the text to put after the stub when a skill's instructions are loaded again, and after the instructions when
+    /// they had given way: the host names the skill's tools and how to call them. Null or an empty answer adds nothing.
     /// </param>
     public SkillTools(
         IEnumerable<ProfileSkill> skills, IEnumerable<string>? held = null, Func<ProfileSkill, string?>? attach = null,
@@ -141,13 +145,43 @@ public sealed class SkillTools : IToolDispatcher
     }
 
     /// <summary>
+    /// Takes note of what the model still reads after room was made in <paramref name="messages"/>: a skill's text none of them
+    /// holds is loaded whole the next time it is asked for. The names of the skills whose instructions went with it.
+    /// </summary>
+    public IReadOnlyList<string> RoomMade(IReadOnlyList<LlmMessage> messages)
+    {
+        lock (_lock)
+        {
+            // A text over the result's limit stands cut in its message, which then holds its opening.
+            var gone = _held.Where(text => !messages.Any(m => m.Role == LlmRole.Tool
+                && m.Content.Contains(text.Length > Definition.ResultLimit ? text[..(Definition.ResultLimit.Value / 2)] : text, StringComparison.Ordinal))).ToList();
+            _held.ExceptWith(gone);
+            List<string> names = [.. _skills.Values.Select(s => s.Name).Where(name => gone.Exists(text => text.StartsWith(Opening(name), StringComparison.Ordinal)))];
+            _gaveWay.UnionWith(names);
+            return names;
+        }
+    }
+
+    /// <summary>Whether the conversation holds the instructions of <paramref name="name"/>.</summary>
+    public bool Holds(string name)
+    {
+        lock (_lock)
+            return _skills.TryGetValue(name, out var skill) && _held.Contains(Body(skill));
+    }
+
+    /// <summary>
     /// Loads <paramref name="name"/> for a call that needs it, as the model's own <c>skill</c> call would: its instructions
     /// and what the host attaches. Null when the conversation holds them already, or no skill has the name.
+    /// <paramref name="ran"/> says the call was made without them: they then stay away once they gave way, since the room they
+    /// left is for what the call read.
     /// </summary>
-    public LoadedSkill? LoadFor(string name)
+    public LoadedSkill? LoadFor(string name, bool ran = false)
     {
         if (!_skills.TryGetValue(name, out var skill))
             return null;
+        lock (_lock)
+            if (ran && _gaveWay.Contains(skill.Name))
+                return null;
         var loaded = Load(skill.Name, null);
         return loaded.Repeat ? null : new LoadedSkill(skill.Name, loaded.Summary);
     }
@@ -183,15 +217,21 @@ public sealed class SkillTools : IToolDispatcher
         }
 
         bool repeat;
+        var back = false;
         lock (_lock)
+        {
             repeat = !_held.Add(text);
+            if (string.IsNullOrEmpty(file))
+                back = _gaveWay.Remove(skill.Name);
+        }
+
         if (repeat)
         {
             if (!string.IsNullOrEmpty(file))
                 return new ToolOutput(
-                    $"File '{file}' of skill '{skill.Name}' is already loaded above; it is earlier in this conversation.", Repeat: true);
+                    $"File '{file}' of skill '{skill.Name}' {SkillText.AlreadyLoaded}; it is earlier in this conversation.", Repeat: true);
 
-            var stub = $"Skill '{skill.Name}' is already loaded above; its instructions are earlier in this conversation.";
+            var stub = $"Skill '{skill.Name}' {SkillText.AlreadyLoaded}; its instructions are earlier in this conversation.";
             return new ToolOutput(
                 _again?.Invoke(skill) is { Length: > 0 } tools
                     ? $"{stub} Loading it again adds nothing: act on the request with its tools.\n{AttachmentOpen}\n{tools.Trim()}\n</skill_tools>"
@@ -199,7 +239,8 @@ public sealed class SkillTools : IToolDispatcher
                 Repeat: true);
         }
 
-        if (!string.IsNullOrEmpty(file) || _attach?.Invoke(skill) is not { Length: > 0 } attached)
+        // One that gave way comes back whole, its tools named as on a repeat: the first load's names went with it.
+        if (!string.IsNullOrEmpty(file) || (back ? _again : _attach)?.Invoke(skill) is not { Length: > 0 } attached)
             return text;
 
         return $"{text}\n{AttachmentOpen}\n{attached.Trim()}\n</skill_tools>";
@@ -227,9 +268,11 @@ public sealed class SkillTools : IToolDispatcher
         ];
     }
 
+    private static string Opening(string name) => $"<skill_content name=\"{name}\">";
+
     private static string Body(ProfileSkill skill)
     {
-        var text = $"<skill_content name=\"{skill.Name}\">\n{skill.Body.TrimEnd()}\n";
+        var text = $"{Opening(skill.Name)}\n{skill.Body.TrimEnd()}\n";
         if (skill.References.Count > 0)
             text += $"\nReference files: {string.Join(", ", skill.References.Keys.Order(StringComparer.Ordinal))}. "
                     + $"Load one with skill(name=\"{skill.Name}\", file=\"<path>\").\n";

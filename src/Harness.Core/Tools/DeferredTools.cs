@@ -28,8 +28,10 @@ namespace TheKrystalShip.Harness.Tools;
 /// steps the call belongs to before the model as it acts.
 /// </para>
 /// <para>
-/// <b>Brought in once, callable for the rest of the conversation.</b> The set a turn starts with is read from the
+/// <b>Brought in once, callable while the conversation holds what brought it.</b> The set a turn starts with is read from the
 /// calls still in the conversation's replay (<see cref="DescribedIn(IEnumerable{ConversationTurnRecord}, PluginProfile)"/>).
+/// When a skill an earlier turn loaded gives way to make room, its tools are again as before it was loaded
+/// (<see cref="GaveWay"/>), so a change is made with its steps read; those the running turn brought in stay callable to its end.
 /// </para>
 /// <para>
 /// <b>Bridged, the model reads the tools as text.</b> Loading a skill lists each of its deferred tools with its
@@ -44,6 +46,7 @@ internal sealed class DeferredTools
     private readonly HashSet<string> _tools;
     private readonly IReadOnlyList<ProfileSkill> _skills;
     private readonly HashSet<string> _described;
+    private readonly HashSet<string> _thisTurn = new(StringComparer.Ordinal);
     private readonly bool _bridged;
     private readonly Lock _gate = new();
 
@@ -110,7 +113,7 @@ internal sealed class DeferredTools
                 return null;
             lock (_gate)
                 foreach (var tool in listed)
-                    _described.Add(tool.Name);
+                    Describe(tool.Name);
             return Listing(listed);
         }
 
@@ -120,7 +123,7 @@ internal sealed class DeferredTools
             lock (_gate)
             {
                 var tool = _deferred.FirstOrDefault(t => t.Name == name);
-                if (tool is null || !_described.Add(tool.Name))
+                if (tool is null || !Describe(tool.Name))
                     continue;
                 offered.Add(tool.Name);
             }
@@ -143,7 +146,7 @@ internal sealed class DeferredTools
         var deferred = known.Select(name => _deferred.FirstOrDefault(t => t.Name == name)).OfType<ProfileTool>().ToList();
         lock (_gate)
             foreach (var tool in deferred)
-                _described.Add(tool.Name);
+                Describe(tool.Name);
         if (!_bridged || deferred.Count == 0)
             return $"You can call these tools now: {string.Join(", ", known)}.";
 
@@ -169,7 +172,27 @@ internal sealed class DeferredTools
     public void BringIn(string name)
     {
         lock (_gate)
-            _described.Add(name);
+            Describe(name);
+    }
+
+    /// <summary>
+    /// The instructions of <paramref name="skills"/> gave way to make room: their tools are no longer brought in, but for those
+    /// the running turn brought in and those of another skill the conversation still <paramref name="holds"/>.
+    /// </summary>
+    public void GaveWay(IReadOnlyList<string> skills, Func<string, bool> holds)
+    {
+        var standing = _skills.Where(s => holds(s.Name)).SelectMany(s => s.AllowedTools ?? []).ToHashSet(StringComparer.Ordinal);
+        lock (_gate)
+            foreach (var tool in _skills.Where(s => skills.Contains(s.Name, StringComparer.OrdinalIgnoreCase)).SelectMany(s => s.AllowedTools ?? []))
+                if (!standing.Contains(tool) && !_thisTurn.Contains(tool))
+                    _described.Remove(tool);
+    }
+
+    // Brings a tool in, under the gate; false when it already was.
+    private bool Describe(string name)
+    {
+        _thisTurn.Add(name);
+        return _described.Add(name);
     }
 
     /// <summary>
@@ -265,7 +288,7 @@ internal sealed class DeferredTools
 
         lock (_gate)
             foreach (var tool in found)
-                _described.Add(tool.Name);
+                Describe(tool.Name);
 
         var offered = OfferedLead + string.Join(", ", found.Select(t => t.Name)) + ".";
         return string.Join("\n", found.Select(Definition)) + "\n" + offered + (_bridged ? "\n" + ToolBridge.HowToCall : "");

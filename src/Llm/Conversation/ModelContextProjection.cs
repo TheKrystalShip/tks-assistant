@@ -24,8 +24,8 @@ namespace TheKrystalShip.Llm.Conversation;
 /// <para>
 /// <see cref="SkillTool"/>, <see cref="QuestionTool"/>, <see cref="GenerateImageTool"/> and
 /// <see cref="ViewImageTool"/> hold what is not a reading of anything (a skill's instructions, the questions
-/// put to the person, the account of a picture drawn), so the fitter never clears them, and a call of them
-/// recorded without an id replays its result too. A call that put a question to the person for its tool
+/// put to the person, the account of a picture drawn), so the fitter never clears them as results (a skill's
+/// instructions give way whole, after them), and a call of them recorded without an id replays its result too. A call that put a question to the person for its tool
 /// (<see cref="ToolQuestion.Asks"/>) is held the same way, and says so when the person's next message carried
 /// no answers to it.
 /// </para>
@@ -60,7 +60,7 @@ public static class ModelContextProjection
     /// <summary>The bridge a call the model made through it replays as (<see cref="Agent.ToolBridge"/>).</summary>
     private static readonly Tool BridgeTool = new(Agent.ToolBridge.Name);
 
-    /// <summary>Whether a call of <paramref name="tool"/> holds what is not a reading, and is never cleared.</summary>
+    /// <summary>Whether a call of <paramref name="tool"/> holds what is not a reading, and is never cleared as one.</summary>
     public static bool ReplaysResult(Tool tool) =>
         tool == SkillTool || tool == QuestionTool || tool == GenerateImageTool || tool == ViewImageTool;
 
@@ -162,7 +162,7 @@ public static class ModelContextProjection
                     : ReplayedToolResult;
                 if (call.Question is { Asks: true } && unanswered)
                     read += ToolQuestion.Unanswered;
-                messages.Add(LlmMessage.Tool(call.Bridge is null ? call.Name : BridgeTool, read, call.CallId) with { HoldsSkill = call.Skill is not null });
+                messages.Add(LlmMessage.Tool(call.Bridge is null ? call.Name : BridgeTool, read, call.CallId).EndingWith(call.Skill, call.IsError));
             }
 
             answered = end;

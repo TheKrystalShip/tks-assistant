@@ -200,4 +200,120 @@ public sealed class ReplyRoomTests
         Outputs(messages)[..2].Should().OnlyContain(o => Account(o));
         Outputs(messages)[2].Should().Be(Text(window, 0.02, 'c'));
     }
+
+    private static readonly Tool SkillTool = ModelContextProjection.SkillTool;
+
+    private static string SkillBody(int window, string name, double share) => $"<skill_content name=\"{name}\">\n{Text(window, share, name[0])}</skill_content>";
+
+    private static LlmToolCall Load(string name, string id) => new(SkillTool, ToolArguments.Of(("name", name)), id);
+
+    private static IEnumerable<LlmMessage> Loaded(int window, string name, double share, string id) =>
+        [LlmMessage.AssistantToolCalls([Load(name, id)]), LlmMessage.Tool(SkillTool, SkillBody(window, name, share), id)];
+
+    private static string Gone(string name) => $"[Skill '{name}' is no longer loaded; if you need its instructions again, load it with skill, name \"{name}\"]";
+
+    [Theory]
+    [MemberData(nameof(Windows))]
+    public async Task ASkillOfTheHistory_GivesWayWhole_BeforeAnythingOfTheRunningTurn(int window)
+    {
+        var messages = new List<LlmMessage> { LlmMessage.System(Text(window, 0.75, 's')), LlmMessage.User("Turn on the flashlight") };
+        messages.AddRange(Loaded(window, "phone", 0.06, "call_1"));
+        messages.AddRange([LlmMessage.AssistantToolCalls([Load("phone", "call_2")]), LlmMessage.Tool(SkillTool, "Skill 'phone' is already loaded above; its instructions are earlier in this conversation.", "call_2")]);
+        messages.AddRange([LlmMessage.Assistant("It is on."), LlmMessage.User("What is on this month?")]);
+        var turnStart = messages.Count - 1;
+        messages.AddRange(TestTurns.Round("recall", Text(window, 0.05, 'r'), "call_3"));
+        messages.AddRange(Loaded(window, "calendar", 0.1, "call_4"));
+
+        var fit = await FitAsync(window, messages, turnStart);
+
+        fit.EstimatedTokens.Should().BeLessThan((int)(window * 0.95) + 1);
+        fit.Changed.Should().BeTrue();
+        Outputs(messages).Should().Equal(Gone("phone"), Gone("phone"), Text(window, 0.05, 'r'), SkillBody(window, "calendar", 0.1));
+        messages.Where(m => m.Content == Gone("phone")).Should().OnlyContain(m => m.Cleared, "a backend that holds the conversation opens it again");
+    }
+
+    [Theory]
+    [MemberData(nameof(Windows))]
+    public async Task OfTwoSkillsInOneRound_TheFirstGivesWay_AndTheOneLoadedLastStaysWhole(int window)
+    {
+        var messages = new List<LlmMessage>
+        {
+            LlmMessage.System(Text(window, 0.78, 's')), LlmMessage.User("What is on this month?"),
+            LlmMessage.AssistantToolCalls([Load("calendar", "call_1"), Load("phone", "call_2")]),
+            LlmMessage.Tool(SkillTool, SkillBody(window, "calendar", 0.1), "call_1"), LlmMessage.Tool(SkillTool, SkillBody(window, "phone", 0.1), "call_2"),
+        };
+
+        await FitAsync(window, messages, 1);
+
+        Outputs(messages).Should().Equal(Gone("calendar"), SkillBody(window, "phone", 0.1));
+    }
+
+    [Theory]
+    [MemberData(nameof(Windows))]
+    public async Task TheSkillLoadedLast_GivesWayToWhatItWasLoadedFor(int window)
+    {
+        var messages = new List<LlmMessage> { LlmMessage.System(Text(window, 0.8, 's')), LlmMessage.User("What is on this month?") };
+        messages.AddRange(Loaded(window, "calendar", 0.1, "call_1"));
+        messages.AddRange(TestTurns.Round("list_month", Text(window, 0.1, 'm'), "call_2"));
+
+        await FitAsync(window, messages, 1);
+
+        Outputs(messages).Should().Equal(Gone("calendar"), Text(window, 0.1, 'm'));
+    }
+
+    [Theory]
+    [MemberData(nameof(Windows))]
+    public async Task ASkillLoadedWithAReading_GivesWayBeforeTheReadingIsCut_AndOneThatAnswersAHeldBackCallStays(int window)
+    {
+        List<LlmMessage> With(string result, bool failed)
+        {
+            var skill = new LoadedSkill("calendar", SkillBody(window, "calendar", 0.1));
+            return
+            [
+                LlmMessage.System(Text(window, 0.78, 's')), LlmMessage.User("What is on this month?"),
+                LlmMessage.AssistantToolCalls([new LlmToolCall(new Tool("list_month"), ToolArguments.Of(("month", "December")), "call_1")]),
+                LlmMessage.Tool(new Tool("list_month"), result + "\n\n" + skill.Text, "call_1").EndingWith(skill, failed),
+            ];
+        }
+
+        var read = With(Text(window, 0.1, 'm'), failed: false);
+        await FitAsync(window, read, 1);
+        Outputs(read).Single().Should().Be(Text(window, 0.1, 'm') + "\n\n" + Gone("calendar"));
+
+        var held = With(Text(window, 0.1, 'h'), failed: true);
+        var whole = held[^1];
+        await FitAsync(window, held, 1);
+        held[^1].Should().Be(whole);
+    }
+
+    [Theory]
+    [MemberData(nameof(Windows))]
+    public async Task ASkillLoadedAgain_StandsOnce(int window)
+    {
+        var messages = new List<LlmMessage> { LlmMessage.System(Text(window, 0.78, 's')), LlmMessage.User("Move the dentist") };
+        messages.AddRange(Loaded(window, "calendar", 0.1, "call_1"));
+        messages.Add(LlmMessage.Assistant("To when?"));
+        messages.Add(LlmMessage.User("Friday"));
+        var beside = new LoadedSkill("calendar", SkillBody(window, "calendar", 0.1));
+        messages.Add(LlmMessage.AssistantToolCalls([new LlmToolCall(new Tool("move_event"), ToolArguments.Of(("query", "dentist")), "call_2")]));
+        messages.Add(LlmMessage.Tool(new Tool("move_event"), "Nothing was done yet.\n\n" + beside.Text, "call_2").EndingWith(beside, failed: true));
+
+        await FitAsync(window, messages, 5);
+
+        Outputs(messages).Should().Equal("[Skill 'calendar' is loaded again below]", "Nothing was done yet.\n\n" + beside.Text);
+    }
+
+    [Theory]
+    [MemberData(nameof(Windows))]
+    public async Task SkillsThatLeaveRoomToAnswer_Stay(int window)
+    {
+        var messages = new List<LlmMessage> { LlmMessage.System(Text(window, 0.7, 's')), LlmMessage.User("one") };
+        messages.AddRange(Loaded(window, "calendar", 0.1, "call_1"));
+        messages.AddRange(Loaded(window, "phone", 0.1, "call_2"));
+        var before = messages.ToList();
+
+        await FitAsync(window, messages, 1);
+
+        messages.Should().Equal(before);
+    }
 }

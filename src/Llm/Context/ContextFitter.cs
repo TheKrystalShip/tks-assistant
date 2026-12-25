@@ -93,13 +93,14 @@ public sealed record ContextClearing(int Window, int Budget, int Estimate, int C
 /// newest messages are replaced with Hermes's one-line account of the call, oldest first, each naming the
 /// path of its result so <c>read</c> reads it again; then the replayed history's images, oldest first,
 /// each standing as a line that names it (<see cref="AttachmentMessage.Hidden"/>). The running turn's
-/// images stay, and a skill's body, a question and the account of a picture are never cleared.</item>
+/// images stay, and so do a skill's instructions; a question and the account of a picture are never cleared.</item>
 /// <item>Fold the replayed history into a checkpoint summary (<see cref="IConversationCompactor"/>),
 /// keeping a verbatim tail of whole turns, and rebuild the request over it.</item>
 /// </list>
 /// A request that still leaves the reply less than <see cref="ContextOptions.LeastReplyFraction"/> of the window cannot be
-/// answered, and room is made out of what the stages keep: the results of the history inside the protected tail, then those of
-/// the running turn's earlier rounds, and last the newest results are cut to what fits. Each names the way back to the whole.
+/// answered, and room is made out of what the stages keep: the results of the history inside the protected tail, then its
+/// skills; the results of the running turn's earlier rounds, then their skills; the skill loaded last, once the model has acted
+/// on it; and last the newest results are cut to what fits. A skill gives way whole, never in part, and each names the way back.
 /// An image counts as what the backend says one costs (<see cref="ILlmImageInput"/>); a backend that
 /// takes no images has every image in the request hidden, whatever the budget. Whatever the tokens, the
 /// request's pictures come to <see cref="ContextOptions.MaxImageBytes"/> at most, the history's giving way
@@ -290,8 +291,9 @@ public sealed class ContextFitter
 
     /// <summary>
     /// Makes room for the reply in a request that leaves it too little, or that the backend refused: the history's results give
-    /// way first, oldest first and the protected tail's too, then with <paramref name="ofTheTurn"/> the results of the running
-    /// turn's earlier rounds, and last its newest results are cut. It answers the request's size and how many results it changed.
+    /// way first, oldest first and the protected tail's too, then its skills; with <paramref name="ofTheTurn"/> the results of
+    /// the running turn's earlier rounds and then its skills; the skill loaded last after every other; and last the newest
+    /// results are cut. It answers the request's size and how many results it changed.
     /// </summary>
     private async Task<(int Tokens, int Cleared)> MakeRoomAsync(
         ContextFitRequest request, int turnStart, int window, int perImage, bool ofTheTurn, CancellationToken cancellationToken)
@@ -307,17 +309,47 @@ public sealed class ContextFitter
         var own = ofTheTurn && (size.Counted || request.Overflowed);
         var newest = NewestRound(messages, turnStart);
         var target = request.Overflowed ? 0 : most;
+        // A refused request gives up its skills only until it is smaller than the one refused by the reply's least.
+        var enough = request.Overflowed ? Math.Min(most, size.Tokens - (window - most)) : most;
+        var last = messages.FindLastIndex(SkillText.In);
         var changed = 0;
-        foreach (var (from, until) in own ? new[] { (0, turnStart), (turnStart, newest) } : [(0, turnStart)])
+
+        // Clears with one step until it has nothing more to give or the request is small enough, measuring after each round.
+        async Task GiveWayAsync(Func<Func<int, int>, int> clear, Func<bool> done)
         {
-            for (var round = 0; round < MaxClearingRounds && (request.Overflowed || size.Tokens > most); round++)
+            for (var round = 0; round < MaxClearingRounds && !done(); round++)
             {
-                var clearedNow = ClearOutputs(messages, from, until, Tokens(request, size, chars), ref chars, target, Images(messages, perImage));
+                var clearedNow = clear(Tokens(request, size, chars));
                 if (clearedNow == 0)
                     break;
                 changed += clearedNow;
                 size = await MeasureAsync(request, messages, chars, perImage, cancellationToken);
             }
+        }
+
+        Task ResultsAsync(int from, int until) => GiveWayAsync(
+            tokens => ClearOutputs(messages, from, until, tokens, ref chars, target, Images(messages, perImage)),
+            () => !request.Overflowed && size.Tokens <= most);
+
+        // What a call read is a result like any other once the skill loaded with it is gone.
+        async Task SkillsAsync(int from, int until, int spared)
+        {
+            await GiveWayAsync(
+                tokens => UnloadSkills(messages, from, until, spared, tokens, ref chars, enough, Images(messages, perImage)),
+                () => size.Tokens <= enough);
+            if (size.Tokens > enough)
+                await ResultsAsync(from, Math.Min(until, newest));
+        }
+
+        await ResultsAsync(0, turnStart);
+        await SkillsAsync(0, turnStart, last);
+        if (own)
+        {
+            await ResultsAsync(turnStart, newest);
+            await SkillsAsync(turnStart, messages.Count, last);
+            // The model is about to work by a skill the newest round answered with; any other has led to the calls it was for.
+            if (last >= 0 && (last < newest || messages[last] is { Skill: not null, SkillAnswers: false }))
+                await SkillsAsync(last, last + 1, spared: -1);
         }
 
         for (var round = 0; own && round < MaxClearingRounds && size.Tokens > most; round++)
@@ -519,7 +551,7 @@ public sealed class ContextFitter
         for (var i = messages.Count - 1; i >= 0; i--)
         {
             var message = messages[i];
-            if (message.Role != LlmRole.Tool || message.Content.Length < _options.DuplicateMinChars || Kept(message))
+            if (message.Role != LlmRole.Tool || message.Content.Length < _options.DuplicateMinChars || (Kept(message) && !SkillText.In(message)))
                 continue;
 
             if (seen.Add(message.Content))
@@ -565,9 +597,68 @@ public sealed class ContextFitter
         return cleared;
     }
 
+    /// <summary>
+    /// Takes the skills out of the messages from <paramref name="from"/> up to <paramref name="until"/>, the oldest first and each
+    /// whole, until the request is at or under <paramref name="targetTokens"/>; the one at <paramref name="spared"/> stays. A
+    /// line says which skill it was and how to load it again. How many it took out.
+    /// </summary>
+    private static int UnloadSkills(
+        List<LlmMessage> messages, int from, int until, int spared, Func<int, int> tokens, ref int chars, int targetTokens, int imageTokens)
+    {
+        var unloaded = 0;
+        for (var i = from; i < until && tokens(chars) + imageTokens > targetTokens; i++)
+        {
+            if (i == spared || !SkillText.In(messages[i]))
+                continue;
+
+            var (name, file) = SkillOf(messages, i);
+            // A copy loaded again later still stands, and so do the answers that point above from behind it.
+            var again = i + 1;
+            while (again < messages.Count && !(SkillText.In(messages[again]) && Same(SkillOf(messages, again), (name, file))))
+                again++;
+            var line = again < messages.Count ? SkillText.LoadedBelow(name, file) : SkillText.NoLongerLoaded(name, file);
+            Replace(i, messages[i].Skill is { } beside ? messages[i].Content[..^beside.Text.Length] + line : line, ref chars);
+            for (var j = i + 1; j < again; j++)
+                if (messages[j].ToolName == ModelContextProjection.SkillTool && SkillText.IsRepeat(messages[j].Content)
+                    && Same(SkillOf(messages, j), (name, file)))
+                    Replace(j, line, ref chars);
+            unloaded++;
+        }
+
+        return unloaded;
+
+        void Replace(int at, string content, ref int chars)
+        {
+            chars -= messages[at].Content.Length - content.Length;
+            messages[at] = messages[at] with { Content = content, Skill = null, SkillAnswers = false, Cleared = true };
+        }
+
+        static bool Same((string Name, string File) one, (string Name, string File) other) =>
+            string.Equals(one.Name, other.Name, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(one.File, other.File, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>The skill the message at <paramref name="index"/> holds, and which of its files: empty for its instructions.</summary>
+    private static (string Name, string File) SkillOf(List<LlmMessage> messages, int index)
+    {
+        if (messages[index].Skill is { } beside)
+            return (beside.Name, "");
+        var call = CallOf(messages, index);
+        return (call?.GetString("name")?.Trim() ?? "", call?.GetString("file")?.Trim() ?? "");
+    }
+
+    /// <summary>The call the message at <paramref name="index"/> answers; null when it names none.</summary>
+    private static LlmToolCall? CallOf(List<LlmMessage> messages, int index)
+    {
+        for (var i = index - 1; i >= 0 && messages[index].ToolCallId is { } id; i--)
+            if (messages[i].ToolCalls?.FirstOrDefault(c => c.Id == id) is { } call)
+                return call;
+        return null;
+    }
+
     /// <summary>Whether a tool message holds what is not a reading of anything, and stays whole.</summary>
     private static bool Kept(LlmMessage message) =>
-        message.HoldsSkill || message.ToolName is { } named && ModelContextProjection.ReplaysResult(named);
+        message.Skill is not null || message.ToolName is { } named && ModelContextProjection.ReplaysResult(named);
 
     private const string AccountWords = " chars result";
 
@@ -583,14 +674,9 @@ public sealed class ContextFitter
         var message = messages[index];
         var tool = message.ToolName?.Name ?? "tool";
         var arguments = "";
-        for (var i = index - 1; i >= 0 && message.ToolCallId is { } id; i--)
-        {
-            if (messages[i].ToolCalls?.FirstOrDefault(c => c.Id == id) is not { } call)
-                continue;
+        if (CallOf(messages, index) is { } call)
             arguments = string.Concat(ToolArguments.Pairs(call.Arguments).Take(2)
                 .Select(p => $" {p.Key}={Clip(p.Value ?? "", 40)}"));
-            break;
-        }
 
         var failed = message.Content.StartsWith("Failed:", StringComparison.Ordinal)
                      || message.Content.StartsWith("Error:", StringComparison.Ordinal)

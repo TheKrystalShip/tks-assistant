@@ -38,12 +38,18 @@ public record LlmMessage(LlmRole Role, string Content)
     /// </summary>
     public string? ToolCallId { get; init; }
 
-    /// <summary>Whether a tool message ends with a skill's instructions (<see cref="LoadedSkill"/>), so it is never cleared.</summary>
-    public bool HoldsSkill { get; init; }
+    /// <summary>The skill the harness loaded with the call this message answers (tool turns only): its text ends the message.</summary>
+    public LoadedSkill? Skill { get; init; }
+
+    /// <summary>
+    /// Whether <see cref="Skill"/> is what the model goes on from, because the call did nothing: it was held back until the
+    /// skill's steps are read, or it failed.
+    /// </summary>
+    public bool SkillAnswers { get; init; }
 
     /// <summary>
     /// Whether a tool message stands shorter than the call answered, to fit the window: as a one-line account, as a reference to
-    /// a newer copy, or cut. A backend that keeps a conversation open still holds the whole.
+    /// a newer copy, without the skill it held, or cut. A backend that keeps a conversation open still holds the whole.
     /// </summary>
     public bool Cleared { get; init; }
 
@@ -80,4 +86,8 @@ public record LlmMessage(LlmRole Role, string Content)
     /// <summary>A tool-result turn feeding output back to the model.</summary>
     public static LlmMessage Tool(Tool toolName, string content, string? callId = null) =>
         new(LlmRole.Tool, content) { ToolName = toolName, ToolCallId = callId };
+
+    /// <summary>This result as one that ends with <paramref name="skill"/>, loaded with a call that <paramref name="failed"/> or not.</summary>
+    public LlmMessage EndingWith(LoadedSkill? skill, bool failed) =>
+        skill is null ? this : this with { Skill = skill, SkillAnswers = failed };
 }
