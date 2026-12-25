@@ -62,6 +62,9 @@ internal sealed record ChatRequest(IReadOnlyList<ChatMessage> Messages, double T
     public Dictionary<string, bool> ChatTemplateKwargs { get; init; } = new() { ["enable_thinking"] = false };
 
     public Dictionary<string, double>? LogitBias { get; init; }
+
+    /// <summary>What the server draws its numbers from; without one, its own.</summary>
+    public int? Seed { get; init; } = Server.Seed;
 }
 
 internal sealed record ChatMessage(string Role, string? Content)
