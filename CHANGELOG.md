@@ -3,6 +3,11 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 20.0.1: an agent is there as soon as the front is
+
+- **After a start, an agent is available as soon as the front answers**, and no longer half a minute later: a definition nobody answered for is read again after a second, then twice as long
+  each time, up to `Assistant:DefinitionRetry`.
+
 ## TheKrystalShip.Harness 20.0.0, Harness.Native 15.0.0, Llm 38.0.0, Agent 12.5.0, Agent.Contracts 15.0.0, Assistant.Front 4.5.0: one answer when all are in
 
 - **The reports of several sub-agents are told in one answer.** They wait until no sub-agent of the conversation works any more, ten minutes at most, and start one turn together.
