@@ -48,7 +48,7 @@ public sealed class HookRouteTests
             "todo", "unmade-change", "unread-results", "unbacked-follow-up", "deferred-look", "fabricated-figure");
         hooks.Should().OnlyContain(h => h.On && h.Source == HookSources.Assistant && h.Title != "" && h.Description != "" && h.By == null);
 
-        await fx.RegisterAsync(Profiles.Kgsm(Profiles.Tool("get_status")));
+        await fx.RegisterAsync(Profiles.Kgsm(Profiles.Tool("get_status")) with { Memory = false });
         (await ReadAsync(await operators.GetAsync(HarnessRoutes.Hooks))).Should().NotContain(h => h.Name == "unmade-change", "nothing here makes a change");
     }
 

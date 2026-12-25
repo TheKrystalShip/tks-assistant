@@ -3,6 +3,12 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 19.12.1, Harness.Native 14.11.1, Agent 12.4.1: "I've saved it" is held to every agent with a memory
+
+- **A change claimed and not made is caught for an agent with no tool of its own that changes anything**, while it has the person's memory: `remember`, `keep` and
+  `monitor` are the harness's, and the check was left out where only they could have made the change. The personal assistant said a receipt was saved, and
+  nothing was. "I've kept", "stored" and "remembered" are claims too.
+
 ## TheKrystalShip.Harness 19.12.0, Harness.Native 14.11.0, Llm 37.1.0, Agent 12.4.0, Agent.Contracts 14.5.0, Agent.Mcp.Core 1.7.0, Agent.Mcp 3.9.0, Agent.Mcp.Testing 1.4.0: papers kept for years
 
 - **`keep` puts a paper on a page of the person's memory**, for an agent whose skill lists it: the facts, the file that came with the message, and how long a cover

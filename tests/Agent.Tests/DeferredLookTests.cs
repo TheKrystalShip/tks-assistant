@@ -83,6 +83,8 @@ public sealed class DeferredLookTests
         TheKrystalShip.Agent.Profiles.ProfileReplyReview.Checks(withTools).Select(c => c.Name)
             .Should().Contain(ReplyChecks.DeferredLookName);
         TheKrystalShip.Agent.Profiles.ProfileReplyReview.Checks(toolless).Select(c => c.Name)
+            .Should().Equal([ReplyChecks.UnmadeChangeName, ReplyChecks.UnreadResultsName], "a search and the memory's tools are the harness's, offered without the plugin's");
+        TheKrystalShip.Agent.Profiles.ProfileReplyReview.Checks(toolless with { Memory = false }).Select(c => c.Name)
             .Should().Equal([ReplyChecks.UnreadResultsName], "a search is a base tool, offered without the plugin's");
     }
 

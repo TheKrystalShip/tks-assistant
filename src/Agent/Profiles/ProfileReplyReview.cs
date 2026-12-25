@@ -52,8 +52,9 @@ public static class ProfileReplyReview
         var guards = profile.Guards ?? new ProfileGuards();
         var checks = new List<ReplyCheck>();
 
-        // Whether a change was made is asked first: a reply misreporting one has nothing worth reviewing the rest of.
-        if (profile.Tools.Any(t => t.Class is ToolClasses.Write or ToolClasses.Reversible) || profile.Mount is { Writable: true })
+        // Whether a change was made is asked first: a reply misreporting one has nothing worth reviewing the rest of. An agent with the
+        // person's memory has the harness's tools that write it, whatever tools it has of its own.
+        if (profile.Memory != false || profile.Tools.Any(t => t.Class is ToolClasses.Write or ToolClasses.Reversible) || profile.Mount is { Writable: true })
             checks.Add(ReplyChecks.UnmadeChange());
 
         checks.Add(ReplyChecks.UnreadResults());
