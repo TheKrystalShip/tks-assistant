@@ -290,13 +290,17 @@ each request whether the request fits and, when it does not, what to drop.
   reading is cut. In a small window the prompt and the tools can
   take more than the budget by themselves, and this is what makes room there. What the running turn holds gives way only
   when the request was counted or refused, never for an estimate.
+  The tail behind a summary is then no longer than what is left beside the prompt, the tools and the turn. A cleared result is
+  marked (`LlmMessage.Cleared`), so a backend that keeps a conversation open opens it again without it, and a warm-up reads
+  the conversation as cleared.
 - **A skill that gave way is not loaded.** The host is told of the messages after each fit (`AgentTurn.RoomMade`), so `skill`
   answers with the whole text again and not with "already loaded above", whether the text gave way or a summary folded it. A
   change of a skill an earlier turn loaded is held back again until its steps are read; a reading runs without them, since the
   room is for what it reads. The loop guard takes the first load after a skill gave way for no repeat.
-  The tail behind a summary is then no longer than what is left beside the prompt, the tools and the turn. A cleared result is
-  marked (`LlmMessage.Cleared`), so a backend that keeps a conversation open opens it again without it, and a warm-up reads
-  the conversation as cleared.
+- **A skill asked for twice stays by its tools.** A small model loads a skill again before it calls a tool of it, and the
+  second answer lists the tools once more. The first text then gives way before anything else does, to one line, and the
+  second answer stands for the skill, opening with that it is loaded (`SkillText.ToolsAlone`). A further load is answered
+  with the same words, so the loop guard sees the repeat and closes the turn.
 - **The summary** is OpenCode's: its template (Objective, Requirements, Decisions, Work State with
   Completed, Active and Blocked, Next Move, Relevant Records, Important Context) and rules, its update
   prompt when a previous summary is given, with its rewrite of a checkpoint in an earlier format, and

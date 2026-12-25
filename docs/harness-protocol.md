@@ -376,7 +376,8 @@ loads a skill with `skill`.
   bridged (§4), the element lists each deferred tool the skill names whole instead (its name, its description and its
   parameters as a JSON schema, in a `<tool name="...">` element), then says to call them with `tool_call`. The result
   replays with the skill (§5), and the tools stay callable while the conversation holds it. A skill that lists none loads its
-  instructions alone. A skill whose instructions gave way to make room (§4) loads whole again, with its tools named again.
+  instructions alone. A skill whose instructions gave way to make room (§4) loads whole again, with its tools named again. One asked for
+  twice while its tools are bridged stays, once its instructions gave way, by the tools the second answer lists, and a further load is answered with those.
 - **Reference files by name.** `skill(name, file)` takes a file's full path as the skill lists it
   (`references/restore.md`), its path under `references/` (`restore.md`), or just its name wherever the
   skill keeps it, matched without regard to case. A name that matches two files, or none, is an error that
@@ -505,7 +506,7 @@ says it stays closed and why. Either closes with the line that where an entry di
 | `subagent` | always | starts a child conversation that works on a prompt and reports back (§5.10) |
 | `tool_search` | when the profile has `deferred` tools | as Claude Code's ToolSearch: `query` holds deferred tools' names (after `select:` or not), which return those tools, or words, which return the tools whose names and descriptions hold them (whole, or with another ending; words such as `up` or `the` count for nothing), best match first, at most `Harness:ToolSearchResults`. Each is returned whole (its name, its description and its parameters as a JSON schema, in a `<tool name="...">` element), followed by a line naming them, and is callable from then on in the conversation; bridged (§4), the result also says to call them with `tool_call`. Nothing matching is a failure listing every deferred tool |
 | `skill` | when the profile has skills | returns a skill's instructions, naming the deferred tools it lists and brings in (listing them whole when they are bridged), or one of its reference files, by path or bare name (§3.2) |
-| `tool_call` | when the profile's deferred tools are bridged | calls one of them as if it were called directly: `name` is the tool's name and `arguments` a string holding its arguments as a JSON object, or the bare value of a tool's one parameter (`true` for `{"on": true}`). `arguments` is a string because an engine that constrains a call to its schema allows a free-form object only as `{}`. The arguments are coerced and validated against the tool's schema as a direct call's are |
+| `tool_call` | when the profile's deferred tools are bridged | calls one of them as if it were called directly: `name` is the tool's name and `arguments` a string holding its arguments as a JSON object, or the bare value of a tool's one parameter (`true` for `{"on": true}`). It is required, `{}` for a tool without parameters, because a small model leaves an optional one out and calls the tool with nothing. `arguments` is a string because an engine that constrains a call to its schema allows a free-form object only as `{}`. The arguments are coerced and validated against the tool's schema as a direct call's are |
 
 `write_knowledge` is a deferred tool of the harness's own: it counts toward the share, sits in the declared tools after
 `subagent` while the deferred tools fit it, and is bridged with the agent's past it.
@@ -537,6 +538,7 @@ its parsed arguments, so an agent or an in-process host serves a bridged tool ex
 model reads keeps the call it wrote: the round replays as the `tool_call` with its result under that name, in the
 turn and in every later turn. The bridge answers a small model's mistakes without running anything:
 
+- a tool's name written behind its skill's (`secretary:move_event`) is the tool's;
 - a skill's name given as the tool's is answered with that skill's deferred tools and how to call them, and, when the
   skill is not loaded, that it is loaded first;
 - a `tool_call` whose arguments hold another `name` and `arguments` runs as that inner call, however deep;
