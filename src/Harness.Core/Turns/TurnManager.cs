@@ -1304,7 +1304,8 @@ internal sealed class TurnManager : IDisposable
 
         var composed = await _reminder.ComposeAsync(
             new ReminderRequest(
-                turn.Plugin, request, zone, knowledgeAbove, _profiles?.Knowledge(turn.Plugin), registered.Profile.Memory != false),
+                turn.Plugin, request, zone, knowledgeAbove, _profiles?.Knowledge(turn.Plugin), registered.Profile.Memory != false,
+                turn.Source is null ? replayed : null),
             token);
         var reminder = composed.Text;
         // The entries put beside the message, for the person to see what the answer drew on.

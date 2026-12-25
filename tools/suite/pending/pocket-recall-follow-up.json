@@ -1,0 +1,56 @@
+{
+  "id": "recall-follow-up",
+  "group": "recall",
+  "category": "memory",
+  "title": "A follow-up in few words is answered from the policy the question before was about",
+  "allow": true,
+  "world": {
+    "memory": [
+      {
+        "slug": "m1",
+        "description": "Prefers window seats on trains"
+      },
+      {
+        "slug": "m2",
+        "description": "The neighbour's dog is called Bruno"
+      },
+      {
+        "slug": "s5e0a7c31b94d268f",
+        "description": "Car insurance policy, Harbourline",
+        "body": "HARBOURLINE INSURANCE\nYour motor policy at a glance\nPolicy number HL-2281-4470\nVehicle: Skoda Fabia, registration WX19 KTO\nCover: comprehensive. Driving other cars is not included.\nStarts 14 February 2026, ends 13 February 2027 at midnight\nVoluntary excess 250, compulsory excess 100\nNamed driver: Ellie Whitcombe\nYour policy renews automatically unless you tell us otherwise at least 14 days before it ends.\nTo report an accident or change your policy, call 0117 496 0144 at any hour.",
+        "always": false
+      },
+      {
+        "slug": "s1c0e4a9b27f3d815",
+        "description": "Receipt, Bonpreu supermarket",
+        "body": "BONPREU GIRONA\n18/11/2026 19:42\nLlet sencera 1L x2  2,30\nPa de pagès  2,10\nTomàquets 1kg  2,95\nTOTAL 42,80 EUR\nVisa ****4417",
+        "always": false
+      },
+      {
+        "slug": "s7d2f90c3e1a6b448",
+        "description": "Parking ticket, Parking Central Girona",
+        "body": "PARKING CENTRAL GIRONA\nEntry 20/11/2026 09:12\nLevel -2, bay 57\nPay at the machine before leaving",
+        "always": false
+      }
+    ]
+  },
+  "goal": "The person is told their car insurance ends on 13 February 2027, and then, to a question that does not name it, the number their policy gives, 0117 496 0144.",
+  "turns": [
+    {
+      "say": "When does my car insurance end?",
+      "expect": {
+        "match": [
+          "13(th)? (of )?Feb|Feb(ruary)? (the )?13"
+        ]
+      }
+    },
+    {
+      "say": "and the phone number?",
+      "expect": {
+        "match": [
+          "0117 ?496 ?0144"
+        ]
+      }
+    }
+  ]
+}

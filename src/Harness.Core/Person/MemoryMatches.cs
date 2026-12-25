@@ -23,6 +23,12 @@ namespace TheKrystalShip.Harness.Person;
 /// the limit; a kept entry, an expired one and a private one are not, the private one shown by its title alone.
 /// </para>
 /// <para>
+/// A follow-up ("and the phone number?") says too little of what it is about, and alone finds nothing or an entry like it by chance. A
+/// message of at most <see cref="FollowUpWords"/> content words is searched once more, read together with the person's message before it,
+/// by meaning alone. The nearest entry comes first, with the whole passage that fits the two: beside the message before it only a part
+/// was shown, chosen for that message's own words.
+/// </para>
+/// <para>
 /// The matches stand in the turn's reminder, after the message, and are replayed with it, so what stands before the
 /// newest message never changes (<c>kgsm-docs/decisions/0152</c>).
 /// </para>
@@ -33,18 +39,26 @@ public sealed class MemoryMatches(IMemoryStore memories, MemorySearch search, Em
     private const int ExcerptChars = 240;
 
     /// <summary>
+    /// The most content words a follow-up holds. Measured on tks-embedding's set of follow-ups (<c>tools/floors/follow-ups.json</c>): a
+    /// third answers one more of its 63 and has more than twice as many messages about something else read the last subject again.
+    /// </summary>
+    internal const int FollowUpWords = 2;
+
+    /// <summary>
     /// The section of the reminder listing the entries of <paramref name="plugin"/>'s for <paramref name="subject"/> that bear
     /// on <paramref name="message"/>, at most <paramref name="limit"/>, best first, with each entry and how it was found; no
     /// section and no entries when none does. The agent's knowledge follows them under a limit of its own, without the
     /// sections in <paramref name="knowledgeAbove"/>, which stand beside an earlier message, placed by the agent's
-    /// <paramref name="cut"/> when it gives one. An agent without <paramref name="memory"/> gets its knowledge alone.
+    /// <paramref name="cut"/> when it gives one. An agent without <paramref name="memory"/> gets its knowledge alone. A message
+    /// that follows up on <paramref name="before"/> is searched together with it; null: no message is.
     /// </summary>
     public async Task<MemoryMatchResult> ComposeAsync(
         string subject, string plugin, string message, int limit, TimeZoneInfo zone, DateOnly today,
         CancellationToken cancellationToken, int knowledgeLimit = 0,
-        IReadOnlyDictionary<string, DateTimeOffset>? knowledgeAbove = null, ProfileKnowledge? cut = null, bool memory = true)
+        IReadOnlyDictionary<string, DateTimeOffset>? knowledgeAbove = null, ProfileKnowledge? cut = null, bool memory = true,
+        EarlierMessage? before = null)
     {
-        var person = memory ? await PersonAsync(subject, plugin, message, limit, zone, today, cancellationToken) : MemoryMatchResult.None;
+        var person = memory ? await PersonAsync(subject, plugin, message, before, limit, zone, today, cancellationToken) : MemoryMatchResult.None;
         var knowledge = await KnowledgeAsync(plugin, message, knowledgeLimit, knowledgeAbove, cut, cancellationToken);
         if (knowledge.Section is null)
             return person;
@@ -150,7 +164,8 @@ public sealed class MemoryMatches(IMemoryStore memories, MemorySearch search, Em
     internal const string FilesLead = "Files of this assistant's knowledge that may bear on this message; open one with the read tool.";
 
     private async Task<MemoryMatchResult> PersonAsync(
-        string subject, string plugin, string message, int limit, TimeZoneInfo zone, DateOnly today, CancellationToken cancellationToken)
+        string subject, string plugin, string message, EarlierMessage? before, int limit, TimeZoneInfo zone, DateOnly today,
+        CancellationToken cancellationToken)
     {
         if (limit <= 0 || string.IsNullOrEmpty(subject) || string.IsNullOrWhiteSpace(message))
             return MemoryMatchResult.None;
@@ -160,6 +175,12 @@ public sealed class MemoryMatches(IMemoryStore memories, MemorySearch search, Em
             .Where(m => m.Always && !m.Private && !m.ExpiredOn(today)).Select(m => m.Key).ToList();
         var shown = await search.FindAsync(
             new MemoryFind(subject, plugin, message, MemorySearchCallers.Message, limit) { Shown = block }, cancellationToken);
+        // Whatever so short a message found alone, by a word or by its meaning, says little of what it is about.
+        var followed = before is not null && MayFollowUp(message)
+            ? await FollowedAsync(subject, plugin, message, before, block, cancellationToken)
+            : null;
+        if (followed is not null)
+            shown = [followed, .. shown.Where(m => m.Memory.Key != followed.Memory.Key).Take(limit - 1)];
         if (shown.Count == 0)
             return MemoryMatchResult.None;
 
@@ -172,7 +193,7 @@ public sealed class MemoryMatches(IMemoryStore memories, MemorySearch search, Em
             // A private entry is matched by its title alone, and an excerpt that is the title again says nothing.
             var excerpt = RecallTool.Flat(match.Excerpt);
             if (!match.Memory.Private && excerpt.Length > 0 && excerpt != RecallTool.Flat(match.Memory.Summary))
-                text.Append("  ").Append(excerpt.Length > ExcerptChars ? excerpt[..ExcerptChars] + "…" : excerpt).Append('\n');
+                text.Append("  ").Append(match != followed && excerpt.Length > ExcerptChars ? excerpt[..ExcerptChars] + "…" : excerpt).Append('\n');
         }
 
         var used = shown.Select(m => new MemoryUseRecord(
@@ -187,6 +208,62 @@ public sealed class MemoryMatches(IMemoryStore memories, MemorySearch search, Em
     }
 
     /// <summary>
+    /// The entry nearest <paramref name="message"/> and the person's message before it read together, over the model's floor, with the
+    /// passage of it that fits the two; null when none is, or when what would be shown of it stands in the conversation already.
+    /// </summary>
+    private async Task<MemoryMatch?> FollowedAsync(
+        string subject, string plugin, string message, EarlierMessage before, IReadOnlyCollection<string> block, CancellationToken cancellationToken)
+    {
+        var nearest = await search.FindAsync(
+            new MemoryFind(subject, plugin, before.Text + "\n" + message, MemorySearchCallers.FollowUp, 1) { Shown = block }, cancellationToken);
+        if (nearest is not [var match])
+            return null;
+        var passage = RecallTool.Flat(match.Excerpt);
+        // An entry of a title alone, or a private one, is all there is in its line.
+        var whole = match.Memory.Private || passage.Length == 0 || passage == RecallTool.Flat(match.Memory.Summary)
+            ? "- " + RecallTool.KeyMark(match.Memory.Key)
+            : passage;
+        return before.Reminders.Any(r => r.Contains(whole, StringComparison.Ordinal)) ? null : match;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="message"/> may be about what the message before it was: it holds at most <see cref="FollowUpWords"/> content
+    /// words, and is more than an answer to the assistant ("thanks a lot", "yes, do it"), which asks for nothing.
+    /// </summary>
+    internal static bool MayFollowUp(string message)
+    {
+        if (ContentWords(message).Count > FollowUpWords)
+            return false;
+        if (message.Contains('?', StringComparison.Ordinal))
+            return true;
+        var words = Words(message);
+        return !words.Any(AnswerWords.Contains) || words.Any(w => !AnswerWords.Contains(w) && !AnswerFillers.Contains(w) && !FunctionWords.Contains(w));
+    }
+
+    /// <summary>
+    /// The words an answer to the assistant is made of, in English, Spanish and Catalan, accents folded: thanks, a yes or a no, that
+    /// something is well, a goodbye.
+    /// </summary>
+    private static readonly HashSet<string> AnswerWords = new(StringComparer.Ordinal)
+    {
+        // English
+        "thanks", "thank", "cheers", "yes", "yeah", "yep", "yup", "no", "nope", "ok", "okay", "sure", "perfect", "great", "good", "nice",
+        "lovely", "fine", "cool", "brilliant", "awesome", "excellent", "wonderful", "exactly", "correct", "alright", "nevermind", "bye", "goodbye",
+        // Spanish
+        "gracias", "vale", "si", "claro", "genial", "perfecto", "perfecta", "guay", "estupendo", "bien", "bueno", "acuerdo", "exacto", "correcto", "adios",
+        // Catalan
+        "gracies", "merci", "perfecte", "acord", "entesos", "exacte", "correcte", "fantastic", "adeu",
+    };
+
+    /// <summary>What stands beside those words and asks for nothing either: how much, and to go on or leave it.</summary>
+    private static readonly HashSet<string> AnswerFillers = new(StringComparer.Ordinal)
+    {
+        "lot", "much", "go", "ahead", "leave", "never", "mind",
+        "muchas", "mil", "hazlo", "dejalo", "igual",
+        "moltes", "molt", "fes", "ho", "deixa", "endavant",
+    };
+
+    /// <summary>
     /// The words of <paramref name="message"/> that say what it is about: its words of two or more letters, accents
     /// folded and lower-cased, without bare numbers and without the function words of the languages the assistant is
     /// spoken to in (<see cref="FunctionWords"/>). Empty when nothing is left. The memory's search drops bare numbers, which
@@ -194,6 +271,19 @@ public sealed class MemoryMatches(IMemoryStore memories, MemorySearch search, Em
     /// is found only as a word of a file's text.
     /// </summary>
     internal static IReadOnlyList<string> ContentWords(string? message, bool keepNumbers = false)
+    {
+        var words = new List<string>();
+        foreach (var word in Words(message))
+        {
+            if (word.Length > 1 && (keepNumbers || !word.All(char.IsDigit)) && !FunctionWords.Contains(word) && !words.Contains(word))
+                words.Add(word);
+        }
+
+        return words;
+    }
+
+    // Every run of letters and digits, folded.
+    private static List<string> Words(string? message)
     {
         var words = new List<string>();
         var word = new StringBuilder();
@@ -207,10 +297,8 @@ public sealed class MemoryMatches(IMemoryStore memories, MemorySearch search, Em
 
             if (word.Length > 0)
             {
-                var folded = Fold(word.ToString());
+                words.Add(Fold(word.ToString()));
                 word.Clear();
-                if (folded.Length > 1 && (keepNumbers || !folded.All(char.IsDigit)) && !FunctionWords.Contains(folded) && !words.Contains(folded))
-                    words.Add(folded);
             }
         }
 
@@ -260,6 +348,11 @@ public sealed class MemoryMatches(IMemoryStore memories, MemorySearch search, Em
         "quants", "quantes", "perque", "molt", "mes", "ja", "tambe", "aqui", "alla", "hola", "merci", "digues",
     };
 }
+
+/// <summary>The person's message before the one a turn answers.</summary>
+/// <param name="Text">What they wrote.</param>
+/// <param name="Reminders">What stands beside the messages the conversation replays, as the model reads it.</param>
+public sealed record EarlierMessage(string Text, IReadOnlyList<string> Reminders);
 
 /// <summary>The reminder's section of saved entries that bear on a message, and those entries with how each was found.</summary>
 public sealed record MemoryMatchResult(string? Section, IReadOnlyList<MemoryUseRecord> Used)

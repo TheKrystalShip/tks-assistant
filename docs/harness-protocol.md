@@ -599,6 +599,13 @@ by meaning alone over the head of its text. A private entry is listed by its sum
 the request without choosing to call `recall`, which reads an entry whole by the key a match carries and searches by
 meaning too.
 
+A **follow-up** ("and the phone number?") is searched once more. A message of the person's with at most two content words is
+read together with the person's message before it, by meaning alone over the same floor, whatever it finds alone.
+The nearest entry is listed first, within the limit, with the whole passage that fits the two messages (at most 1,800 characters) in
+place of a cut excerpt, unless that passage stands beside an earlier message the conversation still replays. No second search is made for
+an answer to the assistant (thanks, a yes, a no), for a turn no person started, or when a monitor's wake or a sub-agent's report has told the
+person something since their last message. `Harness:MemoryFollowUps` (on by default) switches it.
+
 The agent's knowledge (§10.3) is searched too, in its own section after the saved entries, with a limit and floors of its
 own: `Harness:KnowledgeMatchLimit` (2 by default) passages and as many file lines, over the floor of each kind of match,
 tks-embedding's for the model's build or the deployment's own (`Harness:KnowledgeMatchFloor` for passages,
