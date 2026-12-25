@@ -1,0 +1,97 @@
+<fetched_page url="https://www.hortdelriu.example/llavors/tomaquets" title="Tomatoes">
+Days are counted from planting out.
+
+Name | Kind | For | Days | Height cm | Illnesses | Care | Packet
+Estel Rose 55 | ribbed | bread | 83 | 77 | stands most | much | 3.20
+Neu Rose 40 | for hanging | bread | 55 | 102 | splits | some | 2.80
+Onada Red 12 | cherry | sauce | 57 | 96 | stands most | much | 4.50
+Marina Rose 39 | cherry | salad | 66 | 197 | takes blight | some | 3.50
+Taronja Red 2 | round | bread | 80 | 207 | splits | easy | 3.50
+Marina Rose 40 | cherry | sauce | 87 | 221 | takes blight | much | 3.80
+Marina Rose 29 | round | salad | 73 | 135 | takes blight | much | 3.50
+Brisa Gold 45 | round | bread | 85 | 169 | splits | easy | 3.80
+Roca Gold 13 | round | sauce | 81 | 83 | takes blight | easy | 3.20
+Jonc Gold 28 | cherry | salad | 57 | 81 | stands most | easy | 2.80
+Vela Gold 33 | round | sauce | 55 | 221 | splits | easy | 2.50
+Horta Red 6 | round | salad | 80 | 169 | stands most | some | 2.20
+Marina Red 12 | ribbed | bread | 57 | 74 | takes blight | much | 2.20
+Marina Black 39 | round | bread | 68 | 143 | splits | some | 2.20
+Estel Black 30 | for hanging | drying | 70 | 201 | takes blight | much | 3.80
+Estel Red 40 | for hanging | drying | 79 | 195 | takes blight | some | 2.20
+Cala Gold 28 | pear | sauce | 75 | 184 | splits | easy | 3.80
+Gavina Rose 34 | for hanging | bread | 68 | 126 | splits | some | 4.20
+Roca Gold 49 | pear | salad | 66 | 100 | stands most | much | 3.20
+Neu Black 21 | cherry | salad | 90 | 65 | takes blight | easy | 3.20
+Vela Gold 23 | ribbed | bread | 62 | 177 | stands most | easy | 3.50
+Brisa Black 48 | pear | sauce | 83 | 77 | stands most | some | 4.50
+Brisa Gold 40 | round | drying | 78 | 217 | stands most | some | 4.20
+Lluna Rose 33 | pear | salad | 57 | 175 | stands most | some | 3.50
+Alba Black 48 | pear | bread | 69 | 215 | stands most | easy | 4.80
+Alba Black 36 | for hanging | drying | 59 | 175 | stands most | much | 2.50
+Lluna Red 38 | cherry | salad | 97 | 189 | takes blight | much | 4.20
+Roca Rose 24 | ribbed | bread | 91 | 205 | stands most | some | 3.20
+Gavina Gold 39 | cherry | drying | 70 | 82 | splits | much | 3.80
+Illa Gold 2 | ribbed | salad | 89 | 126 | takes blight | some | 4.20
+Jonc Gold 46 | ribbed | salad | 60 | 198 | splits | much | 2.20
+Xaloc Rose 35 | pear | bread | 72 | 101 | splits | much | 4.20
+Pinya Black 2 | cherry | salad | 81 | 188 | takes blight | easy | 4.50
+Onada Red 55 | round | drying | 82 | 193 | takes blight | easy | 4.20
+Gavina Red 48 | ribbed | salad | 57 | 149 | takes blight | much | 3.20
+Marina Black 20 | for hanging | sauce | 75 | 95 | takes blight | much | 2.20
+Vela Black 45 | round | drying | 89 | 91 | takes blight | easy | 2.80
+Horta Gold 8 | cherry | salad | 97 | 112 | stands most | some | 4.50
+Vela Rose 33 | ribbed | bread | 68 | 165 | takes blight | easy | 2.50
+Lluna Rose 23 | pear | bread | 77 | 176 | takes blight | some | 2.20
+Taronja Black 47 | for hanging | salad | 96 | 145 | splits | much | 2.80
+Cala Gold 11 | round | bread | 57 | 63 | stands most | much | 2.50
+Onada Red 48 | ribbed | salad | 67 | 151 | splits | some | 4.50
+Neu Red 1 | cherry | salad | 95 | 210 | splits | much | 2.50
+Taronja Rose 20 | round | sauce | 59 | 104 | takes blight | some | 4.80
+Roca Red 22 | pear | bread | 84 | 176 | takes blight | easy | 3.80
+Pinya Black 12 | for hanging | sauce | 55 | 102 | splits | some | 4.50
+Horta Gold 17 | pear | sauce | 87 | 201 | takes blight | some | 2.20
+Estel Black 16 | ribbed | drying | 68 | 183 | takes blight | easy | 3.20
+Gavina Rose 49 | round | bread | 90 | 106 | splits | easy | 2.80
+Brisa Rose 32 | round | bread | 76 | 157 | takes blight | much | 3.50
+Illa Red 51 | cherry | bread | 78 | 201 | splits | easy | 2.50
+Faro Gold 54 | for hanging | drying | 55 | 78 | stands most | easy | 3.80
+Cala Red 57 | for hanging | bread | 76 | 151 | takes blight | easy | 2.80
+Onada Rose 39 | round | salad | 96 | 119 | takes blight | much | 3.50
+Faro Rose 45 | round | bread | 85 | 142 | stands most | easy | 4.20
+Vela Rose 58 | for hanging | sauce | 86 | 202 | splits | much | 2.50
+Vela Gold 56 | for hanging | drying | 72 | 127 | takes blight | some | 4.50
+Xaloc Red 59 | for hanging | sauce | 69 | 190 | stands most | some | 4.50
+Pinya Black 8 | cherry | drying | 80 | 125 | stands most | easy | 2.50
+Lluna Rose 51 | pear | sauce | 70 | 178 | stands most | some | 4.80
+Alba Rose 46 | round | salad | 82 | 168 | splits | some | 2.20
+Gavina Gold 1 | ribbed | salad | 92 | 155 | splits | easy | 4.20
+Jonc Gold 51 | for hanging | sauce | 58 | 223 | takes blight | some | 2.80
+Onada Black 24 | cherry | salad | 97 | 167 | takes blight | easy | 4.50
+Brisa Rose 14 | for hanging | salad | 92 | 141 | stands most | some | 3.20
+Jonc Black 51 | for hanging | salad | 58 | 227 | stands most | easy | 4.20
+Taronja Rose 18 | ribbed | bread | 78 | 128 | stands most | easy | 4.20
+Cala Black 35 | ribbed | salad | 76 | 193 | splits | some | 2.50
+Roca Red 25 | for hanging | salad | 69 | 135 | takes blight | some | 2.20
+Alba Rose 46 | pear | bread | 95 | 214 | stands most | some | 3.50
+Jonc Rose 27 | cherry | sauce | 91 | 140 | splits | some | 2.20
+Taronja Gold 51 | round | bread | 82 | 122 | stands most | some | 4.80
+Horta Black 2 | ribbed | drying | 83 | 194 | takes blight | easy | 2.80
+Xaloc Gold 49 | cherry | drying | 97 | 225 | takes blight | much | 2.50
+Illa Rose 53 | ribbed | salad | 55 | 209 | splits | much | 2.50
+Xaloc Red 58 | pear | salad | 62 | 186 | splits | some | 2.50
+Alba Red 51 | ribbed | bread | 55 | 68 | splits | much | 3.50
+Lluna Gold 10 | ribbed | drying | 87 | 148 | splits | easy | 2.20
+Neu Red 18 | round | bread | 60 | 229 | splits | much | 3.20
+Dama Rose 34 | for hanging | sauce | 87 | 226 | splits | much | 3.80
+Estel Black 1 | round | bread | 92 | 140 | takes blight | easy | 2.50
+Dama Black 15 | cherry | bread | 70 | 208 | takes blight | some | 2.20
+Gavina Gold 12 | cherry | drying | 84 | 109 | takes blight | much | 3.20
+Horta Red 31 | cherry | drying | 76 | 115 | takes blight | easy | 3.20
+Vela Rose 3 | pear | drying | 89 | 205 | splits | much | 3.80
+Onada Red 10 | cherry | bread | 57 | 219 | takes blight | easy | 2.80
+Faro Black 8 | pear | drying | 78 | 155 | takes blight | much | 4.50
+Pinya Black 43 | for hanging | bread | 90 | 130 | splits | some | 2.20
+Taronja Gold 10 | for hanging | bread | 97 | 180 | stands most | easy | 2.80
+Xaloc Gold 33 | for hanging | bread | 90 | 100 | splits | much | 3.80
+Jonc Red 20 | cherry | salad | 74 | 92 | stands most | much | 4.80
+</fetched_page>

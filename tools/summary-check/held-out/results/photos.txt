@@ -1,0 +1,115 @@
+<fetched_page url="https://www.conservacio.example/fotografies" title="Keeping photographs">
+Dry, dark, cool, and upright.
+
+Kind | Years | Harm | Sleeve | Humidity % | Lies
+Postcard Horta | 1902 | mirrors | card | 37 | upright
+Colour print Xaloc | 1955 | mirrors | paper | 33 | upright
+Albumen Taronja | 1924 | yellows | polyester | 30 | flat
+Glass plate Horta | 1886 | mirrors | card | 45 | flat
+Colour print Onada | 1897 | mirrors | paper | 33 | flat
+Silver Lluna | 1932 | sticks | card | 42 | upright
+Cabinet card Alba | 1979 | mirrors | polyester | 35 | upright
+Slide Faro | 1869 | sticks | card | 33 | flat
+Slide Pinya | 1869 | yellows | paper | 36 | flat
+Slide Roca | 1970 | fades | paper | 42 | flat
+Slide Jonc | 1970 | sticks | polyester | 29 | upright
+Cabinet card Faro | 1946 | cracks | polyester | 47 | upright
+Slide Jonc | 1957 | yellows | paper | 36 | upright
+Postcard Cala | 1931 | yellows | polyester | 34 | flat
+Silver Faro | 1958 | yellows | card | 48 | flat
+Postcard Vela | 1974 | cracks | card | 36 | flat
+Glass plate Lluna | 1971 | sticks | card | 28 | upright
+Albumen Gavina | 1866 | yellows | polyester | 37 | upright
+Colour print Brisa | 1914 | sticks | card | 43 | upright
+Glass plate Faro | 1967 | fades | polyester | 46 | upright
+Slide Cala | 1961 | fades | card | 45 | flat
+Postcard Faro | 1967 | fades | paper | 36 | upright
+Colour print Alba | 1923 | sticks | paper | 37 | upright
+Glass plate Faro | 1942 | mirrors | paper | 36 | flat
+Cabinet card Jonc | 1867 | sticks | paper | 37 | flat
+Slide Lluna | 1860 | cracks | card | 44 | flat
+Glass plate Gavina | 1913 | yellows | polyester | 28 | flat
+Postcard Neu | 1931 | mirrors | polyester | 29 | upright
+Postcard Illa | 1879 | mirrors | polyester | 35 | upright
+Postcard Jonc | 1973 | sticks | polyester | 33 | flat
+Albumen Pinya | 1965 | fades | polyester | 38 | upright
+Slide Neu | 1903 | yellows | paper | 35 | flat
+Colour print Alba | 1959 | mirrors | polyester | 30 | upright
+Colour print Dama | 1970 | sticks | card | 34 | flat
+Silver Cala | 1944 | yellows | paper | 34 | upright
+Postcard Pinya | 1956 | sticks | polyester | 30 | upright
+Slide Brisa | 1925 | mirrors | card | 29 | upright
+Slide Lluna | 1862 | yellows | paper | 48 | flat
+Colour print Illa | 1906 | yellows | paper | 44 | upright
+Albumen Alba | 1977 | sticks | card | 34 | flat
+Glass plate Alba | 1879 | yellows | card | 32 | flat
+Slide Faro | 1923 | cracks | card | 38 | flat
+Cabinet card Vela | 1914 | sticks | paper | 38 | upright
+Cabinet card Gavina | 1919 | cracks | paper | 31 | upright
+Silver Alba | 1934 | sticks | polyester | 28 | upright
+Cabinet card Horta | 1977 | sticks | polyester | 32 | flat
+Albumen Alba | 1860 | fades | paper | 49 | upright
+Postcard Neu | 1867 | sticks | card | 34 | flat
+Albumen Faro | 1924 | cracks | polyester | 29 | upright
+Postcard Xaloc | 1936 | cracks | card | 30 | flat
+Cabinet card Cala | 1960 | yellows | paper | 41 | upright
+Silver Neu | 1972 | mirrors | paper | 30 | flat
+Slide Pinya | 1944 | yellows | polyester | 44 | flat
+Colour print Estel | 1955 | yellows | paper | 43 | flat
+Colour print Dama | 1903 | yellows | card | 46 | upright
+Postcard Estel | 1874 | cracks | card | 31 | upright
+Silver Faro | 1877 | sticks | paper | 42 | upright
+Cabinet card Neu | 1871 | mirrors | card | 43 | upright
+Albumen Marina | 1947 | yellows | polyester | 46 | upright
+Silver Faro | 1918 | sticks | paper | 49 | upright
+Postcard Lluna | 1899 | cracks | polyester | 43 | flat
+Colour print Marina | 1940 | fades | polyester | 48 | upright
+Postcard Alba | 1881 | sticks | polyester | 31 | flat
+Cabinet card Illa | 1910 | fades | polyester | 38 | upright
+Slide Gavina | 1948 | mirrors | paper | 36 | flat
+Colour print Alba | 1947 | mirrors | paper | 28 | upright
+Silver Cala | 1885 | cracks | polyester | 40 | upright
+Colour print Neu | 1946 | fades | card | 29 | upright
+Silver Brisa | 1885 | fades | card | 47 | flat
+Albumen Faro | 1954 | sticks | card | 36 | upright
+Albumen Dama | 1969 | sticks | card | 44 | upright
+Postcard Horta | 1960 | yellows | paper | 34 | upright
+Cabinet card Roca | 1888 | sticks | card | 35 | flat
+Slide Neu | 1862 | mirrors | card | 47 | upright
+Silver Jonc | 1912 | fades | card | 39 | upright
+Postcard Estel | 1871 | sticks | polyester | 35 | upright
+Postcard Taronja | 1927 | fades | paper | 45 | flat
+Glass plate Estel | 1958 | cracks | card | 46 | upright
+Postcard Estel | 1871 | yellows | paper | 36 | flat
+Cabinet card Illa | 1935 | cracks | polyester | 39 | upright
+Colour print Vela | 1915 | cracks | polyester | 29 | upright
+Slide Jonc | 1865 | fades | card | 34 | flat
+Silver Faro | 1924 | fades | paper | 38 | flat
+Silver Estel | 1869 | cracks | card | 32 | upright
+Silver Cala | 1897 | fades | paper | 41 | flat
+Albumen Lluna | 1888 | fades | card | 46 | upright
+Albumen Illa | 1864 | yellows | paper | 34 | upright
+Slide Brisa | 1928 | sticks | paper | 35 | flat
+Glass plate Alba | 1893 | sticks | card | 28 | flat
+Albumen Pinya | 1876 | yellows | paper | 28 | flat
+Postcard Sorra | 1938 | mirrors | paper | 31 | flat
+Albumen Brisa | 1953 | fades | polyester | 32 | flat
+Colour print Pinya | 1926 | sticks | polyester | 29 | flat
+Postcard Neu | 1978 | mirrors | card | 44 | flat
+Glass plate Horta | 1937 | yellows | card | 46 | flat
+Cabinet card Xaloc | 1954 | cracks | card | 35 | flat
+Albumen Sorra | 1896 | fades | card | 36 | upright
+Colour print Estel | 1957 | sticks | card | 46 | upright
+Cabinet card Xaloc | 1924 | fades | polyester | 45 | flat
+Cabinet card Xaloc | 1966 | fades | card | 49 | upright
+Cabinet card Pinya | 1877 | yellows | card | 36 | upright
+Cabinet card Estel | 1874 | yellows | card | 28 | flat
+Colour print Brisa | 1941 | cracks | paper | 42 | upright
+Postcard Pinya | 1883 | cracks | card | 46 | flat
+Glass plate Pinya | 1876 | sticks | card | 37 | flat
+Slide Horta | 1965 | cracks | card | 40 | flat
+Cabinet card Xaloc | 1870 | mirrors | polyester | 28 | upright
+Glass plate Cala | 1882 | sticks | polyester | 46 | upright
+Slide Marina | 1936 | cracks | card | 30 | flat
+Cabinet card Roca | 1939 | yellows | card | 32 | upright
+</fetched_page>

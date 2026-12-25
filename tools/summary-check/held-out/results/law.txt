@@ -1,0 +1,117 @@
+<fetched_page url="https://www.comunitats.example/llei/juntes" title="Meetings of owners">
+1. The call names the day, the hour and the place of the first and the second call, and the points to be voted.
+2. It lists the owners who owe payments.
+3. An owner who owes payments when the meeting begins may speak and does not vote.
+4. The minutes are closed by the president and the secretary within ten days.
+5. What needs three fifths is counted by owners and by shares.
+
+What each matter needs
+
+Matter | Majority | Absent count | Second call | Article
+Antenna, removal | one third | no | yes | 17.12
+Garden, change | all | no | yes | 17.5
+Boiler, repair | three fifths | no | yes | 17.4
+Chargers, change | one third | yes | yes | 17.6
+Paint, new | one third | no | yes | 17.6
+Paint, removal | one third | no | yes | 17.8
+Chargers, new | three fifths | yes | yes | 17.6
+Garden, change | all | no | yes | 17.1
+Paint, repair | all | yes | no | 17.11
+Awning, new | all | yes | yes | 17.2
+Antenna, repair | all | yes | yes | 17.6
+Door, removal | all | yes | no | 17.1
+Chargers, new | one third | no | yes | 17.2
+Lift, removal | one third | yes | no | 17.8
+Pool, removal | all | no | no | 17.3
+Chargers, new | three fifths | yes | no | 17.10
+Antenna, repair | one third | yes | yes | 17.10
+Ramp, new | three fifths | yes | yes | 17.6
+Paint, repair | all | yes | yes | 17.10
+Garden, removal | three fifths | no | no | 17.7
+Awning, change | simple | no | no | 17.6
+Pool, removal | one third | no | yes | 17.6
+Boiler, removal | simple | yes | no | 17.9
+Lift, repair | one third | yes | no | 17.9
+Ramp, new | all | no | yes | 17.2
+Chargers, removal | all | yes | yes | 17.8
+Ramp, repair | all | yes | no | 17.12
+Door, change | simple | yes | no | 17.4
+Chargers, change | all | no | yes | 17.1
+Awning, removal | simple | yes | no | 17.3
+Door, new | three fifths | no | yes | 17.4
+Paint, new | one third | no | yes | 17.7
+Boiler, removal | one third | yes | no | 17.12
+Chargers, new | one third | no | yes | 17.10
+Paint, new | three fifths | yes | yes | 17.3
+Awning, removal | three fifths | yes | yes | 17.9
+Awning, removal | simple | no | yes | 17.9
+Pool, change | one third | no | yes | 17.10
+Boiler, removal | simple | no | yes | 17.7
+Chargers, repair | all | yes | no | 17.6
+Ramp, change | simple | no | no | 17.11
+Boiler, removal | three fifths | no | no | 17.7
+Ramp, change | all | no | no | 17.12
+Awning, change | all | no | yes | 17.12
+Ramp, repair | simple | yes | yes | 17.9
+Paint, change | all | no | yes | 17.5
+Door, repair | three fifths | no | no | 17.3
+Door, new | simple | yes | no | 17.10
+Ramp, change | one third | yes | yes | 17.4
+Door, removal | simple | yes | yes | 17.9
+Chargers, new | all | no | yes | 17.7
+Door, repair | one third | no | no | 17.2
+Lift, change | all | yes | no | 17.6
+Pool, removal | one third | yes | no | 17.9
+Garden, repair | three fifths | no | no | 17.5
+Ramp, change | all | no | no | 17.4
+Chargers, change | three fifths | yes | yes | 17.3
+Boiler, new | simple | no | no | 17.10
+Chargers, change | three fifths | yes | yes | 17.5
+Chargers, removal | simple | yes | no | 17.8
+Paint, new | simple | yes | no | 17.1
+Antenna, change | simple | no | no | 17.12
+Garden, removal | all | no | yes | 17.7
+Paint, repair | simple | no | no | 17.8
+Chargers, removal | all | no | no | 17.12
+Paint, new | one third | yes | yes | 17.1
+Boiler, change | three fifths | no | yes | 17.4
+Pool, removal | three fifths | no | no | 17.4
+Pool, removal | simple | yes | yes | 17.10
+Boiler, change | one third | no | no | 17.12
+Awning, removal | three fifths | yes | no | 17.12
+Garden, new | all | no | no | 17.4
+Garden, removal | three fifths | yes | yes | 17.1
+Awning, removal | three fifths | no | yes | 17.10
+Lift, change | all | no | no | 17.6
+Paint, new | all | no | yes | 17.9
+Boiler, change | one third | no | yes | 17.10
+Awning, removal | one third | no | yes | 17.1
+Antenna, repair | all | no | no | 17.11
+Paint, new | simple | no | yes | 17.2
+Pool, new | simple | no | no | 17.9
+Chargers, repair | three fifths | yes | yes | 17.2
+Lift, removal | one third | no | no | 17.3
+Paint, repair | one third | no | no | 17.8
+Antenna, new | all | no | yes | 17.1
+Boiler, new | one third | yes | no | 17.1
+Paint, change | one third | no | no | 17.7
+Garden, repair | simple | yes | yes | 17.1
+Lift, new | all | no | no | 17.11
+Paint, repair | three fifths | no | no | 17.7
+Garden, removal | three fifths | yes | no | 17.6
+Ramp, repair | one third | yes | yes | 17.9
+Awning, removal | simple | no | no | 17.4
+Chargers, removal | simple | no | no | 17.6
+Boiler, repair | one third | yes | no | 17.7
+Paint, removal | simple | no | yes | 17.7
+Chargers, repair | all | yes | yes | 17.7
+Door, new | simple | no | yes | 17.10
+Pool, removal | simple | yes | yes | 17.9
+Boiler, removal | all | yes | no | 17.8
+Chargers, repair | one third | yes | yes | 17.1
+Garden, new | three fifths | yes | yes | 17.2
+Paint, repair | simple | yes | yes | 17.8
+Paint, new | simple | no | no | 17.3
+Boiler, change | three fifths | no | no | 17.10
+Pool, removal | three fifths | yes | no | 17.11
+</fetched_page>

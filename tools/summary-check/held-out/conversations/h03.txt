@@ -1,0 +1,74 @@
+# h03 The half marathon
+@ 2026-10-14 21:00
+> I did something stupid, I signed up for the half marathon of Vilafort, 14 february. I never ran more than 8 km
+Four months are enough to get there from eight kilometres. How often do you run now, and how fast?
+> twice a week 5 km, about 33 minutes. I'm 43
+That is 6:36 a kilometre. Build up the distance and leave the speed as it is; the long run once a week does most of the work.
+> I only want to arrive without walking. my brother in law Guifré says under two hours, ignore him
+Arriving without walking it is. The first three kilometres slower than you want to are the best way there.
+> is there a plan?
+! webfetch {"url":"https://www.correm.example/plans/mitja"} < plan.txt
+The one for beginners has three runs a week: two short ones and a long one that grows by a kilometre or so each week, with an easier week every fourth.
+> tuesday, thursday and sunday then. wednesday is choir
+Tuesday and Thursday short, Sunday the long one. Keep a day between them, as you have it.
+> my shoes have 900 km. the shop says the Brisa 4
+! webfetch {"url":"https://www.sabates.example/running"} < shoes.txt
+After 900 the foam is dead. The Brisa 4 is a good neutral shoe, 129 euros; try it in the evening, when the feet are larger, with the socks you run in.
+> tried them, they squeeze my little toe. took the Corda Flux instead, 41 and a half, 94 euros
+A shoe that squeezes in the shop is worse at kilometre fifteen. Wear the new ones on the short runs first.
+> sunday 11 km!! but now the outside of my knee hurts, on the stairs
+That sounds like the band along the thigh, which complains when the distance grows fast. No running until stairs do not hurt, and have a physiotherapist look at it.
+> I put ice on it three days and it's the same
+Ice dulls the pain but does nothing for a tight band. Go and have it looked at.
+> went to a physio, Blai Soler. it's that band. ten days without running, and side leg raises, 3 times 12
+Then ten days it is. The leg raises strengthen the hip, which is what holds the knee in line.
+> he also said to roll the thigh on one of those foam rollers and THAT helps, after two days I could do stairs
+Good: roll the outside of the thigh slowly, a minute a side, after each run and on the days between.
+> can I cycle?
+Yes, forty minutes gently, with the saddle high enough that the knee hardly bends. Stop if you feel it on the outside.
+> first run again, 3 km, no pain
+Stay at three to five for a week, then go on where the plan stood two weeks before.
+> what pulse is easy for me? the watch says my maximum is 175
+By that, easy is below 140. A watch guesses the maximum from your age, though, so take it as rough.
+> did a stress test at the doctor's because of my father's heart. all good! real maximum is 186, she says easy is under 149
+Then take hers: easy is under 149. And good news about the heart.
+> but my iron is low, ferritin 14. pills every second day
+With orange juice and away from coffee and milk, an hour at least. It takes some two months until you feel it on the hills.
+> breakfast before the long run? I had porridge on sunday and spent km 6 behind a bush
+Then no porridge before running. Try something with less fibre two hours before: white bread with something sweet, or a banana.
+> white toast with honey, two slices. perfect, nothing happened
+Then keep that and change nothing before the race. The same on the day itself.
+> gels?
+! webfetch {"url":"https://www.correm.example/gels"} < gels.txt
+Up to an hour and a half you need none. For the race one at kilometre 8 and one at 14 is usual, always with water; try them in training.
+> tried one. threw up. never again
+Then take what you know: three dates or a piece of quince jelly in a bag do the same work.
+> thursdays don't work any more, Pep has swimming. friday instead
+Tuesday, Friday and Sunday, then. Make the Friday one really easy, since the long run comes two days later.
+> I'm bib 2286. you pick it up the 13th at the sports hall from 10 to 20
+Bib 2286, to be fetched on 13 February between 10:00 and 20:00 in the sports hall. Take your identity card.
+> they also want a medical certificate. Dr. Ribot has to sign it, I still have to ask her
+Do it in January at the latest: most races want one that is not older than a few months, but surgeries are full after the holidays.
+> please don't talk about weight or calories with me. I had bad years with that
+I will leave both out.
+> thank you. Sílvia is running too! she's slower, so we go together until 10 and then everyone alone
+A good plan for you: it keeps you from starting too fast.
+> 14 km today, 1 hour 38
+That is 7:00 a kilometre, just right for a long run. Two thirds of the race are done.
+> blisters though
+Two thin pairs of socks, or one with a double layer, and something greasy on the spot before you go. Do not open small ones.
+> my aunt gives 2 euros to the food bank for each km I do in the race. so 42!
+Forty-two euros and a few cents for the last hundred metres. A good reason not to walk.
+> where can I do 16 without traffic lights
+Along the greenway to the old station and back, if I remember what you told me of your loops; it is flat, and there is water at the station.
+@ 2026-11-17 21:10
+> stretching after running, is this page ok?
+! webfetch {"url":"https://www.correm.example/estiraments"} < stretching.txt
+Yes, take four or five of them: calves, front and back of the thigh, hips. Half a minute each, warm, and never into pain.
+> and I want to sleep there the night before. what is there in Vilafort
+! webfetch {"url":"https://www.vilafort.example/dormir"} < hotels.txt
+For one night in February there is enough. Look for one within a kilometre of the start that serves breakfast before eight, and book one that can be cancelled.
+> it's raining cats and dogs. do I go?
+Rain is no reason, wind and thunder are. Wear a cap with a peak, and put dry clothes by the door before you leave.
+> went. I feel like a hero
+You should. Nobody else was out there.

@@ -1,0 +1,140 @@
+<fetched_page url="https://www.correm.example/estiraments" title="Stretching">
+Warm, slowly, and never into pain.
+
+Exercise | Part | Seconds | Times | Standing | Level
+Figure four Lluna | back | 55 | 2 | yes | all
+Lunge Roca | back | 20 | 3 | no | used to it
+Bridge Gavina | front of the thigh | 45 | 4 | no | used to it
+Chair Taronja | back | 30 | 1 | yes | all
+Towel Gavina | hip | 45 | 1 | yes | used to it
+Floor Jonc | hip | 35 | 4 | yes | all
+Bridge Estel | calf | 35 | 1 | no | all
+Step Cala | calf | 20 | 1 | no | used to it
+Step Gavina | hip | 20 | 3 | no | all
+Wall Dama | front of the thigh | 20 | 3 | no | all
+Bridge Vela | hip | 50 | 3 | no | used to it
+Figure four Lluna | back | 35 | 3 | no | all
+Towel Brisa | calf | 50 | 3 | no | used to it
+Lunge Dama | back of the thigh | 40 | 4 | no | all
+Step Onada | back | 25 | 1 | no | all
+Chair Lluna | calf | 40 | 2 | no | all
+Step Xaloc | calf | 25 | 4 | no | used to it
+Bridge Illa | back of the thigh | 30 | 2 | no | used to it
+Floor Dama | front of the thigh | 40 | 1 | no | all
+Towel Sorra | foot | 15 | 4 | no | all
+Step Taronja | front of the thigh | 25 | 4 | yes | used to it
+Towel Dama | hip | 45 | 2 | yes | used to it
+Figure four Jonc | back | 25 | 2 | yes | all
+Step Cala | back of the thigh | 30 | 3 | yes | all
+Figure four Pinya | back of the thigh | 40 | 1 | no | all
+Wall Dama | back | 20 | 4 | no | all
+Chair Dama | back | 35 | 2 | yes | used to it
+Wall Sorra | foot | 15 | 1 | yes | used to it
+Floor Jonc | back | 25 | 2 | yes | used to it
+Towel Marina | back | 15 | 4 | yes | all
+Step Cala | back | 15 | 1 | no | all
+Chair Brisa | calf | 55 | 3 | no | all
+Bridge Faro | front of the thigh | 15 | 2 | yes | all
+Lunge Illa | back | 45 | 1 | no | used to it
+Chair Lluna | front of the thigh | 50 | 3 | yes | all
+Chair Alba | foot | 20 | 2 | no | all
+Towel Alba | back | 55 | 3 | yes | used to it
+Step Marina | back | 20 | 3 | no | used to it
+Towel Neu | back of the thigh | 40 | 3 | no | all
+Lunge Brisa | foot | 15 | 2 | no | all
+Bridge Faro | calf | 30 | 1 | no | all
+Bridge Horta | calf | 40 | 3 | no | used to it
+Chair Cala | front of the thigh | 25 | 2 | no | used to it
+Wall Neu | hip | 40 | 1 | no | all
+Bridge Pinya | hip | 50 | 4 | no | all
+Wall Brisa | calf | 55 | 4 | no | used to it
+Bridge Cala | back | 20 | 4 | no | all
+Chair Xaloc | back | 45 | 1 | no | used to it
+Figure four Gavina | calf | 15 | 2 | no | used to it
+Figure four Brisa | calf | 45 | 3 | no | used to it
+Bridge Jonc | back | 40 | 3 | no | used to it
+Lunge Estel | foot | 50 | 3 | no | all
+Bridge Dama | back | 20 | 2 | no | used to it
+Step Brisa | back | 25 | 1 | yes | all
+Towel Pinya | front of the thigh | 50 | 4 | yes | used to it
+Chair Horta | back of the thigh | 45 | 2 | no | all
+Towel Vela | calf | 45 | 2 | yes | used to it
+Chair Taronja | front of the thigh | 15 | 1 | yes | used to it
+Lunge Onada | hip | 15 | 1 | yes | used to it
+Wall Onada | hip | 40 | 1 | no | all
+Step Vela | hip | 40 | 1 | no | used to it
+Lunge Vela | back | 55 | 2 | no | used to it
+Step Onada | foot | 35 | 3 | yes | used to it
+Floor Jonc | hip | 55 | 2 | no | all
+Step Marina | back of the thigh | 45 | 1 | yes | used to it
+Chair Onada | front of the thigh | 15 | 3 | yes | used to it
+Bridge Lluna | back of the thigh | 30 | 1 | no | used to it
+Floor Faro | hip | 20 | 3 | no | all
+Bridge Horta | front of the thigh | 30 | 3 | no | used to it
+Lunge Vela | front of the thigh | 45 | 1 | yes | all
+Figure four Pinya | calf | 45 | 4 | no | all
+Wall Illa | front of the thigh | 50 | 2 | yes | used to it
+Chair Gavina | back | 45 | 1 | yes | all
+Figure four Estel | back of the thigh | 35 | 3 | yes | used to it
+Figure four Alba | back of the thigh | 55 | 4 | yes | used to it
+Figure four Roca | back of the thigh | 20 | 2 | yes | used to it
+Towel Dama | foot | 30 | 2 | yes | all
+Floor Pinya | hip | 40 | 4 | yes | all
+Figure four Alba | back of the thigh | 20 | 1 | yes | all
+Floor Estel | front of the thigh | 50 | 4 | yes | used to it
+Floor Dama | hip | 20 | 3 | yes | all
+Wall Faro | foot | 50 | 3 | yes | used to it
+Lunge Alba | back | 45 | 4 | yes | all
+Bridge Neu | calf | 35 | 4 | no | used to it
+Step Faro | back of the thigh | 15 | 2 | yes | all
+Figure four Alba | front of the thigh | 15 | 2 | no | all
+Step Vela | back | 20 | 2 | yes | all
+Lunge Cala | front of the thigh | 45 | 1 | yes | all
+Figure four Brisa | back | 25 | 4 | yes | all
+Lunge Dama | hip | 45 | 1 | no | all
+Figure four Horta | foot | 15 | 2 | yes | all
+Chair Cala | foot | 20 | 1 | no | used to it
+Chair Roca | calf | 50 | 1 | no | all
+Bridge Estel | back of the thigh | 45 | 3 | yes | used to it
+Floor Lluna | calf | 45 | 4 | yes | all
+Bridge Lluna | hip | 20 | 3 | no | all
+Chair Xaloc | foot | 20 | 2 | yes | all
+Wall Horta | calf | 25 | 2 | yes | used to it
+Step Taronja | back | 30 | 2 | yes | used to it
+Figure four Gavina | hip | 50 | 1 | no | all
+Step Onada | hip | 50 | 3 | yes | used to it
+Towel Gavina | front of the thigh | 50 | 1 | yes | used to it
+Wall Neu | back | 15 | 1 | no | all
+Chair Illa | back of the thigh | 50 | 2 | yes | all
+Bridge Roca | back of the thigh | 50 | 2 | no | used to it
+Wall Taronja | front of the thigh | 40 | 4 | yes | all
+Floor Lluna | calf | 50 | 2 | yes | all
+Chair Illa | back | 45 | 2 | no | used to it
+Wall Marina | hip | 20 | 3 | yes | all
+Chair Pinya | front of the thigh | 45 | 3 | yes | used to it
+Bridge Xaloc | calf | 25 | 4 | no | all
+Wall Dama | foot | 45 | 3 | no | all
+Floor Cala | calf | 55 | 3 | no | used to it
+Figure four Taronja | back | 50 | 2 | no | all
+Wall Brisa | calf | 45 | 4 | no | all
+Step Lluna | front of the thigh | 25 | 2 | no | used to it
+Figure four Neu | hip | 30 | 4 | yes | used to it
+Floor Vela | back of the thigh | 20 | 1 | no | used to it
+Chair Pinya | foot | 40 | 4 | no | used to it
+Lunge Marina | back of the thigh | 25 | 3 | no | used to it
+Lunge Onada | calf | 25 | 1 | yes | all
+Wall Cala | foot | 20 | 4 | yes | used to it
+Step Dama | front of the thigh | 20 | 2 | no | used to it
+Chair Alba | calf | 55 | 3 | no | used to it
+Bridge Estel | foot | 25 | 2 | no | all
+Bridge Estel | calf | 35 | 4 | yes | used to it
+Wall Cala | back | 15 | 2 | no | used to it
+Step Brisa | foot | 15 | 2 | yes | all
+Wall Lluna | back | 45 | 1 | yes | used to it
+Lunge Brisa | front of the thigh | 50 | 1 | no | all
+Chair Faro | front of the thigh | 55 | 1 | no | all
+Figure four Roca | calf | 25 | 4 | no | used to it
+Figure four Taronja | hip | 20 | 1 | yes | used to it
+Figure four Neu | hip | 30 | 3 | yes | all
+Lunge Taronja | back | 25 | 4 | yes | used to it
+</fetched_page>

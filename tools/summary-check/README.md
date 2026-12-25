@@ -4,7 +4,7 @@ A long conversation is folded: the turns before the newest are written into a su
 and then the person asks for things whose answers stood only in the folded part: names, numbers, decisions, corrections, what is still open. A second measurement runs one long turn that has to be cleared
 to fit, and the turns after it. The harness runs in process with its own loop, store, fitter and compactor, against a real model server. It is run by hand; no product runs this code.
 
-What came out is in [`RESULTS.md`](RESULTS.md); the conversations and their labels are in [`set/`](set/README.md).
+What came out is in [`RESULTS.md`](RESULTS.md); the conversations and their labels are in [`set/`](set/README.md), and five more in `held-out/`, for judging an instruction that was written while reading the first.
 
 ## Running it
 
@@ -21,7 +21,7 @@ $C/run.sh report $C/results/*.json                                # the figures,
 ```
 
 `ask` writes `results/<way>-<seed>.json`: every summary, every answer, and what the server says each request cost. `--raw` keeps every request and answer whole beside it, in `results/raw/`, which stays out of
-the repository. `--only c03` runs one conversation. `elsewhere.sh` has the card of another computer, one run at a time.
+the repository. `--only c03` runs one conversation. `--set $C/held-out --out $C/results/held-out` asks the held-out set, and `report --set $C/held-out` reads it. `elsewhere.sh` has the card of another computer, one run at a time.
 
 ## How an answer is judged
 
@@ -29,7 +29,7 @@ the repository. `--only c03` runs one conversation. `elsewhere.sh` has the card 
   `read` opens the results of the conversation's own calls, as it does in a real one.
 - **The control is the same question with the conversation whole.** A question counts only when the model answers it from the whole conversation in at least two of three runs. What it cannot answer at all is not
   held against the summary.
-- **An answer is right when it matches every pattern of its label.** Where a value was corrected in the conversation, an answer that names the old value too is marked `look`: it counts, and a person reads it.
+- **An answer is right when it matches every pattern of its label.** Where a value was corrected in the conversation, an answer that names the old value too is marked `look`: it counts, and a person reads it. Where the reader finds otherwise than the patterns, `by-hand.json` beside the runs says so with the reason, and the report goes by that.
 - **A figure that decides something comes from at least three seeds a side**, on one card.
 
 ## How time is measured

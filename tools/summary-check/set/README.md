@@ -26,12 +26,17 @@ Any other line is the assistant's reply.
 
 | Field | |
 |---|---|
-| `kind` | `name`, `number`, `decision` (why something was chosen or turned down), `correction` (a value that was changed later), `open` (what was still to be done or asked) |
+| `kind` | `name`, `number`, `decision` (why something was chosen or turned down), `correction` (a value that was changed later), `open` (what was still to be done or asked), `other` (what was tried and failed, how the person wants something done) |
 | `turns` | the turns that hold the answer, all of them in the folded part |
 | `ask` | what the person writes next |
 | `said` | the right answer, for a reader |
 | `holds` | patterns a right answer matches, every one of them |
 | `old` | a pattern of the value that was corrected |
 
-`summary-check check` holds the set to its own rules: the turns a question names hold its answer, and the part that is kept does not. For a number only what was said is looked at in the kept part, since a page of
+## The held-out set
+
+`../held-out/` has the same form and was written after the instruction of `SummaryOnPrefix` was: an allotment, a building's president, a half marathon, a great-grandfather, bees. An instruction that was improved by
+reading the answers of one set is judged by the other, and a change of the instruction that comes from reading the held-out answers needs a new one.
+
+`summary-check check` holds a set to its own rules: the turns a question names hold its answer, and the part that is kept does not. For a number only what was said is looked at in the kept part, since a page of
 figures holds nearly any number.

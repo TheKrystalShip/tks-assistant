@@ -1,0 +1,107 @@
+<fetched_page url="https://www.vilafort.example/dormir" title="Where to sleep in Vilafort">
+Prices for one night in February, two people.
+
+House | Stars | From the start m | First coffee | Lift | Parking | Can be cancelled | Euros
+Hostal Illa Nou | 4 | 4100 | 7:30 | no | free | no | 79
+Hotel Jonc Mar | 4 | 900 | 7:00 | no | no | yes | 89
+Ca Taronja Pla | 2 | 1550 | 8:30 | yes | free | yes | 124
+Ca Jonc Nou | 1 | 2450 | 8:30 | no | 9 euros | no | 103
+Hotel Horta Vell | 1 | 3100 | 7:00 | no | no | yes | 51
+Fonda Dama Mar | 4 | 650 | 7:30 | no | 9 euros | until the day before | 129
+Hostal Estel Vell | 3 | 3650 | 7:00 | yes | no | until the day before | 150
+Fonda Illa Mar | 1 | 1600 | 6:30 | yes | 9 euros | until the day before | 157
+Fonda Cala Vell | 4 | 1000 | 7:00 | no | no | until the day before | 121
+Ca Lluna Nou | 2 | 2000 | 7:30 | yes | 9 euros | until the day before | 102
+Hostal Cala Nou | 1 | 2550 | 7:00 | no | 9 euros | no | 82
+Ca Alba Mar | 2 | 3900 | 8:30 | no | 9 euros | no | 86
+Hotel Brisa Vell | 1 | 1450 | 6:30 | yes | free | until the day before | 128
+Hotel Roca Mar | 4 | 2350 | 7:00 | no | no | until the day before | 128
+Fonda Vela Vell | 2 | 4150 | 6:30 | yes | no | yes | 62
+Fonda Marina Pla | 1 | 1750 | 7:00 | yes | no | no | 88
+Hostal Lluna Vell | 1 | 2000 | 7:30 | yes | 9 euros | yes | 116
+Hotel Sorra Vell | 1 | 1750 | 7:30 | yes | free | no | 146
+Hotel Illa Mar | 2 | 1050 | 7:30 | no | no | until the day before | 59
+Hostal Sorra Mar | 1 | 3700 | 7:00 | yes | no | no | 113
+Ca Lluna Pla | 3 | 3500 | 6:30 | no | 9 euros | until the day before | 82
+Ca Horta Pla | 1 | 2000 | 8:30 | yes | no | no | 46
+Hostal Faro Mar | 3 | 1400 | 7:30 | yes | no | yes | 125
+Hostal Alba Mar | 3 | 3600 | 8:30 | no | 9 euros | yes | 136
+Fonda Lluna Pla | 2 | 3650 | 7:30 | yes | 9 euros | until the day before | 167
+Fonda Pinya Nou | 1 | 500 | 7:30 | no | 9 euros | no | 154
+Ca Taronja Pla | 4 | 200 | 8:30 | yes | free | until the day before | 103
+Hostal Onada Nou | 3 | 1100 | 7:30 | yes | 9 euros | until the day before | 114
+Ca Onada Pla | 3 | 3400 | 7:30 | no | free | yes | 150
+Ca Pinya Pla | 2 | 3950 | 7:30 | yes | no | yes | 70
+Ca Sorra Nou | 3 | 400 | 7:30 | yes | no | yes | 94
+Fonda Cala Vell | 2 | 1700 | 7:00 | yes | no | yes | 77
+Fonda Estel Mar | 4 | 3000 | 8:30 | no | 9 euros | no | 132
+Fonda Marina Nou | 1 | 3050 | 7:00 | yes | free | until the day before | 115
+Hotel Roca Mar | 4 | 3800 | 8:30 | yes | no | yes | 100
+Hotel Alba Nou | 1 | 2450 | 7:00 | no | no | yes | 104
+Hostal Xaloc Vell | 3 | 150 | 7:00 | yes | no | until the day before | 80
+Hotel Brisa Vell | 3 | 750 | 6:30 | yes | no | no | 85
+Hostal Alba Mar | 1 | 2550 | 7:00 | no | no | no | 65
+Hostal Cala Nou | 1 | 1100 | 6:30 | no | 9 euros | until the day before | 77
+Hostal Illa Vell | 3 | 1650 | 8:30 | yes | 9 euros | no | 50
+Ca Jonc Pla | 1 | 3900 | 8:30 | yes | no | until the day before | 103
+Ca Horta Nou | 4 | 300 | 8:30 | no | 9 euros | yes | 116
+Hotel Taronja Vell | 1 | 3400 | 8:30 | no | free | until the day before | 51
+Hostal Marina Pla | 1 | 1200 | 6:30 | yes | free | until the day before | 101
+Ca Alba Nou | 2 | 150 | 7:30 | yes | free | yes | 100
+Hostal Brisa Mar | 3 | 300 | 6:30 | yes | free | until the day before | 146
+Ca Alba Pla | 2 | 1800 | 8:30 | no | 9 euros | yes | 80
+Fonda Lluna Nou | 4 | 1500 | 6:30 | yes | no | yes | 73
+Fonda Cala Vell | 3 | 600 | 7:30 | yes | 9 euros | no | 135
+Ca Neu Vell | 3 | 2650 | 7:00 | yes | 9 euros | yes | 169
+Hotel Roca Mar | 1 | 1250 | 7:30 | no | no | yes | 128
+Ca Estel Nou | 2 | 4150 | 7:30 | no | 9 euros | until the day before | 100
+Ca Illa Nou | 3 | 2450 | 7:30 | yes | free | no | 53
+Hotel Roca Mar | 4 | 1800 | 8:30 | no | 9 euros | yes | 152
+Hotel Horta Pla | 1 | 2100 | 8:30 | no | 9 euros | no | 113
+Fonda Brisa Vell | 3 | 1000 | 7:00 | yes | free | no | 123
+Hotel Cala Mar | 2 | 2100 | 6:30 | yes | free | until the day before | 62
+Ca Brisa Nou | 1 | 750 | 7:30 | yes | free | no | 147
+Ca Gavina Mar | 3 | 1450 | 8:30 | no | no | no | 88
+Hotel Cala Vell | 4 | 2100 | 7:00 | yes | free | no | 128
+Hotel Xaloc Pla | 2 | 1550 | 7:30 | yes | no | until the day before | 135
+Ca Alba Mar | 1 | 1600 | 7:30 | yes | no | no | 71
+Hostal Illa Pla | 4 | 1100 | 7:30 | yes | 9 euros | until the day before | 124
+Hostal Gavina Mar | 2 | 3600 | 7:30 | yes | no | no | 109
+Ca Vela Mar | 1 | 450 | 7:00 | yes | 9 euros | yes | 71
+Fonda Jonc Nou | 3 | 2650 | 6:30 | no | no | until the day before | 154
+Hostal Neu Mar | 1 | 1450 | 7:00 | no | free | yes | 162
+Hotel Dama Nou | 1 | 3450 | 6:30 | no | 9 euros | yes | 127
+Fonda Illa Pla | 4 | 3600 | 6:30 | yes | free | until the day before | 134
+Ca Pinya Nou | 3 | 400 | 7:00 | yes | no | no | 75
+Hostal Taronja Mar | 2 | 4100 | 8:30 | yes | free | no | 46
+Fonda Alba Nou | 3 | 100 | 7:00 | yes | 9 euros | yes | 59
+Fonda Gavina Vell | 1 | 2050 | 8:30 | yes | 9 euros | until the day before | 129
+Hostal Dama Nou | 1 | 4100 | 7:00 | no | free | no | 79
+Hotel Sorra Nou | 3 | 3350 | 7:30 | yes | 9 euros | yes | 159
+Hostal Vela Vell | 2 | 450 | 8:30 | yes | 9 euros | yes | 95
+Hotel Xaloc Mar | 1 | 2850 | 7:30 | no | 9 euros | yes | 112
+Hostal Dama Vell | 3 | 3950 | 6:30 | yes | 9 euros | no | 155
+Ca Jonc Nou | 4 | 150 | 6:30 | no | free | yes | 88
+Hostal Dama Vell | 1 | 3950 | 8:30 | yes | no | yes | 160
+Hostal Dama Pla | 4 | 600 | 6:30 | yes | free | no | 112
+Hotel Illa Mar | 3 | 3200 | 8:30 | yes | no | yes | 55
+Hostal Vela Vell | 1 | 2300 | 6:30 | no | no | yes | 89
+Hostal Estel Vell | 3 | 1050 | 7:30 | no | 9 euros | yes | 74
+Ca Faro Mar | 4 | 550 | 6:30 | no | no | until the day before | 89
+Hostal Pinya Nou | 4 | 3650 | 6:30 | yes | 9 euros | no | 114
+Fonda Roca Pla | 2 | 3400 | 8:30 | no | free | no | 98
+Hostal Sorra Pla | 4 | 1800 | 6:30 | yes | no | no | 101
+Ca Sorra Nou | 1 | 3750 | 8:30 | yes | free | yes | 121
+Fonda Gavina Nou | 3 | 2800 | 8:30 | yes | free | no | 168
+Fonda Pinya Mar | 3 | 2750 | 7:30 | yes | 9 euros | no | 116
+Hotel Sorra Nou | 4 | 800 | 7:30 | yes | 9 euros | yes | 116
+Ca Roca Mar | 1 | 650 | 7:30 | no | no | no | 116
+Hotel Jonc Vell | 4 | 800 | 7:00 | no | 9 euros | no | 46
+Fonda Brisa Vell | 4 | 2150 | 8:30 | no | no | yes | 134
+Fonda Alba Pla | 1 | 100 | 7:30 | no | no | no | 103
+Hotel Gavina Nou | 4 | 500 | 6:30 | no | no | yes | 54
+Hostal Taronja Nou | 1 | 3700 | 6:30 | yes | free | no | 141
+Hotel Neu Pla | 4 | 4050 | 8:30 | yes | 9 euros | until the day before | 107
+Hotel Illa Vell | 3 | 4100 | 6:30 | no | no | no | 64
+Hostal Roca Nou | 2 | 1700 | 7:00 | no | no | until the day before | 78
+</fetched_page>

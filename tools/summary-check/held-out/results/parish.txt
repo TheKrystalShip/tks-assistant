@@ -1,0 +1,90 @@
+<fetched_page url="https://www.arxiudiocesa.example/llibres" title="Books of the parishes">
+Films can be read in the hall without paying, after signing up as a reader.
+
+Parish | Book | Kind | From | To | Film | State
+Sant Aniol | 14 | baptisms | 1884 | 1897 | F-2213 | good
+Sant Esteve de Illa | 31 | baptisms | 1703 | 1731 | F-7503 | pages missing
+Sant Martí de Sorra | 18 | baptisms | 1650 | 1670 | F-8811 | good
+Sant Pere de Estel | 26 | baptisms | 1624 | 1636 | F-8221 | pages missing
+Sant Feliu de Vela | 32 | baptisms | 1697 | 1711 | F-4076 | damp
+Sant Pere de Cala | 5 | baptisms | 1839 | 1846 | F-4333 | damp
+Sant Julià de Illa | 8 | marriages | 1909 | 1933 | F-9754 | damp
+Sant Pere de Cala | 33 | baptisms | 1815 | 1820 | F-8622 | good
+Sant Aniol de Jonc | 14 | baptisms | 1919 | 1939 | F-6298 | damp
+Sant Aniol de Jonc | 37 | baptisms | 1785 | 1810 | F-8365 | pages missing
+Sant Julià de Alba | 23 | baptisms | 1874 | 1900 | F-3576 | damp
+Sant Pere de Xaloc | 10 | marriages | 1745 | 1758 | F-3417 | good
+Sant Feliu de Sorra | 1 | baptisms | 1741 | 1747 | F-5495 | damp
+Sant Julià de Dama | 32 | burials | 1720 | 1734 | F-6871 | damp
+Sant Esteve de Lluna | 30 | baptisms | 1845 | 1864 | F-3467 | good
+Sant Julià de Sorra | 35 | marriages | 1627 | 1634 | F-2935 | good
+Sant Aniol de Taronja | 17 | burials | 1642 | 1664 | F-1725 | pages missing
+Sant Feliu de Xaloc | 16 | burials | 1657 | 1673 | F-5127 | pages missing
+Sant Julià de Faro | 11 | burials | 1894 | 1899 | F-5569 | damp
+Sant Aniol de Horta | 22 | marriages | 1778 | 1783 | F-1782 | pages missing
+Sant Esteve de Onada | 24 | marriages | 1882 | 1907 | F-4665 | pages missing
+Sant Pere de Alba | 18 | burials | 1846 | 1861 | F-8743 | good
+Sant Esteve de Cala | 32 | baptisms | 1764 | 1770 | F-3509 | pages missing
+Sant Aniol de Xaloc | 3 | burials | 1783 | 1801 | F-3479 | good
+Sant Julià de Estel | 11 | burials | 1884 | 1896 | F-8242 | pages missing
+Sant Feliu de Neu | 35 | marriages | 1670 | 1685 | F-2547 | pages missing
+Sant Julià de Brisa | 5 | baptisms | 1772 | 1793 | F-2108 | pages missing
+Sant Feliu de Vela | 4 | marriages | 1674 | 1696 | F-5802 | good
+Sant Martí de Faro | 6 | baptisms | 1829 | 1857 | F-7357 | pages missing
+Sant Feliu de Vela | 32 | baptisms | 1611 | 1627 | F-4460 | damp
+Sant Julià de Faro | 25 | burials | 1633 | 1639 | F-9970 | damp
+Sant Pere de Pinya | 3 | burials | 1888 | 1906 | F-9904 | good
+Sant Esteve de Horta | 17 | marriages | 1913 | 1941 | F-6236 | pages missing
+Sant Aniol de Dama | 27 | burials | 1702 | 1722 | F-9452 | damp
+Sant Julià de Alba | 36 | burials | 1905 | 1925 | F-8902 | damp
+Sant Esteve de Lluna | 18 | baptisms | 1793 | 1801 | F-4359 | pages missing
+Sant Esteve de Faro | 39 | marriages | 1749 | 1759 | F-9087 | pages missing
+Sant Aniol de Horta | 35 | baptisms | 1787 | 1799 | F-6215 | pages missing
+Sant Esteve de Illa | 17 | burials | 1826 | 1854 | F-6381 | good
+Sant Pere de Neu | 35 | baptisms | 1745 | 1774 | F-7656 | good
+Sant Martí de Faro | 20 | burials | 1783 | 1809 | F-5854 | damp
+Sant Feliu de Illa | 13 | marriages | 1785 | 1790 | F-5621 | good
+Sant Aniol de Vela | 20 | baptisms | 1924 | 1948 | F-5343 | good
+Sant Julià de Sorra | 14 | burials | 1662 | 1681 | F-1585 | damp
+Sant Martí de Faro | 13 | baptisms | 1665 | 1690 | F-5853 | good
+Sant Martí de Gavina | 31 | baptisms | 1795 | 1800 | F-9222 | pages missing
+Sant Julià de Alba | 34 | burials | 1700 | 1721 | F-5341 | good
+Sant Feliu de Lluna | 27 | marriages | 1917 | 1940 | F-3708 | pages missing
+Sant Esteve de Illa | 9 | marriages | 1702 | 1718 | F-7263 | good
+Sant Julià de Brisa | 19 | marriages | 1798 | 1820 | F-3830 | pages missing
+Sant Julià de Estel | 7 | baptisms | 1648 | 1658 | F-8484 | damp
+Sant Martí de Gavina | 8 | marriages | 1817 | 1827 | F-8887 | good
+Sant Martí de Jonc | 20 | baptisms | 1833 | 1840 | F-8331 | pages missing
+Sant Aniol de Lluna | 20 | burials | 1654 | 1682 | F-6048 | damp
+Sant Julià de Illa | 33 | baptisms | 1720 | 1746 | F-2250 | damp
+Sant Pere de Lluna | 3 | baptisms | 1785 | 1805 | F-3550 | pages missing
+Sant Martí de Roca | 35 | burials | 1780 | 1794 | F-9504 | damp
+Sant Aniol de Dama | 37 | baptisms | 1683 | 1702 | F-7030 | damp
+Sant Julià de Horta | 26 | burials | 1776 | 1783 | F-5317 | pages missing
+Sant Julià de Faro | 16 | baptisms | 1787 | 1796 | F-2581 | damp
+Sant Esteve de Jonc | 17 | marriages | 1761 | 1784 | F-8164 | damp
+Sant Pere de Gavina | 20 | marriages | 1711 | 1726 | F-4359 | pages missing
+Sant Aniol de Neu | 5 | baptisms | 1808 | 1820 | F-7367 | pages missing
+Sant Aniol de Estel | 23 | marriages | 1882 | 1906 | F-8362 | pages missing
+Sant Martí de Faro | 34 | baptisms | 1681 | 1702 | F-7866 | damp
+Sant Aniol de Vela | 32 | marriages | 1705 | 1723 | F-4896 | good
+Sant Martí de Illa | 29 | marriages | 1873 | 1881 | F-3891 | good
+Sant Feliu de Taronja | 16 | burials | 1774 | 1800 | F-5828 | damp
+Sant Pere de Onada | 24 | marriages | 1815 | 1836 | F-5566 | damp
+Sant Feliu de Alba | 14 | baptisms | 1724 | 1748 | F-9147 | pages missing
+Sant Pere de Xaloc | 38 | baptisms | 1677 | 1697 | F-6281 | damp
+Sant Aniol de Jonc | 15 | marriages | 1883 | 1891 | F-1710 | good
+Sant Esteve de Marina | 33 | marriages | 1897 | 1921 | F-6995 | pages missing
+Sant Julià de Vela | 35 | baptisms | 1922 | 1927 | F-9271 | good
+Sant Pere de Neu | 13 | burials | 1634 | 1655 | F-4662 | pages missing
+Sant Feliu de Estel | 7 | baptisms | 1913 | 1929 | F-5340 | damp
+Sant Pere de Roca | 11 | baptisms | 1650 | 1661 | F-6055 | good
+Sant Feliu de Taronja | 1 | marriages | 1627 | 1644 | F-6409 | good
+Sant Pere de Dama | 20 | marriages | 1760 | 1765 | F-8559 | pages missing
+Sant Aniol de Onada | 37 | marriages | 1731 | 1736 | F-2182 | pages missing
+Sant Esteve de Marina | 9 | burials | 1929 | 1940 | F-2963 | good
+Sant Pere de Horta | 36 | baptisms | 1669 | 1681 | F-6666 | pages missing
+Sant Martí de Xaloc | 22 | baptisms | 1929 | 1935 | F-1702 | good
+Sant Martí de Estel | 39 | marriages | 1779 | 1792 | F-2305 | damp
+Sant Martí de Pinya | 4 | baptisms | 1880 | 1904 | F-9169 | pages missing
+</fetched_page>

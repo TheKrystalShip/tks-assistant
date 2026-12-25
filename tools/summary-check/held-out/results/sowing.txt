@@ -1,0 +1,109 @@
+<fetched_page url="https://www.hortdelriu.example/calendari" title="What to sow and when">
+By month, for gardens under 400 metres.
+
+Plant | Sow from | To | Where | Depth cm | Apart cm | Pick after weeks | Stands frost
+Radish Dama | Oct | Feb | under glass | 4 | 24 | 20 | no
+Turnip Sorra | Apr | Jun | open ground | 5 | 24 | 22 | yes
+Lettuce Sorra | Jul | May | under glass | 4 | 9 | 20 | no
+Radish Dama | Jun | May | under glass | 2 | 10 | 18 | light
+Radish Dama | May | Oct | open ground | 3 | 14 | 22 | yes
+Onion Brisa | May | Jul | under glass | 2 | 45 | 24 | no
+Cabbage Alba | Apr | Feb | under glass | 5 | 25 | 5 | light
+Broad bean Xaloc | Dec | May | open ground | 1 | 9 | 21 | no
+Spinach Alba | Sep | Dec | open ground | 1 | 50 | 11 | no
+Spinach Xaloc | Apr | Oct | under glass | 5 | 47 | 15 | light
+Onion Roca | Jan | Nov | open ground | 1 | 26 | 15 | light
+Garlic Vela | Jul | Sep | under glass | 5 | 48 | 26 | no
+Chard Neu | Oct | Sep | open ground | 4 | 32 | 11 | light
+Lettuce Neu | Dec | Nov | open ground | 5 | 57 | 33 | light
+Leek Taronja | May | Nov | pot | 2 | 57 | 8 | light
+Chard Roca | Dec | Mar | pot | 2 | 42 | 33 | no
+Radish Illa | Jul | Mar | under glass | 3 | 39 | 9 | no
+Lettuce Illa | Oct | Jul | under glass | 3 | 46 | 23 | no
+Lettuce Dama | Feb | Jul | under glass | 3 | 48 | 14 | yes
+Pea Alba | Aug | Nov | open ground | 5 | 5 | 24 | no
+Garlic Alba | Mar | Jun | pot | 3 | 47 | 23 | yes
+Garlic Marina | Oct | Oct | under glass | 5 | 59 | 22 | light
+Carrot Taronja | Aug | Apr | pot | 2 | 58 | 29 | light
+Turnip Vela | Mar | Nov | open ground | 4 | 57 | 25 | no
+Onion Jonc | Oct | Oct | under glass | 3 | 54 | 16 | light
+Spinach Cala | Oct | Jan | open ground | 2 | 50 | 27 | light
+Radish Taronja | May | Jun | pot | 3 | 6 | 28 | light
+Lettuce Faro | Apr | Dec | open ground | 1 | 43 | 13 | light
+Chard Marina | Nov | Dec | pot | 2 | 11 | 30 | light
+Cabbage Faro | May | Feb | pot | 1 | 52 | 14 | yes
+Carrot Gavina | May | Aug | under glass | 1 | 59 | 18 | yes
+Spinach Jonc | Nov | Jun | pot | 5 | 19 | 11 | light
+Onion Faro | Jul | Feb | open ground | 2 | 24 | 19 | no
+Garlic Roca | Oct | Aug | open ground | 3 | 21 | 4 | no
+Broad bean Illa | Dec | Oct | under glass | 5 | 7 | 28 | light
+Radish Xaloc | Feb | Nov | pot | 3 | 36 | 33 | light
+Pea Estel | Jul | Nov | under glass | 2 | 39 | 20 | no
+Chard Sorra | Jan | Sep | pot | 5 | 57 | 28 | yes
+Chard Faro | May | Aug | open ground | 2 | 35 | 30 | light
+Cabbage Sorra | Aug | Feb | pot | 2 | 31 | 10 | yes
+Broad bean Vela | Apr | Oct | under glass | 4 | 58 | 27 | no
+Lettuce Alba | Apr | Jun | under glass | 2 | 30 | 12 | light
+Lettuce Gavina | Feb | Jul | pot | 4 | 6 | 28 | light
+Lettuce Faro | Jan | Apr | open ground | 4 | 19 | 19 | no
+Onion Roca | Oct | Sep | pot | 2 | 17 | 14 | yes
+Onion Taronja | Jan | Feb | open ground | 1 | 7 | 9 | yes
+Onion Pinya | Dec | Sep | pot | 3 | 11 | 8 | no
+Broad bean Vela | Jul | Jul | under glass | 5 | 57 | 20 | no
+Spinach Cala | Dec | Oct | pot | 3 | 36 | 30 | yes
+Leek Roca | Mar | Aug | under glass | 3 | 36 | 33 | yes
+Cabbage Jonc | Mar | Aug | under glass | 1 | 19 | 19 | light
+Leek Roca | Feb | Feb | pot | 1 | 4 | 21 | light
+Leek Brisa | Nov | Apr | pot | 2 | 3 | 13 | no
+Garlic Alba | Jul | Nov | open ground | 1 | 33 | 6 | yes
+Garlic Pinya | Nov | Oct | under glass | 2 | 9 | 28 | yes
+Radish Illa | Jun | Mar | under glass | 5 | 37 | 13 | light
+Radish Sorra | Apr | Jan | pot | 3 | 54 | 21 | no
+Lettuce Vela | Sep | Jun | pot | 1 | 59 | 20 | yes
+Broad bean Estel | Aug | Nov | under glass | 2 | 30 | 16 | yes
+Radish Roca | Jul | Jun | pot | 3 | 10 | 14 | light
+Radish Xaloc | Oct | Dec | under glass | 1 | 31 | 6 | no
+Lettuce Gavina | Oct | Jan | under glass | 2 | 38 | 11 | no
+Chard Jonc | Feb | Jun | pot | 4 | 50 | 15 | yes
+Radish Xaloc | Sep | Aug | open ground | 4 | 23 | 29 | yes
+Pea Lluna | Feb | Dec | under glass | 2 | 48 | 31 | yes
+Lettuce Neu | Apr | Sep | under glass | 2 | 36 | 19 | no
+Leek Brisa | Jul | Jun | pot | 3 | 45 | 5 | yes
+Leek Faro | Mar | Mar | open ground | 5 | 47 | 27 | light
+Leek Brisa | Oct | Apr | open ground | 4 | 33 | 31 | light
+Chard Marina | Nov | Aug | pot | 3 | 17 | 22 | yes
+Lettuce Roca | Sep | Mar | under glass | 4 | 11 | 32 | yes
+Radish Alba | Apr | Sep | pot | 4 | 28 | 8 | light
+Broad bean Jonc | Dec | Jun | pot | 3 | 51 | 8 | no
+Turnip Marina | Nov | Jul | under glass | 1 | 29 | 9 | yes
+Cabbage Brisa | Oct | Nov | open ground | 4 | 12 | 16 | yes
+Onion Sorra | Mar | Nov | under glass | 2 | 47 | 7 | light
+Chard Dama | Jul | May | open ground | 3 | 55 | 11 | light
+Onion Jonc | Apr | Dec | open ground | 1 | 56 | 25 | no
+Leek Xaloc | Mar | Jun | pot | 4 | 12 | 31 | no
+Turnip Jonc | May | May | pot | 2 | 22 | 13 | light
+Cabbage Estel | Nov | Feb | under glass | 2 | 38 | 14 | yes
+Onion Lluna | May | Jan | pot | 1 | 18 | 21 | light
+Broad bean Jonc | Jan | Jul | pot | 2 | 56 | 5 | light
+Lettuce Vela | Aug | Aug | open ground | 1 | 48 | 4 | no
+Turnip Gavina | Aug | Apr | under glass | 1 | 10 | 12 | no
+Broad bean Horta | Feb | Apr | open ground | 5 | 45 | 32 | yes
+Onion Pinya | Aug | Jul | pot | 3 | 51 | 5 | light
+Garlic Xaloc | Feb | Jun | pot | 3 | 4 | 13 | yes
+Carrot Illa | Feb | Jan | under glass | 5 | 47 | 18 | light
+Turnip Roca | Dec | Jun | pot | 3 | 9 | 8 | no
+Lettuce Dama | Jul | Aug | open ground | 5 | 39 | 23 | yes
+Radish Marina | Mar | Sep | open ground | 4 | 39 | 26 | light
+Chard Cala | Jul | Aug | pot | 2 | 19 | 17 | yes
+Carrot Estel | Jan | Jun | open ground | 1 | 37 | 6 | yes
+Cabbage Dama | Feb | Jun | open ground | 2 | 20 | 29 | no
+Lettuce Illa | May | Jun | open ground | 2 | 29 | 28 | no
+Turnip Xaloc | Feb | Nov | open ground | 3 | 53 | 20 | light
+Garlic Lluna | May | Oct | pot | 3 | 15 | 22 | light
+Chard Horta | Jun | May | open ground | 4 | 38 | 28 | yes
+Carrot Faro | Oct | Apr | under glass | 5 | 38 | 24 | light
+Cabbage Taronja | Jun | Dec | open ground | 4 | 11 | 16 | yes
+Radish Marina | Jan | Sep | pot | 4 | 37 | 7 | yes
+Pea Sorra | Aug | May | pot | 3 | 20 | 29 | yes
+Leek Vela | Mar | Nov | open ground | 5 | 3 | 24 | light
+</fetched_page>
