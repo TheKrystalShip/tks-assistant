@@ -289,7 +289,7 @@ each request whether the request fits and, when it does not, what to drop.
   turn in progress is never summarized.
 - **The summary** has OpenCode's headings (Objective, Requirements, Decisions, Work State, Next Move, Relevant Records,
   Important Context) under words that say by kind what to keep: names, numbers, decisions with their reasons and what was turned
-  down, corrections, what is open. A request of its own has OpenCode's update prompt when a previous summary is given, with its
+  down, corrections, what is open. Its request has OpenCode's update prompt when a previous summary is given, with its
   rewrite of a checkpoint in an earlier format, and its nudge, sent once, when a reply leaves the headings out. A request that fails is tried once more, its turns in
   requests that each carry at most half as much. Relevant Records stands where OpenCode
   lists files. It replays behind a lead-in saying it is background, the latest user message is what to
@@ -301,11 +301,8 @@ each request whether the request fits and, when it does not, what to drop.
   after the folded ones kept verbatim, when they fit `PreparedTailFraction` (two fifths) of the window
   and the conversation still replays the checkpoint the summary was written from; otherwise the summary
   is written afresh. OpenCode's background summary.
-- **Asked for in the conversation.** Unless `SummaryOnPrefix` is off, the summary prepared ahead is the conversation's next
-  message, with the prompt, the tools and the history the model server holds and calls turned off, so the server reads only
-  the instruction. It names the turns to fold by how the first kept message begins. The request of its own is used where
-  another of the person's messages begins alike, where the conversation reasons, and where the answer is no summary.
-  What either way forgets is measured by [`tools/summary-check`](tools/summary-check/README.md).
+- **What a summary forgets** is measured by [`tools/summary-check`](tools/summary-check/README.md), which also tries another
+  wording for what it keeps.
 - **Still over.** A turn whose request stays over its budget with everything cleared and folded is logged once, with how
   many of the messages are its own, which are never folded.
 - **Visible.** The loop emits `AgentEventKind.Compacting` (`clearing`, `summarizing`) before a

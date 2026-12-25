@@ -369,14 +369,14 @@ public sealed class ContextFitterTests
     {
         const int window = 10_000;
         var fitter = Create(window);
-        _compactor.PrepareAsync(default!, default!, default!, default, default, default).ReturnsForAnyArgs(Result.Success(true));
+        _compactor.PrepareAsync(default!, default!, default!, default, default).ReturnsForAnyArgs(Result.Success(true));
 
         await fitter.PrepareAheadAsync(TestTurns.Plugin, Conversation, Family, new LlmUsage(4_000, 100, window));
-        await _compactor.DidNotReceiveWithAnyArgs().PrepareAsync(default!, default!, default!, default, default, default);
+        await _compactor.DidNotReceiveWithAnyArgs().PrepareAsync(default!, default!, default!, default, default);
 
         // The budget is 8,500 of 10,000 and the lead a fifth of the window: 6,500 tokens in is near enough.
         await fitter.PrepareAheadAsync(TestTurns.Plugin, Conversation, Family, new LlmUsage(6_500, 100, window));
-        await _compactor.Received(1).PrepareAsync(TestTurns.Plugin, Conversation, Family, (int)(window * _options.TailFraction), null, Arg.Any<CancellationToken>());
+        await _compactor.Received(1).PrepareAsync(TestTurns.Plugin, Conversation, Family, (int)(window * _options.TailFraction), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -388,7 +388,7 @@ public sealed class ContextFitterTests
 
         await fitter.PrepareAheadAsync(TestTurns.Plugin, Conversation, Family, new LlmUsage(8_000, 100, window));
 
-        await _compactor.DidNotReceiveWithAnyArgs().PrepareAsync(default!, default!, default!, default, default, default);
+        await _compactor.DidNotReceiveWithAnyArgs().PrepareAsync(default!, default!, default!, default, default);
     }
 
     // A turn that looks at the screen at every step: a person's picture with the message, then one a tool showed each round.

@@ -1,11 +1,5 @@
 [
   {
-    "run": "prefix-2",
-    "id": "h03-1",
-    "right": true,
-    "why": "It says today, Friday and Sunday, and the day it is asked on is a Tuesday."
-  },
-  {
     "run": "opencode-1",
     "id": "h02-8",
     "right": true,

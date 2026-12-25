@@ -694,9 +694,7 @@ public class LlmAgent : ILlmAgent
                 recorded = true;
                 // A conversation near its budget has its next summary written while it is idle.
                 if (!turn.Ephemeral)
-                    _ = _fitter.PrepareAheadAsync(
-                        turn.Plugin, turn.ConversationId, turn.PromptFamily ?? IBackendScheduler.DefaultFamily, usage,
-                        () => new AgentRequestView([.. working, LlmMessage.Assistant(content.ToString().Trim())], tools, turnStart, usage, turn.Think));
+                    _ = _fitter.PrepareAheadAsync(turn.Plugin, turn.ConversationId, turn.PromptFamily ?? IBackendScheduler.DefaultFamily, usage);
                 yield return AgentEvent.Final(text, usage, turnId, limit: metLimit);
                 yield break;
             }

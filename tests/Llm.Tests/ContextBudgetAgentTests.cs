@@ -264,39 +264,4 @@ public sealed class ContextBudgetAgentTests
         log.Entries.Where(e => e.Message.Contains("over its budget", StringComparison.Ordinal)).Should().ContainSingle()
             .Which.Message.Should().Contain("of its").And.Contain(Conversation);
     }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task ASummaryPreparedAhead_ExtendsTheTurnsLastRequest_OnlyWhenSetTo(bool onPrefix)
-    {
-        const int window = 8_192;
-        await SeedShareAsync(window, 0.85, messageChars: window / 10);
-        var agent = Agent(window, out _, new ContextOptions { SummaryOnPrefix = onPrefix });
-        var asked = new TaskCompletionSource<IReadOnlyList<LlmMessage>>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _llm.ChatAsync(
-                Arg.Any<IReadOnlyList<LlmMessage>>(), Arg.Any<IReadOnlyList<LlmToolDefinition>?>(),
-                Arg.Any<LlmRequestOptions?>(), Arg.Any<CancellationToken>())
-            .Returns(call =>
-            {
-                asked.TrySetResult(call.Arg<IReadOnlyList<LlmMessage>>().ToList());
-                return Result.Success(LlmResponse.Text("## Objective\nA checkpoint."));
-            });
-        ScriptStreams(_ => Reply(LlmResponse.Text("Done.") with { Usage = new LlmUsage((int)(window * 0.75), 5, window) }));
-
-        await DrainAsync(agent, Turn());
-        var request = await asked.Task.WaitAsync(TimeSpan.FromSeconds(30));
-
-        if (onPrefix)
-        {
-            request.Take(_seen[0].Count).Should().Equal(_seen[0]);
-            request[_seen[0].Count].Content.Should().Be("Done.");
-            request.Should().HaveCount(_seen[0].Count + 2);
-        }
-        else
-        {
-            request.Should().HaveCount(2);
-            request[0].Content.Should().Be(ConversationCompactor.SummarizerPrompt);
-        }
-    }
 }

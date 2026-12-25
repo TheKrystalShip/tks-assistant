@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 
 using TheKrystalShip.Harness.Profiles;
+using TheKrystalShip.Llm.Conversation;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 
@@ -72,12 +73,22 @@ internal sealed class Scripted(ILlmClient inner) : ILlmClient
 {
     public Queue<LlmToolCall> Script { get; } = new();
 
+    /// <summary>What a summary's request says to keep, in place of <see cref="ConversationCompactor.Template"/>; null for the harness's own words.</summary>
+    public string? Words { get; set; }
+
     /// <summary>Every request that streamed, oldest first.</summary>
     public List<IReadOnlyList<LlmMessage>> Sent { get; } = [];
 
     public Task<Result<LlmResponse>> ChatAsync(
         IReadOnlyList<LlmMessage> messages, IReadOnlyList<LlmToolDefinition>? tools = null, LlmRequestOptions? options = null,
-        CancellationToken cancellationToken = default) => inner.ChatAsync(messages, tools, options, cancellationToken);
+        CancellationToken cancellationToken = default) => inner.ChatAsync(Words is null ? messages : Reworded(messages, Words), tools, options, cancellationToken);
+
+    private static IReadOnlyList<LlmMessage> Reworded(IReadOnlyList<LlmMessage> messages, string words) =>
+        messages[0].Content != ConversationCompactor.SummarizerPrompt
+            ? messages
+            : messages[1].Content.Contains(ConversationCompactor.Template, StringComparison.Ordinal)
+                ? [messages[0], messages[1] with { Content = messages[1].Content.Replace(ConversationCompactor.Template, words, StringComparison.Ordinal) }, .. messages.Skip(2)]
+                : throw new InvalidOperationException("The summary's request does not hold the words that others were to stand in place of.");
 
     public async IAsyncEnumerable<LlmStreamChunk> ChatStreamAsync(
         IReadOnlyList<LlmMessage> messages, IReadOnlyList<LlmToolDefinition>? tools = null, LlmRequestOptions? options = null,

@@ -153,11 +153,9 @@ public sealed class ContextFitter
     /// Writes the conversation's next summary ahead, in the background, when the turn that just finished left it
     /// within <see cref="ContextOptions.PrepareLeadFraction"/> of the window of its budget: OpenCode's background
     /// summary, swapped in when compaction is due (<see cref="IConversationCompactor.PrepareAsync"/>). One at a
-    /// time per conversation; the task returned is the one started, or a finished one when none was. <paramref name="held"/>
-    /// gives the conversation as the model server holds it after the turn, for <see cref="ContextOptions.SummaryOnPrefix"/>.
+    /// time per conversation; the task returned is the one started, or a finished one when none was.
     /// </summary>
-    public Task PrepareAheadAsync(
-        string plugin, string conversationId, string family, LlmUsage? usage, Func<AgentRequestView>? held = null)
+    public Task PrepareAheadAsync(string plugin, string conversationId, string family, LlmUsage? usage)
     {
         if (!_options.Enabled || !_options.PrepareAhead || usage is not { ContextWindow: > 0 } used)
             return Task.CompletedTask;
@@ -171,13 +169,12 @@ public sealed class ContextFitter
         if (!_preparing.TryAdd(key, 0))
             return Task.CompletedTask;
 
-        var request = _options.SummaryOnPrefix ? held?.Invoke() : null;
         return Task.Run(async () =>
         {
             try
             {
                 var prepared = await _compactor.PrepareAsync(
-                    plugin, conversationId, family, (int)(window * _options.TailFraction), request, CancellationToken.None);
+                    plugin, conversationId, family, (int)(window * _options.TailFraction), CancellationToken.None);
                 if (prepared.IsFailure)
                     _logger.LogWarning(
                         "Could not prepare a summary of {Conversation}: {Reason}", conversationId, prepared.Error);

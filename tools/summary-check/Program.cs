@@ -8,14 +8,15 @@ using TheKrystalShip.Llm.Models;
 
 const string Usage = """
     summary-check check                                          the set itself, with no model
-    summary-check ask --way <way> --seed <n> [options]           folds each conversation one way and asks its questions
+    summary-check ask --way <way> --seed <n> [options]           asks each conversation's questions, folded or whole
     summary-check turn --mark <share> --seed <n> [options]       a long scripted turn, cleared down to a mark, and questions after it
     summary-check report <run.json>...                           the figures of runs, side by side
 
-    Ways: whole (nothing is folded: the control), own (the summary as a request of its own) and prefix (asked for in the
-    conversation itself). A mark is a share of the budget; 1 clears no further than it must and keeps nothing.
+    Ways: whole (nothing is folded: the control) and own (folded as the harness folds it).
+    A mark is a share of the budget; 1 clears no further than it must and keeps nothing.
     Options: --set <dir>, --out <dir>, --only <text> (conversations whose id holds it), --raw (keeps every request and answer in --out),
-    --twice (folds the older half first, goes on, and folds again over that summary).
+    --twice (folds the older half first, goes on, and folds again over that summary),
+    --words <file> (the file's text says what a summary keeps, in place of the harness's own; the run has the file's name).
     """;
 
 var options = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -84,20 +85,24 @@ async Task<int> CheckAsync()
 
 async Task<int> AskAsync(string way, int seed)
 {
+    if (way is not ("whole" or "own"))
+        throw new ArgumentException($"There is no way {way}.");
     var twice = options.ContainsKey("twice");
-    var named = twice ? way + "-twice" : way;
+    var words = options.GetValueOrDefault("words");
+    var named = (words is null ? way : Path.GetFileNameWithoutExtension(words)) + (twice ? "-twice" : "");
     var name = $"{named}-{seed}";
     var folder = Directory.CreateDirectory(options.GetValueOrDefault("out") ?? Path.Combine(AppContext.BaseDirectory, "../../../results")).FullName;
     await using var bench = Bench.Open(set, seed, options.ContainsKey("raw") ? Path.Combine(folder, "raw", name) : null);
+    bench.Model.Words = words is null ? null : (await File.ReadAllTextAsync(words)).TrimEnd();
     var folds = new List<Fold>();
     var rows = new List<Row>();
     foreach (var conversation in picked)
     {
         if (twice)
-            await FoldOlderAsync(bench, conversation, way);
+            await FoldOlderAsync(bench, conversation);
         else
             await bench.WriteAsync(conversation);
-        var fold = way == "whole" ? new Fold(conversation.Id, null, []) : await FoldAsync(bench, conversation, way);
+        var fold = way == "whole" ? new Fold(conversation.Id, null, []) : await FoldAsync(bench, conversation);
         folds.Add(fold);
         foreach (var question in set.Of(conversation))
         {
@@ -115,21 +120,18 @@ async Task<int> AskAsync(string way, int seed)
     return 0;
 }
 
-// Both ways start alike: the server has read the conversation as its last turn did. Then the summary is written ahead, a turn
+// Every run starts alike: the server has read the conversation as its last turn did. Then the summary is written ahead, a turn
 // follows with the conversation still whole, and the summary takes the place of what it folds.
-static async Task<Fold> FoldAsync(Bench bench, Conversation conversation, string way)
+static async Task<Fold> FoldAsync(Bench bench, Conversation conversation)
 {
-    if (way is not ("own" or "prefix"))
-        throw new ArgumentException($"There is no way {way}.");
     var compactor = bench.Get<IConversationCompactor>();
     var tail = bench.TailTokens(conversation.Turns.Where(t => t.Kept));
-    var view = await bench.HeldAsync(conversation);
     bench.Recorder.Label = conversation.Id + "-hold";
-    await bench.HoldAsync(view);
+    await bench.HoldAsync(await bench.HeldAsync(conversation));
     var held = bench.Recorder.Take();
 
     bench.Recorder.Label = conversation.Id + "-fold";
-    var prepared = await compactor.PrepareAsync(Bench.Agent, conversation.Id, bench.Profile.Family, tail, way == "prefix" ? view : null);
+    var prepared = await compactor.PrepareAsync(Bench.Agent, conversation.Id, bench.Profile.Family, tail);
     if (prepared.IsFailure || !prepared.Value)
         throw new InvalidOperationException($"{conversation.Id} has no summary: {prepared.Error}");
     var written = bench.Recorder.Take();
@@ -150,16 +152,15 @@ static async Task<Fold> FoldAsync(Bench bench, Conversation conversation, string
 
 // The conversation as it stands after its first summary: the older half of what is folded in the end, folded once behind the three turns
 // after it, and then all the turns that came later.
-static async Task FoldOlderAsync(Bench bench, Conversation conversation, string way)
+static async Task FoldOlderAsync(Bench bench, Conversation conversation)
 {
     const int Kept = 3;
     var upTo = conversation.Older + Kept;
     await bench.WriteAsync(conversation, upTo: upTo);
     var compactor = bench.Get<IConversationCompactor>();
     var tail = bench.TailTokens(conversation.Turns.Skip(conversation.Older).Take(Kept));
-    var view = way == "prefix" ? await bench.HeldAsync(conversation) : null;
     bench.Recorder.Label = conversation.Id + "-first";
-    var prepared = await compactor.PrepareAsync(Bench.Agent, conversation.Id, bench.Profile.Family, tail, view);
+    var prepared = await compactor.PrepareAsync(Bench.Agent, conversation.Id, bench.Profile.Family, tail);
     var outcome = prepared is { IsFailure: false, Value: true } ? await compactor.CompactAsync(Bench.Agent, conversation.Id, bench.Profile.Family, tail) : null;
     var replay = await bench.Get<IConversationStore>().GetReplayAsync(Bench.Agent, conversation.Id);
     if (outcome?.Value is not { Compacted: true } || replay.Turns.Count != Kept)

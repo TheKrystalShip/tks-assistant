@@ -49,16 +49,10 @@ public interface IConversationCompactor
     /// swaps the held summary in with the turns after it kept verbatim instead of writing one, when that tail fits.
     /// OpenCode's background summary. True when a summary is held.
     /// </summary>
-    /// <remarks>
-    /// With <paramref name="held"/>, the conversation as the model server holds it with its last reply, the summary is asked for
-    /// as its next message, so the server reads only that. The turns to fold are named by how the first kept message begins;
-    /// where another message begins alike, or what comes back is no summary, it is written by a request of its own, as without it.
-    /// </remarks>
     Task<Result<bool>> PrepareAsync(
         string plugin,
         string conversationId,
         string family,
         int keepTailTokens,
-        AgentRequestView? held = null,
         CancellationToken cancellationToken = default);
 }

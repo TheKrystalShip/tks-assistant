@@ -4,7 +4,7 @@ A long conversation is folded: the turns before the newest are written into a su
 and then the person asks for things whose answers stood only in the folded part: names, numbers, decisions, corrections, what is still open. A second measurement runs one long turn that has to be cleared
 to fit, and the turns after it. The harness runs in process with its own loop, store, fitter and compactor, against a real model server. It is run by hand; no product runs this code.
 
-What came out is in [`RESULTS.md`](RESULTS.md); the conversations and their labels are in [`set/`](set/README.md), and in `second-set/` and `held-out/`. The held-out one judges an instruction: its author knew neither the instruction nor a result.
+What came out is in [`RESULTS.md`](RESULTS.md); the conversations and their labels are in [`set/`](set/README.md), and in `second-set/` and `held-out/`. The held-out one judges a wording: its author knew neither the wording nor a result.
 
 ## Running it
 
@@ -14,16 +14,18 @@ $C/run.sh check                                                   # the set itse
 
 export TKS_SUITE_REMOTE=<ssh host>
 tools/suite/elsewhere.sh $C/run.sh ask --way whole --seed 1       # the control
-tools/suite/elsewhere.sh $C/run.sh ask --way own --seed 1       # the summary as a request of its own
-tools/suite/elsewhere.sh $C/run.sh ask --way prefix --seed 1      # the summary asked for in the conversation (SummaryOnPrefix)
+tools/suite/elsewhere.sh $C/run.sh ask --way own --seed 1         # folded as the harness folds it
+tools/suite/elsewhere.sh $C/run.sh ask --way own --words $C/words/opencode.txt --seed 1   # with other words for what a summary keeps
 tools/suite/elsewhere.sh $C/run.sh ask --way own --twice --seed 1 # the older half folded first, then all of it over that summary
 tools/suite/elsewhere.sh $C/run.sh turn --mark 0.6 --seed 1       # a long turn cleared down to a mark (ClearToFraction); 1: as far as it must be
 $C/run.sh report $C/results/*.json                                # the figures, side by side; no model
 ```
 
 `ask` writes `results/<way>-<seed>.json`: every summary, every answer, and what the server says each request cost. `--raw` keeps every request and answer whole beside it, in `results/raw/`, which stays out of
-the repository. `--only c03` runs one conversation. `--set $C/held-out --out $C/results/held-out` asks the held-out set, and `report --set $C/held-out` reads it. `elsewhere.sh` has the card of another computer, one run at a time. The runs named `opencode` in `results/` are of a request of its own that carries OpenCode's
-template and rules, for comparison; the tool asks as the harness does and has no way for them.
+the repository. `--only c03` runs one conversation. `--set $C/held-out --out $C/results/held-out` asks the held-out set, and `report --set $C/held-out` reads it. `elsewhere.sh` has the card of another computer, one run at a time. 
+
+**Another wording is tried from a file.** `--words` puts the file's text in the place of what the harness says a summary keeps (`ConversationCompactor.Template`), and the run is named for the file. `words/opencode.txt` is OpenCode's template and rules, the side
+that the recorded runs stand against. A wording is judged on a set whose answers its author has not read ([`set/README.md`](set/README.md), "The other two sets").
 
 ## How an answer is judged
 
@@ -38,7 +40,7 @@ template and rules, for comparison; the tool asks as the harness does and has no
 
 ## How time is measured
 
-Both ways of writing a summary start from the same state of the server: it reads the conversation as the last turn left it, writes the summary, and then answers a next message with the conversation still
+Every run starts from the same state of the server: it reads the conversation as the last turn left it, writes the summary, and then answers a next message with the conversation still
 whole, since a summary written ahead is not yet due. What counts is the summary's requests together with what the next turn reads before its first word. The tokens read and those still held are the server's
 own `prompt_n` and `cache_n`. Times compare only between runs on one card.
 
