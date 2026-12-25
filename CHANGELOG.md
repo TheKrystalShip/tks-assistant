@@ -13,6 +13,8 @@ a heading names the package it belongs to.
 - **A turn that handed its work to sub-agents ends on the reply that says so.** The to-do gate sent it on to finish what only the sub-agents could, and the model made the results up; the check on promises then took back "I'll let you know".
 - **A turn sent on to finish its to-do list does not tell its answer twice**, and ends after 3 seconds of silence, not 12, where the answer stands and only the list was left to mark.
 - **A follow-up finds its memory.** "And the phone number?" is searched once more, read together with the person's message before it (`Harness:MemoryFollowUps`, on). Embedding engine 0.3.0.
+- **An entry found by its title shows the start of its text**, and a cut start says that the entry goes on and which key reads the rest. Shown with nothing under it, it read as an entry
+  that holds nothing: "I have an entry for the wifi, but no password in it".
 - **Text from outside cannot end the element it is quoted in.** A web page could, with an encoded closing tag, and what followed read as the harness's own words; so could a command's output, a sub-agent's report and a saved note.
 - A message whose accents arrive as separate marks is read as the same words as any other.
 - The suite: a turn with `reports` lets the sub-agents work until none does, `noGate` fails a turn that a check sent back, and `tools/suite/elsewhere.sh` runs a suite against another computer's graphics card.
