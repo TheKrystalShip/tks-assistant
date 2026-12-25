@@ -34,7 +34,9 @@ namespace TheKrystalShip.Llm.Backends.LiteRtLm;
 /// A warm-up (the scheduler's <see cref="SchedulerOptions.WarmupMessage"/> with a one-token cap) opens the
 /// conversation with the instruction and the tools and sends nothing, so the first turn continues it. A conversation's
 /// warm-up (<see cref="LlmRequestOptions.WarmsConversation"/>) opens it with its history too, and has the engine read
-/// it as it opens, unless the open conversation already goes on to it; the placeholder after the history is not sent.
+/// it as it opens, unless the open conversation already goes on to it; the placeholder after the history is not sent. An app
+/// may let its model go between two messages, and the engine then holds nothing of what it was sent
+/// (<see cref="LiteRtLmReading.Open"/>), so a warm-up reads the conversation again.
 /// </para>
 /// <para>
 /// The engine has no way to forbid calls, so a request whose tool choice is <c>none</c> keeps the model's
@@ -135,9 +137,11 @@ public sealed class LiteRtLmClient(
                 && placeholder.Content == scheduler.Value.WarmupMessage)
             {
                 // The next request will send one message after this prefix. When the conversation open goes on to it,
-                // as that request would find, nothing is read now; otherwise it opens and reads the prefix at once.
+                // as that request would find, nothing is read now; otherwise it opens and reads the prefix at once. What was
+                // sent says nothing of an engine that was closed since, and only the engine can say that.
                 var prefix = history.GetRange(0, history.Count - 1);
-                if (!Holds(system, declared, prefix) && !GoesOnFromHeldTurn(system, declared, history, prefix.Count))
+                var goesOn = Holds(system, declared, prefix) || GoesOnFromHeldTurn(system, declared, history, prefix.Count);
+                if (!goesOn || (await engine.ReadAsync(cancellationToken)).Open == false)
                     await OpenAsync(system, declared, prefix, cancellationToken, prefill: true);
                 yield return new LlmStreamChunk(null, null, true, new LlmUsage(0, 0, window.Current));
                 yield break;

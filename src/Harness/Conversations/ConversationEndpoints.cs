@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Agent.Contracts;
@@ -330,7 +331,8 @@ internal static class ConversationEndpoints
     }
 
     private static async Task EventsAsync(
-        string subject, HttpContext http, [FromServices] PersonEvents events, [FromServices] IOptions<HarnessOptions> options)
+        string subject, HttpContext http, [FromServices] PersonEvents events, [FromServices] IOptions<HarnessOptions> options,
+        [FromServices] IHostApplicationLifetime lifetime)
     {
         if (Blank(subject))
         {
@@ -348,7 +350,8 @@ internal static class ConversationEndpoints
         // A reader that sends watch=1 only watches the log; the front keeps one open for each person it serves.
         var watching = http.Request.Query["watch"].ToString() is "1" or "true";
         await TurnStream.WriteAsync(
-            http, events.Follow(AgentScope.AgentOf(http), subject), after, options.Value.Heartbeat, surface: !watching);
+            http, events.Follow(AgentScope.AgentOf(http), subject), after, options.Value.Heartbeat, surface: !watching,
+            until: lifetime.ApplicationStopping);
     }
 
     private static async Task<IResult> CompactAsync(

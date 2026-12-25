@@ -46,9 +46,10 @@ public interface ILiteRtLmEngine
 /// whose tokenizer counts tokens. <paramref name="Fingerprint"/> changes whenever the engine would render the same
 /// request to other text: another model, another reasoning choice. <paramref name="HeldTokens"/> is the engine's own
 /// count of the conversation it holds now, the tokens of every message it prefilled and every token it decoded; null
-/// when it holds none, is answering, or does not say.
+/// when it holds none, is answering, or does not say. <paramref name="Open"/> is whether a conversation is open in the engine:
+/// false once a host has let its model go, and while it has put an opening off to the first message. Null when it does not say.
 /// </summary>
-public sealed record LiteRtLmReading(string? ModelFile, string Fingerprint, int? HeldTokens = null)
+public sealed record LiteRtLmReading(string? ModelFile, string Fingerprint, int? HeldTokens = null, bool? Open = null)
 {
     /// <summary>An engine that does not say what it reads with.</summary>
     public static LiteRtLmReading Unknown { get; } = new(null, "");
