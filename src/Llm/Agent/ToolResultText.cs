@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace TheKrystalShip.Llm.Agent;
 
 /// <summary>
@@ -8,7 +10,7 @@ namespace TheKrystalShip.Llm.Agent;
 /// is: the result's path under <see cref="Files.FileTools.ResultsPath"/> and the line to read on from with <c>read</c>, the
 /// cut line itself when one was cut.
 /// </remarks>
-internal static class ToolResultText
+internal static partial class ToolResultText
 {
     /// <summary>
     /// <paramref name="text"/> cut after the last whole line that fits <paramref name="limit"/> characters,
@@ -51,6 +53,24 @@ internal static class ToolResultText
             + $"\n[showing lines 1-{taken} of {all.Count}{(lastLineCut ? " (last line cut)" : "")}; "
             + $"read on with {Files.FileTools.Read}, path \"{Files.FileTools.ResultPath(callId)}\", offset {(lastLineCut ? taken : taken + 1)}]";
     }
+
+    /// <summary>
+    /// <see cref="Truncate"/> for a result as the model was shown it: one that was cut before is cut again before its marker,
+    /// and the new marker still names all the lines there are.
+    /// </summary>
+    public static string Shorten(string shown, int limit, string callId)
+    {
+        if (Marker().Match(shown) is not { Success: true } marker)
+            return Truncate(shown, limit, callId);
+        if (marker.Index <= limit)
+            return shown;
+
+        var cut = Truncate(shown[..marker.Index], limit, callId);
+        return Marker().Replace(cut, m => m.Value.Replace($" of {m.Groups["all"].Value}", $" of {marker.Groups["all"].Value}", StringComparison.Ordinal));
+    }
+
+    [GeneratedRegex(@"\n\[showing lines 1-\d+ of (?<all>\d+)", RegexOptions.CultureInvariant)]
+    private static partial Regex Marker();
 
     /// <summary>The lines of <paramref name="text"/>; a final line break ends the last line and adds none.</summary>
     private static List<string> Lines(string text)

@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 
+using TheKrystalShip.Llm.Backends;
 using TheKrystalShip.Llm.Backends.Scheduling;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
@@ -45,6 +46,9 @@ internal static class Steps
     /// <summary>A model that never answers; <paramref name="cancelled"/> is set when the request is cancelled.</summary>
     public static ModelStep Hang(TaskCompletionSource? cancelled = null) => (_, ct) => HangAsync(cancelled, ct);
 
+    /// <summary>A reply the window cut off: its text, and that the generation ended there.</summary>
+    public static ModelStep SayUntilFull(string text) => (_, _) => SayUntilFullAsync(text);
+
     /// <summary>The backend fails the request: its stream throws before a token.</summary>
     public static ModelStep Fail(string message) => (_, _) => FailAsync(message);
 
@@ -54,6 +58,13 @@ internal static class Steps
         for (var at = 0; at < text.Length; at += size)
             yield return new LlmStreamChunk(text.Substring(at, Math.Min(size, text.Length - at)), null, false);
         yield return new LlmStreamChunk(null, null, true, usage);
+        await Task.CompletedTask;
+    }
+
+    private static async IAsyncEnumerable<LlmStreamChunk> SayUntilFullAsync(string text)
+    {
+        yield return new LlmStreamChunk(text, null, false);
+        yield return new LlmStreamChunk(null, null, true, FinishReason: FinishReasons.Window);
         await Task.CompletedTask;
     }
 
@@ -114,6 +125,37 @@ internal sealed class FakeScheduler : IBackendScheduler
 
     public string? CompletionFailure { get; set; }
 
+    /// <summary>
+    /// The window the backend measures each request against: one that reaches it is refused, as an engine refuses it, and never
+    /// answered. Null refuses nothing.
+    /// </summary>
+    public int? Window { get; set; }
+
+    /// <summary>How many tokens the backend counts for each one the harness's counter does, where a test has the two differ.</summary>
+    public double Weight { get; set; } = 1;
+
+    /// <summary>How many requests were refused as too large.</summary>
+    public int Refused { get; private set; }
+
+    private ContextExceededException? Refusal(IReadOnlyList<LlmMessage> messages, IReadOnlyList<LlmToolDefinition>? tools)
+    {
+        var size = (int)((messages.Select(FakeTokenCounter.OfMessage).Sum() + (tools ?? []).Sum(FakeTokenCounter.OfTool)) * Weight);
+        if (Window is not { } window || size < window)
+            return null;
+
+        Refused++;
+        return new ContextExceededException(size, window);
+    }
+
+    private static async IAsyncEnumerable<LlmStreamChunk> RefuseAsync(ContextExceededException refusal)
+    {
+        await Task.CompletedTask;
+        throw refusal;
+#pragma warning disable CS0162 // An iterator needs a yield.
+        yield break;
+#pragma warning restore CS0162
+    }
+
     public void Enqueue(params ModelStep[] steps)
     {
         foreach (var step in steps)
@@ -134,7 +176,7 @@ internal sealed class FakeScheduler : IBackendScheduler
         CancellationToken cancellationToken = default)
     {
         Completions.Enqueue(new ModelRequest(family, [.. messages], tools, options));
-        return Task.FromResult(CompletionFailure is { } failure
+        return Task.FromResult((Refusal(messages, tools)?.Message ?? CompletionFailure) is { } failure
             ? Result.Failure<LlmResponse>(failure)
             : Result.Success(new LlmResponse(CompletionText, [], new LlmUsage(12, 3, 4096))));
     }
@@ -148,6 +190,9 @@ internal sealed class FakeScheduler : IBackendScheduler
     {
         var request = new ModelRequest(family, [.. messages], tools, options);
         Requests.Enqueue(request);
+        if (Refusal(messages, tools) is { } refusal)
+            return RefuseAsync(refusal);
+
         var step = _steps.TryDequeue(out var next) ? next : Steps.Say("ok");
         return step(request, cancellationToken);
     }

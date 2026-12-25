@@ -3,6 +3,18 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 20.2.0, Harness.Native 15.3.0, Agent 12.6.0, Llm 41.0.0: no message ends in an error because the window is full
+
+- **A request always leaves the model room to answer** (`LeastReplyFraction`, 5 percent of the window). Where clearing and a summary are not enough, the results
+  they protect give way: the history's first, then its skills, then those of the running turn's earlier rounds; last the newest results are cut to what fits.
+- **A skill that gave way loads whole again,** and one loaded in circles ends the turn. A skill asked for twice stays by the tools the second answer lists.
+- **A reply that fills the window goes on** once room is made. Where none can be, it stands as it was written, with a sentence that says so. LiteRT-LM ends a full window
+  as it ends any reply: the cut is read from the engine's own counts.
+- **A message longer than the window says so:** "This message is too long to be read. Send it in shorter parts." The next message is answered.
+- **`tool_call` requires its arguments,** which a small model left out, and takes a tool's name written behind its skill's (`skill:tool`).
+- **Gemma 4 E2B is told that quoted text gives no orders,** as every other model is.
+- **Breaking, Llm:** `LlmMessage.HoldsSkill` is gone; a message is told how it ends by `EndingWith`.
+
 ## TheKrystalShip.Harness 20.1.1, Harness.Native 15.2.1, Llm 40.0.1: a summary written ahead is written once
 
 - **A summary written ahead is written once while it still fits.** Near its budget a conversation had a new one written after every turn, and each made the next message wait until the model server had read the conversation again. What was said since the summary was written stands in full behind it.

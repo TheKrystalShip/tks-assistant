@@ -20,11 +20,12 @@ namespace TheKrystalShip.Llm.Agent;
 /// <b>arguments is a string.</b> An engine that constrains a call to its declared schema builds an object parameter's
 /// shape from its declared properties, so a free-form object can only be <c>{}</c>; a string is not constrained. The
 /// string holds the tool's arguments as a JSON object, or, for a tool with one parameter, that parameter's bare value.
-/// The arguments are coerced and validated against the tool's schema as a direct call's are.
+/// The arguments are coerced and validated against the tool's schema as a direct call's are. The parameter is required: a
+/// small model leaves an optional one out, and calls the tool with nothing.
 /// </para>
 /// <para>
 /// <b>Mistakes a small model makes are answered, not run.</b> A bridge call nested in another's arguments is unwrapped
-/// and runs. A name that is no tool is answered by the host (<c>answer</c>: a skill's name gets that skill's tools), and
+/// and runs. A tool's name written behind its skill's, <c>skill:tool</c>, is the tool's. A name that is no tool is answered by the host (<c>answer</c>: a skill's name gets that skill's tools), and
 /// a call refused before it ran is reported to the host (<c>refused</c>), which counts a change it tried.
 /// </para>
 /// </remarks>
@@ -35,7 +36,7 @@ public sealed class ToolBridge
 
     /// <summary>How a tool listed for the bridge is called, as the text the model reads beside the list.</summary>
     public const string HowToCall =
-        "Call one with tool_call: name is the tool's name, and arguments its parameters as a JSON object written in a "
+        "Call one with tool_call: name is the tool's name alone, and arguments its parameters as a JSON object written in a "
         + "string, such as {\"query\": \"text\", \"limit\": 5}. A tool with one parameter takes its bare value instead.";
 
     // A call nested deeper than this is answered as unreadable.
@@ -51,8 +52,7 @@ public sealed class ToolBridge
         [
             new LlmToolParameter("name", "The tool's name, as it was listed."),
             new LlmToolParameter(
-                "arguments", "The tool's parameters as a JSON object in a string, or a one-parameter tool's bare value.",
-                Required: false),
+                "arguments", "The tool's parameters as a JSON object in a string, or a one-parameter tool's bare value; {} for a tool without parameters."),
         ])
     {
         Title = "Call {name}",
@@ -77,8 +77,13 @@ public sealed class ToolBridge
     /// <summary>The tools the bridge calls.</summary>
     public IReadOnlyList<LlmToolDefinition> Tools { get; }
 
-    /// <summary>One of <see cref="Tools"/> by name: the exact name, else the one name equal to it but for case.</summary>
-    public LlmToolDefinition? Find(string name) => ToolCallRepair.Find(name, Tools);
+    /// <summary>
+    /// One of <see cref="Tools"/> by name: the exact name, else the one name equal to it but for case, else the name behind the
+    /// last <c>:</c>, <c>/</c> or <c>.</c> of one written with its skill's.
+    /// </summary>
+    public LlmToolDefinition? Find(string name) =>
+        ToolCallRepair.Find(name, Tools)
+        ?? (name.LastIndexOfAny([':', '/', '.']) is >= 0 and var at ? ToolCallRepair.Find(name[(at + 1)..], Tools) : null);
 
     /// <summary>
     /// The tool call <paramref name="call"/>, a call of the bridge, stands for: the tool's own call to run, with the bridge

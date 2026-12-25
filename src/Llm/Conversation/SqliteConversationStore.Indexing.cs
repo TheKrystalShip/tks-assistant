@@ -188,7 +188,8 @@ public sealed partial class SqliteConversationStore
     /// <summary>
     /// Rewrites what the model was shown in the conversations whose key begins with <paramref name="prefix"/>, where it holds one of
     /// <paramref name="texts"/>: the reminder beside a message, and the calls of a turn, each as its function answers that it is to
-    /// stand. Answers how many entries changed.
+    /// stand. A result cut to make room holds a part of its text apart from its turn: it leaves with what is rewritten. Answers how
+    /// many entries changed.
     /// </summary>
     public static int RewriteShown(
         SqliteConnection connection, string plugin, string prefix, IReadOnlyCollection<string> texts, Func<string, string> reminders,
@@ -211,36 +212,52 @@ public sealed partial class SqliteConversationStore
                     found.Add((reader.GetInt64(0), reader.GetString(1), reader.GetString(2)));
         }
 
-        return found.Count(entry => Rewrite(connection, entry.Id, entry.Kind, entry.Payload, reminders, calls));
+        var gone = new HashSet<(string CallId, int Characters)>();
+        var changed = found.Count(entry => Rewrite(connection, entry.Id, entry.Kind, entry.Payload, reminders, calls, gone));
+        ForgetCleared(connection, plugin, prefix, gone);
+        return changed;
     }
 
     /// <summary>Rewrites what the model was shown in one turn, as <see cref="RewriteShown"/> does.</summary>
     public static void RewriteTurn(SqliteConnection connection, long id, Func<string, string> reminders, Func<RecordedToolCall, RecordedToolCall> calls)
     {
-        using var read = Reading(connection, null, "SELECT kind, payload FROM conversation_entries WHERE id = $id AND kind IN ('turn', 'started');", [("$id", id)]);
-        string kind, payload;
+        using var read = Reading(connection, null,
+            "SELECT kind, payload, plugin, conversation_id FROM conversation_entries WHERE id = $id AND kind IN ('turn', 'started');", [("$id", id)]);
+        string kind, payload, plugin, conversation;
         using (var reader = read.ExecuteReader())
         {
             if (!reader.Read())
                 return;
-            (kind, payload) = (reader.GetString(0), reader.GetString(1));
+            (kind, payload, plugin, conversation) = (reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3));
         }
 
-        Rewrite(connection, id, kind, payload, reminders, calls);
+        var gone = new HashSet<(string CallId, int Characters)>();
+        Rewrite(connection, id, kind, payload, reminders, calls, gone);
+        ForgetCleared(connection, plugin, conversation, gone);
     }
 
+    // `gone` takes the results that no longer stand as they were read, by their call and their first length.
     private static bool Rewrite(
-        SqliteConnection connection, long id, string kind, string payload, Func<string, string> reminders, Func<RecordedToolCall, RecordedToolCall> calls)
+        SqliteConnection connection, long id, string kind, string payload, Func<string, string> reminders, Func<RecordedToolCall, RecordedToolCall> calls,
+        HashSet<(string CallId, int Characters)> gone)
     {
+        RecordedToolCall Written(RecordedToolCall call)
+        {
+            var with = calls(call);
+            if (with != call && call.CallId is { } callId)
+                gone.Add((callId, (call.Read ?? call.Summary).Length));
+            return with;
+        }
+
         string? written = null;
         if (kind == KindResult)
         {
-            if (JsonSerializer.Deserialize(payload, StoreJsonContext.Default.TurnResult) is { } result && calls(result.Call) is var call && call != result.Call)
+            if (JsonSerializer.Deserialize(payload, StoreJsonContext.Default.TurnResult) is { } result && Written(result.Call) is var call && call != result.Call)
                 written = JsonSerializer.Serialize(result with { Call = call }, StoreJsonContext.Default.TurnResult);
         }
         else if (JsonSerializer.Deserialize(payload, StoreJsonContext.Default.ConversationTurnRecord) is { } turn)
         {
-            var tools = turn.Tools.Select(calls).ToList();
+            var tools = turn.Tools.Select(Written).ToList();
             var reminder = turn.Reminder is { } beside ? reminders(beside) : null;
             if (reminder != turn.Reminder || !tools.SequenceEqual(turn.Tools))
                 written = JsonSerializer.Serialize(turn with { Tools = tools, Reminder = reminder }, StoreJsonContext.Default.ConversationTurnRecord);

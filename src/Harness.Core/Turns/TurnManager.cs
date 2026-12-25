@@ -1573,6 +1573,7 @@ internal sealed class TurnManager : IDisposable
             PastFound = past?.Found,
             PastDrawnOn = past is null ? null : past.DrawnOn,
             Dispatcher = dispatcher,
+            RoomMade = baseTools.RoomMade,
             Files = plugin,
             OpeningCalls = opening,
             Resume = resumed,

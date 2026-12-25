@@ -67,7 +67,7 @@ internal sealed class AgentToolDispatcher(
             {
                 baseTools.BringIn(call.Name);
                 var read = await RunCallAsync(call, cancellationToken);
-                return read with { Skill = baseTools.LoadFor(skills) };
+                return read with { Skill = baseTools.LoadFor(skills, ran: true) };
             }
 
             if (!AsksFirst(call.Name.Name))
@@ -77,7 +77,7 @@ internal sealed class AgentToolDispatcher(
             if (asked.IsError)
                 return asked;
             baseTools.BringIn(call.Name);
-            return asked with { Skill = baseTools.LoadFor(skills) };
+            return asked with { Skill = baseTools.LoadFor(skills, ran: true) };
         }
 
         return await RunCallAsync(call, cancellationToken);

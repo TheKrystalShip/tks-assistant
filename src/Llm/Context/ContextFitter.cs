@@ -67,6 +67,9 @@ public sealed record ContextFit(
 
     /// <summary>Whether fitting changed the request.</summary>
     public bool Changed => ClearedOutputs > 0 || Summarized;
+
+    /// <summary>Whether the request leaves the model the least room to answer (<see cref="ContextOptions.LeastReplyFraction"/>).</summary>
+    public bool Answerable { get; init; } = true;
 }
 
 /// <summary>What stage 1 found and did.</summary>
@@ -78,10 +81,13 @@ public sealed record ContextFit(
 /// <param name="PerImage">The tokens an image in the request counts as; 0 when it carries none the model reads.</param>
 public sealed record ContextClearing(int Window, int Budget, int Estimate, int Cleared, bool NeedsSummary, int PerImage = 0)
 {
+    /// <summary>Whether the request leaves the model the least room to answer (<see cref="ContextOptions.LeastReplyFraction"/>).</summary>
+    public bool Answerable { get; init; } = true;
+
     /// <summary>What stage 1 took out and stage 2 has yet to keep; nothing when it is kept already.</summary>
     internal ClearedContext Taken { get; init; } = ClearedContext.Nothing;
 
-    internal ContextFit ToFit(int turnStart) => new(turnStart, Estimate, Budget, Cleared, false, false);
+    internal ContextFit ToFit(int turnStart) => new(turnStart, Estimate, Budget, Cleared, false, false) { Answerable = Answerable };
 }
 
 /// <summary>
@@ -97,10 +103,14 @@ public sealed record ContextClearing(int Window, int Budget, int Estimate, int C
 /// newest messages are replaced with Hermes's one-line account of the call, oldest first, each naming the
 /// path of its result so <c>read</c> reads it again; then the replayed history's images, oldest first,
 /// each standing as a line that names it (<see cref="AttachmentMessage.Hidden"/>). The running turn's
-/// images stay, and a skill's body, a question and the account of a picture are never cleared.</item>
+/// images stay, and so do a skill's instructions; a question and the account of a picture are never cleared.</item>
 /// <item>Fold the replayed history into a checkpoint summary (<see cref="IConversationCompactor"/>),
 /// keeping a verbatim tail of whole turns, and rebuild the request over it.</item>
 /// </list>
+/// A request that still leaves the reply less than <see cref="ContextOptions.LeastReplyFraction"/> of the window cannot be
+/// answered, and room is made out of what the stages keep: the results of the history inside the protected tail, then its
+/// skills; the results of the running turn's earlier rounds, then their skills; the skill loaded last, once the model has acted
+/// on it; and last the newest results are cut to what fits. A skill gives way whole, never in part, and each names the way back.
 /// An image counts as what the backend says one costs (<see cref="ILlmImageInput"/>); a backend that
 /// takes no images has every image in the request hidden, whatever the budget. Whatever the tokens, the
 /// request's pictures come to <see cref="ContextOptions.MaxImageBytes"/> at most, the history's giving way
@@ -256,7 +266,8 @@ public sealed class ContextFitter
                 break;
 
             var tokens = size.Counted ? Proportion(size.Text, chars) : Calibrated(request.Family);
-            var clearedNow = ClearOutputs(messages, tokens, ref chars, target, Images(messages, perImage));
+            var clearedNow = ClearOutputs(
+                messages, 0, messages.Count - _options.ProtectLastMessages, tokens, ref chars, target, Images(messages, perImage));
             var hiddenNow = HideImages(messages, request.TurnStart, tokens, perImage, target, ref chars);
             // The running turn's own pictures give way only when the request does not fit with them.
             if (tokens(chars) + Images(messages, perImage) > limit)
@@ -283,12 +294,159 @@ public sealed class ContextFitter
         }
 
         var needsSummary = (request.Overflowed || estimate > budget) && request.AllowSummary && request.TurnStart > Lead(messages, request.TurnStart);
+        // The running turn's own results give way only when no summary is left to make the room.
+        var made = await MakeRoomAsync(request, request.TurnStart, window, perImage, ofTheTurn: !needsSummary, cancellationToken);
         var taken = Keeps(request) ? Taken(before, messages) : ClearedContext.Nothing;
-        if (needsSummary)
-            return new ContextClearing(window, budget, estimate, cleared, true, perImage) { Taken = taken };
+        if (!needsSummary)
+            await KeepAsync(request, taken);
+        return new ContextClearing(window, budget, made.Tokens, cleared + made.Cleared, needsSummary, perImage)
+        {
+            Answerable = made.Tokens <= Most(window),
+            Taken = needsSummary ? taken : ClearedContext.Nothing,
+        };
+    }
 
-        await KeepAsync(request, taken);
-        return new ContextClearing(window, budget, estimate, cleared, false, perImage);
+    /// <summary>The most tokens a request may hold and still leave the model room to answer.</summary>
+    private int Most(int window) => Math.Max(1, window - (int)(window * _options.LeastReplyFraction));
+
+    /// <summary>
+    /// Makes room for the reply in a request that leaves it too little, or that the backend refused: the history's results give
+    /// way first, oldest first and the protected tail's too, then its skills; with <paramref name="ofTheTurn"/> the results of
+    /// the running turn's earlier rounds and then its skills; the skill loaded last after every other; and last the newest
+    /// results are cut. It answers the request's size and how many results it changed.
+    /// </summary>
+    private async Task<(int Tokens, int Cleared)> MakeRoomAsync(
+        ContextFitRequest request, int turnStart, int window, int perImage, bool ofTheTurn, CancellationToken cancellationToken)
+    {
+        var messages = request.Messages;
+        var most = Most(window);
+        var chars = TokenCalibration.Characters(messages, request.Tools);
+        var size = await MeasureAsync(request, messages, chars, perImage, cancellationToken);
+        if (!request.Overflowed && size.Tokens <= most)
+            return (size.Tokens, 0);
+
+        // A size that was not counted errs high, and the turn's own results are not given up for a guess.
+        var own = ofTheTurn && (size.Counted || request.Overflowed);
+        var newest = NewestRound(messages, turnStart);
+        var target = request.Overflowed ? 0 : most;
+        // A refused request gives up its skills only until it is smaller than the one refused by the reply's least.
+        var enough = request.Overflowed ? Math.Min(most, size.Tokens - (window - most)) : most;
+        // A skill asked for a second time stays by its tools, which the answer lists: they are what the model asked again for.
+        var (last, asked) = LastSkill(messages, newest);
+        var changed = 0;
+
+        // Clears with one step until it has nothing more to give or the request is small enough, measuring after each round.
+        async Task GiveWayAsync(Func<Func<int, int>, int> clear, Func<bool> done)
+        {
+            for (var round = 0; round < MaxClearingRounds && !done(); round++)
+            {
+                var clearedNow = clear(Tokens(request, size, chars));
+                if (clearedNow == 0)
+                    break;
+                changed += clearedNow;
+                size = await MeasureAsync(request, messages, chars, perImage, cancellationToken);
+            }
+        }
+
+        Task ResultsAsync(int from, int until) => GiveWayAsync(
+            tokens => ClearOutputs(messages, from, until, tokens, ref chars, target, Images(messages, perImage)),
+            () => !request.Overflowed && size.Tokens <= most);
+
+        // What a call read is a result like any other once the skill loaded with it is gone.
+        async Task SkillsAsync(int from, int until, int spared)
+        {
+            await GiveWayAsync(
+                tokens => UnloadSkills(messages, from, until, spared, tokens, ref chars, enough, Images(messages, perImage)),
+                () => size.Tokens <= enough);
+            if (size.Tokens > enough)
+                await ResultsAsync(from, Math.Min(until, newest));
+        }
+
+        // What any other answer to a second load repeats of the skill stands above it: nothing is lost with it.
+        await GiveWayAsync(_ => ShortenRepeats(messages, asked ? last : -1, ref chars), () => false);
+        if (!asked)
+            (last, _) = LastSkill(messages, newest);
+        await ResultsAsync(0, turnStart);
+        await SkillsAsync(0, turnStart, last);
+        if (own)
+        {
+            await ResultsAsync(turnStart, newest);
+            await SkillsAsync(turnStart, messages.Count, last);
+            // The model is about to work by a skill it asked for in the newest round; any other has led to the calls it was for.
+            if (last >= 0 && !asked)
+                await SkillsAsync(last, last + 1, spared: -1);
+        }
+
+        for (var round = 0; own && round < MaxClearingRounds && size.Tokens > most; round++)
+        {
+            var tokens = Math.Max(1, size.Tokens - Images(messages, perImage));
+            var cutNow = CutNewest(messages, newest, (int)Math.Ceiling((size.Tokens - most) * (double)chars / tokens), ref chars);
+            if (cutNow == 0)
+                break;
+            changed += cutNow;
+            size = await MeasureAsync(request, messages, chars, perImage, cancellationToken);
+        }
+
+        if (changed > 0)
+        {
+            _logger.LogInformation(
+                "Made room for a reply in {Conversation} out of {Count} tool result(s) otherwise kept; request now {Tokens} of {Window} tokens",
+                request.ConversationId, changed, size.Tokens, window);
+        }
+
+        return (size.Tokens, changed);
+    }
+
+    private Func<int, int> Tokens(ContextFitRequest request, Size size, int chars) =>
+        size.Counted ? Proportion(size.Text, chars) : Calibrated(request.Family);
+
+    /// <summary>Where the running turn's newest round of calls begins; the end when the turn made none.</summary>
+    private static int NewestRound(List<LlmMessage> messages, int turnStart)
+    {
+        var at = messages.FindLastIndex(m => m.ToolCalls is { Count: > 0 });
+        return at >= turnStart ? at : messages.Count;
+    }
+
+    // The shortest a result of the newest round is cut to: under this it says nothing.
+    private const int LeastResultChars = 200;
+
+    // What the marker of a cut result may take.
+    private const int CutMarkerChars = 180;
+
+    /// <summary>
+    /// Cuts the results of the round at <paramref name="newest"/> by <paramref name="excess"/> characters, the longest first and
+    /// down to one length, so that the short ones stay whole. How many it cut.
+    /// </summary>
+    private static int CutNewest(List<LlmMessage> messages, int newest, int excess, ref int chars)
+    {
+        var results = Enumerable.Range(newest, messages.Count - newest)
+            .Where(i => messages[i] is { Role: LlmRole.Tool, ToolCallId: not null } m && !Kept(m) && m.Content.Length > LeastResultChars)
+            .OrderByDescending(i => messages[i].Content.Length)
+            .ToList();
+
+        long sum = 0;
+        for (var k = 1; k <= results.Count; k++)
+        {
+            sum += messages[results[k - 1]].Content.Length - CutMarkerChars;
+            var length = (int)Math.Max(LeastResultChars, (sum - excess) / k);
+            if (k < results.Count && length < messages[results[k]].Content.Length - CutMarkerChars)
+                continue;
+
+            var cut = 0;
+            foreach (var i in results.Take(k))
+            {
+                var shorter = Agent.ToolResultText.Shorten(messages[i].Content, length, messages[i].ToolCallId!);
+                if (shorter.Length >= messages[i].Content.Length)
+                    continue;
+                chars -= messages[i].Content.Length - shorter.Length;
+                messages[i] = messages[i].Shortened(shorter);
+                cut++;
+            }
+
+            return cut;
+        }
+
+        return 0;
     }
 
     private bool Keeps(ContextFitRequest request) => request.Keep && _options.ClearToFraction < 1;
@@ -303,7 +461,7 @@ public sealed class ContextFitter
             if (ReferenceEquals(before[i], after[i]))
                 continue;
             if (after[i] is { Role: LlmRole.Tool, ToolCallId: { } id })
-                results.Add(new ClearedResult(id, before[i].Content.Length, after[i].Content));
+                results.Add(new ClearedResult(id, before[i].WholeLength ?? before[i].Content.Length, after[i].Content));
             else if (before[i].Images is { } shown)
                 pictures.AddRange(shown.Select(p => p.Attachment).OfType<string>().Distinct(StringComparer.Ordinal));
         }
@@ -348,6 +506,23 @@ public sealed class ContextFitter
             : new Size(Estimate(request.Family, chars, messages, perImage), false, 0);
     }
 
+    /// <summary>
+    /// Whether what the person sent does not fit where nothing was said before it either: the prompt, the tools and the running
+    /// turn's message leave no room to answer, and without the message they would.
+    /// </summary>
+    public async Task<bool> MessageTooLongAsync(ContextFitRequest request, CancellationToken cancellationToken = default)
+    {
+        var messages = request.Messages;
+        var most = Most(await _window.GetAsync(cancellationToken));
+        var perImage = TokenCalibration.Images(messages) > 0 ? (await _images.GetAsync(cancellationToken)).TokensPerImage : 0;
+        List<LlmMessage> opening = [.. messages.Take(Lead(messages, request.TurnStart))];
+        List<LlmMessage> withMessage = [.. opening, .. messages.Skip(request.TurnStart).TakeWhile(m => m.Role is LlmRole.User or LlmRole.System)];
+        return await TokensAsync(withMessage) > most && await TokensAsync(opening) <= most;
+
+        async Task<int> TokensAsync(List<LlmMessage> of) =>
+            (await MeasureAsync(request, of, TokenCalibration.Characters(of, request.Tools), perImage, cancellationToken)).Tokens;
+    }
+
     /// <summary>Tokens of characters at the learned ratio of the family.</summary>
     private Func<int, int> Calibrated(string family) => characters => _calibration.Tokens(family, characters);
 
@@ -374,14 +549,16 @@ public sealed class ContextFitter
         var messages = request.Messages;
         var window = clearing.Window;
         var budget = clearing.Budget;
-        var estimate = clearing.Estimate;
         var cleared = clearing.Cleared;
         int chars;
         var tail = (int)(window * _options.TailFraction);
+        if (!clearing.Answerable)
+            tail = Math.Min(tail, await TailRoomAsync(request, window, clearing.PerImage, cancellationToken));
         var summarized = false;
         var failed = false;
         var turnStart = request.TurnStart;
         var kept = clearing.Taken;
+        var before = messages.ToArray();
         try
         {
             // A summary ends what was cleared before it. The running turn's own results stand as they were cleared, and so they
@@ -414,18 +591,15 @@ public sealed class ContextFitter
                 chars = TokenCalibration.Characters(messages, request.Tools);
                 // The rebuilt history shows its images again; those that do not fit stand as lines.
                 HideImagesOverBytes(messages, turnStart, ref chars);
+                before = messages.ToArray();
+                kept = new ClearedContext([.. until.Results.Where(r => turnCalls.Contains(r.CallId))], []);
                 var size = await MeasureAsync(request, messages, chars, clearing.PerImage, cancellationToken);
-                var before = messages.ToArray();
                 HideImages(
                     messages, turnStart, size.Counted ? Proportion(size.Text, chars) : Calibrated(request.Family),
                     clearing.PerImage, budget, ref chars);
-                kept = Keeps(request)
-                    ? new ClearedContext([.. until.Results.Where(r => turnCalls.Contains(r.CallId))], Taken(before, messages).Pictures)
-                    : ClearedContext.Nothing;
-                estimate = (await MeasureAsync(request, messages, chars, clearing.PerImage, cancellationToken)).Tokens;
                 _logger.LogInformation(
                     "Compacted {Conversation} to fit the window; request now {Tokens} of {Budget} tokens",
-                    request.ConversationId, estimate, budget);
+                    request.ConversationId, (await MeasureAsync(request, messages, chars, clearing.PerImage, cancellationToken)).Tokens, budget);
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
@@ -434,8 +608,23 @@ public sealed class ContextFitter
             _logger.LogWarning(ex, "Could not compact {Conversation} to fit the window", request.ConversationId);
         }
 
-        await KeepAsync(request, kept);
-        return new ContextFit(turnStart, estimate, budget, cleared, summarized, failed);
+        var made = await MakeRoomAsync(request, turnStart, window, clearing.PerImage, ofTheTurn: true, cancellationToken);
+        if (Keeps(request))
+            await KeepAsync(request, kept.With(Taken(before, messages)));
+        return new ContextFit(turnStart, made.Tokens, budget, cleared + made.Cleared, summarized, failed) { Answerable = made.Tokens <= Most(window) };
+    }
+
+    /// <summary>
+    /// What is left for turns behind a summary, in a request that leaves no room to answer: the window less the reply's least, the
+    /// request without its history, and the summary. The prompt and the tools of a small window can leave less than the share
+    /// a tail otherwise takes, and a tail that does not fit folds nothing.
+    /// </summary>
+    private async Task<int> TailRoomAsync(ContextFitRequest request, int window, int perImage, CancellationToken cancellationToken)
+    {
+        var lead = Lead(request.Messages, request.TurnStart);
+        List<LlmMessage> own = [.. request.Messages.Take(lead), .. request.Messages.Skip(request.TurnStart)];
+        var size = await MeasureAsync(request, own, TokenCalibration.Characters(own, request.Tools), perImage, cancellationToken);
+        return Math.Max(0, Most(window) - size.Tokens - (int)(window * _options.SummaryFraction));
     }
 
     /// <summary>The reference a tool result repeated byte for byte stands as, Hermes Agent's words.</summary>
@@ -453,14 +642,14 @@ public sealed class ContextFitter
         for (var i = messages.Count - 1; i >= 0; i--)
         {
             var message = messages[i];
-            if (message.Role != LlmRole.Tool || message.Content.Length < _options.DuplicateMinChars || Kept(message))
+            if (message.Role != LlmRole.Tool || message.Content.Length < _options.DuplicateMinChars || (Kept(message) && !SkillText.In(message)))
                 continue;
 
             if (seen.Add(message.Content))
                 continue;
 
             chars -= message.Content.Length - DuplicateOutput.Length;
-            messages[i] = message with { Content = DuplicateOutput };
+            messages[i] = message.Shortened(DuplicateOutput);
             replaced++;
         }
 
@@ -468,16 +657,16 @@ public sealed class ContextFitter
     }
 
     /// <summary>
-    /// Stage 1, second pass: replaces tool results older than the newest
-    /// <see cref="ContextOptions.ProtectLastMessages"/> messages with Hermes's one-line account of the call,
-    /// oldest first, until the request is at or under <paramref name="targetTokens"/> (zero clears every one
-    /// that may be cleared). An account names the result's path, so <c>read</c> reads it again.
+    /// Replaces the tool results from <paramref name="from"/> up to <paramref name="until"/> with Hermes's one-line account
+    /// of the call, oldest first, until the request is at or under <paramref name="targetTokens"/> (zero clears every one
+    /// that may be cleared). An account names the result's path, so <c>read</c> reads it again. Stage 1's second pass clears
+    /// up to the newest <see cref="ContextOptions.ProtectLastMessages"/> messages.
     /// </summary>
-    private int ClearOutputs(List<LlmMessage> messages, Func<int, int> tokens, ref int chars, int targetTokens, int imageTokens)
+    private static int ClearOutputs(
+        List<LlmMessage> messages, int from, int until, Func<int, int> tokens, ref int chars, int targetTokens, int imageTokens)
     {
-        var protectedFrom = Math.Max(0, messages.Count - _options.ProtectLastMessages);
         var cleared = 0;
-        for (var i = 0; i < protectedFrom; i++)
+        for (var i = from; i < until; i++)
         {
             if (targetTokens > 0 && tokens(chars) + imageTokens <= targetTokens)
                 break;
@@ -492,16 +681,123 @@ public sealed class ContextFitter
                 continue;
 
             chars -= message.Content.Length - account.Length;
-            messages[i] = message with { Content = account };
+            messages[i] = message.Shortened(account);
             cleared++;
         }
 
         return cleared;
     }
 
+    /// <summary>
+    /// The message that holds the skill asked for last, and whether the round at <paramref name="newest"/> asked for it: it
+    /// loaded it, was told that it is loaded above, or holds a call back until its steps are read. -1 when no message holds one.
+    /// </summary>
+    private static (int At, bool Asked) LastSkill(List<LlmMessage> messages, int newest)
+    {
+        for (var i = messages.Count - 1; i >= 0; i--)
+        {
+            if (SkillText.In(messages[i]))
+                return (i, i >= newest && messages[i] is not { Skill: not null, SkillAnswers: false });
+            // Whatever the answer to another load says, a guard's note included, it stands for the skill above.
+            if (messages[i].ToolName == ModelContextProjection.SkillTool && Above(messages, i) is >= 0 and var above)
+                return (above, i >= newest);
+        }
+
+        return (-1, false);
+    }
+
+    /// <summary>The message above the answer at <paramref name="repeat"/> that holds the skill it points to; -1 when none does.</summary>
+    private static int Above(List<LlmMessage> messages, int repeat)
+    {
+        var skill = SkillOf(messages, repeat);
+        var above = repeat - 1;
+        while (above >= 0 && !(SkillText.In(messages[above]) && Same(SkillOf(messages, above), skill)))
+            above--;
+        return above;
+    }
+
+    /// <summary>
+    /// Cuts each answer to a second load but the one at <paramref name="spared"/> to its first line, which says that the skill
+    /// stands above, where it does. How many it cut.
+    /// </summary>
+    private static int ShortenRepeats(List<LlmMessage> messages, int spared, ref int chars)
+    {
+        var cut = 0;
+        for (var i = 0; i < messages.Count; i++)
+        {
+            if (i == spared || !SkillText.IsRepeat(messages[i]) || messages[i].Content.IndexOf('\n') is not (> 0 and var line) || Above(messages, i) < 0)
+                continue;
+            chars -= messages[i].Content.Length - line;
+            messages[i] = messages[i].Shortened(messages[i].Content[..line]);
+            cut++;
+        }
+
+        return cut;
+    }
+
+    private static bool Same((string Name, string File) one, (string Name, string File) other) =>
+        string.Equals(one.Name, other.Name, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(one.File, other.File, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Takes the skills out of the messages from <paramref name="from"/> up to <paramref name="until"/>, the oldest first and each
+    /// whole, until the request is at or under <paramref name="targetTokens"/>; the one at <paramref name="spared"/> stays. A
+    /// line says which skill it was and how to load it again. How many it took out.
+    /// </summary>
+    private static int UnloadSkills(
+        List<LlmMessage> messages, int from, int until, int spared, Func<int, int> tokens, ref int chars, int targetTokens, int imageTokens)
+    {
+        var unloaded = 0;
+        for (var i = from; i < until && tokens(chars) + imageTokens > targetTokens; i++)
+        {
+            if (i == spared || !SkillText.In(messages[i]))
+                continue;
+
+            var (name, file) = SkillOf(messages, i);
+            // A copy loaded again later still stands, and so do the answers that point above from behind it.
+            var again = i + 1;
+            while (again < messages.Count && !(SkillText.In(messages[again]) && Same(SkillOf(messages, again), (name, file))))
+                again++;
+            var line = again < messages.Count ? SkillText.LoadedBelow(name, file) : SkillText.NoLongerLoaded(name, file);
+            Replace(i, messages[i].Skill is { } beside ? messages[i].Content[..^beside.Text.Length] + line : line, ref chars);
+            if (again < messages.Count && SkillText.IsRepeat(messages[again]))
+                Replace(again, SkillText.ToolsAlone(name) + messages[again].Content[messages[again].Content.IndexOf('\n')..], ref chars);
+            for (var j = i + 1; j < again; j++)
+                if (SkillText.IsRepeat(messages[j]) && Same(SkillOf(messages, j), (name, file)))
+                    Replace(j, line, ref chars);
+            unloaded++;
+        }
+
+        return unloaded;
+
+        void Replace(int at, string content, ref int chars)
+        {
+            chars -= messages[at].Content.Length - content.Length;
+            messages[at] = messages[at].Shortened(content);
+        }
+    }
+
+    /// <summary>The skill the message at <paramref name="index"/> holds, and which of its files: empty for its instructions.</summary>
+    private static (string Name, string File) SkillOf(List<LlmMessage> messages, int index)
+    {
+        if (messages[index].Skill is { } beside)
+            return (beside.Name, "");
+        var call = CallOf(messages, index);
+        return (call?.GetString("name")?.Trim() ?? "", call?.GetString("file")?.Trim() ?? "");
+    }
+
+    /// <summary>The call the message at <paramref name="index"/> answers; null when it names none.</summary>
+    private static LlmToolCall? CallOf(List<LlmMessage> messages, int index)
+    {
+        for (var i = index - 1; i >= 0 && messages[index].ToolCallId is { } id; i--)
+            if (messages[i].ToolCalls?.FirstOrDefault(c => c.Id == id) is { } call)
+                return call;
+        return null;
+    }
+
     /// <summary>Whether a tool message holds what is not a reading of anything, and stays whole.</summary>
     private static bool Kept(LlmMessage message) =>
-        message.HoldsSkill || message.ToolName is { } named && ModelContextProjection.ReplaysResult(named);
+        message.Skill is not null || message.ToolName is { } named && ModelContextProjection.ReplaysResult(named);
 
     private const string AccountWords = " chars result";
 
@@ -517,14 +813,9 @@ public sealed class ContextFitter
         var message = messages[index];
         var tool = message.ToolName?.Name ?? "tool";
         var arguments = "";
-        for (var i = index - 1; i >= 0 && message.ToolCallId is { } id; i--)
-        {
-            if (messages[i].ToolCalls?.FirstOrDefault(c => c.Id == id) is not { } call)
-                continue;
+        if (CallOf(messages, index) is { } call)
             arguments = string.Concat(ToolArguments.Pairs(call.Arguments).Take(2)
                 .Select(p => $" {p.Key}={Clip(p.Value ?? "", 40)}"));
-            break;
-        }
 
         var failed = message.Content.StartsWith("Failed:", StringComparison.Ordinal)
                      || message.Content.StartsWith("Error:", StringComparison.Ordinal)

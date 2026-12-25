@@ -263,7 +263,8 @@ each request whether the request fits and, when it does not, what to drop.
 - **Three checks.** Before the turn's first request, before every request that follows a tool round,
   and once when the backend refuses a request as too large (a 400 `exceed_context_size_error`,
   `ContextExceededException`): the context is reduced as far as the stages allow and that request is
-  sent once more; a second refusal ends the turn with an error. The refusal's own `n_prompt_tokens`
+  sent once more; a second refusal ends the turn with an error. LiteRT-LM's refusal is read out of the words it fails with
+  (`LiteRtLmRefusal`). The refusal's own `n_prompt_tokens`
   is checked against the count, or calibrates the estimate of a backend that cannot count.
 - **Stage 1, no model call: Hermes Agent's prune.** A tool result of `DuplicateMinChars` (200) or
   more that a newer result repeats byte for byte stands as `[Duplicate tool output — same content as a
@@ -272,21 +273,50 @@ each request whether the request fits and, when it does not, what to drop.
   result; read it again with read, path "/conversation/results/tc_3")`, until the request is down to a mark,
   `ClearToFraction` of the budget (60 percent), so that one clearing makes room for many steps; `read` of that path
   reads the recorded result from the store. Then the replayed history's images give
-  way, oldest first, each standing as a line that names it. The running turn's images stay, and a
-  skill's body, a result a skill was loaded with, a question and the account of a picture are never cleared. A model that reads no
-  images is sent none.
+  way, oldest first, each standing as a line that names it. The running turn's images stay, and so do a
+  skill's body and a result a skill was loaded with; a question and the account of a picture are never cleared. A model that
+  reads no images is sent none.
 - **What was cleared stays cleared.** The fitter writes what it took out as an entry of the conversation
-  (`IConversationStore.AppendClearedAsync`: each result by its call id, its length and the text that stands for it, and the
-  attachments no longer shown), and every replay leaves it out in the same words, a turn that is resumed and a branch
+  (`IConversationStore.AppendClearedAsync`: each result by its call id, its length and the text that stands for it, whether it
+  was cleared or gave way to leave room for a reply, and the attachments no longer shown), and every replay leaves it out in the same words, a turn that is resumed and a branch
   included, so a turn's request begins with the text of the one before it. It holds until the next checkpoint, whose tail
   replays whole; the running turn's own results are written again after a checkpoint made in its middle. A rewind takes back
-  what was cleared in the turns it takes back. With `ClearToFraction` at 1 nothing is kept and clearing stops at the budget.
+  what was cleared in the turns it takes back. A result cut to fit stands as a part of its text, so rewriting the result, as
+  forgetting a memory does, takes that out too. A warm-up fits the conversation without writing anything down. With `ClearToFraction` at 1 nothing is kept and clearing stops at the budget.
 - **Stage 2, a checkpoint.** If clearing is not enough, the replayed history is folded into a
   summary by a request of its own: a short system prompt that forbids continuing the conversation, no
   tools, the previous summary alongside the turns to fold in (so a checkpoint updates the last one),
   on the conversation's own family and slot. A verbatim tail of whole turns, at most `TailFraction` of
   the window (a fifth), stays behind the summary, so a tool call is never parted from its result. The
   turn in progress is never summarized.
+- **Room for a reply.** A request that still leaves the reply less than `LeastReplyFraction` of the window (5 percent), or that
+  the backend refused, cannot be answered, so what the stages keep gives way as far as it must: the history's results inside
+  the protected tail, then the history's skills; the results of the running turn's earlier rounds, then their skills; the
+  skill loaded last, unless the newest round answered with it; and last the newest results, cut to one length from the longest
+  down with the line to read on from. A result stands as its one-line account. A skill gives way whole and never in part, and a
+  line in its place names the call that loads it again (`SkillText`); a skill loaded beside a reading gives way before the
+  reading is cut. In a small window the prompt and the tools can
+  take more than the budget by themselves, and this is what makes room there. What the running turn holds gives way only
+  when the request was counted or refused, never for an estimate.
+  The tail behind a summary is then no longer than what is left beside the prompt, the tools and the turn. A result that stands
+  shorter carries the length it had (`LlmMessage.WholeLength`), so a backend that keeps a conversation open opens it again
+  when it holds a longer text.
+- **A skill that gave way is not loaded.** The host is told of the messages after each fit, and at the start of a turn that replays cleared ones
+  (`AgentTurn.RoomMade`), so `skill`
+  answers with the whole text again and not with "already loaded above", whether the text gave way or a summary folded it. A
+  change of a skill an earlier turn loaded is held back again until its steps are read; a reading runs without them, since the
+  room is for what it reads. The loop guard takes the first load after a skill gave way for no repeat.
+- **A skill asked for twice stays by its tools.** A small model loads a skill again before it calls a tool of it, and the
+  second answer lists the tools once more. The first text then gives way before anything else does, to one line, and the
+  second answer stands for the skill, opening with that it is loaded (`SkillText.ToolsAlone`). A further load is answered
+  with the same words, so the loop guard sees the repeat and closes the turn.
+- **A window that fills while the model writes** cuts the reply there (`FinishReasons.Window`). LiteRT-LM ends such a reply as
+  it ends any other, so its client reads the cut out of the engine's counts, as it does a reply that reached the most a step
+  may write. Room is made as for a refused request and the reply goes on; when there is none to make, it stands as far as it
+  goes, with `LlmAgentOptions.WindowFullNote` under it. A message no room can be made for ends its turn in one sentence
+  (`ContextExceededException`): that the message is too long, when a new conversation would not hold it either
+  (`ContextFitter.MessageTooLongAsync`), or else that the conversation no longer fits. It replays as its beginning
+  (`ModelContextProjection`), so that the conversation goes on after it.
 - **The summary** has OpenCode's headings (Objective, Requirements, Decisions, Work State, Next Move, Relevant Records,
   Important Context) under words that say by kind what to keep: names, numbers, decisions with their reasons and what was turned
   down, corrections, actions, what is open. Its request has OpenCode's update prompt when a previous summary is given, with its

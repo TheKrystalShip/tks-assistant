@@ -67,6 +67,10 @@ public class LlmAgentOptions
     /// </summary>
     public int OutputLimitContinuations { get; set; } = 2;
 
+    /// <summary>What a person reads under a reply that ends because the window is full and no more room can be made.</summary>
+    public string WindowFullNote { get; set; } =
+        "I ran out of room to write and had to stop here. Ask me to continue and I'll pick up from here.";
+
     /// <summary>
     /// What the model is told when it stops while its todo list still has items pending or in progress, after
     /// Hermes's kanban stop guard. <c>{items}</c> is the unfinished items, one to a line. The reply it stopped on stays the

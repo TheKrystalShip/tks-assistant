@@ -160,8 +160,18 @@ internal sealed class BaseToolHost : IToolDispatcher
         return ToolOutput.Failure(text) with { Refused = true, TurnedAway = true, Skill = loaded };
     }
 
-    /// <summary>Loads the one skill of <paramref name="skills"/> for a call that needs it; null when there are several, or it is loaded.</summary>
-    public LoadedSkill? LoadFor(IReadOnlyList<string> skills) => skills is [var one] ? _skills.LoadFor(one) : null;
+    /// <summary>
+    /// Loads the one skill of <paramref name="skills"/> for a call that needs it; null when there are several, it is loaded, or
+    /// the call <paramref name="ran"/> without it after it gave way (<see cref="SkillTools.LoadFor"/>).
+    /// </summary>
+    public LoadedSkill? LoadFor(IReadOnlyList<string> skills, bool ran = false) => skills is [var one] ? _skills.LoadFor(one, ran) : null;
+
+    /// <summary>Takes note of what the model still reads after room was made in the request's messages.</summary>
+    public void RoomMade(IReadOnlyList<LlmMessage> messages)
+    {
+        if (_skills.RoomMade(messages) is { Count: > 0 } gone)
+            _deferred.GaveWay(gone, _skills.Holds);
+    }
 
     public async Task<ToolOutput> ExecuteAsync(LlmToolCall call, CancellationToken cancellationToken = default)
     {
@@ -275,7 +285,9 @@ internal sealed class BaseToolHost : IToolDispatcher
         if (string.IsNullOrWhiteSpace(url))
             return ToolOutput.Failure("webfetch needs a url: the full address of the page.");
 
-        var fetched = await _fetcher.FetchAsync(url, cancellationToken);
+        var fetched = _search.RecordedPage(url, _conversationId) is { } recorded
+            ? Result.Success(_fetcher.Read(recorded.Url, recorded.Html))
+            : await _fetcher.FetchAsync(url, cancellationToken);
         if (fetched.IsFailure)
             return ToolOutput.Failure($"Could not fetch {url.Trim()}: {fetched.Error}.");
 

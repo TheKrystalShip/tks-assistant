@@ -109,11 +109,7 @@ internal sealed class PageFetcher : IDisposable
                 var (raw, capped) = await ReadAsync(response.Content, _options.FetchMaxBytes, deadline.Token);
                 var isHtml = string.Equals(mediaType, "text/html", StringComparison.OrdinalIgnoreCase)
                           || string.Equals(mediaType, "application/xhtml+xml", StringComparison.OrdinalIgnoreCase);
-                return Result.Success(new FetchedPage(
-                    current.ToString(),
-                    isHtml ? PageText.TitleOf(raw) : null,
-                    isHtml ? PageText.FromHtml(raw) : raw,
-                    capped));
+                return Result.Success(isHtml ? OfHtml(current.ToString(), raw, capped) : new FetchedPage(current.ToString(), null, raw, capped));
             }
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
@@ -122,6 +118,17 @@ internal sealed class PageFetcher : IDisposable
                 $"the fetch took longer than {_options.FetchTimeout.TotalSeconds.ToString("0.#", CultureInfo.InvariantCulture)} seconds");
         }
     }
+
+    /// <summary>The page <paramref name="html"/> served at <paramref name="url"/>, read as a fetched one is and under the same byte cap.</summary>
+    public FetchedPage Read(string url, string html)
+    {
+        var bytes = Encoding.UTF8.GetBytes(html);
+        var capped = bytes.Length > _options.FetchMaxBytes;
+        return OfHtml(url, capped ? Encoding.UTF8.GetString(bytes, 0, _options.FetchMaxBytes) : html, capped);
+    }
+
+    private static FetchedPage OfHtml(string url, string html, bool capped) =>
+        new(url, PageText.TitleOf(html), PageText.FromHtml(html), capped);
 
     // A refused address is told apart from a server that could not be reached: the model should not
     // retry the first.
