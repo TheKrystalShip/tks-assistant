@@ -46,6 +46,7 @@ public static class HarnessCoreServices
     /// </summary>
     public static IServiceCollection AddHarnessCore(this IServiceCollection services, IConfiguration configuration)
     {
+        services.Configure<HarnessOptions>(_ => Shell.ShellOptions.CheckAsk(configuration.GetSection(HarnessOptions.Section)));
         services.Configure<HarnessOptions>(configuration.GetSection(HarnessOptions.Section));
 
         services.Configure<SpeechOptions>(configuration.GetSection(SpeechOptions.Section));

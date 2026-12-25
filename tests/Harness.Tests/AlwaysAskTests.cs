@@ -204,6 +204,22 @@ public class AlwaysAskTests
         ((await AskOfAsync(fx, "rm -rf ~")) is not null).Should().Be(listed);
     }
 
+    [Theory]
+    [InlineData("true")]
+    [InlineData("false")]
+    [InlineData("1")]
+    [InlineData("")]
+    public async Task A_harness_does_not_start_on_another_value_and_names_the_three(string ask)
+    {
+        var start = async () =>
+        {
+            await using var fx = Fixture(ask);
+        };
+
+        (await start.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should().StartWith($"Harness:Shell:Ask is \"{ask}\"")
+            .And.Contain("every (").And.Contain("listed (").And.Contain("none (");
+    }
+
     [Fact]
     public async Task A_push_the_person_let_go_asks_as_any_command_does_from_the_project_and_as_before_from_anywhere_else()
     {

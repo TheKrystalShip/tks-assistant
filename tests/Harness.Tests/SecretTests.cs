@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Reflection;
@@ -337,16 +338,136 @@ public class SecretTests
     }
 
     [Fact]
-    public async Task Ordinary_words_and_what_the_project_s_template_shows_are_no_secrets()
+    public async Task An_ordinary_word_is_no_secret_and_a_longer_value_that_holds_one_is()
     {
-        var project = Project(
-            (".env", $"HOST=localhost\nNODE_ENV=development\nREGION=eu-west-invented\nSHOP_KEY={Key}\n"),
-            (".env.example", "HOST=localhost\nREGION=eu-west-invented\nSHOP_KEY=your-key-here\n"));
+        string[] words = ["localhost", "127.0.0.1", "development", "production", "postgres", "postgresql", "information"];
+        ShellSecrets.Ordinary.Should().BeEquivalentTo(words);
+        var project = Project((".env", string.Concat(words.Select((w, i) => $"W{i}={w}\n")) + "UPPER=Production\nLONGER=production-invented-3\n"));
         await using var fx = new HarnessFixture(Settings(project));
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
 
         Results(await TurnAsync(fx, hash, (ShellTool.Name, Args("cat .env")))).Single()
-            .Should().Contain($"HOST=localhost\nNODE_ENV=development\nREGION=eu-west-invented\nSHOP_KEY={Mark}\n");
+            .Should().Contain(string.Concat(words.Select((w, i) => $"W{i}={w}\n")) + "UPPER=Production\nLONGER=[secret LONGER]\n");
+    }
+
+    private const string Region = "eu-west-invented";
+    private const string EnvWithRegion = $"REGION={Region}\nSHOP_KEY={Key}\n";
+    private const string ExampleWithRegion = "REGION=eu-west-invented\nSHOP_KEY=your-key-here\n";
+
+    // What a command that prints the project's .env file shows.
+    private static async Task<string> EnvAsReadAsync(string project)
+    {
+        await using var fx = new HarnessFixture(Settings(project));
+        return Results(await TurnAsync(fx, await fx.RegisterAsync(Profiles.Kgsm()), (ShellTool.Name, Args("cat .env")))).Single();
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("shop")]
+    public async Task What_the_last_commit_s_example_shows_under_the_same_name_is_no_secret(string folder)
+    {
+        var project = Project((Path.Combine(folder, ".env.example"), ExampleWithRegion), (Path.Combine(folder, ".env"), $"{EnvWithRegion}OTHER={Region}-2\n"));
+        Commit(project, Path.Combine(folder, ".env.example"));
+
+        // A project may be one folder of a larger repository.
+        (await EnvAsReadAsync(Path.Combine(project, folder))).Should().Contain($"REGION={Region}\nSHOP_KEY={Mark}\nOTHER=[secret OTHER]\n");
+    }
+
+    [Fact]
+    public async Task An_example_made_from_the_env_file_shows_no_key()
+    {
+        var project = Project((".env.example", ExampleWithRegion), (".env", EnvWithRegion));
+        Commit(project, ".env.example");
+        await using (var fx = new HarnessFixture(Settings(project)))
+        {
+            Results(await TurnAsync(fx, await fx.RegisterAsync(Profiles.Kgsm()), (ShellTool.Name, Args("cp .env .env.example; cat .env.example")))).Single()
+                .Should().Contain($"REGION={Region}\nSHOP_KEY={Mark}\n");
+        }
+
+        // A harness that starts with the copy lying there.
+        (await EnvAsReadAsync(project)).Should().Contain($"REGION={Region}\nSHOP_KEY={Mark}\n");
+    }
+
+    [Theory]
+    [InlineData("no repository")]
+    [InlineData("no commit")]
+    [InlineData("not in the commit")]
+    public async Task An_example_no_commit_holds_exempts_nothing(string which)
+    {
+        var project = Project((".env.example", ExampleWithRegion), (".env", EnvWithRegion), ("notes.txt", "notes\n"));
+        if (which == "no commit")
+            Git(project, "init", "-q");
+        else if (which == "not in the commit")
+            Commit(project, "notes.txt");
+
+        (await EnvAsReadAsync(project)).Should().Contain($"REGION=[secret REGION]\nSHOP_KEY={Mark}\n");
+    }
+
+    [Fact]
+    public async Task A_value_that_was_hidden_stays_hidden_whatever_the_example_or_the_file_says_later()
+    {
+        var project = Project((".env", $"SHOP_KEY={Key}\n"), ("copy.txt", $"{Key}\n"));
+        await using var fx = new HarnessFixture(Settings(project));
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        Results(await TurnAsync(fx, hash, (ShellTool.Name, Args("cat copy.txt")))).Single().Should().Contain(Mark);
+
+        File.Copy(Path.Combine(project, ".env"), Path.Combine(project, ".env.example"));
+        Commit(project, ".env.example");
+        await File.WriteAllTextAsync(Path.Combine(project, ".env"), $"SHOP_KEY={Key}\nPORT=5433\n");
+        Results(await TurnAsync(fx, hash, (ShellTool.Name, Args("cat copy.txt")))).Single().Should().Contain(Mark);
+
+        await File.WriteAllTextAsync(Path.Combine(project, ".env"), $"STORE_KEY={Key}\n");
+        Results(await TurnAsync(fx, hash, (ShellTool.Name, Args("cat copy.txt")))).Single()
+            .Should().Contain("[secret STORE_KEY]", "the name that gives the value now is the one a command can use");
+
+        File.Delete(Path.Combine(project, ".env"));
+        var gone = await TurnAsync(fx, hash, (ShellTool.Name, Args("cat copy.txt")), (ShellTool.Name, Args($"echo {Mark}")));
+        Results(gone)[0].Should().Contain(Mark);
+        Results(gone)[1].Should().Contain("Nothing sets SHOP_KEY now, so no command is given it.").And.NotContain("$SHOP_KEY");
+        HoldsNowhere(Key, fx, gone);
+    }
+
+    [Fact]
+    public void Reading_a_commit_runs_nothing_the_repository_s_settings_name()
+    {
+        var project = Project((".env.example", ExampleWithRegion));
+        Commit(project, ".env.example");
+        GitHead.Text(Path.Combine(project, ".env.example"), 1000, TimeSpan.FromMinutes(1)).Should().Be(ExampleWithRegion);
+        GitHead.Text(Path.Combine(project, ".env.example"), 10, TimeSpan.FromMinutes(1)).Should().BeNull("it is longer");
+
+        // The file's object is missing and promised by a remote that is reached with a command of the repository's own.
+        var id = Git(project, "rev-parse", "HEAD:.env.example").Trim();
+        File.Delete(Path.Combine(project, ".git", "objects", id[..2], id[2..]));
+        var ran = Path.Combine(project, "ran");
+        foreach (var (key, value) in new[]
+        {
+            ("core.repositoryFormatVersion", "1"), ("extensions.partialClone", "origin"), ("remote.origin.promisor", "true"),
+            ("remote.origin.url", "ssh://nowhere.invalid/x"), ("core.sshCommand", $"touch '{ran}'; false"),
+            ("protocol.allow", "always"), ("protocol.ssh.allow", "always"),
+        })
+            Git(project, "config", key, value);
+
+        GitHead.Text(Path.Combine(project, ".env.example"), 1000, TimeSpan.FromMinutes(1)).Should().BeNull();
+        File.Exists(ran).Should().BeFalse();
+    }
+
+    private static void Commit(string project, string file)
+    {
+        Git(project, "init", "-q");
+        Git(project, "add", "-f", file);
+        Git(project, "-c", "user.name=Dev", "-c", "user.email=dev@example.invalid", "commit", "-q", "-m", "one");
+    }
+
+    private static string Git(string project, params string[] arguments)
+    {
+        var start = new ProcessStartInfo("git", arguments) { WorkingDirectory = project, RedirectStandardOutput = true };
+        start.Environment["GIT_CONFIG_GLOBAL"] = "/dev/null";
+        start.Environment["GIT_CONFIG_NOSYSTEM"] = "1";
+        using var git = Process.Start(start)!;
+        var said = git.StandardOutput.ReadToEnd();
+        git.WaitForExit();
+        git.ExitCode.Should().Be(0, string.Join(' ', arguments));
+        return said;
     }
 
     [Fact]

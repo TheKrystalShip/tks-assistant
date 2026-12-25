@@ -1412,7 +1412,8 @@ rule answers `400 bad-request` to that, and one this host has not `404`. The set
 
 **Hidden values.** On a host with a shell, the harness's own keys, the environment variables `Harness:Shell:Secrets` names and the
 values in the `.env` files under `Harness:Shell:Directory` are replaced by a mark, `[secret STRIPE_KEY]`, where a command's output, or what `read` and
-`grep` find, comes in. So every `text`, `tool.progress`, `edits` and history entry holds the mark and never the value. A `shell`, `write` or `edit` call whose
+`grep` find, comes in. A value under eight characters is left, and so are a few ordinary words (`localhost`, `production`) that are the whole value, and one that a `.env.example`,
+`.sample`, `.template` or `.dist` shows under the same name in the last commit of the project's git. A value hidden once stays hidden until the harness ends, whatever the files say later. So every `text`, `tool.progress`, `edits` and history entry holds the mark and never the value. A `shell`, `write` or `edit` call whose
 arguments hold a mark is not run and asks nobody: its `tool.failed` has `refused` true and the `outcome` `it holds a hidden value`.
 
 **The web after a memory entry was read.** Once a conversation has read an entry of the person's memory whole (a

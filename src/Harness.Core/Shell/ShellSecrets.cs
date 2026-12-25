@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.RegularExpressions;
 
 using Microsoft.Extensions.Logging;
@@ -38,12 +39,18 @@ internal sealed partial class ShellSecrets
     // More folders than a project has; a home or a disk named as the project has more, and the nearest are looked into first.
     private const int MostFolders = 5_000;
 
-    private const long MostBytes = 1024 * 1024;
+    private const int MostBytes = 1024 * 1024;
 
-    // What a .env file commonly holds that is no secret and stands in much of what a command prints.
-    private static readonly HashSet<string> Ordinary = new(StringComparer.OrdinalIgnoreCase)
+    // How long git may take over all the examples it is asked for at once.
+    private static readonly TimeSpan GitPatience = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// The whole values a <c>.env</c> file commonly holds that are no secret and stand in much of what a command prints. One that only
+    /// begins or ends with such a word is hidden.
+    /// </summary>
+    internal static IReadOnlySet<string> Ordinary { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
-        "localhost", "127.0.0.1", "0.0.0.0", "development", "production", "staging", "postgres", "postgresql", "information",
+        "localhost", "127.0.0.1", "development", "production", "postgres", "postgresql", "information",
     };
 
     private readonly ShellOptions _options;
@@ -52,6 +59,10 @@ internal sealed partial class ShellSecrets
     private readonly HashSet<string> _own;
     private readonly Lock _gate = new();
     private readonly Dictionary<string, (DateTime Written, long Length, IReadOnlyList<EnvVariable> Variables)> _read = new(StringComparer.Ordinal);
+    // What was decided of each value of the project's files, by its name: whether it is hidden. It is decided once, when the value
+    // is first read, so that nothing written later can show one that was hidden.
+    private readonly Dictionary<(string Name, string Value), bool> _decided = [];
+    private readonly List<(string Name, string Value)> _hidden = [];
     private volatile Known _known = new(SecretSet.Empty, []);
     private bool _toldOfMore;
 
@@ -119,19 +130,43 @@ internal sealed partial class ShellSecrets
 
             foreach (var gone in _read.Keys.Except(files).ToList())
                 _read.Remove(gone);
-            var variables = files.Select(f => (File: f, Variables: VariablesOf(f))).ToList();
-            // What a template shows under a name is no secret of the file made from it.
-            var shown = variables.Where(f => EnvFile.IsTemplate(Path.GetFileName(f.File)))
-                .SelectMany(f => f.Variables.Select(v => (v.Name, v.Value))).ToHashSet();
-            var project = variables.Where(f => !EnvFile.IsTemplate(Path.GetFileName(f.File)))
-                .SelectMany(f => f.Variables.Select(v => (f.File, Variable: v)))
-                .Where(v => !Ordinary.Contains(v.Variable.Value) && !shown.Contains((v.Variable.Name, v.Variable.Value)))
+            var variables = files.Where(f => !EnvFile.IsTemplate(Path.GetFileName(f))).Select(f => (File: f, Variables: VariablesOf(f))).ToList();
+            var project = variables.SelectMany(f => f.Variables.Select(v => (f.File, Variable: v)))
+                .Where(v => !Ordinary.Contains(v.Variable.Value))
                 .ToList();
+            Decide([.. project.Select(v => v.Variable)], files);
+            project.RemoveAll(v => !_decided[(v.Variable.Name, v.Variable.Value)]);
             if (!project.SequenceEqual(_known.Project))
-                _known = new Known(
-                    new SecretSet(_fixed.Concat(project.SelectMany(v => new[] { (v.Variable.Name, v.Variable.Written), (v.Variable.Name, v.Variable.Value) }))),
-                    project);
+            {
+                // The names the files give now come first: a value that has another name than it had is had by the new one.
+                var now = project.SelectMany(v => new[] { (v.Variable.Name, v.Variable.Written), (v.Variable.Name, v.Variable.Value) });
+                _known = new Known(new SecretSet(_fixed.Concat(now).Concat(_hidden)), project);
+            }
+
             return _known.Set;
+        }
+    }
+
+    // Whether each value read for the first time is hidden. One that an example of the project shows under the same name is not, as
+    // the project's last commit holds that example: in the folder it may be a copy of the .env file itself.
+    private void Decide(List<EnvVariable> variables, List<string> files)
+    {
+        var unknown = variables.Where(v => !_decided.ContainsKey((v.Name, v.Value))).ToList();
+        if (unknown.Count == 0)
+            return;
+
+        // One too short to be hidden needs no example.
+        var examples = unknown.Any(v => v.Value.Length >= SecretSet.LeastLength) ? files.Where(f => EnvFile.IsTemplate(Path.GetFileName(f))) : [];
+        var began = Stopwatch.GetTimestamp();
+        var shown = examples
+            .SelectMany(f => EnvFile.Read(GitHead.Text(f, MostBytes, GitPatience - Stopwatch.GetElapsedTime(began)) ?? ""))
+            .Select(v => (v.Name, v.Value)).ToHashSet();
+        foreach (var variable in unknown)
+        {
+            var hide = !shown.Contains((variable.Name, variable.Value));
+            _decided[(variable.Name, variable.Value)] = hide;
+            if (hide)
+                _hidden.AddRange([(variable.Name, variable.Written), (variable.Name, variable.Value)]);
         }
     }
 
@@ -168,6 +203,7 @@ internal sealed partial class ShellSecrets
         if (!_options.Offered || texts.SelectMany(t => SecretSet.MarksIn(t ?? "")).Distinct(StringComparer.Ordinal).ToList() is not { Count: > 0 } names)
             return null;
 
+        Refresh();
         var marks = string.Join(" and ", names.Select(SecretSet.Mark));
         var one = names.Count == 1;
         var opening = $"{(tool == ShellTool.Name ? "Nothing was run" : "Nothing was written")}: {marks} {(one ? "stands for a hidden value and is" : "stand for hidden values and are")} not the text itself.";
@@ -178,9 +214,13 @@ internal sealed partial class ShellSecrets
         if (tool != ShellTool.Name)
             return $"{opening} Leave that line of the file as it is, and change only the others with {FileTools.Edit}.";
 
-        var variables = string.Join(" and ", usable.Select(n => $"\"${n}\""));
-        var several = usable.Where(n => GivenTo(n).Select(v => v.Value).Distinct(StringComparer.Ordinal).Count() > 1).ToList();
-        return $"{opening} Write {variables} in {(usable.Count == 1 ? "its" : "their")} place, in double quotes: the command is given the value. "
+        var given = usable.Where(n => Environment.GetEnvironmentVariable(n) is not null || GivenTo(n).Count > 0).ToList();
+        if (given.Count == 0)
+            return $"{opening} Nothing sets {string.Join(" or ", usable)} now, so no command is given {(one ? "it" : "them")}. Leave {(one ? "it" : "them")} out.";
+
+        var variables = string.Join(" and ", given.Select(n => $"\"${n}\""));
+        var several = given.Where(n => GivenTo(n).Select(v => v.Value).Distinct(StringComparer.Ordinal).Count() > 1).ToList();
+        return $"{opening} Write {variables} in {(given.Count == 1 ? "its" : "their")} place, in double quotes: the command is given the value. "
             + (several.Count == 0 ? "" : $"More than one file gives {string.Join(" and ", several)}, so load the one you mean first, in the same command: set -a; . ./.env; set +a. ")
             + "To change something else in a file that holds it, change only that line, with sed -i.";
     }

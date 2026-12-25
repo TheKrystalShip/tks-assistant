@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Configuration;
+
 namespace TheKrystalShip.Harness.Shell;
 
 /// <summary>Which of the shell's commands ask the person before they run.</summary>
@@ -31,6 +33,16 @@ public sealed class ShellOptions
     /// a container.
     /// </summary>
     public ShellAsk Ask { get; set; } = ShellAsk.Every;
+
+    /// <summary>Refuses a value of <see cref="Ask"/> that is none of the three, in words that name them.</summary>
+    /// <param name="harness">The section <c>Harness</c>, before it is bound.</param>
+    internal static void CheckAsk(IConfigurationSection harness)
+    {
+        if (harness[$"Shell:{nameof(Ask)}"] is not { } given || Enum.GetNames<ShellAsk>().Contains(given, StringComparer.OrdinalIgnoreCase))
+            return;
+        throw new InvalidOperationException(
+            $"Harness:Shell:Ask is \"{given}\". It is one of: every (each command asks the person first), listed (only the few commands that always ask), none (no command asks).");
+    }
 
     /// <summary>
     /// The environment variables of the harness whose values are hidden from what a command prints, and from what <c>read</c> and
