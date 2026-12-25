@@ -3,6 +3,31 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 21.0.0, Harness.Native 15.4.0, Assistant.Front 4.6.0, Agent.Contracts 15.1.0, Agent 12.7.0, Llm 42.0.0: past conversations are searched, a few commands always ask, and known secrets are hidden
+
+### What was said before
+- **The assistant finds what was said in earlier conversations with the person and shows where.** What was forgotten, private or deleted is not found. Each
+  assistant has a switch for it.
+- **Forgetting a line also takes out what was said of it** and of the lines it replaced, in one act with the memory, the search and the reminder. What a memory
+  review tidies away by itself stays findable where it was said.
+- **A deletion answers when nobody finds the conversation any more.** Its words leave the file afterwards, and go on leaving after a stop.
+- An error of the memory's own search beside a message no longer ends the turn.
+
+### Commands
+- **A few commands ask the person every time,** whatever they allowed: running or installing what was downloaded, adding a package source or trusting its key,
+  deleting a system folder, a home or the project, writing to a disk, publishing a package, and `git push`. A command that can't be checked asks too. The harness
+  reads the command as bash does, and a shell script on the disk, with what it loads, when it is run.
+- **The person may let `git push` go for one project,** with `PUT /people/{subject}/permissions/always/push`; the front passes it on. `GET ...permissions` lists
+  these commands in `always`, and an ask names its rule in `rule`.
+- **Known secrets are hidden** from the model, the record and every screen: the harness's own keys, those named in `Harness:Shell:Secrets`, and the values in the
+  project's `.env` files read as `[secret NAME]`. A command that writes `$NAME` is given the value; a call that holds a mark is refused.
+- **A refused call says so:** `tool.failed` and the history carry `refused`.
+
+### Breaking
+- **Harness:** `Harness:Shell:Ask` is `every`, `listed` or `none`, where it was true or false. With an old value the harness does not start and says why.
+- **Llm:** `IConversationStore`, `IMemoryStore` and `IMemoryIndex` changed.
+- **The search's index in the database takes its next schema at the first start** (tks-embedding 0.4.0): an older harness does not open the file afterwards. Copy it aside first.
+
 ## TheKrystalShip.Harness 20.2.0, Harness.Native 15.3.0, Agent 12.6.0, Llm 41.0.0: no message ends in an error because the window is full
 
 - **A request always leaves the model room to answer** (`LeastReplyFraction`, 5 percent of the window). Where clearing and a summary are not enough, the results
