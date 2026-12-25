@@ -60,6 +60,10 @@ public class MonitorEventTests
             world.Recipes.Add(new Recipe(title.ToLowerInvariant(), title, "french"));
     }
 
+    // As a surface parts the wake's first quote.
+    private static string[] Occurrences(string text) =>
+        text[(text.IndexOf(">\n", StringComparison.Ordinal) + 2)..text.IndexOf("\n</quoted>", StringComparison.Ordinal)].Split("\n\n");
+
     private static int Blocks(string text) => text.Split("<quoted ").Length - 1;
 
     [Fact]
@@ -78,6 +82,8 @@ public class MonitorEventTests
         at.Should().BeInAscendingOrder().And.NotContain(-1);
         var monitor = await TheMonitorAsync(world);
         (monitor.Wakes, monitor.EndedAt).Should().Be((1, null));
+        (wake.Source!.Times, wake.Source.Unread).Should().Be((3, null));
+        Occurrences(wake.Text).Should().HaveCount(3).And.OnlyContain(o => o.Contains(": {"));
     }
 
     [Fact]
@@ -89,8 +95,9 @@ public class MonitorEventTests
         Add(world, "Daube");
         await LookAsync(world);
 
-        Inbox(world).All("sample").Single().Text.Should().Contain("the event recipe.added happened at ")
-            .And.Contain("<quoted source=\"event recipe.added\">\n{");
+        var wake = Inbox(world).All("sample").Single();
+        wake.Text.Should().Contain("the event recipe.added happened at ").And.Contain("<quoted source=\"event recipe.added\">\n{");
+        (wake.Source!.Times, wake.Source.Unread).Should().Be((null, null));
     }
 
     [Fact]
@@ -102,12 +109,14 @@ public class MonitorEventTests
 
         Add(world, "Daube", "Tarte");
         await LookAsync(world);
+        Inbox(world).All("sample").Single().Source!.Times.Should().Be(2);
         Add(world, "Soupe");
         await LookAsync(world);
         await LookAsync(world);
 
         var wake = Inbox(world).All("sample").Should().ContainSingle().Subject;
         Blocks(wake.Text).Should().Be(1);
+        wake.Source!.Times.Should().Be(3);
         var monitor = await TheMonitorAsync(world);
         monitor.Wakes.Should().Be(1);
         monitor.Runs.Should().ContainSingle().Which.Detail.Should().Contain("happened 3 times");
@@ -118,6 +127,26 @@ public class MonitorEventTests
         world.Harness.Scheduler.Requests.Last().Messages.Last(m => m.Role == LlmRole.User).Content
             .Should().Contain("Daube").And.Contain("Tarte").And.Contain("Soupe");
         Inbox(world).All("sample").Should().BeEmpty();
+        await world.Harness.Services.GetRequiredService<LocalHarness>().TurnsIdleAsync();
+        var history = await world.Harness.Services.GetRequiredService<LocalHarness>()
+            .ReadConversationAsync("sample", Una, "c1", world.Harness.Clock.GetUtcNow(), CancellationToken.None);
+        history.Value!.Entries.Last(e => e.Turn is not null).Turn!.Source!.Times.Should().Be(3, "a reload shows what the wake showed");
+    }
+
+    [Fact]
+    public async Task What_a_wake_has_no_room_for_is_counted_beside_its_quote()
+    {
+        await using var world = new McpWorld();
+        await WatchAsync(world, repeat: true);
+
+        Add(world, [.. Enumerable.Range(0, 30).Select(i => $"Dish {i} " + new string('x', 300))]);
+        await LookAsync(world);
+
+        var wake = Inbox(world).All("sample").Single();
+        wake.Source!.Times.Should().Be(30);
+        var unread = wake.Source.Unread.Should().NotBeNull().And.Subject!.Value;
+        Occurrences(wake.Text).Should().HaveCount(30 - unread);
+        wake.Text.Should().Contain($"</quoted>\nAnd {unread} more after those, which are counted and not quoted.");
     }
 
     [Fact]
@@ -188,10 +217,10 @@ public class MonitorEventTests
         var (why, quoted) = EventQuotes.Of(wake, "player.joined", TimeZoneInfo.Utc);
 
         quoted.Length.Should().BeLessThanOrEqualTo(MonitorRecord.ResultChars);
-        var lines = quoted.Split('\n');
-        lines[0].Should().StartWith("Fri 9 Oct 12:00: {\"n\":0,");
-        lines[^1].Should().Be($"and {50 - (lines.Length - 1)} more");
-        lines.Length.Should().BeInRange(20, 49);
+        var shown = quoted.Split("\n\n");
+        shown[0].Should().StartWith("Fri 9 Oct 12:00: {\"n\":0,");
+        shown.Length.Should().BeInRange(20, 49);
+        wake.Unread.Should().Be(50 - shown.Length);
         why.Should().Be("the event player.joined happened 50 times from Fri 9 Oct 12:00 to Fri 9 Oct 12:49");
     }
 
@@ -203,17 +232,27 @@ public class MonitorEventTests
         var joined = EventQuotes.Join(full, [new QuotedEvent(Noon.AddHours(2), "{}")], TimeZoneInfo.Utc);
 
         joined.Events.Should().Equal(full.Events, "the shown ones are the oldest, with none left out between");
-        EventQuotes.Of(joined, "player.joined", TimeZoneInfo.Utc).Quoted.Should().EndWith($"and {51 - full.Events.Count} more");
+        joined.Unread.Should().Be(full.Unread + 1);
     }
 
     [Fact]
-    public void An_event_longer_than_a_quote_is_cut_and_leaves_room_for_the_count()
+    public void An_event_longer_than_a_quote_is_cut_and_the_others_are_counted()
     {
         var wake = Wake(Events(3, length: 9000));
 
         var (_, quoted) = EventQuotes.Of(wake, "player.joined", TimeZoneInfo.Utc);
 
-        quoted.Length.Should().BeLessThanOrEqualTo(MonitorRecord.ResultChars);
-        quoted.Should().EndWith("…\nand 2 more");
+        quoted.Should().EndWith("x…").And.NotContain("\n").And.HaveLength(MonitorRecord.ResultChars + 1);
+        wake.Unread.Should().Be(2);
+    }
+
+    [Fact]
+    public void An_empty_line_of_an_event_s_own_does_not_part_it()
+    {
+        var wake = Wake([new QuotedEvent(Noon, "{\n\n  \"text\": 1,\r\n \t\r\n  \"more\": 2\n}\n"), new QuotedEvent(Noon.AddMinutes(1), "{}")]);
+
+        var (_, quoted) = EventQuotes.Of(wake, "player.joined", TimeZoneInfo.Utc);
+
+        quoted.Should().Be("Fri 9 Oct 12:00: {\n  \"text\": 1,\n  \"more\": 2\n}\n\nFri 9 Oct 12:01: {}");
     }
 }

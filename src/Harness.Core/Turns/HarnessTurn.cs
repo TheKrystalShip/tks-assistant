@@ -351,6 +351,9 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
     /// </summary>
     public string? Limit { get; set; }
 
+    /// <summary>With the limit <see cref="Llm.Models.TurnLimits.Steps"/>: how many steps the turn took.</summary>
+    public int? StepsTaken { get; set; }
+
     // ---- the log ------------------------------------------------------------------------------
 
     /// <summary>

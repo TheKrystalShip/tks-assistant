@@ -119,8 +119,8 @@ request could not be read.
 | `notices.list` | `{ plugin, subject }` | `{ notices: NoticeList }` | `GET /people/{subject}/notices`: what the harness owes the person that is due now (decision 0148) |
 | `notices.told` | `{ plugin, subject, noticeId }` | `{}` | `PUT /people/{subject}/notices/{id}/told`; a notice the person does not have is `not-found` |
 | `inbox.list` | `{ plugin, subject, conversationId }` | `{ inbox: ConversationInbox }` | `GET /people/{subject}/conversations/{id}/inbox` |
-| `inbox.change` | `{ plugin, subject, conversationId, inputId, delivery }` | `{}` | `PATCH .../inbox/{inputId}`; an input the inbox no longer holds is `input-unknown` |
-| `inbox.cancel` | `{ plugin, subject, conversationId, inputId }` | `{}` | `DELETE .../inbox/{inputId}` |
+| `inbox.change` | `{ plugin, subject, conversationId, inputId, delivery }` | `{}` | `PATCH .../inbox/{inputId}`; an input the inbox no longer holds is `input-unknown`, and a sub-agent's report stays as it is |
+| `inbox.cancel` | `{ plugin, subject, conversationId, inputId }` | `{}` | `DELETE .../inbox/{inputId}`; a sub-agent's report stays |
 | `voice.open` | `{ plugin, subject, open: VoiceOpen }` | `{ session: VoiceSession }` | `PUT /people/{subject}/voice`: opens the person's voice session, or moves it (`docs/harness-protocol.md` §12.1) |
 | `voice.get` | `{ plugin, subject }` | `{ session }` | `GET /people/{subject}/voice`; none open is `voice-closed` |
 | `voice.close` | `{ plugin, subject }` | `{}` | `DELETE /people/{subject}/voice` |

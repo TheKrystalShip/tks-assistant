@@ -397,9 +397,10 @@ internal sealed class TurnManager : IDisposable
     /// unattended on it. <paramref name="text"/> is what the model reads, with what the monitor read quoted as data. The
     /// message id names the wake, so one is held once, and says what the latest call gave it.
     /// </summary>
-    internal void HoldMonitorWake(string plugin, string profileHash, MonitorRecord monitor, string messageId, string text)
+    internal void HoldMonitorWake(
+        string plugin, string profileHash, MonitorRecord monitor, string messageId, string text, int? times = null, int? unread = null)
     {
-        if (RewriteWake(plugin, monitor.Subject, monitor.ConversationId, messageId, text))
+        if (RewriteWake(plugin, monitor.Subject, monitor.ConversationId, messageId, text, times, unread))
             return;
 
         var key = ConversationKeys.Of(monitor.Subject, monitor.ConversationId);
@@ -429,7 +430,7 @@ internal sealed class TurnManager : IDisposable
                 Attachments = 0,
                 Request = JsonSerializer.Serialize(request, AgentContractsJsonContext.Default.TurnRequest),
                 CreatedAt = _clock.GetUtcNow(),
-                Source = new InputSource { Kind = InputSources.Monitor, Id = monitor.Id, Title = monitor.Description },
+                Source = new InputSource { Kind = InputSources.Monitor, Id = monitor.Id, Title = monitor.Description, Times = times, Unread = unread },
             });
             if (added)
                 InboxChanged(plugin, monitor.Subject, monitor.ConversationId, key);
@@ -442,7 +443,8 @@ internal sealed class TurnManager : IDisposable
     /// Changes what a monitor's wake says while it waits in its conversation's inbox, so that it tells more; false when it no longer
     /// waits. A turn that is starting on the wake as it was starts on it as it is.
     /// </summary>
-    internal bool RewriteWake(string plugin, string subject, string conversationId, string messageId, string text)
+    internal bool RewriteWake(
+        string plugin, string subject, string conversationId, string messageId, string text, int? times = null, int? unread = null)
     {
         var key = ConversationKeys.Of(subject, conversationId);
         lock (_admit)
@@ -450,7 +452,8 @@ internal sealed class TurnManager : IDisposable
             if (_inbox.Of(plugin, key).FirstOrDefault(r => r.MessageId == messageId) is not { } row
                 || JsonSerializer.Deserialize(row.Request, AgentContractsJsonContext.Default.TurnRequest) is not { } request
                 || !_inbox.Rewrite(
-                    plugin, row.Id, text, JsonSerializer.Serialize(request with { Prompt = text }, AgentContractsJsonContext.Default.TurnRequest)))
+                    plugin, row.Id, text, JsonSerializer.Serialize(request with { Prompt = text }, AgentContractsJsonContext.Default.TurnRequest),
+                    row.Source! with { Times = times, Unread = unread }))
                 return false;
             InboxChanged(plugin, subject, conversationId, key);
         }
@@ -541,7 +544,10 @@ internal sealed class TurnManager : IDisposable
     public IReadOnlyList<PendingInput> InboxOf(string plugin, string subject, string conversationId) =>
         [.. _inbox.Of(plugin, ConversationKeys.Of(subject, conversationId)).Select(PendingOf)];
 
-    /// <summary>Changes an input of a person's conversation between steer and queue; false when the inbox no longer holds it.</summary>
+    /// <summary>
+    /// Changes an input of a person's conversation between steer and queue; false when the inbox no longer holds it. A
+    /// sub-agent's report stays as it is: a steer is the person's own words.
+    /// </summary>
     public bool ChangeInput(string plugin, string subject, string conversationId, string inputId, string delivery)
     {
         lock (_admit)
@@ -549,7 +555,7 @@ internal sealed class TurnManager : IDisposable
             if (_inbox.Get(plugin, inputId) is not { } row || row.Subject != subject || row.ConversationId != conversationId)
                 return false;
             // A queued message that carries files or answers stays queued: a steer is text.
-            if (delivery == InputDeliveries.Steer && (row.Attachments > 0 || row.Text != PromptOf(row)))
+            if (delivery == InputDeliveries.Steer && (row.Attachments > 0 || row.Text != PromptOf(row) || WaitingReports.IsSubagents(row)))
                 return true;
             if (row.Delivery == delivery || !_inbox.SetDelivery(plugin, inputId, delivery))
                 return row.Delivery == delivery;
@@ -562,14 +568,17 @@ internal sealed class TurnManager : IDisposable
         }
     }
 
-    /// <summary>Cancels an input of a person's conversation; false when the inbox no longer holds it.</summary>
+    /// <summary>
+    /// Cancels an input of a person's conversation; false when the inbox no longer holds it, or when it is a sub-agent's report,
+    /// which is no message of anyone's to withdraw: the work is done, and the assistant is told of it.
+    /// </summary>
     public bool CancelInput(string plugin, string subject, string conversationId, string inputId)
     {
         InboxRow cancelled;
         lock (_admit)
         {
             if (_inbox.Get(plugin, inputId) is not { } row || row.Subject != subject || row.ConversationId != conversationId
-                || !_inbox.Remove(plugin, inputId))
+                || WaitingReports.IsSubagents(row) || !_inbox.Remove(plugin, inputId))
                 return false;
             InboxChanged(plugin, subject, conversationId, row.ConversationKey);
             cancelled = row;
@@ -1571,7 +1580,7 @@ internal sealed class TurnManager : IDisposable
             }
             else if (frame is TurnFinalFrame)
             {
-                turn.Limit = agentEvent.Limit;
+                (turn.Limit, turn.StepsTaken) = (agentEvent.Limit, agentEvent.Steps);
                 _hooks?.Worked(turn.Plugin);
             }
 

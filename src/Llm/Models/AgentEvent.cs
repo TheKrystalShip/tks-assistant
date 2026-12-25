@@ -123,6 +123,12 @@ public sealed record AgentEvent(
     /// </summary>
     public string? Limit { get; init; }
 
+    /// <summary>
+    /// On <see cref="AgentEventKind.Final"/> with <see cref="TurnLimits.Steps"/>: how many model requests the turn made, those
+    /// before a restart it was resumed after among them.
+    /// </summary>
+    public int? Steps { get; init; }
+
     /// <summary>The hook that stopped the call or took the reply back, as it is recorded; null when none did.</summary>
     public HookRun? StoppedBy { get; init; }
 
@@ -160,8 +166,9 @@ public sealed record AgentEvent(
     /// when the turn could not be persisted, which a surface reads as "not addressable".
     /// </summary>
     public static AgentEvent Final(
-        string text, LlmUsage? usage = null, long turnId = 0, TurnOutcome outcome = TurnOutcome.Ok, string? limit = null) =>
-        new(AgentEventKind.Final, Text: text, Usage: usage, TurnId: turnId, Outcome: outcome) { Limit = limit };
+        string text, LlmUsage? usage = null, long turnId = 0, TurnOutcome outcome = TurnOutcome.Ok, string? limit = null,
+        int? steps = null) =>
+        new(AgentEventKind.Final, Text: text, Usage: usage, TurnId: turnId, Outcome: outcome) { Limit = limit, Steps = steps };
 
     /// <summary>A stop gate sent the reply back over what is still <paramref name="open"/>.</summary>
     public static AgentEvent Gated(string gate, IReadOnlyList<string> open) => new(AgentEventKind.Gated, Text: gate, Items: open);

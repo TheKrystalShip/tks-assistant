@@ -72,10 +72,10 @@ public class SubagentReportTests
             + "A follow-up with this sessionID goes on with the work.\n\nTwo of nine looked at.\n</background-result>");
         report.Should().BeEquivalentTo(new SourceReport
         {
-            Id = childId, Title = "Backups", State = SubagentStates.Partial, Limit = SubagentLimits.Steps, Text = "Two of nine looked at.",
+            Id = childId, Title = "Backups", State = SubagentStates.Partial, Limit = SubagentLimits.Steps, Steps = 3, Text = "Two of nine looked at.",
         });
         var child = await ChildAsync(fx);
-        (child.State, child.Limit).Should().Be((SubagentStates.Partial, SubagentLimits.Steps));
+        (child.State, child.Limit, child.Steps).Should().Be((SubagentStates.Partial, SubagentLimits.Steps, 3));
         child.ReportedAt.Should().NotBeNull();
     }
 
@@ -95,6 +95,7 @@ public class SubagentReportTests
         input.Text.Should().Contain("state=\"partial\"").And.Contain(
             "This is only part of the work. The subagent went on repeating the same calls and was ended before it was done.");
         (report.State, report.Limit, report.Text).Should().Be((SubagentStates.Partial, SubagentLimits.LoopGuard, "I could not read it."));
+        report.Steps.Should().BeNull("the guard ended it, not a count");
         (await ChildAsync(fx)).Limit.Should().Be(SubagentLimits.LoopGuard);
     }
 

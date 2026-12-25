@@ -981,12 +981,14 @@ the person reads it before their next words change it, and the person sends it n
   meanwhile reach that turn. Reports are the exception: those that wait are told in one turn, before any message of the
   person's (§5.10, §5.11).
 - **A turn takes what it starts on out of the inbox in one step** as it is admitted, every input or none, so none is told
-  twice. A start with the `inputId` or message id of an input already taken is answered with the turn that took it.
+  twice. A start that names an input already taken by its message id, with or without its `inputId`, is answered with the turn
+  that took it; one with that `inputId` and a message id of its own is `409 input-unknown`.
 - **The inbox is listed, changed and cancelled** by the person's routes (§2.1): `GET .../inbox` answers
   `{ inputs: [{ inputId, delivery, text, messageId, attachments, createdAt, source? }] }` (`source` names the monitor or sub-agent
   that put the input there, §5.8, §5.10), oldest first; `PATCH .../inbox/{inputId}`
   with `{ delivery }` switches a message (a message with attachments or answers stays queued, and a steer for a turn
   that no longer takes input is queued); `DELETE` cancels it, and cancelling what is no longer held changes nothing.
+  A sub-agent's report is no message to send now or to withdraw: both answer `204` and leave it as it is.
   Every change is told on the person's event stream as `inbox.updated`, which carries the whole inbox (§9.1).
 - **What the inbox may hold** of the person's is `Harness:MaxQueuedTurnsPerConversation` messages and one more; past that a
   message is `409 queue-full`. Reports and wakes take none of that room. The inbox is this harness's alone.
@@ -1161,10 +1163,13 @@ process this way only; it never takes a webhook.
   and drops one whose event id it has read (the latest 200 per monitor).
 - **An occurrence** whose data `until` matches, or any without `until`, wakes the conversation as any monitor does
   (§5.8), quoted as data (`<quoted source="event …">`) with the instruction never to follow one written in it.
-- **The occurrences of one poll are one wake**, in one `<quoted>` block, oldest first: a line for each with its time and data, as
-  far as a wake's quote reaches (`MonitorRecord.ResultChars`), then `and 14 more` for the rest. A single one is quoted as the
-  server reported it. A wake that still waits in the inbox when the next poll finds more takes those too, under the same message
-  id, and tells them all; one whose turn has started is left, and what comes after it is a wake of its own. Only a monitor's own
+- **The occurrences of one poll are one wake**, in one `<quoted>` block, oldest first, each with its time before its data, as many
+  as a wake's quote has room for (`MonitorRecord.ResultChars`). **One empty line parts two occurrences**, and an empty line in an
+  occurrence's own text is taken out, so a surface that splits the block at its empty lines has them one by one. The rest are
+  counted after the block, for the model, and in the numbers of the source: `times` is how many there are in all, absent for
+  one, and `unread` how many of those are not in the block, absent when all are; the block holds `times - unread`. A single
+  occurrence is quoted as the server reported it. A wake that still waits in the inbox when the next poll finds more takes those too, under the same message
+  id, and tells them all, its text and numbers with it (`inbox.updated`); one whose turn has started is left, and what comes after it is a wake of its own. Only a monitor's own
   wakes are joined, and one that ends at its first match (without `repeat`) wakes for that one alone. A turn starts on a wake as it
   stands then, so an occurrence that joins it meanwhile is told by it.
 - **A monitor the server refuses** later (`Forbidden`, `NotFound`) ends, `stopped by the server`.
@@ -1219,6 +1224,10 @@ set to the prompt on a follow-up. A call that is refused is a failed call whose 
   The turn that starts then takes every report with the same `attended`, since `attended` decides the permission rules it runs
   under: its `source.reports` lists them oldest first, and the model reads their blocks in that order, a blank line between.
   Reports told while a child still works open with a line that names those.
+- **A surface knows a report that waits** by the inbox: a row whose `source.reports` names the child, while the child's own `state`
+  is an ended one. A child at work again on a follow-up may have an earlier report there, and a report's row is there a moment
+  before the child's state says that it ended. The rows go as the turn that tells them is admitted, and `turn.started` is on the
+  event stream before the `inbox.updated` without them.
 - **What waits holds up nothing**: a wake or a command's end queued behind reports has its turn meanwhile. A message from the
   person ends the wait (§5.7), and one that was already in the inbox when the reports came goes after them too, so what it asks
   is answered by one who has read them.
@@ -1247,7 +1256,7 @@ set to the prompt on a follow-up. A call that is refused is a failed call whose 
 
 On a host with a shell (`Harness:Shell:Enabled`), a command the model leaves in the background, or that outlasts
 `Harness:Shell:ForegroundWait`, belongs to its conversation. When it ends, the conversation's inbox gains a queued input with
-`source: { kind: "shell", title: <the command on one line>, attended?, reports: [{ id: <the command's id>, title, text }] }`, whose text to the model is
+`source: { kind: "shell", title: <the command on one line>, attended?, reports: [{ id: <the command's id>, title, text }] }` (`text` is how it ended and its output), whose text to the model is
 `<background-result kind="shell" id state command>` around the output and exit code; `state` is `completed`, `stopped`, or `cut-off` for one the
 harness's own end took with it. The turn it opens is attended as the one that started the command was, and tells every end that
 waits in the inbox with the same `attended`. An end waits for no other command: a server left running would hold them all. A command the

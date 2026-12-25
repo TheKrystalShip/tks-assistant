@@ -416,7 +416,7 @@ public class ShellTests
         report.Source!.Kind.Should().Be(InputSources.Shell);
         var end = report.Source.Reports.Should().ContainSingle().Subject;
         end.Id.Should().StartWith("sh_");
-        end.Text.Should().Contain("Exit code: 2");
+        end.Text.Should().Contain("built").And.Contain("Exit code: 2").And.NotContain("Tell the person", "that is said to the model");
         Directory.GetFiles(Path.Combine(fx.Root, "shell"), "*.json", SearchOption.AllDirectories).Should().BeEmpty("it has been told");
     }
 
@@ -560,6 +560,9 @@ public class ShellTests
 
         var told = Harness(fx).InboxOf("kgsm", Una, "c1").Inputs.Should().ContainSingle().Subject;
         told.Text.Should().Contain("state=\"cut-off\"").And.Contain("Run it again if its result is still needed").And.Contain("12 of 40 passed").And.Contain("make test");
+        told.Source!.Reports!.Single().Text.Should()
+            .StartWith("It did not finish: the assistant's service restarted and the command was stopped.\n").And.Contain("12 of 40 passed")
+            .And.NotContain("Run it again");
     }
 
     // ---- what is shown ------------------------------------------------------------------------
