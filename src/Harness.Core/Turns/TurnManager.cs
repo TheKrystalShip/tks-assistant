@@ -1321,10 +1321,11 @@ internal sealed class TurnManager : IDisposable
             turn.Publish(new MemoryUsedFrame { Entries = [.. composed.MemoryUses.Select(ConversationShapes.MemoryUseOf)] });
         // What was said in other conversations that answers the message; a turn nobody asked anything in, or that goes on, searches for
         // nothing. A sub-agent has no search: whoever asked it has one.
+        var parentId = Subagents is null ? null : await Subagents.ParentIdAsync(turn.Plugin, request.Person.Subject, conversation, token);
         var searched = new PastScope(turn.Plugin, request.Person.Subject, PastQuotes.NameOf(request.Person.DisplayName), conversation, registered.Family, zone);
         var past = _past is null
             ? null
-            : Subagents is not null && await Subagents.IsSubagentAsync(turn.Plugin, conversation, token) ? _past.None(searched)
+            : parentId is not null ? _past.None(searched)
             : await _past.BeginAsync(
                 searched,
                 turn.Source is null && resumed is null && continued is null ? request.Prompt : null, replayed, resumed?.Entry.Turn, token);
@@ -1394,7 +1395,7 @@ internal sealed class TurnManager : IDisposable
             skill => skill.AllowedTools is { Count: > 0 } allowed ? deferred.ForSkillAgain(allowed) : null);
         var scope = new SubagentScope(
             turn.Plugin, request.Person.Subject, request.Person.DisplayName, request.ConversationId, registered.Hash, zone.Id,
-            turn.Attended, Subagents is null ? null : await Subagents.ParentIdAsync(turn.Plugin, request.Person.Subject, conversation, token));
+            turn.Attended, parentId);
         if (prompt.Tools.Any(t => t.Name == BaseTools.Shell) && Shell?.ChangedDirectory(scope) is { } directory)
             reminder = reminder.Replace("</system-reminder>", $"Working directory: {directory}\n</system-reminder>", StringComparison.Ordinal);
         var baseTools = new BaseToolHost(
