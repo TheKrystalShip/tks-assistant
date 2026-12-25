@@ -5,8 +5,10 @@ using System.Text.Json;
 
 using FluentAssertions;
 
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 
 using TheKrystalShip.Llm.Backends;
 using TheKrystalShip.Llm.Backends.LlamaCpp;
@@ -71,6 +73,39 @@ public class BackendClientTests
         }
     }
 
+    /// <summary>A response body that gives its text at once and then nothing, and says when its reader waits for more.</summary>
+    private sealed class HeldStream(string text) : Stream
+    {
+        private readonly TaskCompletionSource _waitedFor = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private bool _given;
+
+        public Task WaitedFor => _waitedFor.Task;
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (!_given)
+            {
+                _given = true;
+                return Encoding.UTF8.GetBytes(text, buffer.Span);
+            }
+
+            _waitedFor.TrySetResult();
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return 0;
+        }
+    }
+
     /// <summary>A <see cref="PacedStream"/> that records being disposed, which is what closes the connection.</summary>
     private sealed class ClosingStream(IEnumerable<(TimeSpan Delay, string Text)> pieces) : Stream
     {
@@ -111,12 +146,13 @@ public class BackendClientTests
     private static readonly ModelProfileSource Gemma = ModelProfileSource.Declared("gemma4", "12b");
 
     private static LlamaCppLlmClient LlamaClient(
-        Server server, LlmBackendOptions? options = null, LlamaCppOptions? llamaCpp = null, ModelProfileSource? model = null)
+        Server server, LlmBackendOptions? options = null, LlamaCppOptions? llamaCpp = null, ModelProfileSource? model = null,
+        TimeProvider? clock = null, ILogger<LlamaCppLlmClient>? logger = null)
     {
         options ??= new LlmBackendOptions { Model = "m", IdleTimeout = Idle };
         return new LlamaCppLlmClient(
-            Options.Create(options), Options.Create(llamaCpp ?? new LlamaCppOptions()), NullLogger<LlamaCppLlmClient>.Instance,
-            new ConfiguredContextWindow(Options.Create(options)), model, server);
+            Options.Create(options), Options.Create(llamaCpp ?? new LlamaCppOptions()), logger ?? NullLogger<LlamaCppLlmClient>.Instance,
+            new ConfiguredContextWindow(Options.Create(options)), model, server, clock);
     }
 
     private static OllamaLlmClient OllamaClient(Server server) =>
@@ -309,6 +345,32 @@ public class BackendClientTests
         clock.Elapsed.Should().BeGreaterThanOrEqualTo(TimeSpan.FromMilliseconds(950)).And.BeLessThan(TimeSpan.FromSeconds(10));
         chunks.Should().NotContain(c => c.ContentDelta != null || c.ThinkingDelta != null || c.ToolCalls != null);
         chunks[^1].Done.Should().BeTrue("the generation is closed out as finished, with nothing written");
+    }
+
+    [Theory]
+    [InlineData(12, null, 12, LogLevel.Warning)]
+    [InlineData(12, 3, 3, LogLevel.Information)]
+    [InlineData(2, 3, 2, LogLevel.Information)]
+    [InlineData(0, 3, 3, LogLevel.Information)]
+    public async Task ALlamaCppStreamThatFallsSilent_EndsAsAnEmptyGeneration_AtTheShorterOfTheSettingAndTheRequestsTime(
+        int setting, int? asked, int ends, LogLevel level)
+    {
+        var body = new HeldStream("""data: {"choices":[{"index":0,"delta":{"role":"assistant","content":null}}]}""" + "\n\n");
+        var clock = new FakeTimeProvider();
+        var log = new CapturingLogger<LlamaCppLlmClient>();
+        var client = LlamaClient(
+            new Server((_, _) => Task.FromResult(Streaming(body))), new LlmBackendOptions { Model = "m", IdleTimeout = TimeSpan.FromMinutes(5) },
+            new LlamaCppOptions { HeldOutputSeconds = setting }, clock: clock, logger: log);
+
+        var run = Drain(client.ChatStreamAsync(Hi, null, new LlmRequestOptions { EmptyAfterSilence = asked is { } s ? TimeSpan.FromSeconds(s) : null }));
+        await body.WaitedFor;
+        clock.Advance(TimeSpan.FromSeconds(ends) - TimeSpan.FromMilliseconds(1));
+        run.IsCompleted.Should().BeFalse("the time is not over");
+        clock.Advance(TimeSpan.FromMilliseconds(1));
+
+        var chunks = await run;
+        chunks.Should().ContainSingle(c => c.Done).And.NotContain(c => c.ContentDelta != null || c.ToolCalls != null);
+        log.Entries.Should().ContainSingle(e => e.Message.Contains($"sent nothing for {ends}s")).Which.Level.Should().Be(level);
     }
 
     [Fact]

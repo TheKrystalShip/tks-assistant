@@ -1462,7 +1462,8 @@ the turn.
      works or its report waits (§5.10): the open items are for the turn that tells the reports, which is held to them once
      nothing more is to come. A command in the background does not stand it down, since a server may run for good.
      The note says that the reply is already on the person's screen: an item it finished is only marked, what is written
-     next goes on from it, and a turn that marks its list and writes nothing more ends on that reply.
+     next goes on from it, and a turn that marks its list and writes nothing more ends on that reply. There a step that is
+     silent for 3 seconds once its stream has begun is that end, where `Llm:LlamaCpp:HeldOutputSeconds` holds for every other.
   2. **The reply review** (§3.1).
 - **A reply that fails review** is sent back, at most twice a turn (§3.1).
 - **Nothing written after tool results.** A step that ends the turn with no text, right after tool
