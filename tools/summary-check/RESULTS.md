@@ -75,6 +75,8 @@ second message to the fifth:
 - **These are with a summary written after every turn near the budget.** It was each time the same one: the same 4,037 or 4,369 tokens read, and as many written.
 - **Written once while it still fits, it makes one message wait.** One more try, the second conversation again, the warm-up off, 25 s between messages: 10.1 s for the message after the summary, 0.8 and 0.9 s for the two after it, where every one took about 10. A long
   mail then passed the budget. Clearing old results made enough room, so the summary was not used; the message took 7.0 s, since the text above it had changed, and the three after it 0.8 to 1.0 s.
+- **A correction made after the summary was written is followed.** One run of the same conversation: the summary gave the choir on 13 December at 19:00 and the baking for the 20th, the person then moved both, and the summary was used with those messages whole behind
+  it. Asked for each, the model gave the new date both times, and a third answer from the summary was right too.
 
 ## A long turn that has to be cleared
 
