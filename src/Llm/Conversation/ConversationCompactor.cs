@@ -286,26 +286,29 @@ public sealed class ConversationCompactor : IConversationCompactor
             TemplateThere,
         }.OfType<string>());
 
-    /// <summary>The sections of <see cref="Template"/> in few words.</summary>
+    /// <summary>
+    /// What the summary keeps, by the kinds of thing a person comes back to, and the headings of <see cref="Template"/>. The
+    /// length it names is what the model server's cache can step back over beside the instruction.
+    /// </summary>
     internal const string TemplateThere =
         """
-        Use these headings, with terse one-line bullets under each, and leave out a heading that has nothing under it:
-        ## Objective
-        what the user wants to get done
-        ## Requirements
-        what they asked for, prefer or ruled out
-        ## Decisions
-        what was decided, and why
-        ## Work State
-        what is done, under way or blocked
-        ## Next Move
-        what is still to be done or asked, and by whom
-        ## Relevant Records
-        documents, items and files to read again, by name
-        ## Important Context
-        the names, numbers, dates and ids the rest depends on
+        What the summary does not hold is lost, and the user will come back to details. Go through the conversation from its first message on and keep from every topic, the small ones too:
+        - names: each person, place, product and file, with who or what it is
+        - numbers: prices, sizes, times, dates, codes and limits, with what each is for
+        - decisions with their reasons, and what was turned down and why
+        - corrections: only the value that holds in the end
+        - what is still open, and who is to do, ask or decide it
 
-        Keep names, figures, ids, paths and links exactly. Where something was corrected, give what it was corrected to. Say which actions were asked for, allowed, refused, done or undone. Leave out your own instructions and the current time. Write only the summary, beginning with ## Objective.
+        Use these headings, each followed by bullets of one line. Several facts may share a line:
+        ## Objective
+        ## Requirements
+        ## Decisions
+        ## Work State
+        ## Next Move
+        ## Relevant Records
+        ## Important Context
+
+        Write up to 600 words and say nothing twice. Leave out your own instructions and the current time. Begin with ## Objective.
         """;
 
     /// <summary>The summary <paramref name="running"/> with the turns of <paramref name="chunk"/> merged into it.</summary>
