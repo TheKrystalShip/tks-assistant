@@ -1,0 +1,157 @@
+<fetched_page url="https://www.paleografia.example/abreviatures" title="Abbreviations in old hands">
+A stroke over a word says that letters are missing.
+
+Written | Read | Century | In | Sign
+qdo. | senyor | 17th | Latin | stroke
+srm | Maria | 17th | Catalan | stroke
+dno~ | presbyter | 16th | Latin | point
+vnt~ | senyor | 18th | Catalan | small letter above
+ffa | noster | 16th | Latin | loop
+jot° | Maria | 19th | Latin | small letter above
+mat | fratres | 19th | Castilian | stroke
+jom. | noster | 16th | Latin | small letter above
+qda. | noster | 17th | Castilian | loop
+srt~ | Christus | 17th | Latin | loop
+nrm° | presbyter | 16th | Latin | point
+mas. | noster | 18th | Castilian | small letter above
+jot~ | presbyter | 19th | Castilian | small letter above
+fft | Dominus | 19th | Latin | stroke
+jom | Dominus | 19th | Castilian | stroke
+mao~ | presbyter | 17th | Latin | point
+srm~ | quod | 17th | Latin | point
+qda. | Joan | 16th | Latin | loop
+prs° | noster | 19th | Catalan | point
+mao | Joan | 17th | Castilian | point
+qda | Dominus | 19th | Catalan | small letter above
+vno. | senyor | 16th | Castilian | loop
+xrt~ | vulgo | 18th | Latin | loop
+mam | presbyter | 17th | Latin | point
+vnt~ | Maria | 19th | Catalan | loop
+xra | noster | 16th | Catalan | point
+dnm° | Christus | 18th | Latin | small letter above
+prm. | senyor | 17th | Castilian | stroke
+dnt° | Joan | 18th | Castilian | stroke
+qds° | Dominus | 18th | Catalan | stroke
+qds° | Christus | 16th | Castilian | stroke
+ffo~ | quod | 16th | Latin | stroke
+vnt. | senyor | 18th | Latin | loop
+ffo. | fratres | 16th | Latin | point
+xrm | fratres | 17th | Catalan | point
+pro° | Joan | 17th | Castilian | small letter above
+xra~ | Joan | 18th | Latin | small letter above
+ffo | Christus | 16th | Castilian | point
+nrm | presbyter | 19th | Latin | stroke
+fft | Maria | 19th | Latin | stroke
+mat° | Joan | 17th | Castilian | small letter above
+qdo~ | vulgo | 16th | Catalan | point
+vns~ | quod | 17th | Latin | point
+srs° | presbyter | 16th | Castilian | small letter above
+ffa° | presbyter | 18th | Catalan | small letter above
+prt. | fratres | 18th | Castilian | loop
+vnm~ | fratres | 16th | Catalan | point
+nrs° | noster | 18th | Castilian | loop
+vna° | vulgo | 16th | Catalan | loop
+qds~ | vulgo | 19th | Latin | loop
+xrs~ | noster | 18th | Catalan | loop
+jot~ | Christus | 18th | Catalan | small letter above
+qds | fratres | 18th | Catalan | small letter above
+prt. | vulgo | 18th | Catalan | loop
+joa~ | Maria | 18th | Latin | stroke
+joa. | presbyter | 16th | Castilian | stroke
+jot~ | quod | 19th | Castilian | stroke
+qdm. | noster | 19th | Castilian | point
+mas. | Christus | 16th | Catalan | point
+vns° | noster | 16th | Castilian | loop
+joa° | senyor | 18th | Castilian | stroke
+ffa | Dominus | 18th | Catalan | loop
+mao. | presbyter | 19th | Latin | point
+jos° | Maria | 16th | Latin | stroke
+xrm. | quod | 16th | Latin | small letter above
+sra~ | Maria | 19th | Catalan | small letter above
+qdt | fratres | 18th | Latin | stroke
+xra° | Joan | 17th | Latin | loop
+ffo | fratres | 18th | Castilian | stroke
+vnm. | Joan | 17th | Catalan | small letter above
+sro | senyor | 17th | Latin | loop
+srm~ | presbyter | 16th | Latin | loop
+dnm~ | presbyter | 17th | Catalan | small letter above
+nrm~ | quod | 18th | Catalan | stroke
+mat | quod | 16th | Catalan | small letter above
+ffa° | Joan | 17th | Castilian | loop
+prs° | Maria | 19th | Catalan | stroke
+fft~ | quod | 19th | Castilian | small letter above
+dna | noster | 16th | Latin | small letter above
+mam | senyor | 17th | Castilian | point
+ffa° | Dominus | 16th | Catalan | point
+qds° | Maria | 17th | Catalan | loop
+srs. | Maria | 19th | Castilian | loop
+nrs. | senyor | 17th | Catalan | stroke
+dna~ | noster | 16th | Catalan | stroke
+qdm~ | quod | 16th | Catalan | stroke
+qdt. | noster | 19th | Catalan | loop
+nro | presbyter | 19th | Catalan | stroke
+dna° | senyor | 17th | Latin | point
+mam° | Christus | 17th | Castilian | stroke
+dnt° | Dominus | 17th | Latin | stroke
+dnm. | presbyter | 18th | Catalan | loop
+prm~ | presbyter | 18th | Castilian | loop
+joo. | fratres | 19th | Catalan | stroke
+prt° | Maria | 16th | Latin | small letter above
+qdo | Dominus | 19th | Castilian | small letter above
+prt~ | vulgo | 16th | Castilian | loop
+dno~ | fratres | 19th | Catalan | stroke
+prm~ | Christus | 17th | Castilian | point
+prt° | noster | 19th | Catalan | point
+vnm~ | Dominus | 17th | Castilian | stroke
+mat | quod | 16th | Latin | small letter above
+qdt° | presbyter | 19th | Castilian | loop
+qdt. | Joan | 19th | Latin | point
+dna~ | Joan | 16th | Catalan | point
+prs. | senyor | 16th | Latin | small letter above
+jot~ | senyor | 16th | Catalan | stroke
+xrt~ | quod | 19th | Latin | point
+srs° | noster | 19th | Latin | small letter above
+dnm. | senyor | 18th | Castilian | point
+xrm. | Maria | 17th | Castilian | loop
+qda | Dominus | 16th | Latin | stroke
+jot | noster | 17th | Catalan | small letter above
+qda° | presbyter | 16th | Catalan | stroke
+dnm° | presbyter | 18th | Latin | loop
+sro. | senyor | 17th | Catalan | loop
+jom~ | Joan | 16th | Catalan | loop
+nrs | senyor | 16th | Castilian | stroke
+sra° | senyor | 18th | Latin | stroke
+xra° | presbyter | 17th | Castilian | small letter above
+xra. | vulgo | 17th | Latin | loop
+qds. | presbyter | 18th | Catalan | stroke
+ffm~ | Christus | 17th | Castilian | point
+mat~ | Joan | 18th | Catalan | stroke
+mao~ | Joan | 16th | Catalan | small letter above
+fft | noster | 17th | Catalan | loop
+mao° | vulgo | 16th | Latin | point
+mat | fratres | 19th | Latin | point
+prm. | vulgo | 17th | Latin | small letter above
+srt | Dominus | 18th | Catalan | small letter above
+srm° | Dominus | 16th | Latin | loop
+qdo° | Christus | 18th | Catalan | point
+qds | Joan | 18th | Catalan | stroke
+joo | Joan | 17th | Castilian | stroke
+qdm° | fratres | 18th | Castilian | small letter above
+mao | quod | 17th | Latin | stroke
+joa. | Maria | 16th | Catalan | point
+ffa° | Christus | 18th | Latin | small letter above
+ffa. | Maria | 17th | Catalan | point
+mas | fratres | 17th | Catalan | point
+dnm. | noster | 16th | Catalan | small letter above
+nrs | fratres | 19th | Catalan | small letter above
+vnm° | senyor | 18th | Catalan | stroke
+mam~ | presbyter | 19th | Castilian | loop
+srt° | vulgo | 18th | Castilian | small letter above
+ffm~ | noster | 16th | Castilian | small letter above
+xro~ | noster | 19th | Latin | point
+xra. | quod | 18th | Castilian | stroke
+dnm | vulgo | 19th | Latin | point
+ffs. | noster | 17th | Catalan | small letter above
+sro | Joan | 17th | Castilian | stroke
+prs~ | senyor | 18th | Latin | point
+</fetched_page>

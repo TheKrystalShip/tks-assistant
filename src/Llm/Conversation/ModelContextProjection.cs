@@ -21,7 +21,7 @@ namespace TheKrystalShip.Llm.Conversation;
 /// (<c>decisions/0111-past-tool-results-are-replayed.md</c>): a follow-up works from what was read, and the
 /// request of a new turn shares the prefix of the turn before it. Whether a value still holds is the
 /// model's to judge; the base prompt has it read again what can change. Room is made by the context
-/// fitter, never here. A call recorded without the text the model read replays against
+/// fitter, never here; what it took out of a request stays out of the ones after it (<see cref="Clear"/>). A call recorded without the text the model read replays against
 /// <see cref="ReplayedToolResult"/>.
 /// </para>
 /// <para>
@@ -94,6 +94,7 @@ public static class ModelContextProjection
             AppendTurn(messages, replay.Turns[i].Turn!, attributeSpeakers, attachment, unanswered);
         }
 
+        Clear(messages, replay.Cleared);
         return messages;
     }
 
@@ -110,6 +111,29 @@ public static class ModelContextProjection
     private static string Head(string prompt) =>
         prompt[..(char.IsHighSurrogate(prompt[UnreadHead - 1]) ? UnreadHead - 1 : UnreadHead)]
         + $"\n[This message was too long to be read: these are its first {UnreadHead} of {prompt.Length.ToString("N0", CultureInfo.InvariantCulture)} characters.]";
+
+    /// <summary>
+    /// Takes out of <paramref name="messages"/> what the context fitter took out of the requests before
+    /// (<see cref="Interfaces.IConversationStore.AppendClearedAsync"/>), so the model reads the same text it read then.
+    /// </summary>
+    public static void Clear(List<LlmMessage> messages, ClearedContext cleared)
+    {
+        if (cleared.IsEmpty)
+            return;
+
+        var stands = new Dictionary<(string, int), string>();
+        foreach (var result in cleared.Results)
+            stands[(result.CallId, result.Characters)] = result.Stands;
+        var pictures = cleared.Pictures.ToHashSet(StringComparer.Ordinal);
+        for (var i = 0; i < messages.Count; i++)
+        {
+            var message = messages[i];
+            if (message is { Role: LlmRole.Tool, ToolCallId: { } id } && stands.TryGetValue((id, message.Content.Length), out var line))
+                messages[i] = message.Shortened(line);
+            else if (message.Images?.Any(p => p.Attachment is { } shown && pictures.Contains(shown)) == true)
+                messages[i] = AttachmentMessage.WithoutPictures(message);
+        }
+    }
 
     /// <summary>
     /// Appends <paramref name="turn"/>'s messages to <paramref name="messages"/>: the user prompt with

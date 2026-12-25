@@ -1,0 +1,91 @@
+<fetched_page url="https://www.correm.example/gels" title="Gels">
+One each forty minutes, with water.
+
+Gel | Taste | Sugar g | Salt mg | Caffeine mg | Thickness | Euros
+Vela Go 46 | coffee | 40 | 157 | 30 | thin | 1.85
+Cala Go 49 | coffee | 28 | 137 | 0 | thick | 1.84
+Marina Go 15 | berry | 39 | 10 | 0 | jelly | 1.43
+Brisa Go 16 | coffee | 38 | 47 | 0 | thick | 2.98
+Vela Go 13 | neutral | 25 | 246 | 100 | thin | 2.82
+Onada Go 13 | lemon | 23 | 187 | 75 | jelly | 1.05
+Dama Go 4 | cola | 22 | 229 | 30 | jelly | 3.25
+Gavina Go 32 | cola | 29 | 164 | 30 | thin | 2.36
+Taronja Go 3 | cola | 39 | 125 | 0 | thick | 2.81
+Sorra Go 5 | neutral | 24 | 178 | 0 | jelly | 3.50
+Lluna Go 33 | berry | 42 | 206 | 0 | thick | 1.95
+Sorra Go 18 | berry | 27 | 217 | 0 | jelly | 3.14
+Sorra Go 10 | salted caramel | 40 | 229 | 30 | thick | 3.38
+Faro Go 15 | coffee | 44 | 16 | 0 | jelly | 1.73
+Lluna Go 49 | neutral | 23 | 226 | 75 | jelly | 3.21
+Sorra Go 24 | coffee | 39 | 177 | 0 | jelly | 3.55
+Horta Go 2 | neutral | 40 | 105 | 0 | thin | 1.64
+Cala Go 16 | coffee | 18 | 228 | 100 | thin | 3.13
+Gavina Go 13 | berry | 23 | 128 | 75 | jelly | 3.22
+Illa Go 16 | neutral | 39 | 57 | 100 | thin | 2.17
+Pinya Go 6 | coffee | 35 | 191 | 0 | jelly | 3.16
+Xaloc Go 25 | neutral | 35 | 145 | 30 | thick | 3.07
+Onada Go 39 | coffee | 33 | 23 | 0 | jelly | 2.55
+Taronja Go 17 | berry | 28 | 68 | 30 | thick | 1.30
+Marina Go 14 | berry | 24 | 144 | 100 | thin | 1.91
+Estel Go 12 | cola | 42 | 218 | 75 | jelly | 1.84
+Lluna Go 42 | coffee | 41 | 34 | 0 | thin | 2.98
+Onada Go 30 | lemon | 23 | 95 | 0 | thick | 3.48
+Neu Go 18 | neutral | 38 | 37 | 100 | jelly | 3.32
+Neu Go 31 | lemon | 22 | 76 | 100 | thin | 1.05
+Pinya Go 8 | neutral | 34 | 177 | 0 | thick | 3.43
+Cala Go 14 | coffee | 22 | 39 | 75 | thick | 3.05
+Illa Go 18 | cola | 32 | 143 | 75 | thin | 2.53
+Onada Go 48 | coffee | 22 | 51 | 100 | thin | 1.56
+Illa Go 12 | cola | 23 | 50 | 30 | jelly | 1.18
+Xaloc Go 17 | coffee | 36 | 56 | 75 | jelly | 1.79
+Marina Go 43 | cola | 29 | 176 | 100 | jelly | 2.46
+Sorra Go 41 | neutral | 32 | 147 | 0 | jelly | 2.63
+Pinya Go 7 | cola | 43 | 132 | 100 | jelly | 1.63
+Alba Go 33 | cola | 34 | 179 | 30 | thick | 2.74
+Xaloc Go 13 | lemon | 43 | 166 | 30 | thin | 2.22
+Pinya Go 36 | cola | 42 | 195 | 0 | jelly | 2.00
+Sorra Go 11 | lemon | 18 | 246 | 30 | thick | 1.33
+Alba Go 44 | salted caramel | 32 | 160 | 75 | thick | 1.16
+Neu Go 22 | coffee | 39 | 211 | 0 | thin | 2.65
+Neu Go 31 | cola | 40 | 198 | 0 | thick | 2.34
+Dama Go 1 | coffee | 22 | 83 | 30 | thick | 2.78
+Estel Go 49 | coffee | 37 | 21 | 30 | thick | 1.81
+Onada Go 5 | cola | 44 | 64 | 0 | thick | 2.53
+Horta Go 37 | neutral | 31 | 114 | 0 | jelly | 2.92
+Pinya Go 20 | berry | 39 | 24 | 75 | thick | 3.03
+Vela Go 25 | berry | 30 | 59 | 0 | thin | 2.20
+Onada Go 49 | lemon | 22 | 236 | 75 | jelly | 2.18
+Dama Go 6 | salted caramel | 38 | 93 | 0 | thin | 3.14
+Vela Go 30 | lemon | 21 | 39 | 75 | thin | 1.50
+Jonc Go 30 | salted caramel | 22 | 17 | 30 | thin | 2.36
+Alba Go 10 | cola | 36 | 90 | 75 | thin | 1.51
+Neu Go 27 | cola | 27 | 90 | 100 | thick | 3.49
+Cala Go 5 | neutral | 29 | 56 | 100 | thick | 3.36
+Marina Go 16 | berry | 43 | 121 | 30 | thick | 1.35
+Horta Go 22 | coffee | 24 | 214 | 100 | jelly | 2.60
+Faro Go 3 | neutral | 44 | 110 | 75 | thick | 2.52
+Onada Go 15 | neutral | 34 | 58 | 0 | jelly | 3.12
+Sorra Go 16 | neutral | 32 | 94 | 30 | thin | 2.60
+Lluna Go 16 | neutral | 37 | 234 | 0 | thick | 3.21
+Roca Go 40 | neutral | 31 | 143 | 100 | jelly | 2.07
+Horta Go 14 | cola | 30 | 95 | 0 | thin | 2.32
+Gavina Go 14 | neutral | 37 | 74 | 30 | thick | 3.38
+Cala Go 2 | neutral | 18 | 46 | 30 | jelly | 2.37
+Pinya Go 27 | cola | 34 | 104 | 0 | jelly | 1.78
+Taronja Go 13 | neutral | 20 | 74 | 0 | thick | 3.24
+Sorra Go 7 | cola | 23 | 44 | 75 | thick | 2.83
+Dama Go 40 | lemon | 30 | 231 | 75 | thick | 1.86
+Roca Go 26 | salted caramel | 26 | 189 | 0 | thick | 2.48
+Xaloc Go 23 | berry | 42 | 134 | 0 | thin | 2.78
+Marina Go 43 | berry | 30 | 51 | 75 | jelly | 1.13
+Gavina Go 13 | neutral | 34 | 57 | 0 | thick | 1.12
+Cala Go 4 | berry | 32 | 221 | 0 | jelly | 3.32
+Marina Go 18 | coffee | 19 | 164 | 30 | thin | 1.25
+Brisa Go 24 | lemon | 31 | 242 | 30 | thick | 2.23
+Gavina Go 15 | berry | 25 | 29 | 75 | thin | 2.98
+Taronja Go 41 | cola | 30 | 129 | 75 | jelly | 2.73
+Sorra Go 19 | berry | 25 | 244 | 30 | thin | 1.79
+Marina Go 32 | cola | 41 | 232 | 0 | jelly | 2.77
+Taronja Go 32 | berry | 34 | 14 | 0 | thin | 1.23
+Xaloc Go 46 | salted caramel | 19 | 144 | 0 | thick | 1.98
+</fetched_page>

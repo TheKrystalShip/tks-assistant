@@ -5,8 +5,8 @@ namespace TheKrystalShip.Llm.Backends.LiteRtLm;
 
 /// <summary>
 /// Reads LiteRT-LM's refusal of a request larger than its window out of the words it fails with; it gives no code of its own.
-/// A conversation read whole fails as "Exceeding the maximum number of tokens allowed: 8350 &gt;= 8192", and a message sent to an
-/// open one as "Not enough space left in the context window for the input: 8034 tokens in the context + 356 input tokens &gt;= 8192"
+/// A text that is too long by itself fails as "Exceeding the maximum number of tokens allowed: 8350 &gt;= 8192", which counts that
+/// text and not what the conversation holds before it, and a message sent to an open conversation as "Not enough space left in the context window for the input: 8034 tokens in the context + 356 input tokens &gt;= 8192"
 /// or as "Prefill input length exceeds available state entries (remaining capacity: 366)". A window that fills while the model
 /// writes fails as "Max number of tokens reached, the context window is full" (<see cref="Filled"/>).
 /// </summary>
@@ -19,7 +19,7 @@ internal static partial class LiteRtLmRefusal
             return null;
 
         if (Whole().Match(message) is { Success: true } whole)
-            return new ContextExceededException(Tokens(whole.Groups["prompt"]), Tokens(whole.Groups["window"]));
+            return new ContextExceededException(contextWindow: Tokens(whole.Groups["window"]));
         if (Sent().Match(message) is { Success: true } sent)
             return new ContextExceededException(Tokens(sent.Groups["held"]) + Tokens(sent.Groups["input"]), Tokens(sent.Groups["window"]));
 
@@ -37,7 +37,7 @@ internal static partial class LiteRtLmRefusal
     private static int? Tokens(Group figure) =>
         int.TryParse(figure.ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out var tokens) ? tokens : null;
 
-    [GeneratedRegex(@"maximum number of tokens allowed: (?<prompt>\d+) >= (?<window>\d+)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"maximum number of tokens allowed: \d+ >= (?<window>\d+)", RegexOptions.CultureInvariant)]
     private static partial Regex Whole();
 
     [GeneratedRegex(@"(?<held>\d+) tokens in the context \+ (?<input>\d+) input tokens >= (?<window>\d+)", RegexOptions.CultureInvariant)]

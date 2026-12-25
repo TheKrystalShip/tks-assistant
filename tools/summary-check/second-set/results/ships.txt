@@ -1,0 +1,73 @@
+<fetched_page url="https://www.vaixells.example/barcelona/1913" title="Sailings from Barcelona, 1913">
+Lists of passengers are given where they are kept.
+
+Ship | Line | Day | To | Calls at | Passengers | List
+Conde Gavina | Lloyd | 20 Aug | Buenos Aires | Malaga | 822 | kept
+Santa Onada | Lloyd | 14 Dec | Montevideo | Cadiz | 780 | in part
+Santa Marina | Transatlantica | 5 Jun | Veracruz | Las Palmas | 1230 | kept
+Reina Xaloc | Italiana | 6 Apr | Veracruz | Malaga | 1094 | in part
+Conde Alba | Transatlantica | 5 Dec | Buenos Aires | Cadiz | 1569 | kept
+Isla de Xaloc | Transatlantica | 1 Jul | Buenos Aires | Cadiz | 1066 | in part
+Santa Illa | Italiana | 27 Jun | Buenos Aires | Cadiz | 656 | in part
+Reina Marina | Italiana | 12 Oct | Montevideo | Cadiz | 523 | in part
+Reina Marina | Italiana | 14 Jan | Veracruz | Las Palmas | 1529 | in part
+Reina Dama | Transatlantica | 25 Dec | Buenos Aires | Las Palmas | 1549 | lost
+Ciudad de Brisa | Italiana | 17 Oct | Montevideo | Malaga | 962 | kept
+Isla de Sorra | Lloyd | 27 Dec | Havana | Cadiz | 619 | in part
+Reina Lluna | Transatlantica | 25 Aug | Montevideo | Malaga | 220 | lost
+Isla de Xaloc | Transatlantica | 6 Apr | Havana | Malaga | 891 | in part
+Ciudad de Estel | Lloyd | 4 Aug | Havana | Cadiz | 492 | kept
+Ciudad de Cala | Transatlantica | 3 Apr | Buenos Aires | Cadiz | 1255 | in part
+Duque de Xaloc | Lloyd | 19 Nov | Veracruz | Malaga | 531 | kept
+Isla de Onada | Lloyd | 18 Apr | Buenos Aires | Malaga | 1229 | in part
+Conde Marina | Italiana | 21 Oct | Buenos Aires | Las Palmas | 209 | lost
+Duque de Roca | Pinillos | 19 Dec | Montevideo | Las Palmas | 254 | lost
+Reina Illa | Lloyd | 23 Nov | Havana | Las Palmas | 306 | in part
+Duque de Jonc | Transatlantica | 17 Mar | Havana | Malaga | 675 | kept
+Conde Jonc | Lloyd | 24 Feb | Veracruz | Malaga | 397 | kept
+Isla de Dama | Lloyd | 12 Feb | Montevideo | Las Palmas | 1416 | in part
+Duque de Jonc | Transatlantica | 20 Sep | Montevideo | Las Palmas | 993 | lost
+Duque de Faro | Transatlantica | 19 Apr | Havana | Las Palmas | 1369 | lost
+Duque de Sorra | Transatlantica | 2 Feb | Veracruz | Cadiz | 606 | kept
+Conde Roca | Lloyd | 21 May | Montevideo | Las Palmas | 957 | in part
+Isla de Gavina | Italiana | 6 Aug | Buenos Aires | Cadiz | 1161 | in part
+Conde Alba | Transatlantica | 14 Feb | Veracruz | Malaga | 1330 | lost
+Reina Marina | Pinillos | 24 Aug | Buenos Aires | Cadiz | 338 | lost
+Reina Cala | Italiana | 28 Feb | Montevideo | Malaga | 1287 | in part
+Ciudad de Taronja | Lloyd | 12 Aug | Havana | Las Palmas | 1210 | lost
+Isla de Pinya | Lloyd | 16 Jun | Havana | Las Palmas | 525 | kept
+Reina Dama | Transatlantica | 28 Nov | Veracruz | Malaga | 929 | kept
+Isla de Pinya | Pinillos | 4 Nov | Buenos Aires | Las Palmas | 467 | kept
+Reina Vela | Pinillos | 10 Nov | Havana | Cadiz | 607 | in part
+Reina Sorra | Lloyd | 23 Oct | Havana | Malaga | 998 | in part
+Isla de Xaloc | Italiana | 26 Jan | Havana | Las Palmas | 350 | lost
+Santa Horta | Transatlantica | 14 Sep | Buenos Aires | Las Palmas | 716 | in part
+Duque de Estel | Pinillos | 26 Jul | Havana | Malaga | 1376 | in part
+Conde Neu | Italiana | 20 May | Buenos Aires | Cadiz | 473 | in part
+Isla de Sorra | Italiana | 7 Dec | Buenos Aires | Las Palmas | 770 | in part
+Ciudad de Taronja | Italiana | 15 Jan | Buenos Aires | Las Palmas | 1109 | in part
+Duque de Marina | Lloyd | 9 Jan | Havana | Cadiz | 1517 | kept
+Santa Horta | Italiana | 21 Aug | Buenos Aires | Malaga | 1590 | in part
+Reina Neu | Lloyd | 18 Oct | Havana | Cadiz | 591 | kept
+Isla de Roca | Pinillos | 27 Feb | Buenos Aires | Malaga | 725 | kept
+Duque de Illa | Pinillos | 21 Jan | Montevideo | Cadiz | 1106 | kept
+Reina Pinya | Pinillos | 16 Jan | Buenos Aires | Las Palmas | 833 | kept
+Conde Brisa | Lloyd | 27 Aug | Buenos Aires | Las Palmas | 808 | lost
+Reina Estel | Transatlantica | 11 Apr | Havana | Las Palmas | 1594 | kept
+Santa Faro | Lloyd | 11 Jun | Havana | Las Palmas | 1473 | in part
+Ciudad de Taronja | Lloyd | 1 Jan | Havana | Las Palmas | 881 | lost
+Reina Estel | Lloyd | 17 Jul | Montevideo | Malaga | 601 | kept
+Reina Dama | Lloyd | 7 Sep | Havana | Cadiz | 1457 | in part
+Isla de Estel | Italiana | 16 Nov | Buenos Aires | Las Palmas | 1534 | in part
+Isla de Marina | Italiana | 27 Jul | Buenos Aires | Las Palmas | 1264 | lost
+Santa Gavina | Transatlantica | 20 Sep | Havana | Las Palmas | 684 | lost
+Reina Dama | Transatlantica | 14 Nov | Montevideo | Las Palmas | 1445 | kept
+Isla de Cala | Pinillos | 1 Mar | Havana | Las Palmas | 830 | lost
+Santa Illa | Transatlantica | 25 Nov | Veracruz | Cadiz | 1228 | kept
+Conde Alba | Italiana | 12 Nov | Montevideo | Las Palmas | 1275 | kept
+Reina Brisa | Transatlantica | 17 Jul | Havana | Cadiz | 608 | lost
+Duque de Cala | Transatlantica | 8 May | Buenos Aires | Malaga | 1288 | in part
+Ciudad de Gavina | Transatlantica | 19 Oct | Buenos Aires | Cadiz | 354 | kept
+Conde Sorra | Pinillos | 15 Jul | Buenos Aires | Las Palmas | 1198 | in part
+Reina Alba | Lloyd | 5 Sep | Veracruz | Las Palmas | 1167 | kept
+</fetched_page>

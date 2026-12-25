@@ -1,0 +1,68 @@
+# n02 Dad's new hip
+@ 2026-09-07 21:05
+> dad (79) gets a new hip on the 17th. he lives alone in Zutphen, first floor, 14 steps, no lift. I'm an hour away. where do I start
+With three things: who is with him in the first week, what has to stand in the flat before he comes home, and what the hospital itself asks for. Did they give him a leaflet?
+> here
+! read {"path":"/conversation/attachments/leaflet.txt"} < leaflet.txt
+It says home after one or two nights, once he manages a flight of stairs on crutches. For six weeks he sleeps on his back, does not bend the hip past a right angle and does not drive. Chair, bed and toilet have to be at least 50 cm high. Measure those first.
+> bed is 43. toilet 40. his chair is fine
+Then the bed goes on blocks and the toilet gets a raised seat of 10 cm. Both can usually be borrowed.
+> this is the loan shop there
+! webfetch {"url":"https://www.uitleenzorg.example/assortiment"} < loan.txt
+Free for 26 weeks: the bed blocks, the raised seat and the crutches, all three in stock in Zutphen. The grabber is for sale only, 14.95. After 26 weeks you ask for longer or bring them back clean.
+> all four ordered, I collect them tuesday the 15th. he's in their system now as customer 55810
+Write 55810 on a label on each thing: they will ask for it when it all goes back.
+> now the first week. I can do thursday to sunday. my brother Pieter is on his ship till the middle of october. aunt Corrie offers to stay with him
+Is she strong enough to catch him if he slips? That and the nights are what the first week is about.
+> she's 81 herself and she smokes in the kitchen. dad says over his dead body. how do I say no nicely
+Thank her, and ask for something she can do from home: ringing him every afternoon at four. That is a real job, and he will be glad of it.
+> haha she took it. so I do the whole first week. after that home care?
+Yes, but it needs a request from the hospital before he goes home. Ask the ward for the nurse who arranges what comes after.
+> that's Marloes, she just rang. home care comes from the 25th, in the morning, for washing and the stockings. they have nobody for the evening
+The stockings have to come off at night, by the leaflet. That takes somebody five minutes; it does not have to be a nurse.
+> it's going to be the neighbour downstairs, Mrs. Öztürk, she WAS a nurse! every evening at nine. won't take money
+Better than any service. Give her a key and the number of the ward, and something other than money when it is over.
+> new date!!! surgeon ill. it's now tuesday the 22nd
+Then all of it moves by five days: your week, the home care and Mrs. Öztürk. The loan can stay on the 15th, that does no harm.
+> all moved. home care from the 30th, my boss is ok with it. this is the paper about his medicines
+! read {"path":"/conversation/attachments/meds.txt"} < meds.txt
+By that paper his own three go on, the losartan with a break of one morning. New are paracetamol, oxycodone for at most a week, a sachet for the bowels, and an injection every evening for 28 days. Does he take anything he bought himself? They want to know that too.
+> ginkgo. for his memory, for years, never told anybody
+It is in the table: to be stopped seven days before. So the last one is on the 14th. Ring the pharmacist and have it written in his file.
+> done. they were glad I asked. and who gives him the injection, he can't look at a needle
+Mrs. Öztürk is there at nine anyway. Ask her, and ask the ward to show both of them once before he leaves.
+> she'll do it. he's been operated, all good, home tomorrow
+Good news. Ask for three papers before you leave: the letter for his doctor, the prescription, and the card that says what was put into him. The card goes in his wallet.
+> he did the 14 steps. up AND down. proud as a peacock. but tonight he sees spiders on the wall and talks to them
+Ring the ward now, not tomorrow: the leaflet names that as a reason to ring at any hour. Have the paper with his medicines in your hand.
+> it was the oxycodone. stopped at once. only paracetamol now, 4 times 1000. spiders gone by the morning
+Have them write it in his file, and tell his doctor and his dentist: he does not tolerate oxycodone.
+> physio. there's one by the station or one who comes to the house
+For the first six weeks the one who comes: he practises on his own stairs, and nobody has to bring him.
+> Joost Verhagen it is. tuesdays and fridays at 11
+Put a chair with arms ready, and shoes that close. Joost will want to see the leaflet.
+> meals: I had them brought from that service for a week. he hates it, everything tastes of the lid, he says. he gave it to the cat of the neighbours. cancelled
+Then cook on Sundays and freeze in portions, with the date and what it is in big letters. Soup counts as a meal.
+> my sister does that now. pea soup till christmas. the stocking rubs, he has a blister on the left heel
+Let Mrs. Öztürk look at it tonight, and Joost. No plaster that rolls up under the stocking; ask for a gel one, and for the stocking to be measured again if it slides.
+> new stockings, a size bigger. ok now. the staples come out on the 6th of october at his own doctor, 9:40, dr. Brandsma
+Tuesday the 6th at 9:40. Let him take a paracetamol an hour before.
+> Joost has to change his round: mondays and thursdays now, 10:30
+Mondays and Thursdays at 10:30. Tell the home care, so that he is dressed by ten.
+> check-up at the hospital is tuesday 3 november, 14:10. first an x-ray, half an hour before
+So he should be at the X-ray at 13:40 and with the surgeon at 14:10. He may not be behind the wheel until they say so there: who takes him?
+> not me, I have a course that day. maybe Pieter, he'll be home by then. haven't asked him
+Still open, then: who takes him on 3 November. If Pieter cannot, ask the volunteers of the town for a car; they want to know a week before.
+> can he sleep on his side already? he moans about it every morning
+By the leaflet he stays on his back for six weeks, with the pillow, so until the check-up. Ask Joost whether a small cushion under the knees is allowed; that takes the pull out of the back.
+@ 2026-10-11 16:40
+> he wants to go to his card club again, by bus. line 3 stops at the door. can he?
+! webfetch {"url":"https://www.stadsbusijssel.example/lijn-3"} < bus.txt
+With one of the low buses, yes: they kneel at the stop when he presses the blue button. A few have a step of 28 cm; those are marked in the last column. The seats with the red cushion are 47 cm high, just under what his leaflet asks for, so let him take a cushion along.
+> he got this sheet for the weeks from now on. is he doing too much?
+! read {"path":"/conversation/attachments/exercises.txt"} < exercises.txt
+Go by the sheet's own rule: pain up to 4 out of 10 while he does it is allowed, and if it is still there the next morning he does half. It is better to do all of them once than two of them ten times.
+> he cheats. I saw him on one crutch already, in the wrong hand too
+The sheet says two until he walks without a limp, then one, on the side of the good leg. Show him in the mirror in the hall: he will see the limp himself.
+> the hall is dark at night, he won't switch the light on because of the cost
+Put in two small lamps with a sensor, one by the bed and one by the bathroom. They use about as much in a year as one cup of coffee costs.

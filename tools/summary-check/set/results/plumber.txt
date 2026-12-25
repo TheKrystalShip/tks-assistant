@@ -1,0 +1,104 @@
+REPORT OF A VISIT
+24 July 2026. Lampisteria Fàbregas, Figueres. Signed: Llorenç Fàbregas.
+Asked for by the tenant of the third floor.
+
+1. Mains tap of the flat closed: the meter of the building goes on turning.
+2. Taps, cistern and washing machine of the third floor: dry, no loss in thirty minutes.
+3. Kitchen wall opened at 40 centimetres from the floor: the common downpipe is cracked at a joint.
+4. Pressure held in the flat's own pipes: 6 bar for twenty minutes, no fall.
+5. Humidity of the ceiling below: high around the common pipe, low elsewhere.
+
+The water comes from the building's common pipe. The flat's own installation has no fault.
+
+Readings
+Point | Floor | Humidity % | Temp | Hour
+P0 | 3rd, floor | 39 | 24 | 10:00
+P1 | 3rd, wall | 91 | 25 | 10:02
+P2 | 2nd, ceiling | 52 | 26 | 10:04
+P3 | 2nd, ceiling | 56 | 24 | 10:06
+P4 | 3rd, floor | 65 | 25 | 10:08
+P5 | 3rd, wall | 45 | 22 | 10:10
+P6 | 3rd, floor | 91 | 26 | 10:12
+P7 | 3rd, floor | 64 | 24 | 10:14
+P8 | 3rd, wall | 26 | 25 | 10:16
+P9 | 3rd, floor | 38 | 23 | 10:18
+P10 | 3rd, floor | 31 | 25 | 10:20
+P11 | 3rd, wall | 12 | 26 | 10:22
+P12 | 2nd, ceiling | 78 | 23 | 10:24
+P13 | 3rd, wall | 73 | 26 | 10:26
+P14 | 3rd, floor | 92 | 25 | 10:28
+P15 | 2nd, ceiling | 75 | 22 | 10:30
+P16 | 2nd, ceiling | 61 | 26 | 10:32
+P17 | 3rd, floor | 31 | 23 | 10:34
+P18 | 3rd, floor | 19 | 25 | 10:36
+P19 | 3rd, floor | 76 | 24 | 10:38
+P20 | 3rd, floor | 62 | 23 | 10:40
+P21 | 3rd, wall | 88 | 25 | 10:42
+P22 | 2nd, ceiling | 68 | 26 | 10:44
+P23 | 3rd, wall | 82 | 24 | 10:46
+P24 | 3rd, wall | 24 | 24 | 10:48
+P25 | 2nd, ceiling | 90 | 24 | 10:50
+P26 | 3rd, floor | 81 | 24 | 10:52
+P27 | 2nd, ceiling | 36 | 22 | 10:54
+P28 | 3rd, floor | 67 | 23 | 10:56
+P29 | 2nd, ceiling | 70 | 24 | 10:58
+P30 | 3rd, floor | 66 | 24 | 11:00
+P31 | 3rd, wall | 35 | 23 | 11:02
+P32 | 2nd, ceiling | 57 | 24 | 11:04
+P33 | 3rd, floor | 50 | 23 | 11:06
+P34 | 3rd, wall | 72 | 22 | 11:08
+P35 | 2nd, ceiling | 12 | 23 | 11:10
+P36 | 2nd, ceiling | 69 | 25 | 11:12
+P37 | 2nd, ceiling | 39 | 23 | 11:14
+P38 | 3rd, wall | 65 | 26 | 11:16
+P39 | 2nd, ceiling | 45 | 24 | 11:18
+P40 | 2nd, ceiling | 86 | 24 | 11:20
+P41 | 3rd, wall | 57 | 25 | 11:22
+P42 | 3rd, wall | 61 | 23 | 11:24
+P43 | 3rd, wall | 60 | 23 | 11:26
+P44 | 2nd, ceiling | 49 | 25 | 11:28
+P45 | 3rd, floor | 70 | 25 | 11:30
+P46 | 3rd, floor | 19 | 24 | 11:32
+P47 | 3rd, wall | 33 | 26 | 11:34
+P48 | 3rd, wall | 12 | 23 | 11:36
+P49 | 2nd, ceiling | 14 | 26 | 11:38
+P50 | 3rd, wall | 71 | 26 | 11:40
+P51 | 2nd, ceiling | 40 | 26 | 11:42
+P52 | 3rd, floor | 12 | 24 | 11:44
+P53 | 3rd, floor | 43 | 22 | 11:46
+P54 | 2nd, ceiling | 16 | 23 | 11:48
+P55 | 2nd, ceiling | 12 | 25 | 11:50
+P56 | 3rd, floor | 70 | 26 | 11:52
+P57 | 3rd, wall | 21 | 24 | 11:54
+P58 | 2nd, ceiling | 84 | 24 | 11:56
+P59 | 3rd, wall | 23 | 22 | 11:58
+P60 | 2nd, ceiling | 80 | 25 | 12:00
+P61 | 2nd, ceiling | 40 | 23 | 12:02
+P62 | 3rd, wall | 75 | 24 | 12:04
+P63 | 3rd, floor | 36 | 26 | 12:06
+P64 | 3rd, wall | 22 | 23 | 12:08
+P65 | 3rd, wall | 59 | 26 | 12:10
+P66 | 3rd, wall | 13 | 22 | 12:12
+P67 | 2nd, ceiling | 33 | 22 | 12:14
+P68 | 3rd, floor | 57 | 26 | 12:16
+P69 | 2nd, ceiling | 68 | 22 | 12:18
+P70 | 2nd, ceiling | 45 | 24 | 12:20
+P71 | 3rd, floor | 78 | 23 | 12:22
+P72 | 2nd, ceiling | 41 | 25 | 12:24
+P73 | 3rd, wall | 52 | 25 | 12:26
+P74 | 2nd, ceiling | 91 | 24 | 12:28
+P75 | 3rd, wall | 33 | 24 | 12:30
+P76 | 3rd, wall | 85 | 25 | 12:32
+P77 | 2nd, ceiling | 82 | 24 | 12:34
+P78 | 3rd, floor | 26 | 25 | 12:36
+P79 | 2nd, ceiling | 73 | 22 | 12:38
+P80 | 3rd, floor | 65 | 26 | 12:40
+P81 | 3rd, wall | 63 | 25 | 12:42
+P82 | 3rd, wall | 57 | 25 | 12:44
+P83 | 3rd, floor | 46 | 24 | 12:46
+P84 | 3rd, wall | 72 | 25 | 12:48
+P85 | 3rd, wall | 34 | 26 | 12:50
+P86 | 3rd, wall | 30 | 25 | 12:52
+P87 | 3rd, wall | 34 | 24 | 12:54
+P88 | 2nd, ceiling | 76 | 24 | 12:56
+P89 | 3rd, floor | 21 | 22 | 12:58

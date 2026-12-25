@@ -1,0 +1,52 @@
+Attendance, girls under twelve, from September
+x there, - not there, ill told us. Wednesday and Friday at 17:00.
+
+Day | On | Nele | Jule | Frieda | Mila | Ida | Tomke | Lotte | Merle | Pia | Hanna | Stine | Greta | Leni | Where | Came | Mostly
+03.09.25 | Wed | x | x | x | x | ill | - | ill | x | x | x | x | x | x | hall 1 | 10 | running
+05.09.25 | Fri | x | x | x | x | x | x | x | ill | x | x | x | x | x | hall 1 | 12 | defence
+10.09.25 | Wed | x | x | x | x | - | - | x | x | x | x | x | x | x | hall 1 | 11 | defence
+12.09.25 | Fri | x | x | x | x | x | x | x | x | - | ill | x | x | x | hall 1 | 11 | a game
+17.09.25 | Wed | x | x | x | x | - | - | x | x | x | - | x | x | x | hall 1 | 10 | defence
+19.09.25 | Fri | x | x | x | - | x | x | - | x | x | x | x | ill | x | hall 1 | 10 | a game
+24.09.25 | Wed | x | x | x | x | - | ill | x | x | - | - | - | x | x | hall 1 | 8 | a game
+26.09.25 | Fri | x | x | x | x | x | x | x | x | x | x | x | x | x | hall 1 | 13 | a game
+01.10.25 | Wed | x | x | x | x | - | ill | x | - | x | - | - | - | x | hall 1 | 7 | shooting
+03.10.25 | Fri | x | x | x | ill | x | x | x | x | x | x | x | x | x | hall 2 | 12 | defence
+08.10.25 | Wed | x | x | x | x | - | - | x | - | x | x | ill | x | x | hall 2 | 9 | running
+10.10.25 | Fri | x | x | x | - | x | x | - | x | x | - | ill | - | x | hall 1 | 8 | shooting
+15.10.25 | Wed | x | x | x | x | ill | ill | x | - | x | x | x | x | x | hall 2 | 10 | a game
+17.10.25 | Fri | x | x | x | x | x | x | x | x | x | x | x | x | x | hall 1 | 13 | defence
+22.10.25 | Wed | x | x | x | - | - | ill | x | x | ill | ill | - | x | x | hall 1 | 7 | running
+24.10.25 | Fri | x | x | x | x | x | x | - | x | x | x | - | x | x | hall 1 | 11 | running
+29.10.25 | Wed | x | x | x | x | - | - | x | x | x | x | x | x | x | hall 2 | 11 | defence
+31.10.25 | Fri | x | x | x | x | ill | ill | - | x | x | - | x | x | x | hall 1 | 9 | running
+05.11.25 | Wed | x | x | x | x | ill | - | ill | - | - | x | x | x | x | hall 2 | 8 | running
+07.11.25 | Fri | x | x | x | x | x | - | x | x | x | x | - | x | x | hall 2 | 11 | defence
+12.11.25 | Wed | x | x | - | x | - | ill | x | x | x | x | x | x | x | hall 1 | 10 | passing
+14.11.25 | Fri | x | x | x | - | x | x | x | ill | - | - | ill | x | x | hall 1 | 8 | passing
+19.11.25 | Wed | x | x | x | x | - | ill | x | x | x | x | x | - | x | hall 1 | 10 | passing
+21.11.25 | Fri | x | x | x | - | x | x | x | x | x | - | x | - | x | hall 1 | 10 | shooting
+26.11.25 | Wed | x | x | x | x | - | - | x | x | x | x | x | x | x | hall 1 | 11 | shooting
+28.11.25 | Fri | x | x | x | - | x | x | - | x | x | ill | x | x | x | hall 1 | 10 | running
+03.12.25 | Wed | x | - | x | - | ill | - | x | x | x | x | x | - | x | hall 1 | 8 | passing
+05.12.25 | Fri | x | x | x | x | x | x | x | ill | - | x | - | ill | x | hall 1 | 9 | a game
+10.12.25 | Wed | x | x | x | x | - | - | x | x | x | ill | x | x | x | hall 1 | 10 | running
+12.12.25 | Fri | x | x | x | x | x | x | ill | x | x | - | x | x | - | hall 1 | 10 | shooting
+17.12.25 | Wed | x | x | x | x | - | - | - | x | x | x | x | x | x | hall 1 | 10 | defence
+19.12.25 | Fri | x | x | x | x | x | x | x | x | x | x | x | x | x | hall 1 | 13 | shooting
+07.01.26 | Wed | x | x | x | x | - | - | - | x | x | x | ill | x | ill | hall 1 | 8 | defence
+09.01.26 | Fri | x | x | x | - | x | x | x | x | x | - | x | - | x | hall 1 | 10 | shooting
+14.01.26 | Wed | x | x | x | x | ill | ill | x | x | - | - | x | x | x | hall 2 | 9 | passing
+16.01.26 | Fri | x | x | x | - | x | x | x | - | x | x | x | x | - | hall 2 | 10 | running
+21.01.26 | Wed | x | x | x | x | ill | - | x | - | x | x | - | x | ill | hall 1 | 8 | shooting
+23.01.26 | Fri | x | x | x | x | x | x | x | x | ill | x | x | - | x | hall 1 | 11 | defence
+28.01.26 | Wed | x | x | x | x | - | - | x | x | x | x | x | x | x | hall 2 | 11 | a game
+30.01.26 | Fri | x | x | x | x | x | x | x | x | x | ill | x | x | x | hall 2 | 12 | running
+04.02.26 | Wed | x | x | x | x | - | ill | x | x | x | x | x | x | x | hall 2 | 11 | a game
+06.02.26 | Fri | x | x | x | x | x | x | x | - | - | - | x | x | x | hall 1 | 10 | running
+11.02.26 | Wed | x | x | x | x | - | - | - | x | x | x | x | x | x | hall 2 | 10 | passing
+13.02.26 | Fri | x | x | x | x | x | x | x | x | - | x | x | x | x | hall 1 | 12 | a game
+18.02.26 | Wed | x | x | x | x | - | ill | x | x | x | x | x | x | ill | hall 2 | 10 | shooting
+20.02.26 | Fri | x | x | x | x | x | x | ill | x | - | - | - | - | x | hall 1 | 8 | passing
+
+Notes for whoever comes after me: the ball cupboard sticks, kick it low on the left. The key of the hall is with the caretaker. Two of the balls are too big and belong to the boys. The first aid box was filled in January. Say the names at the start, the quiet ones like it. Ten minutes of tag at the beginning and nobody asks when it ends. Referees of that age group are fifteen themselves, be kind to them and make the girls shake hands with them. Parents stay behind the line, I had to say it every autumn, and it is best said before the first match and not in the middle of it. In winter hall 2 is colder than the street, let them keep their jackets on for the first five minutes. Water and not lemonade. Write to the parents once a month and never at night, or they answer at night. When two of them quarrel, give them one ball between them. Good luck, they are a lovely lot.

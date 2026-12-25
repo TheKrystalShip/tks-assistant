@@ -1,0 +1,70 @@
+<fetched_page url="https://www.hvaldurhavn.example/tides/2026-10" title="Tides in October">
+Hvaldur harbour, tides in October 2026
+Local time. Heights above chart datum. Wind from the north holds the water back and makes low water later by up to 20 minutes.
+
+The north slips dry out when low water is under 0.6 m; for about an hour and a half before and after it the stones can be walked on. They are covered with weed up to the mark of the last spring tide.
+
+Low water of | At | Height | Next high | Height | Moon | Pressure of last year | Stream turns | North slip dry
+Thu 01 Oct | 10:57 | 1.0 m | 17:06 | 3.3 m | neaps | 1011 | 11:37 | covered
+Thu 01 Oct | 23:22 | 1.0 m | 05:38 | 3.1 m | neaps | 1021 | 00:02 | covered
+Fri 02 Oct | 11:47 | 1.1 m | 17:57 | 3.0 m | neaps | 1015 | 12:27 | covered
+Sat 03 Oct | 00:12 | 1.1 m | 06:27 | 3.0 m | neaps | 996 | 00:52 | covered
+Sat 03 Oct | 12:37 | 1.1 m | 18:49 | 3.1 m | neaps | 994 | 13:17 | covered
+Sun 04 Oct | 01:02 | 1.0 m | 07:17 | 3.1 m | neaps | 1025 | 01:42 | covered
+Sun 04 Oct | 13:27 | 0.9 m | 19:39 | 3.3 m | neaps | 1018 | 14:07 | covered
+Mon 05 Oct | 01:52 | 0.9 m | 08:01 | 3.4 m | - | 986 | 02:32 | covered
+Mon 05 Oct | 14:17 | 0.8 m | 20:29 | 3.5 m | - | 1019 | 14:57 | covered
+Tue 06 Oct | 02:42 | 0.8 m | 08:53 | 3.5 m | - | 1024 | 03:22 | covered
+Tue 06 Oct | 15:07 | 0.8 m | 21:17 | 3.6 m | - | 1021 | 15:47 | covered
+Wed 07 Oct | 03:32 | 0.7 m | 09:43 | 3.8 m | - | 999 | 04:12 | covered
+Wed 07 Oct | 15:57 | 0.6 m | 22:08 | 3.7 m | - | 988 | 16:37 | covered
+Thu 08 Oct | 04:22 | 0.6 m | 10:36 | 3.9 m | - | 1031 | 05:02 | covered
+Thu 08 Oct | 16:47 | 0.6 m | 23:02 | 3.9 m | springs | 991 | 17:27 | covered
+Fri 09 Oct | 05:12 | 0.5 m | 11:23 | 4.0 m | springs | 1017 | 05:52 | 03:42 to 06:42
+Fri 09 Oct | 17:37 | 0.5 m | 23:50 | 4.1 m | springs | 993 | 18:17 | 16:07 to 19:07
+Sat 10 Oct | 06:02 | 0.4 m | 12:12 | 4.3 m | springs | 1030 | 06:42 | 04:32 to 07:32
+Sat 10 Oct | 18:27 | 0.5 m | 00:43 | 4.0 m | springs | 1014 | 19:07 | 16:57 to 19:57
+Sun 11 Oct | 06:52 | 0.5 m | 13:01 | 4.1 m | springs | 1030 | 07:32 | 05:22 to 08:22
+Sun 11 Oct | 19:17 | 0.6 m | 01:27 | 4.0 m | springs | 985 | 19:57 | covered
+Mon 12 Oct | 07:42 | 0.6 m | 13:56 | 3.8 m | - | 996 | 08:22 | covered
+Mon 12 Oct | 20:07 | 0.6 m | 02:17 | 3.9 m | - | 1017 | 20:47 | covered
+Tue 13 Oct | 08:32 | 0.7 m | 14:40 | 3.6 m | - | 1021 | 09:12 | covered
+Tue 13 Oct | 20:57 | 0.7 m | 03:12 | 3.6 m | - | 1030 | 21:37 | covered
+Wed 14 Oct | 09:22 | 0.8 m | 15:34 | 3.5 m | - | 1001 | 10:02 | covered
+Wed 14 Oct | 21:47 | 0.9 m | 04:03 | 3.4 m | - | 1029 | 22:27 | covered
+Thu 15 Oct | 10:12 | 0.9 m | 16:21 | 3.3 m | - | 996 | 10:52 | covered
+Thu 15 Oct | 22:37 | 0.9 m | 04:49 | 3.2 m | neaps | 1020 | 23:17 | covered
+Fri 16 Oct | 11:02 | 1.0 m | 17:12 | 3.2 m | neaps | 1022 | 11:42 | covered
+Fri 16 Oct | 23:27 | 1.0 m | 05:35 | 3.2 m | neaps | 1014 | 00:07 | covered
+Sat 17 Oct | 11:52 | 1.1 m | 18:02 | 3.1 m | neaps | 1003 | 12:32 | covered
+Sun 18 Oct | 00:17 | 1.0 m | 06:30 | 3.1 m | neaps | 996 | 00:57 | covered
+Sun 18 Oct | 12:42 | 1.0 m | 18:56 | 3.0 m | neaps | 995 | 13:22 | covered
+Mon 19 Oct | 01:07 | 1.0 m | 07:19 | 3.3 m | neaps | 1010 | 01:47 | covered
+Mon 19 Oct | 13:32 | 0.9 m | 19:46 | 3.3 m | - | 1024 | 14:12 | covered
+Tue 20 Oct | 01:57 | 0.9 m | 08:07 | 3.4 m | - | 1024 | 02:37 | covered
+Tue 20 Oct | 14:22 | 0.8 m | 20:38 | 3.5 m | - | 1026 | 15:02 | covered
+Wed 21 Oct | 02:47 | 0.8 m | 09:02 | 3.6 m | - | 1031 | 03:27 | covered
+Wed 21 Oct | 15:12 | 0.7 m | 21:24 | 3.6 m | - | 1025 | 15:52 | covered
+Thu 22 Oct | 03:37 | 0.7 m | 09:53 | 3.7 m | - | 1031 | 04:17 | covered
+Thu 22 Oct | 16:02 | 0.6 m | 22:18 | 3.8 m | - | 1007 | 16:42 | covered
+Fri 23 Oct | 04:27 | 0.6 m | 10:38 | 3.8 m | - | 992 | 05:07 | covered
+Fri 23 Oct | 16:52 | 0.6 m | 23:01 | 4.0 m | springs | 1025 | 17:32 | covered
+Sat 24 Oct | 05:17 | 0.5 m | 11:26 | 4.1 m | springs | 1030 | 05:57 | 03:47 to 06:47
+Sat 24 Oct | 17:42 | 0.4 m | 23:54 | 4.1 m | springs | 1028 | 18:22 | 16:12 to 19:12
+Sun 25 Oct | 06:07 | 0.5 m | 12:21 | 4.1 m | springs | 1026 | 06:47 | 04:37 to 07:37
+Sun 25 Oct | 18:32 | 0.5 m | 00:46 | 4.1 m | springs | 1025 | 19:12 | 17:02 to 20:02
+Mon 26 Oct | 06:57 | 0.5 m | 13:05 | 4.0 m | springs | 1016 | 07:37 | 05:27 to 08:27
+Mon 26 Oct | 19:22 | 0.6 m | 01:38 | 4.0 m | springs | 1021 | 20:02 | covered
+Tue 27 Oct | 07:47 | 0.6 m | 14:00 | 3.8 m | - | 1014 | 08:27 | covered
+Tue 27 Oct | 20:12 | 0.6 m | 02:20 | 3.8 m | - | 1016 | 20:52 | covered
+Wed 28 Oct | 08:37 | 0.7 m | 14:49 | 3.7 m | - | 1027 | 09:17 | covered
+Wed 28 Oct | 21:02 | 0.7 m | 03:13 | 3.6 m | - | 1006 | 21:42 | covered
+Thu 29 Oct | 09:27 | 0.8 m | 15:40 | 3.4 m | - | 997 | 10:07 | covered
+Thu 29 Oct | 21:52 | 0.8 m | 04:08 | 3.3 m | - | 1010 | 22:32 | covered
+Fri 30 Oct | 10:17 | 0.9 m | 16:31 | 3.3 m | - | 1031 | 10:57 | covered
+Fri 30 Oct | 22:42 | 0.9 m | 04:58 | 3.2 m | neaps | 1015 | 23:22 | covered
+Sat 31 Oct | 11:07 | 1.0 m | 17:21 | 3.2 m | neaps | 1001 | 11:47 | covered
+Sat 31 Oct | 23:32 | 1.1 m | 05:42 | 3.1 m | neaps | 1004 | 00:12 | covered
+
+Slack lasts about a quarter of an hour at springs and twice that at neaps. In the sound between the island and the skerries the stream turns forty minutes later than on the shore, and runs at up to four knots. Small boats cross at slack or not at all.
+</fetched_page>

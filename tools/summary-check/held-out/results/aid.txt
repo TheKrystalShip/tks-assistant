@@ -1,0 +1,99 @@
+<fetched_page url="https://www.toitsolaire.example/aides" title="What the state adds">
+Panels on the roof: what the state adds
+For private houses that use their own power and sell what is left over.
+
+- The premium is paid once, by kW, after the first year of the contract. For 3 to 9 kW it is 80 euros a kW this quarter.
+- What you do not use is bought for 20 years at a fixed price.
+- Both are given only when the work is done by a firm with the quality mark for panels. Its certificate is asked for with the file, and is valid for a year.
+- The town hall has to agree before the work begins: one month, two when a listed building is within sight or within 500 metres.
+- After the work an inspector's certificate is needed, then the grid opens the meter for what goes out.
+- The contract to sell is only paid once the grid has your bank details and the signed contract. Whoever sends them later than three months after the start loses those months.
+- Nobody from the state rings at your door. Whoever says so is selling something.
+
+What was paid, quarter by quarter
+Quarter | Size | Premium a kW | Cents for what is left over | Cents for all | Years | Files
+Q1 2019 | 9 to 36 kW | 172 | 5.87 | 11.09 | 16 | 3,324
+Q4 2020 | up to 3 kW | 109 | 6.71 | 13.87 | 20 | 3,400
+Q1 2026 | 3 to 9 kW | 267 | 12.65 | 16.05 | 20 | 4,430
+Q2 2022 | 9 to 36 kW | 213 | 8.32 | 19.97 | 16 | 7,599
+Q1 2024 | 9 to 36 kW | 275 | 10.90 | 14.21 | 16 | 8,182
+Q4 2022 | up to 3 kW | 351 | 12.19 | 13.70 | 14 | 2,468
+Q3 2019 | 9 to 36 kW | 291 | 4.78 | 20.59 | 20 | 13,549
+Q1 2023 | 3 to 9 kW | 263 | 4.96 | 18.91 | 20 | 7,473
+Q4 2021 | 36 to 100 kW | 141 | 10.00 | 14.97 | 20 | 6,581
+Q3 2022 | 3 to 9 kW | 253 | 7.26 | 19.42 | 20 | 13,863
+Q1 2021 | 36 to 100 kW | 339 | 10.03 | 19.30 | 16 | 7,995
+Q1 2025 | 9 to 36 kW | 208 | 6.87 | 11.59 | 20 | 2,853
+Q1 2024 | up to 3 kW | 196 | 6.70 | 10.04 | 14 | 14,430
+Q1 2019 | 9 to 36 kW | 293 | 4.22 | 18.50 | 20 | 2,391
+Q2 2022 | up to 3 kW | 168 | 10.25 | 16.91 | 20 | 13,457
+Q4 2023 | up to 3 kW | 230 | 8.48 | 10.24 | 14 | 10,973
+Q3 2025 | up to 3 kW | 75 | 6.41 | 11.45 | 20 | 1,787
+Q2 2019 | 36 to 100 kW | 131 | 8.68 | 11.67 | 16 | 11,712
+Q3 2024 | up to 3 kW | 267 | 11.23 | 19.43 | 20 | 7,188
+Q1 2020 | 36 to 100 kW | 120 | 11.31 | 12.02 | 12 | 1,626
+Q2 2020 | up to 3 kW | 274 | 6.05 | 10.90 | 14 | 6,258
+Q4 2026 | 3 to 9 kW | 235 | 8.13 | 18.08 | 16 | 1,690
+Q2 2022 | 3 to 9 kW | 206 | 8.64 | 18.94 | 20 | 10,448
+Q4 2023 | 3 to 9 kW | 61 | 4.00 | 14.13 | 14 | 6,232
+Q3 2023 | up to 3 kW | 72 | 5.84 | 20.54 | 16 | 6,927
+Q1 2025 | 3 to 9 kW | 255 | 8.20 | 17.32 | 16 | 13,189
+Q2 2025 | 9 to 36 kW | 251 | 12.88 | 9.02 | 16 | 3,267
+Q3 2020 | up to 3 kW | 92 | 4.17 | 18.82 | 20 | 10,457
+Q2 2020 | 3 to 9 kW | 356 | 5.47 | 18.45 | 12 | 9,063
+Q3 2019 | 9 to 36 kW | 352 | 8.19 | 12.46 | 12 | 1,354
+Q2 2025 | 36 to 100 kW | 261 | 5.93 | 19.71 | 20 | 920
+Q1 2022 | 9 to 36 kW | 285 | 11.79 | 18.69 | 12 | 6,842
+Q3 2019 | 3 to 9 kW | 303 | 6.37 | 17.76 | 20 | 3,745
+Q4 2025 | 3 to 9 kW | 337 | 6.52 | 15.20 | 14 | 5,763
+Q3 2025 | 9 to 36 kW | 261 | 5.77 | 11.14 | 16 | 3,835
+Q4 2021 | 9 to 36 kW | 300 | 6.24 | 19.12 | 16 | 12,202
+Q1 2022 | 3 to 9 kW | 389 | 10.44 | 12.84 | 16 | 8,731
+Q3 2020 | 9 to 36 kW | 252 | 9.24 | 18.36 | 12 | 10,654
+Q4 2021 | 3 to 9 kW | 247 | 4.27 | 20.46 | 16 | 10,790
+Q3 2019 | up to 3 kW | 290 | 7.94 | 11.61 | 12 | 12,870
+Q4 2020 | 36 to 100 kW | 139 | 8.76 | 19.70 | 14 | 9,018
+Q4 2021 | 9 to 36 kW | 88 | 10.63 | 17.16 | 16 | 3,821
+Q1 2026 | 9 to 36 kW | 231 | 12.67 | 17.01 | 14 | 4,684
+Q3 2022 | up to 3 kW | 374 | 5.54 | 16.52 | 12 | 10,267
+Q1 2023 | 3 to 9 kW | 149 | 6.20 | 11.23 | 14 | 13,120
+Q2 2019 | 36 to 100 kW | 359 | 12.57 | 9.83 | 16 | 6,279
+Q2 2022 | 9 to 36 kW | 106 | 10.66 | 11.67 | 12 | 3,296
+Q3 2026 | 9 to 36 kW | 335 | 4.53 | 13.50 | 14 | 3,922
+Q4 2025 | 36 to 100 kW | 230 | 5.60 | 17.68 | 16 | 14,498
+Q1 2020 | 9 to 36 kW | 232 | 4.64 | 19.36 | 12 | 13,633
+Q4 2019 | 9 to 36 kW | 181 | 8.83 | 10.91 | 12 | 5,373
+Q4 2024 | 36 to 100 kW | 229 | 5.36 | 15.55 | 12 | 5,013
+Q1 2020 | 9 to 36 kW | 354 | 10.55 | 19.63 | 16 | 8,932
+Q4 2023 | 9 to 36 kW | 203 | 4.04 | 19.98 | 12 | 3,979
+Q2 2023 | up to 3 kW | 235 | 9.42 | 20.00 | 14 | 10,371
+Q2 2020 | up to 3 kW | 273 | 7.55 | 20.26 | 16 | 4,223
+Q1 2022 | 9 to 36 kW | 139 | 4.96 | 18.46 | 14 | 12,586
+Q2 2024 | 3 to 9 kW | 119 | 6.74 | 13.27 | 12 | 2,825
+Q1 2022 | up to 3 kW | 306 | 4.72 | 19.34 | 20 | 5,732
+Q1 2025 | 9 to 36 kW | 237 | 12.51 | 13.66 | 20 | 4,468
+Q3 2022 | up to 3 kW | 158 | 4.59 | 12.19 | 16 | 3,483
+Q1 2025 | 36 to 100 kW | 199 | 9.46 | 14.79 | 16 | 10,658
+Q3 2021 | 3 to 9 kW | 187 | 7.85 | 10.66 | 14 | 11,827
+Q1 2022 | 3 to 9 kW | 259 | 6.50 | 16.64 | 14 | 6,664
+Q1 2026 | 3 to 9 kW | 347 | 8.54 | 11.23 | 16 | 12,197
+Q3 2020 | 9 to 36 kW | 226 | 9.61 | 11.58 | 14 | 10,165
+Q1 2021 | up to 3 kW | 79 | 12.32 | 18.86 | 16 | 12,115
+Q4 2026 | up to 3 kW | 132 | 4.53 | 13.85 | 12 | 970
+Q3 2020 | 3 to 9 kW | 144 | 12.27 | 12.61 | 12 | 3,946
+Q1 2019 | 36 to 100 kW | 181 | 7.89 | 10.18 | 20 | 4,094
+Q2 2024 | up to 3 kW | 339 | 12.86 | 14.57 | 14 | 3,142
+Q2 2025 | up to 3 kW | 290 | 8.50 | 17.42 | 12 | 13,169
+Q1 2021 | up to 3 kW | 251 | 5.45 | 20.66 | 16 | 5,456
+Q4 2025 | up to 3 kW | 102 | 8.31 | 13.40 | 16 | 12,782
+Q1 2024 | 36 to 100 kW | 70 | 6.49 | 13.93 | 14 | 12,881
+Q1 2020 | 3 to 9 kW | 144 | 8.87 | 17.09 | 14 | 4,396
+Q2 2024 | 3 to 9 kW | 134 | 7.99 | 15.19 | 16 | 3,242
+Q2 2020 | 3 to 9 kW | 87 | 5.88 | 19.64 | 12 | 8,890
+Q1 2021 | 36 to 100 kW | 329 | 7.66 | 11.95 | 14 | 4,836
+Q1 2021 | 36 to 100 kW | 98 | 7.59 | 16.19 | 16 | 5,524
+Q1 2020 | 3 to 9 kW | 184 | 7.46 | 19.05 | 12 | 14,633
+Q4 2024 | 9 to 36 kW | 369 | 5.31 | 20.82 | 16 | 11,481
+Q3 2019 | 3 to 9 kW | 149 | 11.15 | 13.31 | 14 | 6,136
+Q2 2021 | up to 3 kW | 90 | 11.64 | 15.05 | 16 | 1,311
+</fetched_page>

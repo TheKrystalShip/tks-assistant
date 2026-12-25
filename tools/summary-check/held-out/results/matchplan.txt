@@ -1,0 +1,86 @@
+Whitsun tournament Kolding, girls under twelve
+Halls A and B are next to each other, five minutes on foot from the school. Be at the hall 20 minutes before.
+
+Bibs lie on the scorers' table for the team named second. The clock is not stopped. In the groups a draw stays a draw. Places are played for on Monday morning, that plan hangs in the canteen on Sunday evening.
+
+Day | At | Hall | Group | First | Second | Length | Referee | Bibs
+Sat | 09:00 | A | group 2 | Vejle Piger | Aabenraa | 2 x 12 min | K. Dam | blue
+Sat | 09:00 | B | group 2 | Horsens | Esbjerg Syd | 2 x 12 min | K. Dam | red
+Sat | 09:30 | A | group 2 | Vejle Piger | Skive | 2 x 12 min | A. Lund | blue
+Sat | 09:30 | B | group 3 | Tarp | Odder | 2 x 12 min | M. Holm | red
+Sat | 10:00 | A | group 1 | Haderslev | Horsens | 2 x 15 min | K. Dam | blue
+Sat | 10:00 | B | group 2 | Esbjerg Syd | Haderslev | 2 x 12 min | S. Bech | red
+Sat | 10:30 | A | group 1 | Skive | Odder | 2 x 12 min | K. Dam | red
+Sat | 10:30 | B | group 2 | Flensburg Girls | Esbjerg Syd | 2 x 12 min | S. Bech | blue
+Sat | 11:00 | A | group 2 | Horsens | Kolding Nord | 2 x 15 min | J. Friis | blue
+Sat | 11:00 | B | group 2 | Aabenraa | Haderslev | 2 x 12 min | K. Dam | yellow
+Sat | 11:30 | A | group 3 | Esbjerg Syd | Odder | 2 x 15 min | S. Bech | yellow
+Sat | 11:30 | B | group 1 | Horsens | Skive | 2 x 12 min | J. Friis | yellow
+Sat | 12:00 | A | group 2 | Kolding Nord | Odder | 2 x 15 min | M. Holm | yellow
+Sat | 12:00 | B | group 2 | Billund | Kolding Nord | 2 x 15 min | S. Bech | yellow
+Sat | 12:30 | A | group 1 | Ribe IF | Odder | 2 x 12 min | S. Bech | red
+Sat | 12:30 | B | group 2 | Aabenraa | Esbjerg Syd | 2 x 15 min | J. Friis | blue
+Sat | 13:00 | A | group 2 | Harrislee | Aabenraa | 2 x 15 min | K. Dam | blue
+Sat | 13:00 | B | group 3 | Kolding Nord | Harrislee | 2 x 12 min | A. Lund | red
+Sat | 13:30 | A | group 2 | Billund | Horsens | 2 x 12 min | K. Dam | red
+Sat | 13:30 | B | group 1 | Esbjerg Syd | Billund | 2 x 15 min | S. Bech | blue
+Sat | 14:00 | A | group 1 | Harrislee | Haderslev | 2 x 15 min | A. Lund | red
+Sat | 14:00 | B | group 1 | Haderslev | Vejle Piger | 2 x 12 min | M. Holm | yellow
+Sat | 14:30 | A | group 2 | Flensburg Girls | Aabenraa | 2 x 12 min | S. Bech | yellow
+Sat | 14:30 | B | group 2 | Odder | Harrislee | 2 x 12 min | S. Bech | red
+Sat | 15:00 | A | group 1 | Kolding Nord | Tarp | 2 x 12 min | S. Bech | blue
+Sat | 15:00 | B | group 2 | Horsens | Vejle Piger | 2 x 15 min | S. Bech | red
+Sat | 15:30 | A | group 3 | Kolding Nord | Aabenraa | 2 x 15 min | A. Lund | blue
+Sat | 15:30 | B | group 2 | Kolding Nord | Esbjerg Syd | 2 x 12 min | K. Dam | yellow
+Sat | 16:00 | A | group 3 | Skive | Ribe IF | 2 x 12 min | J. Friis | red
+Sat | 16:00 | B | group 2 | Haderslev | Vejle Piger | 2 x 12 min | M. Holm | blue
+Sat | 16:30 | A | group 3 | Billund | Haderslev | 2 x 12 min | J. Friis | red
+Sat | 16:30 | B | group 1 | Billund | Kolding Nord | 2 x 12 min | J. Friis | blue
+Sat | 17:00 | A | group 1 | Odder | Ribe IF | 2 x 12 min | K. Dam | red
+Sat | 17:00 | B | group 2 | Haderslev | Skive | 2 x 12 min | M. Holm | yellow
+Sat | 17:30 | A | group 3 | Tarp | Billund | 2 x 12 min | S. Bech | red
+Sat | 17:30 | B | group 1 | Haderslev | Tarp | 2 x 12 min | A. Lund | red
+Sat | 18:00 | A | group 2 | Odder | Horsens | 2 x 15 min | M. Holm | blue
+Sat | 18:00 | B | group 1 | Vejle Piger | Horsens | 2 x 12 min | M. Holm | yellow
+Sat | 18:30 | A | group 1 | Tarp | Aabenraa | 2 x 12 min | S. Bech | blue
+Sat | 18:30 | B | group 2 | Aabenraa | Vejle Piger | 2 x 15 min | K. Dam | red
+Sun | 09:00 | A | group 2 | Flensburg Girls | Odder | 2 x 12 min | J. Friis | blue
+Sun | 09:00 | B | group 2 | Kolding Nord | Aabenraa | 2 x 12 min | K. Dam | yellow
+Sun | 09:30 | A | group 3 | Tarp | Vejle Piger | 2 x 15 min | M. Holm | yellow
+Sun | 09:30 | B | group 3 | Kolding Nord | Ribe IF | 2 x 15 min | M. Holm | yellow
+Sun | 10:00 | A | group 3 | Haderslev | Kolding Nord | 2 x 12 min | M. Holm | red
+Sun | 10:00 | B | group 3 | Kolding Nord | Billund | 2 x 12 min | K. Dam | blue
+Sun | 10:30 | A | group 2 | Skive | Horsens | 2 x 12 min | S. Bech | red
+Sun | 10:30 | B | group 1 | Kolding Nord | Harrislee | 2 x 12 min | M. Holm | yellow
+Sun | 11:00 | A | group 2 | Harrislee | Esbjerg Syd | 2 x 15 min | S. Bech | red
+Sun | 11:00 | B | group 2 | Aabenraa | Odder | 2 x 15 min | K. Dam | yellow
+Sun | 11:30 | A | group 3 | Horsens | Esbjerg Syd | 2 x 12 min | M. Holm | red
+Sun | 11:30 | B | group 2 | Odder | Ribe IF | 2 x 12 min | A. Lund | blue
+Sun | 12:00 | A | group 2 | Billund | Kolding Nord | 2 x 15 min | A. Lund | yellow
+Sun | 12:00 | B | group 3 | Kolding Nord | Haderslev | 2 x 15 min | K. Dam | red
+Sun | 12:30 | A | group 2 | Ribe IF | Billund | 2 x 15 min | M. Holm | yellow
+Sun | 12:30 | B | group 3 | Haderslev | Odder | 2 x 15 min | M. Holm | red
+Sun | 13:00 | A | group 2 | Tarp | Esbjerg Syd | 2 x 15 min | M. Holm | yellow
+Sun | 13:00 | B | group 2 | Flensburg Girls | Horsens | 2 x 12 min | A. Lund | yellow
+Sun | 13:30 | A | group 3 | Billund | Esbjerg Syd | 2 x 12 min | S. Bech | red
+Sun | 13:30 | B | group 1 | Skive | Billund | 2 x 12 min | S. Bech | yellow
+Sun | 14:00 | A | group 3 | Skive | Harrislee | 2 x 12 min | M. Holm | blue
+Sun | 14:00 | B | group 1 | Aabenraa | Ribe IF | 2 x 12 min | M. Holm | yellow
+Sun | 14:30 | A | group 1 | Kolding Nord | Billund | 2 x 15 min | A. Lund | yellow
+Sun | 14:30 | B | group 2 | Ribe IF | Billund | 2 x 12 min | K. Dam | blue
+Sun | 15:00 | A | group 2 | Billund | Varde | 2 x 12 min | K. Dam | blue
+Sun | 15:00 | B | group 1 | Varde | Billund | 2 x 15 min | S. Bech | yellow
+Sun | 15:30 | A | group 2 | Ribe IF | Horsens | 2 x 12 min | M. Holm | yellow
+Sun | 15:30 | B | group 1 | Aabenraa | Horsens | 2 x 12 min | M. Holm | blue
+Sun | 16:00 | A | group 2 | Skive | Aabenraa | 2 x 12 min | S. Bech | red
+Sun | 16:00 | B | group 3 | Kolding Nord | Skive | 2 x 12 min | K. Dam | yellow
+Sun | 16:30 | A | group 2 | Ribe IF | Varde | 2 x 15 min | M. Holm | yellow
+Sun | 16:30 | B | group 2 | Horsens | Esbjerg Syd | 2 x 12 min | M. Holm | red
+Sun | 17:00 | A | group 1 | Tarp | Billund | 2 x 15 min | M. Holm | yellow
+Sun | 17:00 | B | group 3 | Skive | Kolding Nord | 2 x 12 min | J. Friis | yellow
+Sun | 17:30 | A | group 1 | Billund | Skive | 2 x 12 min | M. Holm | red
+Sun | 17:30 | B | group 3 | Odder | Vejle Piger | 2 x 12 min | M. Holm | blue
+Sun | 18:00 | A | group 1 | Skive | Varde | 2 x 12 min | S. Bech | yellow
+Sun | 18:00 | B | group 3 | Tarp | Kolding Nord | 2 x 12 min | J. Friis | red
+Sun | 18:30 | A | group 3 | Esbjerg Syd | Skive | 2 x 15 min | K. Dam | yellow
+Sun | 18:30 | B | group 1 | Varde | Harrislee | 2 x 12 min | S. Bech | blue

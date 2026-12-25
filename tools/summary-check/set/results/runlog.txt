@@ -1,0 +1,100 @@
+[00:00] linked 972 files of Moto/2020-03; warning: [minor] maker notes of 39 files not read whole
+[00:21] read 678 files of Canon/2011-04
+[00:42] read 922 files of Canon/2022-09
+[01:03] read 231 files of Moto/2009-06
+[01:24] read 295 files of Moto/2019-06; warning: [minor] maker notes of 15 files not read whole
+[01:45] linked 420 files of iPhone/2022-07
+[02:06] read 565 files of Nikon/2013-02
+[02:27] linked 215 files of Canon/2019-12
+[02:48] read 360 files of Canon/2014-05; warning: [minor] maker notes of 8 files not read whole
+[03:09] read 784 files of Canon/2016-06
+[03:30] read 183 files of Moto/2010-02
+[03:51] read 484 files of Nikon/2022-06
+[04:12] read 248 files of Canon/2015-12; warning: [minor] maker notes of 34 files not read whole
+[04:33] read 729 files of iPhone/2020-11
+[04:54] read 667 files of Nikon/2017-09
+[05:15] linked 908 files of Nikon/2018-01
+[05:36] read 853 files of Nikon/2013-04; warning: [minor] maker notes of 31 files not read whole
+[05:57] read 225 files of Canon/2019-01
+[06:18] read 646 files of Canon/2023-11
+[06:39] linked 790 files of Moto/2016-04
+[07:00] read 648 files of Nikon/2013-12; warning: [minor] maker notes of 8 files not read whole
+[07:21] read 498 files of Moto/2024-05
+[07:42] read 414 files of Canon/2018-04
+[08:03] linked 738 files of Nikon/2010-09
+[08:24] linked 515 files of Nikon/2013-03; warning: [minor] maker notes of 31 files not read whole
+[08:45] read 835 files of iPhone/2011-10
+[09:06] read 863 files of iPhone/2013-11
+[09:27] read 597 files of Canon/2024-12
+[09:48] read 973 files of iPhone/2009-06; warning: [minor] maker notes of 12 files not read whole
+[10:09] read 135 files of Nikon/2010-09
+[10:30] linked 544 files of Canon/2022-01
+[10:51] read 612 files of Nikon/2013-05
+[11:12] read 907 files of iPhone/2016-03; warning: [minor] maker notes of 7 files not read whole
+[11:33] read 202 files of Moto/2011-09
+[11:54] linked 935 files of Moto/2020-02
+[12:15] linked 375 files of Canon/2024-03
+[12:36] read 442 files of iPhone/2017-08; warning: [minor] maker notes of 32 files not read whole
+[12:57] read 585 files of Canon/2010-01
+[13:18] read 810 files of Canon/2013-01
+[13:39] linked 930 files of Canon/2021-09
+[14:00] read 616 files of Nikon/2024-12; warning: [minor] maker notes of 16 files not read whole
+[14:21] read 703 files of Nikon/2023-01
+[14:42] read 539 files of Moto/2023-06
+[15:03] read 293 files of Canon/2020-11
+[15:24] read 679 files of iPhone/2009-06; warning: [minor] maker notes of 4 files not read whole
+[15:45] read 299 files of iPhone/2022-11
+[16:06] linked 777 files of Canon/2022-08
+[16:27] linked 891 files of Moto/2018-11
+[16:48] read 899 files of iPhone/2012-06; warning: [minor] maker notes of 26 files not read whole
+[17:09] read 128 files of Canon/2009-03
+[17:30] read 584 files of Nikon/2021-10
+[17:51] read 528 files of Nikon/2009-11
+[18:12] linked 971 files of Moto/2020-01; warning: [minor] maker notes of 12 files not read whole
+[18:33] linked 143 files of Moto/2023-02
+[18:54] read 744 files of iPhone/2024-02
+[19:15] read 754 files of iPhone/2023-08
+[19:36] read 972 files of Nikon/2011-02; warning: [minor] maker notes of 7 files not read whole
+[19:57] linked 307 files of Canon/2017-06
+[20:18] read 746 files of Canon/2010-03
+[20:39] linked 521 files of Moto/2018-03
+[21:00] read 616 files of iPhone/2011-03; warning: [minor] maker notes of 32 files not read whole
+[21:21] linked 437 files of Moto/2014-11
+[21:42] read 519 files of Nikon/2012-06
+[22:03] read 297 files of Nikon/2025-03
+[22:24] read 462 files of Moto/2024-05; warning: [minor] maker notes of 35 files not read whole
+[22:45] linked 587 files of Canon/2016-07
+[23:06] read 863 files of iPhone/2019-03
+[23:27] read 555 files of Canon/2018-08
+[23:48] read 140 files of Canon/2011-11; warning: [minor] maker notes of 20 files not read whole
+[24:09] linked 546 files of Canon/2017-08
+[24:30] read 410 files of Moto/2015-01
+[24:51] read 142 files of Canon/2016-04
+[25:12] linked 161 files of Canon/2021-11; warning: [minor] maker notes of 24 files not read whole
+[25:33] read 651 files of Nikon/2024-05
+[25:54] linked 246 files of Canon/2011-01
+[26:15] linked 566 files of Nikon/2014-10
+[26:36] read 235 files of iPhone/2016-10; warning: [minor] maker notes of 13 files not read whole
+[26:57] read 217 files of Moto/2012-08
+[27:18] linked 147 files of iPhone/2009-01
+[27:39] read 518 files of iPhone/2009-07
+[28:00] read 755 files of iPhone/2025-12; warning: [minor] maker notes of 29 files not read whole
+[28:21] linked 478 files of Canon/2016-03
+[28:42] linked 393 files of iPhone/2024-03
+[29:03] read 911 files of iPhone/2011-02
+[29:24] read 321 files of Nikon/2017-04; warning: [minor] maker notes of 25 files not read whole
+[29:45] read 464 files of iPhone/2017-02
+[30:06] read 841 files of Moto/2015-02
+[30:27] read 689 files of Moto/2020-02
+[30:48] read 647 files of Moto/2018-05; warning: [minor] maker notes of 15 files not read whole
+[31:09] read 450 files of Moto/2017-06
+[31:30] linked 560 files of Canon/2009-10
+[31:51] read 133 files of Moto/2013-02
+[32:12] read 955 files of iPhone/2025-12; warning: [minor] maker notes of 15 files not read whole
+[32:33] read 907 files of Moto/2009-02
+[32:54] read 228 files of Nikon/2025-09
+[33:15] read 563 files of Moto/2013-08
+[33:36] read 829 files of iPhone/2024-10; warning: [minor] maker notes of 26 files not read whole
+[33:57] read 139 files of Nikon/2019-07
+[34:18] read 637 files of iPhone/2019-04
+[34:39] read 391 files of iPhone/2019-07

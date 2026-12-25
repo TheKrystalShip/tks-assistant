@@ -1,0 +1,57 @@
+<fetched_page url="https://www.almacenbox.example/plans" title="Storage boxes">
+Storage boxes
+Reached by SFTP, rsync, borg and restic. Prices in euros a month without VAT.
+
+Plan | Room | Snapshots | Sub-accounts | Connections | Place | Traffic | A month
+BX11-C0 | 1 TB | 10 | 100 | 10 | Falkenstein | unlimited | 3.60
+BX21-A1 | 5 TB | 20 | 100 | 10 | Helsinki | unlimited | 11.20
+BX31-C2 | 10 TB | 30 | 100 | 10 | Nuremberg | unlimited | 21.38
+BX41-C3 | 20 TB | 40 | 100 | 10 | Falkenstein | unlimited | 41.01
+BX51-C4 | 40 TB | 50 | 100 | 10 | Nuremberg | unlimited | 80.40
+BX11-C5 | 1 TB | 10 | 100 | 10 | Nuremberg | unlimited | 3.50
+BX21-B6 | 5 TB | 20 | 100 | 10 | Helsinki | unlimited | 11.33
+BX31-C7 | 10 TB | 30 | 100 | 10 | Falkenstein | unlimited | 20.99
+BX41-B8 | 20 TB | 40 | 100 | 10 | Helsinki | unlimited | 40.93
+BX51-B9 | 40 TB | 50 | 100 | 10 | Falkenstein | unlimited | 80.67
+BX11-C10 | 1 TB | 10 | 100 | 10 | Nuremberg | unlimited | 3.63
+BX21-B11 | 5 TB | 20 | 100 | 10 | Helsinki | unlimited | 11.49
+BX31-B12 | 10 TB | 30 | 100 | 10 | Nuremberg | unlimited | 21.28
+BX41-C13 | 20 TB | 40 | 100 | 10 | Falkenstein | unlimited | 40.67
+BX51-A14 | 40 TB | 50 | 100 | 10 | Helsinki | unlimited | 80.76
+BX11-B15 | 1 TB | 10 | 100 | 10 | Falkenstein | unlimited | 3.77
+BX21-A16 | 5 TB | 20 | 100 | 10 | Nuremberg | unlimited | 11.13
+BX31-A17 | 10 TB | 30 | 100 | 10 | Nuremberg | unlimited | 21.00
+BX41-A18 | 20 TB | 40 | 100 | 10 | Nuremberg | unlimited | 40.77
+BX51-B19 | 40 TB | 50 | 100 | 10 | Falkenstein | unlimited | 80.42
+BX11-C20 | 1 TB | 10 | 100 | 10 | Nuremberg | unlimited | 3.39
+BX21-C21 | 5 TB | 20 | 100 | 10 | Helsinki | unlimited | 11.14
+BX31-A22 | 10 TB | 30 | 100 | 10 | Nuremberg | unlimited | 20.87
+BX41-A23 | 20 TB | 40 | 100 | 10 | Helsinki | unlimited | 41.15
+BX51-C24 | 40 TB | 50 | 100 | 10 | Nuremberg | unlimited | 80.63
+BX11-C25 | 1 TB | 10 | 100 | 10 | Falkenstein | unlimited | 3.24
+BX21-A26 | 5 TB | 20 | 100 | 10 | Falkenstein | unlimited | 10.97
+BX31-B27 | 10 TB | 30 | 100 | 10 | Falkenstein | unlimited | 20.83
+BX41-B28 | 20 TB | 40 | 100 | 10 | Helsinki | unlimited | 40.82
+BX51-A29 | 40 TB | 50 | 100 | 10 | Falkenstein | unlimited | 80.63
+BX11-C30 | 1 TB | 10 | 100 | 10 | Helsinki | unlimited | 3.49
+BX21-C31 | 5 TB | 20 | 100 | 10 | Helsinki | unlimited | 11.40
+BX31-B32 | 10 TB | 30 | 100 | 10 | Nuremberg | unlimited | 21.14
+BX41-B33 | 20 TB | 40 | 100 | 10 | Helsinki | unlimited | 40.91
+BX51-A34 | 40 TB | 50 | 100 | 10 | Falkenstein | unlimited | 80.50
+BX11-B35 | 1 TB | 10 | 100 | 10 | Helsinki | unlimited | 3.68
+BX21-B36 | 5 TB | 20 | 100 | 10 | Falkenstein | unlimited | 11.32
+BX31-A37 | 10 TB | 30 | 100 | 10 | Falkenstein | unlimited | 21.39
+BX41-C38 | 20 TB | 40 | 100 | 10 | Nuremberg | unlimited | 40.88
+BX51-C39 | 40 TB | 50 | 100 | 10 | Helsinki | unlimited | 80.75
+BX11-C40 | 1 TB | 10 | 100 | 10 | Falkenstein | unlimited | 3.78
+BX21-B41 | 5 TB | 20 | 100 | 10 | Nuremberg | unlimited | 11.29
+BX31-B42 | 10 TB | 30 | 100 | 10 | Falkenstein | unlimited | 21.24
+BX41-A43 | 20 TB | 40 | 100 | 10 | Nuremberg | unlimited | 41.19
+BX51-C44 | 40 TB | 50 | 100 | 10 | Helsinki | unlimited | 80.49
+BX11-B45 | 1 TB | 10 | 100 | 10 | Helsinki | unlimited | 3.52
+BX21-B46 | 5 TB | 20 | 100 | 10 | Helsinki | unlimited | 11.20
+BX31-C47 | 10 TB | 30 | 100 | 10 | Helsinki | unlimited | 21.04
+BX41-A48 | 20 TB | 40 | 100 | 10 | Helsinki | unlimited | 40.80
+BX51-B49 | 40 TB | 50 | 100 | 10 | Falkenstein | unlimited | 80.26
+BX11-A50 | 1 TB | 10 | 100 | 10 | Nuremberg | unlimited | 3.40
+</fetched_page>

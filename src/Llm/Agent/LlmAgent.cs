@@ -197,9 +197,12 @@ public class LlmAgent : ILlmAgent
         var results = ResultsMount(turn, held);
         if (turn.Resume is { } resumed)
         {
-            await ResumeAsync(resumed, log, working, trajectory, held);
+            await ResumeAsync(turn, resumed, log, working, trajectory, held, cancellationToken);
             log.Resumes.Add(new TurnResume(trajectory.Count, _clock.GetUtcNow()));
         }
+        // The replay leaves out what was cleared before, so the record alone does not say what the model still reads.
+        if (working.Any(m => m.Cleared))
+            turn.RoomMade?.Invoke(working);
         // Monotonic across the whole turn (every round), so a call the backend gave no id gets a unique,
         // stable one that pairs its tool.start with its tool.result.
         var toolCallSeq = 0;
@@ -258,10 +261,12 @@ public class LlmAgent : ILlmAgent
                 // tool round, so a turn that gathers a lot is fitted as it grows.
                 var fitted = new FitResult();
                 await foreach (var fitEvent in FitAsync(
-                    turn, working, tools, turnStart, overflowed: windowFull, allowSummary: !summaryFailed, fitted, guard, cancellationToken))
+                    turn, log, working, tools, turnStart, overflowed: windowFull, allowSummary: !summaryFailed, fitted, guard, cancellationToken))
                     yield return fitEvent;
-                windowFull = false;
                 var fit = fitted.Fit;
+                // A reply the full window cut off goes on only in a request that leaves it room.
+                var endsHere = windowFull && !fit.Answerable;
+                windowFull = false;
                 turnStart = fit.TurnStart;
                 summaryFailed |= fit.SummaryFailed;
                 // A summary that folded the call that wrote the todo list leaves the model the list itself.
@@ -276,7 +281,7 @@ public class LlmAgent : ILlmAgent
                 // theirs, and the model is first asked after their results.
                 var opening = iteration == 0 && turn.OpeningCalls.Count > 0;
                 var step = new StepState { ToolCalls = opening ? [.. turn.OpeningCalls] : null };
-                while (!opening)
+                while (!opening && !endsHere)
                 {
                     step = new StepState();
                     var requestChars = TokenCalibration.Characters(working, tools);
@@ -297,7 +302,7 @@ public class LlmAgent : ILlmAgent
                         turn.ConversationId);
                     var refitted = new FitResult();
                     await foreach (var fitEvent in FitAsync(
-                        turn, working, tools, turnStart, overflowed: true, allowSummary: true, refitted, guard, cancellationToken))
+                        turn, log, working, tools, turnStart, overflowed: true, allowSummary: true, refitted, guard, cancellationToken))
                         yield return fitEvent;
                     var refit = refitted.Fit;
                     turnStart = refit.TurnStart;
@@ -316,7 +321,7 @@ public class LlmAgent : ILlmAgent
 
                 // The window is full and there is nothing left to make room with, or room was made as often as a reply is
                 // continued: what the person has read of the reply stands, and they are told that it ends here.
-                if (step.Overflow is not null && continued.Length > 0
+                if (endsHere || step.Overflow is not null && continued.Length > 0
                     || step.FinishReason == FinishReasons.Window && lengthStops >= _options.OutputLimitContinuations)
                 {
                     _logger.LogWarning(
@@ -740,7 +745,7 @@ public class LlmAgent : ILlmAgent
                 turn.ConversationId, turn.Steps);
             working.Add(LlmMessage.User(_options.MaxStepsNote));
             await foreach (var fitEvent in FitAsync(
-                turn, working, tools, turnStart, overflowed: false,
+                turn, log, working, tools, turnStart, overflowed: false,
                 allowSummary: !summaryFailed, new FitResult(), guard, cancellationToken))
                 yield return fitEvent;
             var closing = new StepState();
@@ -924,7 +929,7 @@ public class LlmAgent : ILlmAgent
     /// <paramref name="working"/> is rewritten in place.
     /// </summary>
     private async IAsyncEnumerable<AgentEvent> FitAsync(
-        AgentTurn turn, List<LlmMessage> working, IReadOnlyList<LlmToolDefinition> tools, int turnStart,
+        AgentTurn turn, TurnLog log, List<LlmMessage> working, IReadOnlyList<LlmToolDefinition> tools, int turnStart,
         bool overflowed, bool allowSummary, FitResult result, ToolLoopGuard guard,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
@@ -939,6 +944,7 @@ public class LlmAgent : ILlmAgent
             AttributeSpeakers = turn.Speaker is not null,
             Overflowed = overflowed,
             AllowSummary = allowSummary && !turn.Ephemeral,
+            Keep = !turn.Ephemeral,
             Think = turn.Think,
         };
 
@@ -960,6 +966,7 @@ public class LlmAgent : ILlmAgent
             result.Fit = await _fitter.SummarizeAsync(request, clearing, cancellationToken);
         }
 
+        SayOverBudget(turn, log, working, result.Fit);
         if (!result.Fit.Changed)
             yield break;
         var standing = SkillCalls(working).Select(c => c.Id).ToHashSet();
@@ -973,6 +980,19 @@ public class LlmAgent : ILlmAgent
     {
         var held = messages.Where(m => m.ToolName == ModelContextProjection.SkillTool && SkillText.In(m)).Select(m => m.ToolCallId).ToHashSet();
         return [.. messages.SelectMany(m => m.ToolCalls ?? []).Where(c => c.Name == ModelContextProjection.SkillTool && held.Contains(c.Id))];
+    }
+
+    // Once a turn: a request that nothing left to do brings under its budget, and how much of it is the turn's own, which is
+    // never folded.
+    private void SayOverBudget(AgentTurn turn, TurnLog log, List<LlmMessage> working, ContextFit fit)
+    {
+        if (fit.Fits || log.OverBudget || turn.Ephemeral)
+            return;
+
+        log.OverBudget = true;
+        _logger.LogWarning(
+            "A turn of {Conversation} is over its budget with everything cleared and folded: {Tokens} of {Budget} tokens, and {Own} of its {Messages} messages are its own",
+            turn.ConversationId, fit.EstimatedTokens, fit.BudgetTokens, working.Count - fit.TurnStart, working.Count);
     }
 
     /// <summary>Carries the outcome of <see cref="FitAsync"/>, which streams events and cannot return it.</summary>
@@ -1251,8 +1271,8 @@ public class LlmAgent : ILlmAgent
     /// not asked about again by a turn that is cut off once more. Nothing runs again.
     /// </summary>
     private async Task ResumeAsync(
-        UnfinishedTurn resumed, TurnLog log, List<LlmMessage> working, List<RecordedToolCall> trajectory,
-        OrderedDictionary<string, HeldResult> held)
+        AgentTurn turn, UnfinishedTurn resumed, TurnLog log, List<LlmMessage> working, List<RecordedToolCall> trajectory,
+        OrderedDictionary<string, HeldResult> held, CancellationToken cancellationToken)
     {
         var index = 0;
         foreach (var round in resumed.Rounds)
@@ -1282,6 +1302,10 @@ public class LlmAgent : ILlmAgent
 
             index++;
         }
+
+        // What the turn's requests were sent without before it was cut off stays out of them.
+        ModelContextProjection.Clear(
+            working, (await _conversationStore.GetReplayAsync(turn.Plugin, turn.ConversationId, cancellationToken)).Cleared);
     }
 
     // Delivers what the person steered into the turn: each message stands as its own user message in the marker, after
@@ -1339,6 +1363,9 @@ public class LlmAgent : ILlmAgent
         public bool Covers => Opened && _failed == 0;
 
         private int _failed;
+
+        /// <summary>Whether the turn was said to be over its budget.</summary>
+        public bool OverBudget { get; set; }
 
         /// <summary>Ends the conversation's unfinished turns other than the one this turn continues.</summary>
         public async Task EndOthersAsync()

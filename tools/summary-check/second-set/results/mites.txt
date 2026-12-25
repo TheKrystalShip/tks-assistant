@@ -1,0 +1,136 @@
+<fetched_page url="https://www.apicultura.example/varroa" title="Varroa">
+More than ten a day in autumn want treating at once. Strips are taken out again after the weeks that their paper names.
+
+Remedy | What | Weeks | Not below degrees | Brood | Works %
+Xaloc 25 | acid, trickled | 1 | 11 | any | 60
+Illa 48 | thymol | 5 | 2 | none | 60
+Roca 23 | acid, trickled | 4 | 9 | any | 79
+Neu 8 | acid, smoke | 3 | 9 | none | 62
+Illa 47 | acid, smoke | 3 | 13 | none | 60
+Sorra 57 | strips | 8 | 2 | none | 80
+Xaloc 16 | acid, trickled | 2 | 3 | none | 68
+Neu 35 | thymol | 1 | 11 | any | 63
+Xaloc 16 | thymol | 5 | 14 | any | 91
+Brisa 43 | thymol | 5 | 9 | any | 95
+Illa 32 | strips | 6 | 13 | any | 94
+Xaloc 15 | acid, smoke | 3 | 15 | any | 77
+Onada 10 | thymol | 4 | 3 | any | 62
+Lluna 40 | acid, smoke | 3 | 2 | none | 94
+Jonc 29 | strips | 2 | 7 | any | 89
+Illa 58 | strips | 4 | 14 | none | 92
+Taronja 42 | thymol | 5 | 7 | any | 71
+Pinya 16 | strips | 7 | 6 | none | 98
+Estel 48 | strips | 5 | 11 | any | 81
+Roca 54 | acid, trickled | 6 | 8 | any | 82
+Xaloc 38 | acid, smoke | 4 | 15 | any | 69
+Dama 48 | acid, trickled | 7 | 5 | any | 93
+Gavina 32 | acid, trickled | 6 | 4 | none | 83
+Marina 1 | thymol | 1 | 6 | none | 63
+Dama 33 | strips | 6 | 5 | none | 91
+Cala 51 | acid, trickled | 3 | 6 | any | 69
+Horta 6 | strips | 1 | 7 | none | 62
+Onada 16 | thymol | 3 | 15 | any | 87
+Xaloc 27 | acid, smoke | 8 | 14 | any | 76
+Taronja 32 | acid, trickled | 8 | 13 | none | 76
+Neu 45 | acid, trickled | 4 | 4 | any | 97
+Taronja 24 | strips | 3 | 12 | none | 69
+Lluna 11 | thymol | 3 | 14 | any | 87
+Xaloc 50 | acid, smoke | 8 | 2 | any | 96
+Pinya 48 | strips | 1 | 13 | none | 79
+Vela 1 | acid, trickled | 3 | 12 | any | 76
+Taronja 17 | thymol | 8 | 9 | none | 95
+Xaloc 15 | strips | 5 | 8 | any | 70
+Xaloc 13 | thymol | 6 | 11 | any | 84
+Illa 1 | strips | 6 | 11 | none | 71
+Onada 4 | thymol | 4 | 15 | any | 64
+Jonc 50 | acid, smoke | 5 | 9 | any | 72
+Vela 28 | thymol | 3 | 8 | any | 63
+Brisa 11 | thymol | 2 | 11 | none | 98
+Gavina 54 | strips | 8 | 9 | any | 87
+Cala 39 | strips | 1 | 5 | none | 90
+Taronja 58 | acid, trickled | 3 | 7 | any | 64
+Xaloc 59 | thymol | 1 | 2 | any | 82
+Estel 29 | acid, smoke | 3 | 13 | none | 73
+Taronja 46 | acid, smoke | 1 | 9 | any | 80
+Xaloc 29 | acid, smoke | 2 | 14 | none | 91
+Gavina 48 | acid, trickled | 2 | 13 | any | 67
+Pinya 18 | thymol | 8 | 9 | none | 95
+Neu 12 | strips | 3 | 9 | none | 64
+Cala 35 | strips | 5 | 7 | any | 89
+Onada 48 | acid, trickled | 4 | 4 | none | 95
+Brisa 48 | acid, trickled | 6 | 5 | any | 60
+Xaloc 58 | thymol | 6 | 2 | any | 70
+Marina 46 | acid, smoke | 1 | 9 | none | 88
+Horta 59 | thymol | 7 | 13 | any | 85
+Xaloc 50 | thymol | 3 | 15 | any | 67
+Faro 50 | acid, smoke | 3 | 13 | any | 89
+Taronja 28 | acid, smoke | 5 | 8 | any | 87
+Dama 3 | strips | 2 | 3 | none | 80
+Onada 45 | thymol | 7 | 7 | none | 91
+Brisa 53 | acid, trickled | 2 | 15 | any | 90
+Vela 49 | acid, trickled | 2 | 10 | none | 72
+Horta 36 | strips | 2 | 15 | none | 73
+Lluna 10 | strips | 5 | 7 | any | 73
+Xaloc 31 | thymol | 2 | 4 | none | 88
+Estel 54 | acid, trickled | 8 | 11 | any | 84
+Marina 1 | thymol | 2 | 3 | any | 97
+Faro 1 | strips | 8 | 13 | none | 80
+Gavina 42 | acid, smoke | 1 | 12 | none | 97
+Gavina 51 | thymol | 3 | 6 | any | 94
+Sorra 17 | thymol | 5 | 6 | none | 78
+Illa 43 | acid, trickled | 8 | 14 | none | 61
+Onada 43 | thymol | 1 | 6 | none | 93
+Roca 39 | strips | 8 | 2 | any | 88
+Taronja 39 | acid, trickled | 1 | 5 | none | 92
+Roca 36 | thymol | 3 | 10 | none | 81
+Pinya 13 | acid, trickled | 8 | 4 | any | 73
+Vela 10 | strips | 1 | 8 | none | 79
+Lluna 49 | thymol | 5 | 2 | none | 98
+Lluna 57 | strips | 1 | 10 | any | 74
+Gavina 28 | thymol | 6 | 15 | none | 69
+Jonc 44 | acid, smoke | 5 | 10 | any | 98
+Roca 3 | acid, trickled | 7 | 6 | any | 84
+Faro 13 | thymol | 6 | 9 | any | 69
+Gavina 38 | strips | 8 | 14 | none | 88
+Sorra 45 | acid, trickled | 4 | 14 | any | 84
+Dama 16 | acid, trickled | 5 | 5 | any | 91
+Neu 23 | strips | 7 | 2 | any | 75
+Lluna 1 | thymol | 5 | 9 | any | 66
+Pinya 56 | acid, trickled | 3 | 4 | any | 88
+Dama 51 | strips | 6 | 7 | any | 61
+Neu 9 | acid, trickled | 5 | 10 | none | 68
+Marina 31 | thymol | 1 | 13 | any | 69
+Dama 29 | acid, trickled | 8 | 3 | none | 66
+Onada 36 | acid, trickled | 3 | 9 | none | 85
+Lluna 30 | thymol | 7 | 7 | none | 79
+Alba 2 | strips | 5 | 8 | none | 84
+Marina 36 | acid, trickled | 4 | 12 | none | 93
+Horta 53 | strips | 4 | 7 | none | 72
+Marina 30 | acid, trickled | 8 | 13 | any | 97
+Horta 51 | thymol | 5 | 15 | any | 64
+Taronja 55 | acid, trickled | 6 | 3 | none | 91
+Jonc 32 | strips | 2 | 12 | none | 73
+Onada 22 | thymol | 5 | 5 | any | 87
+Neu 15 | strips | 5 | 3 | any | 73
+Alba 51 | strips | 5 | 10 | any | 88
+Xaloc 54 | acid, smoke | 7 | 3 | none | 82
+Taronja 32 | acid, trickled | 4 | 15 | any | 92
+Sorra 19 | strips | 5 | 11 | any | 70
+Neu 31 | thymol | 1 | 4 | none | 81
+Lluna 17 | thymol | 1 | 12 | none | 70
+Xaloc 33 | acid, smoke | 5 | 11 | none | 65
+Alba 20 | strips | 6 | 7 | none | 61
+Jonc 31 | thymol | 5 | 14 | none | 91
+Alba 3 | acid, trickled | 6 | 7 | any | 71
+Estel 12 | strips | 2 | 15 | none | 95
+Gavina 8 | thymol | 7 | 3 | any | 80
+Lluna 11 | acid, trickled | 7 | 8 | none | 93
+Estel 30 | thymol | 6 | 2 | any | 78
+Horta 54 | thymol | 7 | 9 | any | 81
+Gavina 27 | acid, trickled | 5 | 5 | any | 76
+Brisa 13 | strips | 5 | 10 | any | 69
+Vela 46 | acid, trickled | 1 | 12 | none | 88
+Taronja 47 | acid, smoke | 2 | 2 | none | 60
+Dama 49 | thymol | 1 | 3 | any | 94
+Alba 24 | thymol | 5 | 3 | any | 89
+</fetched_page>

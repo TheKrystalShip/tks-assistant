@@ -202,7 +202,16 @@ public sealed class LiteRtLmClient(
             if (!answer.Done)
                 throw new LiteRtLmException("The engine ended its answer without finishing it.");
 
-            if (held is not null && !answer.CallsLeftOut)
+            // The engine stops at its limits without a word, and its counts say which it was.
+            var full = window.Current > 0 && answer.PromptTokens + answer.ResponseTokens >= window.Current;
+            if (full && answer.Calls.Count == 0 && string.IsNullOrWhiteSpace(answer.Text.ToString()))
+                throw new ContextExceededException(answer.PromptTokens, window.Current);
+            var ended = answer.Calls.Count > 0 ? null
+                : full ? FinishReasons.Window
+                : options?.MaxTokens is { } most && answer.ResponseTokens >= most ? FinishReasons.Length
+                : null;
+
+            if (held is not null && !answer.CallsLeftOut && !full)
             {
                 held.AddRange(history.Skip(held.Count));
                 var made = new LlmMessage(LlmRole.Assistant, answer.Text.ToString()) { ToolCalls = answer.Calls.Count > 0 ? answer.Calls : null };
@@ -216,7 +225,7 @@ public sealed class LiteRtLmClient(
                     new LiteRtLmAnswer(answer.PromptTokens, answer.ResponseTokens, answer.Prefill, answer.Reopened));
             }
 
-            yield return new LlmStreamChunk(null, null, true, new LlmUsage(answer.PromptTokens, answer.ResponseTokens, window.Current));
+            yield return new LlmStreamChunk(null, null, true, new LlmUsage(answer.PromptTokens, answer.ResponseTokens, window.Current), FinishReason: ended);
         }
         finally
         {
@@ -328,7 +337,7 @@ public sealed class LiteRtLmClient(
 
     // Whether a result of the held turn was cleared after the engine read it: going on would keep what was cleared to make room.
     private bool ClearedSinceSent(List<LlmMessage> replayed) =>
-        replayed.Any(m => m is { Cleared: true, ToolCallId: { } id } && _held!.Any(h => h.ToolCallId == id && !h.Cleared));
+        replayed.Any(m => m is { Cleared: true, ToolCallId: { } id } && _held!.Any(h => h.ToolCallId == id && h.Content != m.Content));
 
     // Where the turn's own messages begin among the history the engine is sent: the index in the request, less the
     // leading system messages and the empty model messages the history passes over.

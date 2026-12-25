@@ -1,0 +1,101 @@
+Laboratório Cerâmico do Oeste, report LC-4471
+Three glazes on cups, three pieces of each, filled with vinegar of 4% for 24 hours at 22 degrees. Results in milligrams a litre.
+
+Summary
+- blue: lead and cadmium under the limit on all pieces
+- green: lead and cadmium under the limit on all pieces
+- red: lead under the limit; cadmium 0.47 on average, over the limit of 0.3 for cups and bowls
+
+The report is valid for the glaze, the clay and the firing named on the order. A new recipe or another temperature needs a new test. A sample is three pieces and costs 85 euros.
+
+Glaze | Piece | Metal | Reading | mg a litre | Limit | Result
+blue | 1 | lead | first | 0.11 | 4.0 | under
+blue | 1 | lead | second | 0.17 | 4.0 | under
+blue | 1 | cadmium | first | 0.02 | 0.3 | under
+blue | 1 | cadmium | second | 0.02 | 0.3 | under
+blue | 1 | cobalt | first | 0.81 | - | -
+blue | 1 | cobalt | second | 0.04 | - | -
+blue | 1 | barium | first | 0.71 | - | -
+blue | 1 | barium | second | 0.64 | - | -
+blue | 1 | copper | first | 0.05 | - | -
+blue | 1 | copper | second | 0.05 | - | -
+blue | 2 | lead | first | 0.25 | 4.0 | under
+blue | 2 | lead | second | 0.36 | 4.0 | under
+blue | 2 | cadmium | first | 0.03 | 0.3 | under
+blue | 2 | cadmium | second | 0.04 | 0.3 | under
+blue | 2 | cobalt | first | 0.75 | - | -
+blue | 2 | cobalt | second | 0.89 | - | -
+blue | 2 | barium | first | 0.59 | - | -
+blue | 2 | barium | second | 0.35 | - | -
+blue | 2 | copper | first | 0.68 | - | -
+blue | 2 | copper | second | 0.55 | - | -
+blue | 3 | lead | first | 0.22 | 4.0 | under
+blue | 3 | lead | second | 0.34 | 4.0 | under
+blue | 3 | cadmium | first | 0.03 | 0.3 | under
+blue | 3 | cadmium | second | 0.04 | 0.3 | under
+blue | 3 | cobalt | first | 0.65 | - | -
+blue | 3 | cobalt | second | 0.79 | - | -
+blue | 3 | barium | first | 0.14 | - | -
+blue | 3 | barium | second | 0.75 | - | -
+blue | 3 | copper | first | 0.82 | - | -
+blue | 3 | copper | second | 0.09 | - | -
+green | 1 | lead | first | 0.13 | 4.0 | under
+green | 1 | lead | second | 0.23 | 4.0 | under
+green | 1 | cadmium | first | 0.03 | 0.3 | under
+green | 1 | cadmium | second | 0.05 | 0.3 | under
+green | 1 | cobalt | first | 0.08 | - | -
+green | 1 | cobalt | second | 0.03 | - | -
+green | 1 | barium | first | 0.77 | - | -
+green | 1 | barium | second | 0.63 | - | -
+green | 1 | copper | first | 0.44 | - | -
+green | 1 | copper | second | 0.28 | - | -
+green | 2 | lead | first | 0.24 | 4.0 | under
+green | 2 | lead | second | 0.36 | 4.0 | under
+green | 2 | cadmium | first | 0.04 | 0.3 | under
+green | 2 | cadmium | second | 0.03 | 0.3 | under
+green | 2 | cobalt | first | 0.15 | - | -
+green | 2 | cobalt | second | 0.32 | - | -
+green | 2 | barium | first | 0.43 | - | -
+green | 2 | barium | second | 0.67 | - | -
+green | 2 | copper | first | 0.80 | - | -
+green | 2 | copper | second | 0.67 | - | -
+green | 3 | lead | first | 0.32 | 4.0 | under
+green | 3 | lead | second | 0.35 | 4.0 | under
+green | 3 | cadmium | first | 0.03 | 0.3 | under
+green | 3 | cadmium | second | 0.02 | 0.3 | under
+green | 3 | cobalt | first | 0.84 | - | -
+green | 3 | cobalt | second | 0.44 | - | -
+green | 3 | barium | first | 0.79 | - | -
+green | 3 | barium | second | 0.56 | - | -
+green | 3 | copper | first | 0.52 | - | -
+green | 3 | copper | second | 0.46 | - | -
+red | 1 | lead | first | 0.13 | 4.0 | under
+red | 1 | lead | second | 0.32 | 4.0 | under
+red | 1 | cadmium | first | 0.45 | 0.3 | over
+red | 1 | cadmium | second | 0.47 | 0.3 | over
+red | 1 | cobalt | first | 0.17 | - | -
+red | 1 | cobalt | second | 0.17 | - | -
+red | 1 | barium | first | 0.60 | - | -
+red | 1 | barium | second | 0.89 | - | -
+red | 1 | copper | first | 0.61 | - | -
+red | 1 | copper | second | 0.39 | - | -
+red | 2 | lead | first | 0.15 | 4.0 | under
+red | 2 | lead | second | 0.33 | 4.0 | under
+red | 2 | cadmium | first | 0.48 | 0.3 | over
+red | 2 | cadmium | second | 0.48 | 0.3 | over
+red | 2 | cobalt | first | 0.84 | - | -
+red | 2 | cobalt | second | 0.25 | - | -
+red | 2 | barium | first | 0.86 | - | -
+red | 2 | barium | second | 0.37 | - | -
+red | 2 | copper | first | 0.52 | - | -
+red | 2 | copper | second | 0.06 | - | -
+red | 3 | lead | first | 0.26 | 4.0 | under
+red | 3 | lead | second | 0.35 | 4.0 | under
+red | 3 | cadmium | first | 0.46 | 0.3 | over
+red | 3 | cadmium | second | 0.44 | 0.3 | over
+red | 3 | cobalt | first | 0.48 | - | -
+red | 3 | cobalt | second | 0.70 | - | -
+red | 3 | barium | first | 0.27 | - | -
+red | 3 | barium | second | 0.25 | - | -
+red | 3 | copper | first | 0.15 | - | -
+red | 3 | copper | second | 0.50 | - | -

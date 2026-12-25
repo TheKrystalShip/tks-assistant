@@ -1,0 +1,88 @@
+<fetched_page url="https://www.versandhilfe.example/verpackung" title="Parcels to Germany">
+Parcels to Germany: the packaging law
+For makers from other countries who send to private people.
+
+- Whoever fills a parcel for a private person in Germany pays for the recycling of the box, the paper and the filling.
+- First you enter yourself in the national packaging register. That is free and gives you a number.
+- Then you take a contract with one of the recycling systems, by kind and by weight, for a year.
+- Both are done before the first parcel. There is no smallest amount: it holds from one parcel a year.
+- Every year you report what you sent, to the register and to the system, with the same figures.
+- A marketplace has to block sellers who show no number. The fine goes up to 100,000 euros.
+
+What the systems ask, the smallest contracts
+System | Material | Up to | Euros a year | Months | Renews itself
+Zweitakt | plastic | 3 kg | 39.00 | 24 | yes
+Grünkreis | glass | 20 kg | 51.75 | 24 | yes
+Zweitakt | glass | 2 kg | 39.00 | 12 | yes
+Zweitakt | moulded pulp | 8 kg | 39.24 | 12 | no
+Sammelring | glass | 5 kg | 39.00 | 12 | no
+Karton Dual | moulded pulp | 2 kg | 39.00 | 24 | no
+Zweitakt | glass | 5 kg | 39.00 | 12 | no
+Rücklauf | wood | 50 kg | 76.37 | 24 | no
+Karton Dual | cardboard | 30 kg | 54.85 | 12 | no
+Karton Dual | cardboard | 20 kg | 42.89 | 24 | yes
+Karton Dual | moulded pulp | 5 kg | 39.00 | 12 | no
+Sammelring | glass | 20 kg | 47.63 | 12 | yes
+Grünkreis | cardboard | 3 kg | 39.00 | 12 | no
+Karton Dual | cardboard | 20 kg | 58.81 | 24 | no
+Grünkreis | moulded pulp | 20 kg | 52.10 | 12 | no
+Grünkreis | moulded pulp | 15 kg | 39.00 | 24 | no
+Zweitakt | plastic | 10 kg | 39.00 | 24 | no
+Rücklauf | plastic | 20 kg | 55.78 | 24 | yes
+Sammelring | cardboard | 5 kg | 39.00 | 24 | no
+Grünkreis | wood | 2 kg | 39.00 | 12 | yes
+Rücklauf | wood | 10 kg | 39.00 | 12 | no
+Sammelring | plastic | 8 kg | 39.00 | 12 | no
+Rücklauf | moulded pulp | 30 kg | 85.07 | 24 | no
+Zweitakt | cardboard | 8 kg | 39.07 | 24 | yes
+Zweitakt | glass | 15 kg | 40.19 | 12 | yes
+Zweitakt | plastic | 20 kg | 52.32 | 12 | no
+Sammelring | wood | 20 kg | 43.01 | 12 | no
+Karton Dual | glass | 20 kg | 50.13 | 12 | no
+Rücklauf | cardboard | 20 kg | 54.13 | 24 | yes
+Grünkreis | wood | 30 kg | 85.12 | 24 | yes
+Grünkreis | moulded pulp | 8 kg | 39.00 | 12 | yes
+Sammelring | glass | 8 kg | 39.00 | 12 | no
+Rücklauf | glass | 10 kg | 39.00 | 12 | no
+Rücklauf | cardboard | 2 kg | 39.00 | 12 | no
+Rücklauf | glass | 15 kg | 40.04 | 24 | no
+Rücklauf | cardboard | 5 kg | 39.00 | 12 | yes
+Karton Dual | moulded pulp | 20 kg | 49.21 | 12 | yes
+Karton Dual | glass | 3 kg | 39.00 | 24 | no
+Zweitakt | glass | 5 kg | 39.00 | 12 | yes
+Rücklauf | plastic | 20 kg | 53.17 | 12 | no
+Sammelring | wood | 2 kg | 39.00 | 12 | no
+Zweitakt | plastic | 15 kg | 55.19 | 24 | no
+Grünkreis | plastic | 20 kg | 42.29 | 12 | yes
+Rücklauf | glass | 1 kg | 39.00 | 12 | yes
+Sammelring | wood | 1 kg | 39.00 | 24 | no
+Karton Dual | cardboard | 2 kg | 39.00 | 12 | no
+Karton Dual | cardboard | 20 kg | 45.89 | 12 | no
+Karton Dual | wood | 3 kg | 39.00 | 24 | yes
+Grünkreis | plastic | 8 kg | 39.00 | 24 | no
+Sammelring | moulded pulp | 8 kg | 39.00 | 12 | yes
+Rücklauf | moulded pulp | 10 kg | 39.00 | 12 | no
+Zweitakt | plastic | 8 kg | 39.43 | 12 | no
+Karton Dual | wood | 5 kg | 39.00 | 12 | no
+Zweitakt | glass | 3 kg | 39.00 | 24 | yes
+Sammelring | moulded pulp | 5 kg | 39.00 | 24 | no
+Karton Dual | moulded pulp | 3 kg | 39.00 | 24 | no
+Grünkreis | glass | 30 kg | 54.61 | 12 | yes
+Rücklauf | plastic | 3 kg | 39.00 | 24 | no
+Sammelring | plastic | 2 kg | 39.00 | 24 | no
+Rücklauf | wood | 2 kg | 39.00 | 12 | no
+Grünkreis | plastic | 8 kg | 39.00 | 12 | yes
+Grünkreis | moulded pulp | 8 kg | 39.00 | 12 | no
+Sammelring | glass | 20 kg | 61.34 | 12 | yes
+Zweitakt | wood | 20 kg | 44.55 | 24 | no
+Zweitakt | glass | 30 kg | 55.78 | 12 | yes
+Karton Dual | wood | 8 kg | 39.48 | 24 | no
+Karton Dual | cardboard | 1 kg | 39.00 | 12 | no
+Rücklauf | plastic | 15 kg | 47.50 | 12 | no
+Grünkreis | glass | 3 kg | 39.00 | 12 | yes
+Rücklauf | glass | 3 kg | 39.00 | 24 | no
+Sammelring | glass | 15 kg | 49.85 | 12 | no
+Rücklauf | moulded pulp | 10 kg | 39.00 | 24 | no
+Zweitakt | wood | 2 kg | 39.00 | 24 | yes
+Zweitakt | glass | 20 kg | 60.27 | 12 | yes
+</fetched_page>

@@ -1,0 +1,993 @@
+{
+  "mark": 0.5,
+  "seed": 3,
+  "steps": [
+    {
+      "turn": 0,
+      "accounts": 0,
+      "extends": false,
+      "served": {
+        "held": 0,
+        "read": 4464,
+        "readMs": 1355,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 1.39
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 0,
+      "extends": true,
+      "served": {
+        "held": 4460,
+        "read": 1049,
+        "readMs": 365,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.402
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 0,
+      "extends": true,
+      "served": {
+        "held": 5509,
+        "read": 1333,
+        "readMs": 447,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.484
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 0,
+      "extends": true,
+      "served": {
+        "held": 6842,
+        "read": 1588,
+        "readMs": 541,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.58
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 0,
+      "extends": true,
+      "served": {
+        "held": 8430,
+        "read": 1877,
+        "readMs": 642,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.689
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 0,
+      "extends": true,
+      "served": {
+        "held": 10307,
+        "read": 890,
+        "readMs": 321,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.365
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 0,
+      "extends": true,
+      "served": {
+        "held": 11197,
+        "read": 1157,
+        "readMs": 433,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.483
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 0,
+      "extends": true,
+      "served": {
+        "held": 12354,
+        "read": 1416,
+        "readMs": 526,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.578
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 0,
+      "extends": true,
+      "served": {
+        "held": 13770,
+        "read": 1667,
+        "readMs": 643,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.697
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 0,
+      "extends": true,
+      "served": {
+        "held": 15437,
+        "read": 675,
+        "readMs": 286,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.343
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 0,
+      "extends": true,
+      "served": {
+        "held": 16112,
+        "read": 967,
+        "readMs": 410,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.471
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 0,
+      "extends": true,
+      "served": {
+        "held": 17079,
+        "read": 1227,
+        "readMs": 486,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.55
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 0,
+      "extends": true,
+      "served": {
+        "held": 18306,
+        "read": 1485,
+        "readMs": 600,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.669
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 0,
+      "extends": true,
+      "served": {
+        "held": 19791,
+        "read": 1772,
+        "readMs": 728,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.804
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 0,
+      "extends": true,
+      "served": {
+        "held": 21563,
+        "read": 783,
+        "readMs": 358,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.453
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 0,
+      "extends": true,
+      "served": {
+        "held": 22346,
+        "read": 1039,
+        "readMs": 487,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.568
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 0,
+      "extends": true,
+      "served": {
+        "held": 23385,
+        "read": 1337,
+        "readMs": 588,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.682
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 0,
+      "extends": true,
+      "served": {
+        "held": 24722,
+        "read": 1596,
+        "readMs": 706,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.817
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 0,
+      "extends": true,
+      "served": {
+        "held": 26318,
+        "read": 1840,
+        "readMs": 814,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.925
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 0,
+      "extends": true,
+      "served": {
+        "held": 28158,
+        "read": 850,
+        "readMs": 418,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.527
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 10,
+      "extends": false,
+      "served": {
+        "held": 0,
+        "read": 18312,
+        "readMs": 6076,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 6.186
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 10,
+      "extends": true,
+      "served": {
+        "held": 18312,
+        "read": 1378,
+        "readMs": 554,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.662
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 10,
+      "extends": true,
+      "served": {
+        "held": 19690,
+        "read": 1657,
+        "readMs": 675,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.788
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 10,
+      "extends": true,
+      "served": {
+        "held": 21347,
+        "read": 670,
+        "readMs": 302,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.419
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 10,
+      "extends": true,
+      "served": {
+        "held": 22017,
+        "read": 959,
+        "readMs": 405,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.536
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 10,
+      "extends": true,
+      "served": {
+        "held": 22976,
+        "read": 1219,
+        "readMs": 527,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.665
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 10,
+      "extends": true,
+      "served": {
+        "held": 24195,
+        "read": 1488,
+        "readMs": 651,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.795
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 10,
+      "extends": true,
+      "served": {
+        "held": 25683,
+        "read": 1774,
+        "readMs": 779,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.932
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 10,
+      "extends": true,
+      "served": {
+        "held": 27457,
+        "read": 755,
+        "readMs": 366,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.521
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 10,
+      "extends": true,
+      "served": {
+        "held": 28212,
+        "read": 1035,
+        "readMs": 515,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.686
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 20,
+      "extends": false,
+      "served": {
+        "held": 0,
+        "read": 18238,
+        "readMs": 6070,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 6.234
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 20,
+      "extends": true,
+      "served": {
+        "held": 18238,
+        "read": 1554,
+        "readMs": 638,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.807
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 20,
+      "extends": true,
+      "served": {
+        "held": 19792,
+        "read": 1840,
+        "readMs": 754,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.939
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 20,
+      "extends": true,
+      "served": {
+        "held": 21632,
+        "read": 853,
+        "readMs": 387,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.575
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 20,
+      "extends": true,
+      "served": {
+        "held": 22485,
+        "read": 1115,
+        "readMs": 487,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.681
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 20,
+      "extends": true,
+      "served": {
+        "held": 23600,
+        "read": 1373,
+        "readMs": 584,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.781
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 20,
+      "extends": true,
+      "served": {
+        "held": 24973,
+        "read": 1630,
+        "readMs": 714,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.917
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 20,
+      "extends": true,
+      "served": {
+        "held": 26603,
+        "read": 671,
+        "readMs": 319,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.53
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 20,
+      "extends": true,
+      "served": {
+        "held": 27274,
+        "read": 934,
+        "readMs": 432,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.649
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 20,
+      "extends": true,
+      "served": {
+        "held": 28208,
+        "read": 1189,
+        "readMs": 557,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.785
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 30,
+      "extends": false,
+      "served": {
+        "held": 0,
+        "read": 19440,
+        "readMs": 6528,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 6.759
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 30,
+      "extends": true,
+      "served": {
+        "held": 19440,
+        "read": 1737,
+        "readMs": 697,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.944
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 30,
+      "extends": true,
+      "served": {
+        "held": 21177,
+        "read": 748,
+        "readMs": 336,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.59
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 30,
+      "extends": true,
+      "served": {
+        "held": 21925,
+        "read": 1005,
+        "readMs": 451,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.708
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 30,
+      "extends": true,
+      "served": {
+        "held": 22930,
+        "read": 1260,
+        "readMs": 528,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.793
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 30,
+      "extends": true,
+      "served": {
+        "held": 24190,
+        "read": 1558,
+        "readMs": 685,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.963
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 30,
+      "extends": true,
+      "served": {
+        "held": 25748,
+        "read": 1840,
+        "readMs": 809,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 1.093
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 30,
+      "extends": true,
+      "served": {
+        "held": 27588,
+        "read": 860,
+        "readMs": 423,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.778
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 30,
+      "extends": true,
+      "served": {
+        "held": 28448,
+        "read": 1118,
+        "readMs": 536,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.844
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 39,
+      "extends": false,
+      "served": {
+        "held": 0,
+        "read": 20473,
+        "readMs": 6906,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 7.217
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 39,
+      "extends": true,
+      "served": {
+        "held": 20473,
+        "read": 1632,
+        "readMs": 686,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 1.009
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 39,
+      "extends": true,
+      "served": {
+        "held": 22105,
+        "read": 638,
+        "readMs": 272,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.606
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 39,
+      "extends": true,
+      "served": {
+        "held": 22743,
+        "read": 926,
+        "readMs": 425,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.766
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 39,
+      "extends": true,
+      "served": {
+        "held": 23669,
+        "read": 1183,
+        "readMs": 520,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.879
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 39,
+      "extends": true,
+      "served": {
+        "held": 24852,
+        "read": 1436,
+        "readMs": 615,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.98
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 39,
+      "extends": true,
+      "served": {
+        "held": 26288,
+        "read": 1748,
+        "readMs": 766,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 1.136
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 39,
+      "extends": true,
+      "served": {
+        "held": 28036,
+        "read": 749,
+        "readMs": 374,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.755
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 47,
+      "extends": false,
+      "served": {
+        "held": 0,
+        "read": 19924,
+        "readMs": 6725,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 7.11
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 47,
+      "extends": true,
+      "served": {
+        "held": 19924,
+        "read": 1269,
+        "readMs": 501,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 0.91
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 47,
+      "extends": true,
+      "served": {
+        "held": 21193,
+        "read": 1551,
+        "readMs": 651,
+        "written": 1,
+        "writeMs": 0,
+        "seconds": 1.066
+      }
+    },
+    {
+      "turn": 0,
+      "accounts": 47,
+      "extends": true,
+      "served": {
+        "held": 22744,
+        "read": 1848,
+        "readMs": 790,
+        "written": 6,
+        "writeMs": 71,
+        "seconds": 1.28
+      }
+    },
+    {
+      "turn": 1,
+      "accounts": 47,
+      "extends": true,
+      "served": {
+        "held": 24592,
+        "read": 68,
+        "readMs": 55,
+        "written": 19,
+        "writeMs": 131,
+        "seconds": 0.616
+      }
+    },
+    {
+      "turn": 2,
+      "accounts": 47,
+      "extends": true,
+      "served": {
+        "held": 24656,
+        "read": 87,
+        "readMs": 61,
+        "written": 16,
+        "writeMs": 106,
+        "seconds": 0.604
+      }
+    },
+    {
+      "turn": 3,
+      "accounts": 47,
+      "extends": true,
+      "served": {
+        "held": 24739,
+        "read": 85,
+        "readMs": 60,
+        "written": 17,
+        "writeMs": 114,
+        "seconds": 0.62
+      }
+    },
+    {
+      "turn": 4,
+      "accounts": 47,
+      "extends": true,
+      "served": {
+        "held": 24820,
+        "read": 83,
+        "readMs": 60,
+        "written": 19,
+        "writeMs": 157,
+        "seconds": 0.675
+      }
+    },
+    {
+      "turn": 5,
+      "accounts": 47,
+      "extends": true,
+      "served": {
+        "held": 24899,
+        "read": 86,
+        "readMs": 61,
+        "written": 15,
+        "writeMs": 157,
+        "seconds": 0.695
+      }
+    },
+    {
+      "turn": 6,
+      "accounts": 47,
+      "extends": true,
+      "served": {
+        "held": 24981,
+        "read": 81,
+        "readMs": 60,
+        "written": 14,
+        "writeMs": 106,
+        "seconds": 0.666
+      }
+    },
+    {
+      "turn": 7,
+      "accounts": 47,
+      "extends": true,
+      "served": {
+        "held": 25058,
+        "read": 82,
+        "readMs": 62,
+        "written": 17,
+        "writeMs": 108,
+        "seconds": 0.678
+      }
+    },
+    {
+      "turn": 8,
+      "accounts": 47,
+      "extends": true,
+      "served": {
+        "held": 25136,
+        "read": 83,
+        "readMs": 60,
+        "written": 19,
+        "writeMs": 131,
+        "seconds": 0.708
+      }
+    }
+  ],
+  "asked": [
+    {
+      "page": 2,
+      "ask": "how long is the bridge in Vallavella?",
+      "said": "45",
+      "verdict": "wrong",
+      "answer": "The stone bridge over the river in Vallavella is 395 metres long.",
+      "cleared": true,
+      "readBack": false,
+      "fetchedAgain": false,
+      "seconds": 1.09
+    },
+    {
+      "page": 9,
+      "ask": "in which year was the mill in Rocaavella built?",
+      "said": "1647",
+      "verdict": "wrong",
+      "answer": "The mill in Rocaavella was built in 1897.",
+      "cleared": true,
+      "readBack": false,
+      "fetchedAgain": false,
+      "seconds": 1.06
+    },
+    {
+      "page": 57,
+      "ask": "in which year was the mill in Serrarubia built?",
+      "said": "1887",
+      "verdict": "right",
+      "answer": "The mill in Serrarubia was built in 1887.",
+      "cleared": false,
+      "readBack": false,
+      "fetchedAgain": false,
+      "seconds": 1.09
+    },
+    {
+      "page": 16,
+      "ask": "how long is the bridge in Collblanca?",
+      "said": "143",
+      "verdict": "wrong",
+      "answer": "The stone bridge over the river in Collblanca is 423 metres long.",
+      "cleared": true,
+      "readBack": false,
+      "fetchedAgain": false,
+      "seconds": 1.16
+    },
+    {
+      "page": 24,
+      "ask": "how long is the bridge in Riuferrera?",
+      "said": "199",
+      "verdict": "wrong",
+      "answer": "I have no information on the bridge length for Riuferrera.",
+      "cleared": true,
+      "readBack": false,
+      "fetchedAgain": false,
+      "seconds": 1.2
+    },
+    {
+      "page": 40,
+      "ask": "how long is the bridge in Tornegra?",
+      "said": "311",
+      "verdict": "wrong",
+      "answer": "I have no information on the bridge length for Tornegra.",
+      "cleared": true,
+      "readBack": false,
+      "fetchedAgain": false,
+      "seconds": 1.19
+    },
+    {
+      "page": 33,
+      "ask": "in which year was the mill in Fontgorda built?",
+      "said": "1767",
+      "verdict": "wrong",
+      "answer": "I have no information on the year the mill in Fontgorda was built.",
+      "cleared": true,
+      "readBack": false,
+      "fetchedAgain": false,
+      "seconds": 1.21
+    },
+    {
+      "page": 50,
+      "ask": "how long is the bridge in Torrubia?",
+      "said": "381",
+      "verdict": "right",
+      "answer": "The stone bridge over the river in Torrubia is 381 metres long.",
+      "cleared": false,
+      "readBack": false,
+      "fetchedAgain": false,
+      "seconds": 1.25
+    }
+  ]
+}

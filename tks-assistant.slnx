@@ -23,6 +23,7 @@
   <Project Path="tests/Harness.Tests/Harness.Tests.csproj" />
   <Project Path="tests/Llm.Tests/Llm.Tests.csproj" />
   <Project Path="tests/Suite.Tests/Suite.Tests.csproj" />
+  <Project Path="tools/summary-check/SummaryCheck.csproj" />
   <Project Path="tools/suite/TheKrystalShip.Assistant.Suite.csproj" />
   <Project Path="tools/suite/sample/Agent.Mcp.Sample.Suite.csproj" />
 </Solution>

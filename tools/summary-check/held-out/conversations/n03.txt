@@ -1,0 +1,70 @@
+# n03 The choir's spring concert
+@ 2026-01-12 20:15
+> so I've been landed with our choir's spring concert. 38 of us, saturday 28 march, never organised a thing in my life. where do I start
+With what cannot be moved: the date, the place, and who plays. Then the programme, then tickets and posters. Which places could you have that evening?
+> church hall: 120 seats and a piano like a bag of spoons. or St Brannoc's: 240 seats, decent piano, freezing, £180 for the night
+How many came last year? Over a hundred and the hall is tight, because the choir's own families take forty seats before anybody else sits down. Ask St Brannoc's what the £180 includes.
+> 134 last year. St Brannoc's then. the warden is a Mr. Pugh, he says heating is £40 on top and we have to be out by 22:30
+So £220 with the heating, for a piano that works and more seats than you need. Ask him to open at four, so that you can sing there once before people come.
+> Gwenda (she conducts) gave me what's in the folders, with the minutes
+! read {"path":"/conversation/attachments/repertoire.txt"} < repertoire.txt
+Two halves of about 35 minutes are right for an evening like this. What her list marks as ready comes to well over a hundred minutes, so you can choose and need not learn much.
+> she wants the Fauré to close the first half. and no Rutter this year, everybody is sick of him
+The Fauré before the interval, no Rutter. Put something short and quick straight after the interval, while people are still finding their seats.
+> one new piece, The Lark on Skirrid Hill, Gwenda's heart is set on it. can't we just photocopy the one we have
+! webfetch {"url":"https://www.singtogether.example/guides/photocopies"} < copying.txt
+Not without the publisher's leave, says that guide, also when nobody pays to listen. But they hire out sets: Corvane has 40 copies for 8 weeks at £62, with the piano part.
+> hired. they come on the 13th of february and must be back with them by the 10th of april, £9 for each one lost
+Number the copies and write down who has which. Collect them on the evening itself, at the door, before anybody goes home.
+> soloist. Bethan Rhys sang last time, she wants £150. there's also a student from the college who'd do it for nothing
+Bethan is certain and costs you about nineteen tickets. The student is free and nobody has heard her. What does Gwenda think?
+> Gwenda says up to me. I say Bethan. she sang at old Huw's funeral and wouldn't take a penny, we owe her
+Then Bethan, at £150. Write to her with the date, the place, the two pieces and the sum, so that both have it on paper.
+> tickets: £8, children free, the committee has spoken
+With 130 grown-ups that is £1,040. So far you spend £220, £62 and £150, which makes £432. That leaves room for a pianist and posters.
+> Alun, our pianist, came off his bike. wrist in plaster till may!!!
+Poor man. Ask him first whom he would trust with it: he knows the pieces and he knows who can follow Gwenda.
+> he says a Carys Penhale, she teaches in Abergavenny. £90 and she wants one rehearsal with us
+A fair price. Send her the scores this week, with Gwenda's speeds written in, and settle the rehearsal now.
+> she can do the long one, sunday 15 march at 14:00, in the hall with the spoons
+Ask Mr. Pugh whether you can have St Brannoc's for that one: she should play the piano she will have on the evening.
+> we can, but he has a christening on the 15th. so sunday the 22nd, 14:00, at St Brannoc's. Carys is fine with it
+Sunday 22 March at 14:00 at St Brannoc's. That is six days before, so everything has to be learnt by then; nothing new after it.
+> the tenors. there are 4 and nobody hears them in the Lark. we put two altos on the tenor part on thursday, they were hoarse after half an hour
+Then not that way: it lies too low for them to push. Let two of the baritones sing it where it stays under E, and ask the basses for less.
+> two baritones, tried it, much better. everybody asks if there's wine in the interval
+! webfetch {"url":"https://www.borderscouncil.example/licences/temporary-events"} < licence.txt
+Selling it needs a notice to the council, £21, there at least ten working days before, and a glass that is included in the ticket counts as sold. Whoever owns the place can still forbid it, so ask Mr. Pugh first.
+> not a drop in his church, he says. tea then, and Eirlys makes 200 welsh cakes
+Tea and cakes need no notice, says the page. Have Eirlys write down what is in them, for a card on the table.
+> I put 19:30 on the poster draft, ok?
+Two halves of 35 minutes, 20 for tea, and applause: you would be done at about 21:15. Does anybody depend on a bus?
+> oh. last bus is 21:05. make it 19:00
+19:00, then, doors at 18:30, and it ends at about a quarter to nine.
+> Gwenda's granddaughter drew the poster, a lark in a scarf. 40 of them in A3 for £28 at the copy shop
+Before they print, read it aloud with somebody: place, date, hour, price, and where the tickets are.
+> right, tickets: Griffiths the chemist sells them at the till, he wants nothing for it
+Give him sixty, numbered, and a sheet for the money. Look in once a week, so that you know by the middle of March how many chairs you need.
+> clothes. all black, and Gwenda wanted red scarves on the ladies. there was nearly a mutiny
+Black for all and the same folder for everybody looks better than scarves. It costs nothing and nobody can forget it.
+> a man from the paper's website wants to film the whole thing
+That needs two yeses: the publisher's for the Lark, and one from every singer who can be recognised.
+> then no filming. two of the altos don't want to be seen on the internet, one has a real reason. I'll tell him
+No filming, and somebody says so at the start, telephones included. You need not give anybody the reason.
+> Pugh says the church's licence covers us but the music people want a list of what we sing, titles and composers and minutes. by the 14th of march. haven't done it
+Still to do, then: the list to them by 14 March. You can only finish it when Gwenda has fixed the programme, so ask her for it by the end of February.
+> what about the money that's left over
+Say it on the poster and at the start: people give more when they know what for. Decide it in the committee before the evening and not after it.
+> half for the lifeboat people half for new folders. voted
+Good. Put a box by the tea with a card that says so, and have two people count it together.
+@ 2026-03-01 18:20
+> how do I stand 38 people so they hear each other? we can hire steps, this is the firm
+! webfetch {"url":"https://www.choirsteps.example/sizes"} < risers.txt
+For 38 the three-step set: about 5.2 metres wide and 3 deep, slightly curved. The front row stands on the floor. Bring everybody forward out of the arch, because the page is right that what is sung under it stays there.
+> Gwenda wants us all mixed up, not in blocks
+That works if everybody is sure of the part, and it helps those who sing too loud. Try it with two pieces you know well, and keep blocks for the hard ones.
+> half of them have a cold now. can you find a warm-up that does no harm
+! webfetch {"url":"https://www.singtogether.example/guides/warm-ups"} < warmups.txt
+That guide says: middle of the voice, softly but never whispering, nothing above E, and whoever coughs only moves the lips. Six exercises are enough: hum, lips, "ng to ah", the round in three parts, and two with words. The last column says which ones do with a cold.
+> do I have to say something at the start? I hate that
+Three sentences on a card: welcome, where the doors are, telephones off. Then point at Gwenda and sit down. Nobody has ever complained that the welcome was too short.

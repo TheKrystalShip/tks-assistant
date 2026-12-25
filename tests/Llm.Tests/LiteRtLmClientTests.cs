@@ -209,7 +209,7 @@ public sealed class LiteRtLmClientTests
         await Stream(client, [LlmMessage.System("S"), asked], options: OpensAt(1));
         await Stream(client, [LlmMessage.System("S"), asked, call, result], options: OpensAt(1));
 
-        var replayed = cleared ? result with { Content = "[recall] (17 chars result)", Cleared = true } : result;
+        var replayed = cleared ? result.Shortened("[recall] (17 chars result)") : result;
         await Stream(
             client, [LlmMessage.System("S"), asked, call, replayed, LlmMessage.Assistant("On 13 February."), LlmMessage.User("and the number?")], options: OpensAt(5));
 
@@ -465,7 +465,7 @@ public sealed class LiteRtLmClientTests
     [Theory]
     [InlineData("Status Code: 8. Message: Prefill input length exceeds available state entries (remaining capacity: 366).", null)]
     [InlineData("Status Code: 8. Message: Not enough space left in the context window for the input: 8034 tokens in the context + 356 input tokens >= 8192 max number of tokens.", 8390)]
-    [InlineData("RESOURCE_EXHAUSTED: Input token ids are too long. Exceeding the maximum number of tokens allowed: 8350 >= 8192 [type.googleapis.com/odml.litert_lm.ContextLimitReached='']", 8350)]
+    [InlineData("RESOURCE_EXHAUSTED: Input token ids are too long. Exceeding the maximum number of tokens allowed: 8350 >= 8192 [type.googleapis.com/odml.litert_lm.ContextLimitReached='']", null)]
     public async Task AMessageThatNoLongerFits_IsARequestTooLargeForTheWindow(string words, int? promptTokens)
     {
         var client = Client(new ScriptedEngine(Answer.Failed(words), Answer.Failed(words)));
@@ -496,10 +496,33 @@ public sealed class LiteRtLmClientTests
         engine.Opens.Should().HaveCount(2, "a conversation that is full goes on in nothing");
     }
 
-    [Fact]
-    public async Task AWindowThatFillsBeforeAWordIsWritten_IsARequestTooLargeForIt()
+    // The engine stops at the window's end, and at the most a step may write, as it stops at the end of a reply.
+    [Theory]
+    [InlineData(7_700, 492, FinishReasons.Window, 2)]
+    [InlineData(7_600, 100, FinishReasons.Length, 1)]
+    [InlineData(7_600, 99, null, 1)]
+    public async Task AReplyTheEngineStoppedAtALimit_IsReadAsCutOff(int promptTokens, int responseTokens, string? reason, int opens)
     {
-        var client = Client(new ScriptedEngine(Answer.Failed(Answer.Full)));
+        var engine = new ScriptedEngine(Answer.Counted("One, two, ", promptTokens, responseTokens), Answer.Text("Hi."));
+        var client = Client(engine);
+        var request = new List<LlmMessage> { LlmMessage.System("S"), LlmMessage.User("count") };
+
+        var chunks = new List<LlmStreamChunk>();
+        await foreach (var chunk in client.ChatStreamAsync(request, [Timer], new LlmRequestOptions { MaxTokens = reason == FinishReasons.Window ? 2_048 : 100 }))
+            chunks.Add(chunk);
+
+        chunks[^1].FinishReason.Should().Be(reason);
+        chunks[^1].Usage!.UsedTokens.Should().Be(promptTokens + responseTokens);
+        await Stream(client, [.. request, LlmMessage.Assistant("One, two, "), LlmMessage.User("hi")]);
+        engine.Opens.Should().HaveCount(opens);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AWindowThatFillsBeforeAWordIsWritten_IsARequestTooLargeForIt(bool saysNothing)
+    {
+        var client = Client(new ScriptedEngine(saysNothing ? Answer.Counted("", 8_192, 0) : Answer.Failed(Answer.Full)));
 
         await FluentActions.Awaiting(() => Stream(client, [LlmMessage.System("S"), LlmMessage.User("count")])).Should().ThrowAsync<ContextExceededException>();
     }
@@ -679,6 +702,9 @@ public sealed class LiteRtLmClientTests
         public const string Full = "INTERNAL: Max number of tokens reached, the context window is full.";
 
         public static Answer CutOff(string text) => new([new(Text: text), new(Failure: LiteRtLmChunk.EngineFailed, Message: Full)]);
+
+        public static Answer Counted(string text, int promptTokens, int responseTokens) =>
+            new([new(Text: text), new(Done: true, PromptTokens: promptTokens, ResponseTokens: responseTokens)]);
 
         public static Answer Failed(string message) => new([new(Failure: LiteRtLmChunk.EngineFailed, Message: message)]);
 

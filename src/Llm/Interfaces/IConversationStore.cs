@@ -189,6 +189,14 @@ public interface IConversationStore
         string plugin, string conversationId, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Records what a request of the conversation was sent without, to make room: every later replay leaves it out in the same
+    /// way (<see cref="ConversationReplay.Cleared"/>), so a turn's request begins as the one before it did. It holds until the
+    /// next checkpoint, whose tail replays whole, and the turns' records are untouched.
+    /// </summary>
+    Task AppendClearedAsync(
+        string plugin, string conversationId, ClearedContext cleared, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Starts the conversation over: subsequent <see cref="GetModelContextAsync"/> replays nothing that came
     /// before this point. Non-destructive in exactly the way <see cref="AddCheckpointAsync(string, string, string, CancellationToken)"/> is — every turn
     /// stays in the history, and a transcript still shows the whole thing.

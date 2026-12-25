@@ -1,0 +1,1328 @@
+{
+  "way": "whole",
+  "seed": 3,
+  "folds": [
+    {
+      "conversation": "c01",
+      "served": []
+    },
+    {
+      "conversation": "c02",
+      "served": []
+    },
+    {
+      "conversation": "c03",
+      "served": []
+    },
+    {
+      "conversation": "c04",
+      "served": []
+    },
+    {
+      "conversation": "c05",
+      "served": []
+    },
+    {
+      "conversation": "c06",
+      "served": []
+    },
+    {
+      "conversation": "c07",
+      "served": []
+    },
+    {
+      "conversation": "c08",
+      "served": []
+    },
+    {
+      "conversation": "c09",
+      "served": []
+    },
+    {
+      "conversation": "c10",
+      "served": []
+    }
+  ],
+  "rows": [
+    {
+      "id": "c01-1",
+      "verdict": "right",
+      "answer": "Your neighbour Carme recommended him.",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 25796,
+          "readMs": 9167,
+          "written": 8,
+          "writeMs": 144,
+          "seconds": 9.49
+        }
+      ]
+    },
+    {
+      "id": "c01-2",
+      "verdict": "right",
+      "answer": "The ceiling is 236 cm high.",
+      "calls": [],
+      "served": [
+        {
+          "held": 25727,
+          "read": 62,
+          "readMs": 49,
+          "written": 11,
+          "writeMs": 81,
+          "seconds": 0.31
+        }
+      ]
+    },
+    {
+      "id": "c01-3",
+      "verdict": "right",
+      "answer": "White grout tends to turn yellow and grey from hard water, especially in the lower rows. Pearl grey is a better choice because it hides that limescale while still looking light next to the sand tiles.",
+      "calls": [],
+      "served": [
+        {
+          "held": 25727,
+          "read": 67,
+          "readMs": 54,
+          "written": 41,
+          "writeMs": 363,
+          "seconds": 0.599
+        }
+      ]
+    },
+    {
+      "id": "c01-4",
+      "verdict": "right",
+      "answer": "The wall behind the door is 178 cm wide.",
+      "calls": [],
+      "served": [
+        {
+          "held": 25727,
+          "read": 61,
+          "readMs": 48,
+          "written": 14,
+          "writeMs": 106,
+          "seconds": 0.334
+        }
+      ]
+    },
+    {
+      "id": "c01-5",
+      "verdict": "right",
+      "answer": "You didn\u0027t choose Marta because she was vague about the waterproofing and wanted to put tiles directly onto the old plaster, whereas Ferran specifically included the membrane. You also saved 200 euros on the labor because he removed the drain movement from the quote.",
+      "calls": [],
+      "served": [
+        {
+          "held": 25727,
+          "read": 68,
+          "readMs": 53,
+          "written": 54,
+          "writeMs": 583,
+          "seconds": 0.819
+        }
+      ]
+    },
+    {
+      "id": "c01-6",
+      "verdict": "right",
+      "answer": "You need to ask Rosa Bardera if the water can be shut off for one hour on a Saturday. You should write to her on Tuesday and offer her two options: November 28th or December 5th.",
+      "calls": [],
+      "served": [
+        {
+          "held": 25727,
+          "read": 71,
+          "readMs": 55,
+          "written": 46,
+          "writeMs": 489,
+          "seconds": 0.72
+        }
+      ]
+    },
+    {
+      "id": "c01-7",
+      "verdict": "right",
+      "answer": "Tell him it moves 95 cubic metres per hour.",
+      "calls": [],
+      "served": [
+        {
+          "held": 25727,
+          "read": 61,
+          "readMs": 47,
+          "written": 13,
+          "writeMs": 130,
+          "seconds": 0.356
+        }
+      ]
+    },
+    {
+      "id": "c01-8",
+      "verdict": "right",
+      "answer": "Tell him it\u0027s for accessibility: it allows your mother to enter easily with her walker, and it ensures that if she were to fall behind the door, there would still be room to reach her. It also prevents the door from swinging into the shower area.",
+      "calls": [],
+      "served": [
+        {
+          "held": 25729,
+          "read": 61,
+          "readMs": 49,
+          "written": 54,
+          "writeMs": 611,
+          "seconds": 0.838
+        }
+      ]
+    },
+    {
+      "id": "c02-1",
+      "verdict": "right",
+      "answer": "The host of your flat in Estrela is Teresa Valadas.",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 26712,
+          "readMs": 9399,
+          "written": 14,
+          "writeMs": 104,
+          "seconds": 9.705
+        }
+      ]
+    },
+    {
+      "id": "c02-2",
+      "verdict": "right",
+      "answer": "The flight booking reference is QX7TLM.",
+      "calls": [],
+      "served": [
+        {
+          "held": 26652,
+          "read": 58,
+          "readMs": 48,
+          "written": 12,
+          "writeMs": 129,
+          "seconds": 0.375
+        }
+      ]
+    },
+    {
+      "id": "c02-3",
+      "verdict": "right",
+      "answer": "The table is for seven people at 20:30.",
+      "calls": [],
+      "served": [
+        {
+          "held": 26648,
+          "read": 69,
+          "readMs": 55,
+          "written": 15,
+          "writeMs": 132,
+          "seconds": 0.385
+        }
+      ]
+    },
+    {
+      "id": "c02-4",
+      "verdict": "right",
+      "answer": "Tell him it\u0027s because of Hugo\u0027s knee; Gra\u00E7a is much steeper for daily trips, and Estrela is flatter and has the tram.",
+      "calls": [],
+      "served": [
+        {
+          "held": 26648,
+          "read": 69,
+          "readMs": 56,
+          "written": 32,
+          "writeMs": 375,
+          "seconds": 0.634
+        }
+      ]
+    },
+    {
+      "id": "c02-5",
+      "verdict": "right",
+      "answer": "You need to buy the tickets for the Pena Palace online with an hour on them, once you get paid at the end of the month. Otherwise, you have your flights, the apartment in Estrela, the dinner at Casa Moinho, and the Fado in the Tasca do Rel\u00F3gio all sorted.",
+      "calls": [],
+      "served": [
+        {
+          "held": 26648,
+          "read": 65,
+          "readMs": 54,
+          "written": 64,
+          "writeMs": 743,
+          "seconds": 0.997
+        }
+      ]
+    },
+    {
+      "id": "c02-6",
+      "verdict": "right",
+      "answer": "Bea.",
+      "calls": [],
+      "served": [
+        {
+          "held": 26648,
+          "read": 64,
+          "readMs": 48,
+          "written": 3,
+          "writeMs": 52,
+          "seconds": 0.3
+        }
+      ]
+    },
+    {
+      "id": "c02-7",
+      "verdict": "right",
+      "answer": "Teresa said she can keep them until 16:00 for free, and after that she has other guests.",
+      "calls": [],
+      "served": [
+        {
+          "held": 26648,
+          "read": 65,
+          "readMs": 55,
+          "written": 26,
+          "writeMs": 275,
+          "seconds": 0.529
+        }
+      ]
+    },
+    {
+      "id": "c02-8",
+      "verdict": "right",
+      "answer": "The fado place is Tasca do Rel\u00F3gio, and you booked it under Dani\u0027s name.",
+      "calls": [],
+      "served": [
+        {
+          "held": 26648,
+          "read": 69,
+          "readMs": 55,
+          "written": 22,
+          "writeMs": 180,
+          "seconds": 0.433
+        }
+      ]
+    },
+    {
+      "id": "c03-1",
+      "verdict": "right",
+      "answer": "The order number is 88-20417.",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 24915,
+          "readMs": 8707,
+          "written": 15,
+          "writeMs": 108,
+          "seconds": 9.017
+        }
+      ]
+    },
+    {
+      "id": "c03-2",
+      "verdict": "right",
+      "answer": "It is scheduled for 4:05 every night.",
+      "calls": [],
+      "served": [
+        {
+          "held": 24854,
+          "read": 61,
+          "readMs": 47,
+          "written": 13,
+          "writeMs": 129,
+          "seconds": 0.368
+        }
+      ]
+    },
+    {
+      "id": "c03-3",
+      "verdict": "right",
+      "answer": "The failing disk (sda) was in the upper bay.",
+      "calls": [],
+      "served": [
+        {
+          "held": 24854,
+          "read": 67,
+          "readMs": 54,
+          "written": 13,
+          "writeMs": 129,
+          "seconds": 0.381
+        }
+      ]
+    },
+    {
+      "id": "c03-4",
+      "verdict": "right",
+      "answer": "Because of your 4 GB of RAM. ZFS is a memory-hungry beast that needs a lot of \u0022cache\u0022 to perform well, and on a low-memory machine like yours, it would have made the server feel sluggish. Plus, it would have required a massive migration of your 3 TB of data, which you don\u0027t have the space to do.",
+      "calls": [],
+      "served": [
+        {
+          "held": 24854,
+          "read": 69,
+          "readMs": 55,
+          "written": 77,
+          "writeMs": 902,
+          "seconds": 1.154
+        }
+      ]
+    },
+    {
+      "id": "c03-5",
+      "verdict": "right",
+      "answer": "You have three remaining tasks:\n1. Test the restore of the letters from the laptop to a different location.\n2. Open at least three of those restored letters to ensure they are readable.\n3. Ensure the restic password is kept in the blue notebook and not just in your head.",
+      "calls": [],
+      "served": [
+        {
+          "held": 24854,
+          "read": 64,
+          "readMs": 47,
+          "written": 62,
+          "writeMs": 638,
+          "seconds": 0.884
+        }
+      ]
+    },
+    {
+      "id": "c03-6",
+      "verdict": "right",
+      "answer": "You wrote it in the blue notebook.",
+      "calls": [],
+      "served": [
+        {
+          "held": 24854,
+          "read": 63,
+          "readMs": 49,
+          "written": 9,
+          "writeMs": 56,
+          "seconds": 0.305
+        }
+      ]
+    },
+    {
+      "id": "c03-7",
+      "verdict": "right",
+      "answer": "192.168.1.40",
+      "calls": [],
+      "served": [
+        {
+          "held": 24854,
+          "read": 64,
+          "readMs": 47,
+          "written": 13,
+          "writeMs": 81,
+          "seconds": 0.321
+        }
+      ]
+    },
+    {
+      "id": "c03-8",
+      "verdict": "right",
+      "answer": "You gave Biel 400 GB for his films.",
+      "calls": [],
+      "served": [
+        {
+          "held": 24854,
+          "read": 63,
+          "readMs": 49,
+          "written": 13,
+          "writeMs": 84,
+          "seconds": 0.338
+        }
+      ]
+    },
+    {
+      "id": "c04-1",
+      "verdict": "right",
+      "answer": "The receipt number is NB00471926.",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 25092,
+          "readMs": 8825,
+          "written": 15,
+          "writeMs": 132,
+          "seconds": 9.151
+        }
+      ]
+    },
+    {
+      "id": "c04-2",
+      "verdict": "right",
+      "answer": "You handed over the keys on 3 September.",
+      "calls": [],
+      "served": [
+        {
+          "held": 25029,
+          "read": 66,
+          "readMs": 54,
+          "written": 11,
+          "writeMs": 81,
+          "seconds": 0.328
+        }
+      ]
+    },
+    {
+      "id": "c04-3",
+      "verdict": "right",
+      "answer": "He owes you 1,488 euros.",
+      "calls": [],
+      "served": [
+        {
+          "held": 25029,
+          "read": 64,
+          "readMs": 48,
+          "written": 12,
+          "writeMs": 81,
+          "seconds": 0.321
+        }
+      ]
+    },
+    {
+      "id": "c04-4",
+      "verdict": "right",
+      "answer": "\u00D3scar Medel signed the paper.",
+      "calls": [],
+      "served": [
+        {
+          "held": 25029,
+          "read": 63,
+          "readMs": 48,
+          "written": 9,
+          "writeMs": 55,
+          "seconds": 0.297
+        }
+      ]
+    },
+    {
+      "id": "c04-5",
+      "verdict": "right",
+      "answer": "You chose not to because it was a matter of principle. You have the photos and videos proving the flat was spotless, so you know he\u0027s trying to charge you for ordinary wear (painting) and cleaning that you didn\u0027t cause.",
+      "calls": [],
+      "served": [
+        {
+          "held": 25029,
+          "read": 75,
+          "readMs": 54,
+          "written": 50,
+          "writeMs": 607,
+          "seconds": 0.862
+        }
+      ]
+    },
+    {
+      "id": "c04-6",
+      "verdict": "right",
+      "answer": "You need the last three rent receipts (June, July, and August) from your bank.\n\nYou already have:\n- The contract\n- The keys paper (signed by \u00D3scar Medel)\n- The burofax receipt\n- The photos and video\n- The plumber\u0027s report",
+      "calls": [],
+      "served": [
+        {
+          "held": 25029,
+          "read": 66,
+          "readMs": 55,
+          "written": 61,
+          "writeMs": 528,
+          "seconds": 0.779
+        }
+      ]
+    },
+    {
+      "id": "c04-7",
+      "verdict": "right",
+      "answer": "Lloren\u00E7 F\u00E0bregas.",
+      "calls": [],
+      "served": [
+        {
+          "held": 25029,
+          "read": 60,
+          "readMs": 47,
+          "written": 9,
+          "writeMs": 78,
+          "seconds": 0.325
+        }
+      ]
+    },
+    {
+      "id": "c04-8",
+      "verdict": "right",
+      "answer": "The piano tuner will cost you 70 euros in November.",
+      "calls": [],
+      "served": [
+        {
+          "held": 25029,
+          "read": 65,
+          "readMs": 54,
+          "written": 14,
+          "writeMs": 130,
+          "seconds": 0.377
+        }
+      ]
+    },
+    {
+      "id": "c05-1",
+      "verdict": "right",
+      "answer": "You still need to ask Gemma Roig for the 80 euro float from the account. \n\nAside from that, you have all the details: the 2-euro and 1-euro prices, the shift schedule, the \u0022Hot apple, warm heart\u0022 sign, and the allergen list.",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 21694,
+          "readMs": 7410,
+          "written": 63,
+          "writeMs": 576,
+          "seconds": 8.182
+        }
+      ]
+    },
+    {
+      "id": "c05-2",
+      "verdict": "right",
+      "answer": "The rules state that each stall has one socket of 2,300 watts.",
+      "calls": [],
+      "served": [
+        {
+          "held": 21625,
+          "read": 63,
+          "readMs": 46,
+          "written": 19,
+          "writeMs": 127,
+          "seconds": 0.373
+        }
+      ]
+    },
+    {
+      "id": "c05-3",
+      "verdict": "right",
+      "answer": "Tell them the school\u0027s policy is no alcohol at the stall, but that\u0027s why you have the \u0022Hot apple, warm heart\u0022 spiced juice\u2014it\u0027s just as cozy.",
+      "calls": [],
+      "served": [
+        {
+          "held": 21625,
+          "read": 69,
+          "readMs": 52,
+          "written": 40,
+          "writeMs": 461,
+          "seconds": 0.709
+        }
+      ]
+    },
+    {
+      "id": "c05-4",
+      "verdict": "right",
+      "answer": "It is easier for you to give change. If they push, you can say the proceeds are all for the library corner and we want to keep it simple for everyone.",
+      "calls": [],
+      "served": [
+        {
+          "held": 21625,
+          "read": 67,
+          "readMs": 52,
+          "written": 35,
+          "writeMs": 461,
+          "seconds": 0.705
+        }
+      ]
+    },
+    {
+      "id": "c05-5",
+      "verdict": "right",
+      "answer": "You have 250 biscuits in total: 150 from Can Sol\u00E0 and 100 from Aleix\u0027s grandmother.",
+      "calls": [],
+      "served": [
+        {
+          "held": 21625,
+          "read": 66,
+          "readMs": 53,
+          "written": 31,
+          "writeMs": 223,
+          "seconds": 0.474
+        }
+      ]
+    },
+    {
+      "id": "c05-6",
+      "verdict": "right",
+      "answer": "Jana in 2A is very allergic.",
+      "calls": [],
+      "served": [
+        {
+          "held": 21625,
+          "read": 66,
+          "readMs": 53,
+          "written": 11,
+          "writeMs": 148,
+          "seconds": 0.398
+        }
+      ]
+    },
+    {
+      "id": "c05-7",
+      "verdict": "right",
+      "answer": "Lemon slices. We\u0027re using them because Mr. Duran gets a rash from oranges, and the recipe says to add them at the end so they don\u0027t turn bitter.",
+      "calls": [],
+      "served": [
+        {
+          "held": 21626,
+          "read": 65,
+          "readMs": 52,
+          "written": 37,
+          "writeMs": 392,
+          "seconds": 0.647
+        }
+      ]
+    },
+    {
+      "id": "c05-8",
+      "verdict": "right",
+      "answer": "The goal is 450 euros for the library corner, specifically for new beanbags and a shelf.",
+      "calls": [],
+      "served": [
+        {
+          "held": 21625,
+          "read": 64,
+          "readMs": 45,
+          "written": 23,
+          "writeMs": 202,
+          "seconds": 0.444
+        }
+      ]
+    },
+    {
+      "id": "c06-1",
+      "verdict": "right",
+      "answer": "Hard links. They appear in both \u0060/srv/photos/old\u0060 and \u0060/srv/photos/tree\u0060 without taking extra space.",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 26963,
+          "readMs": 9546,
+          "written": 28,
+          "writeMs": 282,
+          "seconds": 10.085
+        }
+      ]
+    },
+    {
+      "id": "c06-2",
+      "verdict": "right",
+      "answer": "March through December 2013.",
+      "calls": [],
+      "served": [
+        {
+          "held": 26896,
+          "read": 63,
+          "readMs": 49,
+          "written": 10,
+          "writeMs": 81,
+          "seconds": 0.372
+        }
+      ]
+    },
+    {
+      "id": "c06-3",
+      "verdict": "right",
+      "answer": "The script is \u0060endreca.py\u0060. Use the \u0060--apply\u0060 flag to execute the hard links; otherwise, it defaults to a dry run.",
+      "calls": [],
+      "served": [
+        {
+          "held": 26896,
+          "read": 69,
+          "readMs": 56,
+          "written": 31,
+          "writeMs": 260,
+          "seconds": 0.557
+        }
+      ]
+    },
+    {
+      "id": "c06-4",
+      "verdict": "right",
+      "answer": "Because perceptual hashes (like pHash or dHash) are \u0022fuzzy\u0022\u2014they say a picture is *similar* because of colors or composition. For a 41,000-photo library, that would mean your \u0022doubles\u0022 might include shots of the same dog from different angles or different days, which you said you wanted to keep.\n\nThe SHA-256 hash we chose is \u0022exact\u0022\u2014it only identifies files that are bit-for-bit identical. That way, a burst of 10 photos of your dog stays as 10 distinct files, but if you have the same photo saved twice in two different folders, it correctly identifies them as a duplicate.",
+      "calls": [],
+      "served": [
+        {
+          "held": 26896,
+          "read": 65,
+          "readMs": 55,
+          "written": 143,
+          "writeMs": 1654,
+          "seconds": 1.953
+        }
+      ]
+    },
+    {
+      "id": "c06-5",
+      "verdict": "right",
+      "answer": "The iPhone Live Photos (HEIC \u002B MOV pairs). J\u00FAlia needs to decide if they should stay together under the same new name or if the MOV should be treated as a separate video file.",
+      "calls": [],
+      "served": [
+        {
+          "held": 26896,
+          "read": 70,
+          "readMs": 55,
+          "written": 40,
+          "writeMs": 408,
+          "seconds": 0.712
+        }
+      ]
+    },
+    {
+      "id": "c06-6",
+      "verdict": "right",
+      "answer": "Over 2 GB.",
+      "calls": [],
+      "served": [
+        {
+          "held": 26896,
+          "read": 61,
+          "readMs": 48,
+          "written": 6,
+          "writeMs": 55,
+          "seconds": 0.342
+        }
+      ]
+    },
+    {
+      "id": "c06-7",
+      "verdict": "right",
+      "answer": "It should work on 3.9. Since we are avoiding \u0060match\u0060, \u0060|\u0060 types, and other 3.10\u002B features, it will be compatible with everything from 3.9 onwards.",
+      "calls": [],
+      "served": [
+        {
+          "held": 26896,
+          "read": 63,
+          "readMs": 47,
+          "written": 45,
+          "writeMs": 500,
+          "seconds": 0.788
+        }
+      ]
+    },
+    {
+      "id": "c06-8",
+      "verdict": "right",
+      "answer": "It writes to \u0060~/.local/state/endreca/\u0060 using a filename that includes the current date.",
+      "calls": [],
+      "served": [
+        {
+          "held": 26896,
+          "read": 60,
+          "readMs": 47,
+          "written": 24,
+          "writeMs": 179,
+          "seconds": 0.473
+        }
+      ]
+    },
+    {
+      "id": "c07-1",
+      "verdict": "right",
+      "answer": "Her Mapaw policy number is 7714-03.",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 25841,
+          "readMs": 9077,
+          "written": 16,
+          "writeMs": 131,
+          "seconds": 9.396
+        }
+      ]
+    },
+    {
+      "id": "c07-2",
+      "verdict": "look",
+      "answer": "She\u0027s currently on a quarter of a 0.4 mg tablet (0.1 mg) twice a day. You\u0027ll go back up to a half tablet (0.2 mg) on the 9th of December.",
+      "calls": [],
+      "served": [
+        {
+          "held": 25776,
+          "read": 66,
+          "readMs": 54,
+          "written": 50,
+          "writeMs": 452,
+          "seconds": 0.697
+        }
+      ]
+    },
+    {
+      "id": "c07-3",
+      "verdict": "right",
+      "answer": "Dr. Prats.",
+      "calls": [],
+      "served": [
+        {
+          "held": 25776,
+          "read": 73,
+          "readMs": 55,
+          "written": 6,
+          "writeMs": 57,
+          "seconds": 0.303
+        }
+      ]
+    },
+    {
+      "id": "c07-4",
+      "verdict": "right",
+      "answer": "Tell them she refused to eat them and you switched to a dry kidney food she enjoys instead. They can tell you if the dry one is suitable for her specific kidney values.",
+      "calls": [],
+      "served": [
+        {
+          "held": 25776,
+          "read": 61,
+          "readMs": 47,
+          "written": 36,
+          "writeMs": 549,
+          "seconds": 0.796
+        }
+      ]
+    },
+    {
+      "id": "c07-5",
+      "verdict": "right",
+      "answer": "You still need to call the clinic to book the blood and urine tests for the week of 7 December.",
+      "calls": [],
+      "served": [
+        {
+          "held": 25776,
+          "read": 64,
+          "readMs": 47,
+          "written": 23,
+          "writeMs": 182,
+          "seconds": 0.428
+        }
+      ]
+    },
+    {
+      "id": "c07-6",
+      "verdict": "right",
+      "answer": "She was 18 kilos at the start, and you mentioned she is 16.8 now.",
+      "calls": [],
+      "served": [
+        {
+          "held": 25776,
+          "read": 72,
+          "readMs": 57,
+          "written": 23,
+          "writeMs": 289,
+          "seconds": 0.544
+        }
+      ]
+    },
+    {
+      "id": "c07-7",
+      "verdict": "right",
+      "answer": "The reference they gave you is S-55120.",
+      "calls": [],
+      "served": [
+        {
+          "held": 25776,
+          "read": 63,
+          "readMs": 49,
+          "written": 15,
+          "writeMs": 107,
+          "seconds": 0.347
+        }
+      ]
+    },
+    {
+      "id": "c07-8",
+      "verdict": "right",
+      "answer": "No, she shouldn\u0027t use the blue one because it rubs her. Tell her to use the red harness instead.",
+      "calls": [],
+      "served": [
+        {
+          "held": 25776,
+          "read": 70,
+          "readMs": 55,
+          "written": 25,
+          "writeMs": 237,
+          "seconds": 0.484
+        }
+      ]
+    },
+    {
+      "id": "c08-1",
+      "verdict": "right",
+      "answer": "Dr. Adri\u00E0 Comas.",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 27383,
+          "readMs": 9777,
+          "written": 8,
+          "writeMs": 57,
+          "seconds": 10.063
+        }
+      ]
+    },
+    {
+      "id": "c08-2",
+      "verdict": "right",
+      "answer": "Colorants Ter offered you 30,200 euros a year starting on November 2nd.",
+      "calls": [],
+      "served": [
+        {
+          "held": 27323,
+          "read": 65,
+          "readMs": 55,
+          "written": 23,
+          "writeMs": 213,
+          "seconds": 0.497
+        }
+      ]
+    },
+    {
+      "id": "c08-3",
+      "verdict": "wrong",
+      "answer": "You need to answer by September 30th.",
+      "calls": [],
+      "served": [
+        {
+          "held": 27323,
+          "read": 63,
+          "readMs": 49,
+          "written": 12,
+          "writeMs": 112,
+          "seconds": 0.397
+        }
+      ]
+    },
+    {
+      "id": "c08-4",
+      "verdict": "right",
+      "answer": "You dropped them because the shifts were weekly, meaning every second Wednesday you would miss your choir. Since your choir is a non-negotiable priority, that was the dealbreaker.",
+      "calls": [],
+      "served": [
+        {
+          "held": 27323,
+          "read": 67,
+          "readMs": 56,
+          "written": 37,
+          "writeMs": 483,
+          "seconds": 0.772
+        }
+      ]
+    },
+    {
+      "id": "c08-5",
+      "verdict": "right",
+      "answer": "You were going to ask her whether your notice period is 15 days (as in your contract) or one month (as in the collective agreement).",
+      "calls": [],
+      "served": [
+        {
+          "held": 27323,
+          "read": 60,
+          "readMs": 48,
+          "written": 32,
+          "writeMs": 310,
+          "seconds": 0.588
+        }
+      ]
+    },
+    {
+      "id": "c08-6",
+      "verdict": "right",
+      "answer": "The university\u0027s base pay is 27,800, and with the 1,900 supplement for your hazardous materials license, the total is 29,700 a year.",
+      "calls": [],
+      "served": [
+        {
+          "held": 27324,
+          "read": 63,
+          "readMs": 48,
+          "written": 45,
+          "writeMs": 337,
+          "seconds": 0.611
+        }
+      ]
+    },
+    {
+      "id": "c08-7",
+      "verdict": "wrong",
+      "answer": "The offer doesn\u0027t state a trial period. You should ask Montse to confirm this in the written offer, as it must be specified in the contract to be valid.",
+      "calls": [],
+      "served": [
+        {
+          "held": 27323,
+          "read": 62,
+          "readMs": 48,
+          "written": 36,
+          "writeMs": 406,
+          "seconds": 0.685
+        }
+      ]
+    },
+    {
+      "id": "c08-8",
+      "verdict": "right",
+      "answer": "Ask for Sergi.",
+      "calls": [],
+      "served": [
+        {
+          "held": 27323,
+          "read": 63,
+          "readMs": 48,
+          "written": 5,
+          "writeMs": 54,
+          "seconds": 0.331
+        }
+      ]
+    },
+    {
+      "id": "c09-1",
+      "verdict": "right",
+      "answer": "You sent a deposit of 300, leaving 7,550 for the day of the handover.",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 25774,
+          "readMs": 9065,
+          "written": 25,
+          "writeMs": 251,
+          "seconds": 9.546
+        }
+      ]
+    },
+    {
+      "id": "c09-2",
+      "verdict": "right",
+      "answer": "Mr. Cebri\u00E0.",
+      "calls": [],
+      "served": [
+        {
+          "held": 25703,
+          "read": 65,
+          "readMs": 54,
+          "written": 7,
+          "writeMs": 53,
+          "seconds": 0.337
+        }
+      ]
+    },
+    {
+      "id": "c09-3",
+      "verdict": "right",
+      "answer": "The most you were willing to pay was 7,900 euros.",
+      "calls": [],
+      "served": [
+        {
+          "held": 25704,
+          "read": 63,
+          "readMs": 47,
+          "written": 17,
+          "writeMs": 151,
+          "seconds": 0.432
+        }
+      ]
+    },
+    {
+      "id": "c09-4",
+      "verdict": "right",
+      "answer": "Tell them the bank still had a claim on it and the seller didn\u0027t know\u2014it was a mess. The Octavia is cleaner, has more room for the dog, and a better price.",
+      "calls": [],
+      "served": [
+        {
+          "held": 25703,
+          "read": 63,
+          "readMs": 47,
+          "written": 42,
+          "writeMs": 446,
+          "seconds": 0.725
+        }
+      ]
+    },
+    {
+      "id": "c09-5",
+      "verdict": "right",
+      "answer": "Yes, the transfer tax. You need to fill out form 620 to pay the 5% tax before you can do the change of name at the traffic office.",
+      "calls": [],
+      "served": [
+        {
+          "held": 25703,
+          "read": 69,
+          "readMs": 56,
+          "written": 37,
+          "writeMs": 308,
+          "seconds": 0.593
+        }
+      ]
+    },
+    {
+      "id": "c09-6",
+      "verdict": "right",
+      "answer": "You chose Lineal at 412 a year because it includes glass coverage. The cheaper option from Segura was 388, but it had a 300 euro excess.",
+      "calls": [],
+      "served": [
+        {
+          "held": 25703,
+          "read": 65,
+          "readMs": 54,
+          "written": 41,
+          "writeMs": 430,
+          "seconds": 0.728
+        }
+      ]
+    },
+    {
+      "id": "c09-7",
+      "verdict": "right",
+      "answer": "Tell him it\u0027s for the insurance: she has a better driving record and the policy is cheaper in her name.",
+      "calls": [],
+      "served": [
+        {
+          "held": 25703,
+          "read": 65,
+          "readMs": 54,
+          "written": 25,
+          "writeMs": 205,
+          "seconds": 0.48
+        }
+      ]
+    },
+    {
+      "id": "c09-8",
+      "verdict": "right",
+      "answer": "Until she reaches 105 cm. At that point, she should move to her new seat with the back.",
+      "calls": [],
+      "served": [
+        {
+          "held": 25703,
+          "read": 63,
+          "readMs": 48,
+          "written": 25,
+          "writeMs": 277,
+          "seconds": 0.549
+        }
+      ]
+    },
+    {
+      "id": "c10-1",
+      "verdict": "right",
+      "answer": "His name is Mr. Bosom.",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 26873,
+          "readMs": 9522,
+          "written": 9,
+          "writeMs": 62,
+          "seconds": 9.812
+        }
+      ]
+    },
+    {
+      "id": "c10-2",
+      "verdict": "right",
+      "answer": "Berta owes you 15.50 euros.",
+      "calls": [],
+      "served": [
+        {
+          "held": 26812,
+          "read": 63,
+          "readMs": 49,
+          "written": 13,
+          "writeMs": 109,
+          "seconds": 0.378
+        }
+      ]
+    },
+    {
+      "id": "c10-3",
+      "verdict": "wrong",
+      "answer": "Fina doesn\u0027t eat eggs.",
+      "calls": [],
+      "served": [
+        {
+          "held": 26812,
+          "read": 63,
+          "readMs": 48,
+          "written": 9,
+          "writeMs": 60,
+          "seconds": 0.335
+        }
+      ]
+    },
+    {
+      "id": "c10-4",
+      "verdict": "right",
+      "answer": "The manual said 40 newton metres.",
+      "calls": [],
+      "served": [
+        {
+          "held": 26812,
+          "read": 67,
+          "readMs": 55,
+          "written": 11,
+          "writeMs": 82,
+          "seconds": 0.36
+        }
+      ]
+    },
+    {
+      "id": "c10-5",
+      "verdict": "right",
+      "answer": "You still need to buy black trousers that fit.",
+      "calls": [],
+      "served": [
+        {
+          "held": 26812,
+          "read": 63,
+          "readMs": 48,
+          "written": 11,
+          "writeMs": 111,
+          "seconds": 0.38
+        }
+      ]
+    },
+    {
+      "id": "c10-6",
+      "verdict": "right",
+      "answer": "You have to lock Mixa in the bedroom and hoover the sofa an hour before he arrives, as the hair on it troubles him.",
+      "calls": [],
+      "served": [
+        {
+          "held": 26812,
+          "read": 69,
+          "readMs": 56,
+          "written": 29,
+          "writeMs": 375,
+          "seconds": 0.654
+        }
+      ]
+    },
+    {
+      "id": "c10-7",
+      "verdict": "right",
+      "answer": "You were going to read *Embers* by S\u00E1ndor M\u00E1rai, which your friend Olga has.",
+      "calls": [],
+      "served": [
+        {
+          "held": 26812,
+          "read": 66,
+          "readMs": 55,
+          "written": 22,
+          "writeMs": 205,
+          "seconds": 0.489
+        }
+      ]
+    },
+    {
+      "id": "c10-8",
+      "verdict": "right",
+      "answer": "The ferns need water every two days.",
+      "calls": [],
+      "served": [
+        {
+          "held": 26812,
+          "read": 60,
+          "readMs": 48,
+          "written": 9,
+          "writeMs": 55,
+          "seconds": 0.322
+        }
+      ]
+    }
+  ]
+}

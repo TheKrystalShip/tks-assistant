@@ -76,7 +76,7 @@ internal sealed class ConversationWarmer(
                     new ContextFitRequest
                     {
                         Plugin = registered.Plugin, ConversationId = key, Family = registered.Family, Messages = messages, Tools = view.Tools,
-                        TurnStart = messages.Count, AllowSummary = false, Think = options.Think == true,
+                        TurnStart = messages.Count, AllowSummary = false, Keep = false, Think = options.Think == true,
                     },
                     lifetime.ApplicationStopping);
                 if (!fitted.Answerable)

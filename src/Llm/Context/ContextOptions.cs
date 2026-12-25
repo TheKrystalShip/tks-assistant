@@ -35,6 +35,15 @@ public sealed class ContextOptions
     public double LeastReplyFraction { get; set; } = 0.05;
 
     /// <summary>
+    /// How far a request over its budget is cleared, as a share of the budget. Down to a mark well under it, one clearing makes
+    /// room for many steps, and what it took out stays out of every request after it
+    /// (<see cref="Interfaces.IConversationStore.AppendClearedAsync"/>), so those begin as the one before them did and the model
+    /// server reads only what is new. At 1 a request is cleared only as far as it must be and nothing is kept: every turn starts
+    /// from the whole history and clears it again.
+    /// </summary>
+    public double ClearToFraction { get; set; } = 0.6;
+
+    /// <summary>
     /// The most one model step may write, as a share of the window, reasoning included. A step that
     /// never stops ends at this many tokens rather than at a full context.
     /// </summary>

@@ -1,0 +1,122 @@
+<fetched_page url="https://www.espelmes.example/cera" title="Candles of wax">
+Wax melts at 62 to 64 degrees. Warm it over water.
+
+Candle | Wide mm | High mm | Wick | Wax g | Burns h | Mould
+Cala 25 | 26 | 184 | 3 x 8 | 500 | 61 | metal
+Lluna 9 | 30 | 242 | 3 x 10 | 706 | 36 | silicone
+Alba 3 | 48 | 135 | 3 x 16 | 197 | 17 | silicone
+Illa 12 | 34 | 87 | 3 x 11 | 707 | 34 | none, dipped
+Faro 2 | 79 | 132 | 3 x 26 | 365 | 24 | metal
+Xaloc 30 | 54 | 99 | 3 x 18 | 633 | 28 | none, dipped
+Xaloc 37 | 25 | 194 | 3 x 8 | 133 | 101 | none, dipped
+Neu 7 | 71 | 40 | 3 x 23 | 676 | 23 | metal
+Alba 39 | 59 | 241 | 3 x 19 | 658 | 77 | silicone
+Brisa 23 | 14 | 140 | 3 x 6 | 440 | 14 | none, dipped
+Roca 26 | 42 | 50 | 3 x 14 | 316 | 57 | silicone
+Marina 56 | 72 | 185 | 3 x 24 | 198 | 97 | silicone
+Vela 12 | 87 | 117 | 3 x 29 | 810 | 101 | none, dipped
+Alba 22 | 66 | 154 | 3 x 22 | 888 | 7 | silicone
+Sorra 7 | 22 | 165 | 3 x 7 | 467 | 65 | silicone
+Brisa 19 | 60 | 148 | 3 x 20 | 624 | 32 | metal
+Estel 63 | 30 | 66 | 3 x 10 | 885 | 82 | none, dipped
+Alba 59 | 38 | 194 | 3 x 12 | 573 | 48 | silicone
+Estel 81 | 27 | 145 | 3 x 9 | 183 | 67 | metal
+Cala 34 | 44 | 258 | 3 x 14 | 546 | 21 | silicone
+Gavina 75 | 66 | 121 | 3 x 22 | 639 | 107 | silicone
+Illa 87 | 83 | 192 | 3 x 27 | 579 | 29 | silicone
+Neu 37 | 17 | 119 | 3 x 6 | 519 | 55 | metal
+Pinya 22 | 88 | 132 | 3 x 29 | 395 | 99 | metal
+Vela 63 | 49 | 98 | 3 x 16 | 440 | 35 | none, dipped
+Vela 7 | 74 | 124 | 3 x 24 | 247 | 90 | none, dipped
+Lluna 57 | 70 | 205 | 3 x 23 | 565 | 98 | silicone
+Estel 40 | 42 | 98 | 3 x 14 | 127 | 27 | none, dipped
+Horta 6 | 45 | 247 | 3 x 15 | 282 | 54 | none, dipped
+Taronja 39 | 20 | 95 | 3 x 6 | 190 | 53 | metal
+Vela 46 | 19 | 195 | 3 x 6 | 790 | 96 | silicone
+Cala 11 | 53 | 255 | 3 x 17 | 466 | 40 | none, dipped
+Pinya 60 | 22 | 181 | 3 x 7 | 289 | 55 | none, dipped
+Sorra 40 | 59 | 119 | 3 x 19 | 513 | 32 | silicone
+Onada 66 | 29 | 156 | 3 x 9 | 797 | 36 | none, dipped
+Dama 20 | 65 | 49 | 3 x 21 | 113 | 3 | metal
+Vela 33 | 42 | 185 | 3 x 14 | 78 | 55 | none, dipped
+Onada 42 | 45 | 183 | 3 x 15 | 33 | 17 | none, dipped
+Gavina 51 | 53 | 117 | 3 x 17 | 620 | 44 | silicone
+Lluna 63 | 62 | 219 | 3 x 20 | 401 | 77 | none, dipped
+Roca 62 | 38 | 206 | 3 x 12 | 516 | 93 | metal
+Neu 26 | 80 | 81 | 3 x 26 | 675 | 32 | none, dipped
+Faro 32 | 88 | 165 | 3 x 29 | 642 | 67 | metal
+Horta 85 | 45 | 56 | 3 x 15 | 530 | 19 | none, dipped
+Lluna 15 | 43 | 233 | 3 x 14 | 44 | 26 | metal
+Cala 61 | 75 | 66 | 3 x 25 | 476 | 65 | silicone
+Taronja 19 | 32 | 192 | 3 x 10 | 266 | 2 | silicone
+Lluna 68 | 20 | 79 | 3 x 6 | 144 | 44 | metal
+Dama 45 | 18 | 108 | 3 x 6 | 128 | 37 | silicone
+Onada 5 | 64 | 166 | 3 x 21 | 157 | 8 | silicone
+Pinya 36 | 72 | 195 | 3 x 24 | 864 | 44 | metal
+Vela 4 | 88 | 43 | 3 x 29 | 251 | 63 | metal
+Alba 50 | 23 | 145 | 3 x 7 | 614 | 8 | metal
+Onada 84 | 46 | 73 | 3 x 15 | 218 | 92 | silicone
+Lluna 71 | 82 | 123 | 3 x 27 | 703 | 70 | silicone
+Jonc 38 | 48 | 219 | 3 x 16 | 155 | 94 | none, dipped
+Alba 36 | 72 | 46 | 3 x 24 | 68 | 22 | metal
+Faro 19 | 46 | 99 | 3 x 15 | 366 | 97 | metal
+Dama 12 | 38 | 47 | 3 x 12 | 416 | 47 | silicone
+Pinya 58 | 22 | 90 | 3 x 7 | 521 | 90 | none, dipped
+Sorra 35 | 57 | 222 | 3 x 19 | 466 | 22 | silicone
+Vela 63 | 55 | 194 | 3 x 18 | 348 | 87 | metal
+Neu 5 | 30 | 45 | 3 x 10 | 106 | 52 | silicone
+Neu 50 | 16 | 95 | 3 x 6 | 565 | 47 | silicone
+Marina 51 | 80 | 131 | 3 x 26 | 684 | 15 | silicone
+Faro 31 | 51 | 112 | 3 x 17 | 484 | 76 | none, dipped
+Pinya 57 | 48 | 191 | 3 x 16 | 653 | 7 | none, dipped
+Marina 66 | 62 | 40 | 3 x 20 | 435 | 56 | none, dipped
+Marina 26 | 15 | 92 | 3 x 6 | 450 | 6 | silicone
+Gavina 54 | 32 | 116 | 3 x 10 | 794 | 32 | none, dipped
+Roca 24 | 44 | 252 | 3 x 14 | 161 | 77 | silicone
+Faro 5 | 13 | 93 | 3 x 6 | 750 | 19 | none, dipped
+Roca 13 | 79 | 115 | 3 x 26 | 427 | 80 | metal
+Alba 57 | 73 | 112 | 3 x 24 | 523 | 23 | metal
+Faro 47 | 71 | 87 | 3 x 23 | 33 | 5 | silicone
+Alba 16 | 59 | 123 | 3 x 19 | 679 | 93 | metal
+Marina 24 | 18 | 253 | 3 x 6 | 660 | 13 | silicone
+Sorra 40 | 72 | 145 | 3 x 24 | 89 | 55 | metal
+Brisa 43 | 46 | 176 | 3 x 15 | 231 | 62 | silicone
+Marina 63 | 23 | 124 | 3 x 7 | 467 | 37 | none, dipped
+Estel 57 | 79 | 208 | 3 x 26 | 701 | 86 | metal
+Vela 33 | 20 | 85 | 3 x 6 | 580 | 8 | silicone
+Jonc 24 | 77 | 46 | 3 x 25 | 882 | 37 | metal
+Taronja 5 | 25 | 40 | 3 x 8 | 637 | 102 | metal
+Xaloc 67 | 74 | 257 | 3 x 24 | 833 | 38 | none, dipped
+Neu 48 | 67 | 109 | 3 x 22 | 355 | 14 | silicone
+Estel 12 | 15 | 178 | 3 x 6 | 895 | 109 | silicone
+Alba 68 | 24 | 62 | 3 x 8 | 534 | 81 | none, dipped
+Roca 17 | 63 | 50 | 3 x 21 | 306 | 98 | none, dipped
+Marina 81 | 26 | 198 | 3 x 8 | 777 | 24 | metal
+Neu 20 | 40 | 71 | 3 x 13 | 101 | 85 | metal
+Estel 50 | 52 | 221 | 3 x 17 | 492 | 96 | metal
+Illa 65 | 59 | 143 | 3 x 19 | 759 | 66 | silicone
+Vela 10 | 26 | 142 | 3 x 8 | 850 | 50 | metal
+Neu 13 | 71 | 149 | 3 x 23 | 813 | 57 | silicone
+Gavina 35 | 12 | 194 | 3 x 6 | 471 | 83 | none, dipped
+Sorra 65 | 19 | 258 | 3 x 6 | 310 | 80 | metal
+Taronja 8 | 20 | 46 | 3 x 6 | 658 | 60 | none, dipped
+Brisa 16 | 27 | 201 | 3 x 9 | 638 | 105 | silicone
+Illa 78 | 57 | 239 | 3 x 19 | 787 | 55 | silicone
+Alba 29 | 22 | 52 | 3 x 7 | 436 | 48 | none, dipped
+Gavina 41 | 12 | 248 | 3 x 6 | 264 | 105 | none, dipped
+Jonc 35 | 89 | 63 | 3 x 29 | 394 | 23 | silicone
+Illa 42 | 49 | 193 | 3 x 16 | 351 | 93 | silicone
+Jonc 29 | 29 | 245 | 3 x 9 | 711 | 52 | none, dipped
+Xaloc 56 | 70 | 200 | 3 x 23 | 475 | 27 | silicone
+Marina 36 | 36 | 132 | 3 x 12 | 366 | 89 | metal
+Sorra 68 | 51 | 179 | 3 x 17 | 641 | 72 | none, dipped
+Horta 38 | 33 | 176 | 3 x 11 | 123 | 13 | none, dipped
+Horta 25 | 13 | 95 | 3 x 6 | 148 | 87 | metal
+Pinya 24 | 84 | 106 | 3 x 28 | 690 | 14 | silicone
+Cala 9 | 22 | 122 | 3 x 7 | 83 | 43 | metal
+Vela 58 | 23 | 224 | 3 x 7 | 843 | 5 | silicone
+Marina 63 | 59 | 71 | 3 x 19 | 248 | 29 | metal
+Pinya 35 | 25 | 189 | 3 x 8 | 59 | 40 | silicone
+Sorra 48 | 79 | 238 | 3 x 26 | 788 | 88 | none, dipped
+Cala 68 | 77 | 211 | 3 x 25 | 719 | 52 | none, dipped
+</fetched_page>

@@ -270,11 +270,19 @@ each request whether the request fits and, when it does not, what to drop.
   more that a newer result repeats byte for byte stands as `[Duplicate tool output — same content as a
   more recent call]`. Then results older than the newest `ProtectLastMessages` (20) messages are
   replaced, oldest first, with Hermes's one-line account of the call, `[tool] k=v k=v (N chars
-  result; read it again with read, path "/conversation/results/tc_3")`, until the request fits; `read` of that path
+  result; read it again with read, path "/conversation/results/tc_3")`, until the request is down to a mark,
+  `ClearToFraction` of the budget (60 percent), so that one clearing makes room for many steps; `read` of that path
   reads the recorded result from the store. Then the replayed history's images give
   way, oldest first, each standing as a line that names it. The running turn's images stay, and so do a
   skill's body and a result a skill was loaded with; a question and the account of a picture are never cleared. A model that
   reads no images is sent none.
+- **What was cleared stays cleared.** The fitter writes what it took out as an entry of the conversation
+  (`IConversationStore.AppendClearedAsync`: each result by its call id, its length and the text that stands for it, whether it
+  was cleared or gave way to leave room for a reply, and the attachments no longer shown), and every replay leaves it out in the same words, a turn that is resumed and a branch
+  included, so a turn's request begins with the text of the one before it. It holds until the next checkpoint, whose tail
+  replays whole; the running turn's own results are written again after a checkpoint made in its middle. A rewind takes back
+  what was cleared in the turns it takes back. A result cut to fit stands as a part of its text, so rewriting the result, as
+  forgetting a memory does, takes that out too. A warm-up fits the conversation without writing anything down. With `ClearToFraction` at 1 nothing is kept and clearing stops at the budget.
 - **Stage 2, a checkpoint.** If clearing is not enough, the replayed history is folded into a
   summary by a request of its own: a short system prompt that forbids continuing the conversation, no
   tools, the previous summary alongside the turns to fold in (so a checkpoint updates the last one),
@@ -290,10 +298,11 @@ each request whether the request fits and, when it does not, what to drop.
   reading is cut. In a small window the prompt and the tools can
   take more than the budget by themselves, and this is what makes room there. What the running turn holds gives way only
   when the request was counted or refused, never for an estimate.
-  The tail behind a summary is then no longer than what is left beside the prompt, the tools and the turn. A cleared result is
-  marked (`LlmMessage.Cleared`), so a backend that keeps a conversation open opens it again without it, and a warm-up reads
-  the conversation as cleared.
-- **A skill that gave way is not loaded.** The host is told of the messages after each fit (`AgentTurn.RoomMade`), so `skill`
+  The tail behind a summary is then no longer than what is left beside the prompt, the tools and the turn. A result that stands
+  shorter carries the length it had (`LlmMessage.WholeLength`), so a backend that keeps a conversation open opens it again
+  when it holds a longer text.
+- **A skill that gave way is not loaded.** The host is told of the messages after each fit, and at the start of a turn that replays cleared ones
+  (`AgentTurn.RoomMade`), so `skill`
   answers with the whole text again and not with "already loaded above", whether the text gave way or a summary folded it. A
   change of a skill an earlier turn loaded is held back again until its steps are read; a reading runs without them, since the
   room is for what it reads. The loop guard takes the first load after a skill gave way for no repeat.
@@ -301,23 +310,30 @@ each request whether the request fits and, when it does not, what to drop.
   second answer lists the tools once more. The first text then gives way before anything else does, to one line, and the
   second answer stands for the skill, opening with that it is loaded (`SkillText.ToolsAlone`). A further load is answered
   with the same words, so the loop guard sees the repeat and closes the turn.
-- **A window that fills while the model writes** cuts the reply there (`FinishReasons.Window`). Room is made as for a refused
-  request and the reply goes on; when there is none to make, it stands as far as it goes, with `LlmAgentOptions.WindowFullNote`
+- **A window that fills while the model writes** cuts the reply there (`FinishReasons.Window`). LiteRT-LM ends such a reply as
+  it ends any other, so its client reads the cut out of the engine's counts, as it does a reply that reached the most a step
+  may write. Room is made as for a refused request and the reply goes on; when there is none to make, it stands as far as it
+  goes, with `LlmAgentOptions.WindowFullNote`
   under it. A message no room can be made for ends its turn in one sentence, and replays as its beginning
   (`ModelContextProjection`), so that the conversation goes on after it.
-- **The summary** is OpenCode's: its template (Objective, Requirements, Decisions, Work State with
-  Completed, Active and Blocked, Next Move, Relevant Records, Important Context) and rules, its update
-  prompt when a previous summary is given, with its rewrite of a checkpoint in an earlier format, and
-  its nudge, sent once, when a reply leaves the template out. Relevant Records stands where OpenCode
+- **The summary** has OpenCode's headings (Objective, Requirements, Decisions, Work State, Next Move, Relevant Records,
+  Important Context) under words that say by kind what to keep: names, numbers, decisions with their reasons and what was turned
+  down, corrections, actions, what is open. Its request has OpenCode's update prompt when a previous summary is given, with its
+  rewrite of a checkpoint in an earlier format, and its nudge, sent once, when a reply leaves the headings out. A request that fails is tried once more, its turns in
+  requests that each carry at most half as much. Relevant Records stands where OpenCode
   lists files. It replays behind a lead-in saying it is background, the latest user message is what to
   answer, and the tools are still available.
 - **Prepared ahead.** Unless `PrepareAhead` is off (as for a backend that holds one conversation, which a
   background request would replace), a turn that ends within `PrepareLeadFraction` (a fifth) of the window of its
-  budget has the conversation's next summary written in the background
+  budget has the conversation's next summary written in the background, once while the one held still fits
   (`IConversationCompactor.PrepareAsync`), and the compaction that comes due swaps it in with every turn
   after the folded ones kept verbatim, when they fit `PreparedTailFraction` (two fifths) of the window
   and the conversation still replays the checkpoint the summary was written from; otherwise the summary
   is written afresh. OpenCode's background summary.
+- **What a summary forgets** is measured by [`tools/summary-check`](tools/summary-check/README.md), which also tries another
+  wording for what it keeps.
+- **Still over.** A turn whose request stays over its budget with everything cleared and folded is logged once, with how
+  many of the messages are its own, which are never folded.
 - **Visible.** The loop emits `AgentEventKind.Compacting` (`clearing`, `summarizing`) before a
   stage that costs time, so a surface shows the wait instead of stalling; the harness carries it as
   the `context.compacting` frame.
@@ -755,3 +771,6 @@ sends a message and shows the answer, then stops what it started and checks that
 development tools and nothing of the host's; of the host it reaches the model server alone. Each case sets up a folder, asks in a
 person's words and is judged by what is left behind and what the reply says. The cases stand in five levels, from a single command to a
 longer piece of work, and `--check` proves them with no model: each fails untouched and passes with a solution.
+
+`tools/summary-check/run.sh` measures what the summary of a long conversation forgets: ten invented conversations are folded, and the live
+model is asked for what stood only in the folded part. Its [README](tools/summary-check/README.md) says how it is run and judged.

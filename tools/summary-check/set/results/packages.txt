@@ -1,0 +1,55 @@
+<fetched_page url="https://pypi.example/search?q=exif" title="Search: exif">
+Packages that match exif
+
+exifread 0.26.3 - reads the length and codec of a video. Python 3.9 or newer. Released 2019-04-05.
+Pillow 9.13.1 - opens HEIC files. Python 3.8 or newer. Released 2019-12-18.
+piexif 9.22.7 - changes the time of many files at once. Python 3.10 or newer. Released 2025-10-08.
+pyexiv2 6.10.2 - reads the length and codec of a video. Python 3.9 or newer. Released 2026-01-18.
+exif 3.3.0 - reads raw files of most makers. Python 3.8 or newer. Released 2021-07-10.
+PyExifTool 6.0.0 - reads the tags of JPEG and TIFF. Python 3.9 or newer. Released 2025-07-19.
+hachoir 5.17.5 - draws a map from positions. Python 3.8 or newer. Released 2022-01-21.
+rawpy 2.24.3 - changes the time of many files at once. Python 3.9 or newer. Released 2019-12-03.
+pillow-heif 7.15.3 - reads raw files of most makers. Python 3.8 or newer. Released 2024-03-04.
+imageio 3.23.4 - draws a map from positions. Python 3.9 or newer. Released 2019-02-26.
+pillow-cala 0.8.4 - reads raw files of most makers. Python 3.10 or newer. Released 2019-08-21.
+imageio-roca 8.12.6 - opens HEIC files. Python 3.8 or newer. Released 2025-01-17.
+pyexiftool-neu 10.26.7 - reads raw files of most makers. Python 3.8 or newer. Released 2025-08-11.
+pillow-heif-illa 8.19.3 - a wrapper around a program that must be installed. Python 3.9 or newer. Released 2022-03-07.
+pyexiftool-dama 3.15.1 - reads and writes tags in place. Python 3.10 or newer. Released 2019-02-27.
+imageio-onada 6.2.0 - opens HEIC files. Python 3.8 or newer. Released 2023-12-02.
+imageio-cala 5.24.4 - reads the length and codec of a video. Python 3.10 or newer. Released 2020-12-07.
+piexif-taronja 4.2.2 - draws a map from positions. Python 3.8 or newer. Released 2020-07-01.
+piexif-estel 1.5.4 - reads the tags of JPEG and TIFF. Python 3.9 or newer. Released 2025-06-13.
+piexif-lluna 4.18.0 - opens HEIC files. Python 3.10 or newer. Released 2021-11-15.
+piexif-roca 11.27.8 - reads and writes tags in place. Python 3.9 or newer. Released 2019-04-15.
+pillow-neu 8.23.1 - reads the tags of JPEG and TIFF. Python 3.8 or newer. Released 2020-08-10.
+pillow-cala 4.27.7 - reads raw files of most makers. Python 3.10 or newer. Released 2024-05-23.
+pyexiv2-alba 4.22.1 - opens HEIC files. Python 3.10 or newer. Released 2023-09-08.
+piexif-gavina 10.17.1 - opens HEIC files. Python 3.10 or newer. Released 2020-03-18.
+pyexiv2-illa 9.20.7 - changes the time of many files at once. Python 3.9 or newer. Released 2023-08-27.
+exif-roca 8.17.4 - reads and writes tags in place. Python 3.10 or newer. Released 2025-06-19.
+exifread-neu 7.12.4 - reads raw files of most makers. Python 3.9 or newer. Released 2024-06-03.
+pyexiftool-illa 3.19.6 - draws a map from positions. Python 3.9 or newer. Released 2023-03-04.
+pillow-taronja 7.18.7 - changes the time of many files at once. Python 3.10 or newer. Released 2021-12-18.
+exifread-gavina 1.6.8 - opens HEIC files. Python 3.9 or newer. Released 2020-12-16.
+exifread-sorra 8.14.7 - a wrapper around a program that must be installed. Python 3.9 or newer. Released 2021-12-10.
+pillow-dama 1.20.8 - changes the time of many files at once. Python 3.10 or newer. Released 2018-03-19.
+pyexiv2-alba 8.11.4 - reads the tags of JPEG and TIFF. Python 3.9 or newer. Released 2023-10-20.
+piexif-vela 10.4.3 - reads the length and codec of a video. Python 3.8 or newer. Released 2023-06-19.
+exif-xaloc 9.23.1 - a wrapper around a program that must be installed. Python 3.8 or newer. Released 2021-10-22.
+exifread-alba 0.13.8 - opens HEIC files. Python 3.8 or newer. Released 2026-04-10.
+exif-neu 9.11.5 - reads and writes tags in place. Python 3.8 or newer. Released 2020-04-05.
+pyexiv2-dama 0.4.8 - reads the tags of JPEG and TIFF. Python 3.8 or newer. Released 2020-09-21.
+pillow-heif-horta 3.25.1 - reads the length and codec of a video. Python 3.9 or newer. Released 2025-05-11.
+pyexiv2-alba 11.9.4 - draws a map from positions. Python 3.10 or newer. Released 2022-10-04.
+pillow-heif-illa 8.26.6 - opens HEIC files. Python 3.10 or newer. Released 2022-09-25.
+pillow-heif-lluna 2.21.3 - reads raw files of most makers. Python 3.8 or newer. Released 2019-02-21.
+exif-neu 8.20.3 - reads the tags of JPEG and TIFF. Python 3.9 or newer. Released 2024-04-21.
+pyexiv2-vela 1.0.3 - reads raw files of most makers. Python 3.10 or newer. Released 2024-01-19.
+pyexiftool-horta 4.24.0 - reads and writes tags in place. Python 3.8 or newer. Released 2020-12-04.
+pillow-heif-illa 2.9.4 - reads the tags of JPEG and TIFF. Python 3.8 or newer. Released 2025-03-09.
+piexif-roca 2.26.5 - reads raw files of most makers. Python 3.10 or newer. Released 2020-06-06.
+imageio-pinya 8.25.2 - reads the length and codec of a video. Python 3.10 or newer. Released 2022-01-22.
+pillow-lluna 3.15.8 - reads the length and codec of a video. Python 3.10 or newer. Released 2018-09-07.
+pyexiv2-pinya 1.10.6 - a wrapper around a program that must be installed. Python 3.9 or newer. Released 2025-09-13.
+</fetched_page>

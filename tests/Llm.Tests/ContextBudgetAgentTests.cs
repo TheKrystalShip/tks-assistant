@@ -262,4 +262,23 @@ public sealed class ContextBudgetAgentTests
 
         context.Calibration.CharsPerToken(Family).Should().NotBe(3.0);
     }
+
+    [Fact]
+    public async Task ATurnThatStaysOverItsBudget_IsLoggedOnce()
+    {
+        const int window = 8_192;
+        var log = new CapturingLogger<LlmAgent>();
+        var scheduler = TestScheduler.Over(_llm);
+        var agent = new TestContext(scheduler, _store, window).Agent(
+            scheduler, _dispatcher, _store, Options.Create(new LlmAgentOptions { MaxToolOutputChars = 100_000 }), log);
+        var read = 0;
+        _dispatcher.ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>())
+            .Returns(_ => new ToolOutput($"{read++} " + new string('x', window * 2)));
+        ScriptStreams(n => Reply(n < 4 ? Calls("get_status", $"server-{n}") : LlmResponse.Text("Done.")));
+
+        await DrainAsync(agent, Turn());
+
+        log.Entries.Where(e => e.Message.Contains("over its budget", StringComparison.Ordinal)).Should().ContainSingle()
+            .Which.Message.Should().Contain("of its").And.Contain(Conversation);
+    }
 }

@@ -1,0 +1,85 @@
+<fetched_page url="https://www.roadpages.example/trailers/light" title="Towing a small trailer">
+Towing a small trailer
+For trailers up to 750 kg fully loaded, behind a private car.
+
+- No brakes, no test and no registration of its own are needed up to 750 kg.
+- At the back it carries the number plate of the car, lit, and two red lights, two brake lights, two indicators and two red triangles that reflect.
+- It has mudguards, and a chain or a cable that holds it if the coupling opens.
+- The tyres have at least 1.6 mm of tread and no cracks that show the cords. The age of the trailer does not matter.
+- With an ordinary licence the car and the trailer together may weigh 3,500 kg.
+- The limit is 80 km an hour on every road.
+
+Axles and their wheels, by maker and year of the plate
+Maker | Load kg | Brakes | Tyre | Studs | Pressure | Bearing | From
+Knott-Lee | 750 | no | 155 R13 | 4 x 100 | 50 psi | 60 mm | 2019
+Indespan | 750 | no | 145 R10 | 4 x 115 | 45 psi | 47 mm | 1985
+Ballin | 1300 | yes | 165 R13 | 4 x 112 | 55 psi | 60 mm | 1979
+Knott-Lee | 350 | no | 165 R13 | 5 x 112 | 60 psi | 40 mm | 1976
+Indespan | 750 | no | 145 R10 | 5 x 115 | 65 psi | 47 mm | 1977
+Ballin | 500 | no | 4.00-8 | 4 x 115 | 65 psi | 60 mm | 1988
+Knott-Lee | 1000 | yes | 165 R13 | 4 x 112 | 45 psi | 60 mm | 1977
+Indespan | 750 | no | 165 R13 | 5 x 112 | 65 psi | 47 mm | 1970
+Avondale | 500 | no | 145 R10 | 4 x 115 | 65 psi | 60 mm | 1987
+Ballin | 750 | no | 155 R13 | 5 x 115 | 55 psi | 34 mm | 1998
+Knott-Lee | 500 | no | 165 R13 | 4 x 115 | 65 psi | 34 mm | 1985
+Avondale | 1300 | yes | 165 R13 | 5 x 115 | 65 psi | 40 mm | 1989
+Avondale | 350 | no | 155 R13 | 5 x 112 | 55 psi | 60 mm | 1989
+Indespan | 750 | no | 145 R10 | 4 x 112 | 60 psi | 60 mm | 2011
+Avondale | 350 | no | 165 R13 | 5 x 100 | 65 psi | 60 mm | 2005
+Indespan | 1300 | yes | 155 R13 | 5 x 112 | 55 psi | 47 mm | 1974
+Knott-Lee | 1000 | yes | 4.00-8 | 5 x 115 | 50 psi | 34 mm | 2022
+Knott-Lee | 1000 | yes | 155 R13 | 5 x 100 | 65 psi | 60 mm | 2006
+Avondale | 500 | no | 165 R13 | 5 x 112 | 55 psi | 40 mm | 2016
+Avondale | 1300 | yes | 165 R13 | 4 x 100 | 55 psi | 40 mm | 2005
+Indespan | 500 | no | 165 R13 | 5 x 100 | 65 psi | 40 mm | 2000
+Avondale | 350 | no | 155 R13 | 5 x 112 | 65 psi | 34 mm | 2014
+Rathmore | 500 | no | 155 R13 | 5 x 100 | 60 psi | 60 mm | 1982
+Knott-Lee | 1000 | yes | 165 R13 | 4 x 115 | 65 psi | 47 mm | 1970
+Ballin | 750 | no | 165 R13 | 4 x 115 | 60 psi | 34 mm | 1998
+Avondale | 750 | no | 145 R10 | 4 x 112 | 65 psi | 40 mm | 1991
+Indespan | 1300 | yes | 165 R13 | 5 x 115 | 50 psi | 47 mm | 1982
+Ballin | 1000 | yes | 155 R13 | 5 x 112 | 55 psi | 60 mm | 2005
+Knott-Lee | 1300 | yes | 165 R13 | 4 x 115 | 45 psi | 34 mm | 1993
+Indespan | 750 | no | 145 R10 | 5 x 115 | 65 psi | 60 mm | 1992
+Indespan | 350 | no | 165 R13 | 5 x 115 | 60 psi | 34 mm | 1974
+Rathmore | 1300 | yes | 4.00-8 | 5 x 100 | 50 psi | 40 mm | 2001
+Indespan | 750 | no | 4.00-8 | 5 x 112 | 55 psi | 47 mm | 2001
+Rathmore | 1000 | yes | 4.80-8 | 5 x 115 | 65 psi | 47 mm | 1973
+Ballin | 750 | no | 165 R13 | 4 x 100 | 65 psi | 34 mm | 1971
+Indespan | 1000 | yes | 145 R10 | 5 x 115 | 50 psi | 47 mm | 1995
+Indespan | 1300 | yes | 145 R10 | 4 x 115 | 50 psi | 40 mm | 1982
+Rathmore | 500 | no | 4.00-8 | 4 x 100 | 50 psi | 34 mm | 1974
+Rathmore | 750 | no | 4.80-8 | 4 x 112 | 60 psi | 47 mm | 1976
+Knott-Lee | 1300 | yes | 4.80-8 | 4 x 112 | 55 psi | 40 mm | 2014
+Knott-Lee | 1300 | yes | 4.00-8 | 4 x 100 | 60 psi | 34 mm | 1988
+Knott-Lee | 1000 | yes | 145 R10 | 5 x 115 | 55 psi | 40 mm | 2014
+Rathmore | 750 | no | 4.00-8 | 5 x 100 | 55 psi | 34 mm | 2020
+Ballin | 1300 | yes | 4.80-8 | 4 x 112 | 45 psi | 47 mm | 2008
+Indespan | 1300 | yes | 145 R10 | 5 x 115 | 65 psi | 34 mm | 1992
+Rathmore | 500 | no | 4.80-8 | 4 x 100 | 45 psi | 34 mm | 2013
+Rathmore | 750 | no | 145 R10 | 5 x 112 | 45 psi | 34 mm | 2013
+Rathmore | 1300 | yes | 165 R13 | 4 x 115 | 45 psi | 40 mm | 1977
+Rathmore | 750 | no | 4.80-8 | 4 x 100 | 50 psi | 34 mm | 1970
+Knott-Lee | 1300 | yes | 155 R13 | 4 x 115 | 45 psi | 60 mm | 1997
+Indespan | 1000 | yes | 4.00-8 | 4 x 100 | 60 psi | 47 mm | 1994
+Indespan | 1300 | yes | 4.80-8 | 4 x 112 | 55 psi | 34 mm | 2014
+Rathmore | 750 | no | 4.00-8 | 5 x 115 | 55 psi | 34 mm | 1976
+Indespan | 350 | no | 4.00-8 | 5 x 100 | 60 psi | 60 mm | 1993
+Ballin | 350 | no | 4.00-8 | 5 x 100 | 55 psi | 40 mm | 1996
+Rathmore | 500 | no | 145 R10 | 4 x 112 | 65 psi | 40 mm | 1993
+Indespan | 500 | no | 145 R10 | 4 x 115 | 60 psi | 40 mm | 1994
+Indespan | 500 | no | 155 R13 | 5 x 115 | 60 psi | 34 mm | 1976
+Knott-Lee | 750 | no | 165 R13 | 5 x 115 | 50 psi | 40 mm | 2024
+Rathmore | 1300 | yes | 4.00-8 | 4 x 115 | 45 psi | 47 mm | 2019
+Knott-Lee | 1300 | yes | 155 R13 | 4 x 115 | 60 psi | 47 mm | 1969
+Ballin | 500 | no | 4.00-8 | 5 x 100 | 60 psi | 34 mm | 2008
+Knott-Lee | 750 | no | 165 R13 | 4 x 100 | 60 psi | 34 mm | 2021
+Indespan | 500 | no | 4.00-8 | 4 x 115 | 65 psi | 60 mm | 1990
+Rathmore | 500 | no | 145 R10 | 4 x 115 | 55 psi | 60 mm | 2020
+Ballin | 750 | no | 4.80-8 | 5 x 112 | 65 psi | 60 mm | 1970
+Avondale | 1000 | yes | 165 R13 | 4 x 100 | 55 psi | 60 mm | 2018
+Indespan | 350 | no | 4.80-8 | 5 x 112 | 50 psi | 60 mm | 2010
+Indespan | 500 | no | 4.80-8 | 4 x 112 | 60 psi | 34 mm | 2024
+Ballin | 750 | no | 4.80-8 | 5 x 115 | 60 psi | 34 mm | 2018
+Ballin | 750 | no | 155 R13 | 5 x 115 | 60 psi | 34 mm | 1984
+</fetched_page>

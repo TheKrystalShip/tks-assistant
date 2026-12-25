@@ -202,7 +202,8 @@ public sealed record AgentTurn
     public Action<string, bool>? CallStopped { get; init; }
 
     /// <summary>
-    /// Told of the request's messages each time room was made in them, before they are sent: a host that keeps what the
+    /// Told of the request's messages when the turn begins with some cleared before, and each time room is made in them, before
+    /// they are sent: a host that keeps what the
     /// conversation holds (the skills loaded in it) goes by what the model still reads. Null tells nobody.
     /// </summary>
     public Action<IReadOnlyList<LlmMessage>>? RoomMade { get; init; }

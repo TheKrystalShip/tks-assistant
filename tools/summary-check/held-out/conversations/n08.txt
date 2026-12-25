@@ -1,0 +1,70 @@
+# n08 Panels on the roof
+@ 2026-06-08 20:55
+> we want solar panels. house from 1978 near Crest, four of us, 150 a month for electricity. worth it?
+That depends less on how much you use than on when. Can you download a year from the meter, by hours?
+> here
+! read {"path":"/conversation/attachments/meter.txt"} < meter.txt
+6,906 kWh in a year, and only a third of it between nine and six. A good part of the night is the water heater, which starts at 23:00. If that moves to midday, panels are worth it.
+> the roof. the south west side is 7.20 by 4.80. but the neighbour has a huge cedar, from four in the afternoon it throws its shadow on the lower corner
+Room for twelve panels in two rows, about 6 kW. Because of the tree each panel should work for itself; otherwise the one in the shadow holds back the others.
+> three firms came, I typed off their offers
+! read {"path":"/conversation/attachments/offers.txt"} < offers.txt
+All three offer 6 kW. Hélioz is the cheapest at 9,700, with one inverter for the whole roof, and its forecast leaves the shadow out. Toits du Midi asks 10,800 with a small inverter under each panel, Soleval 12,600 with one for every two.
+> my husband wants the cheapest, of course
+Show him the line about the inverter. On that one string the shadow on two panels pulls down all twelve, every afternoon. And the firm is two years old and guarantees ten.
+> convinced. Toits du Midi, 10,800. their man is called Yannick Bressol
+Ask Mr. Bressol for the certificate of the quality mark with the date on it, and for the insurance that covers his work.
+> sent me both. the certificate is QP-61844, good until may 2027
+Note QP-61844 with the offer: every form will ask you for it.
+> they also want to sell us a battery, 5 kWh for 4,200
+At best it shifts 1,300 kWh a year into the evening, which is some 230 euros. That is eighteen years for a thing guaranteed for ten.
+> no battery then. maybe when they're cheaper
+No battery. The wiring can be laid so that one fits later; ask him to do that.
+> does the state still give something
+! webfetch {"url":"https://www.toitsolaire.example/aides"} < aid.txt
+By that page a premium of 80 euros a kW for your size, so 480, paid after the first year, and a fixed price for twenty years for what you do not use. Only with a certified firm, and only if the town hall agrees before the work begins.
+> town hall: the lady says two months, not one, because the chapel is within sight
+So no work before the end of August. Hand it in this week, with a photo from the street and a drawing of the roof.
+> handed in on the 15th. the works are planned for the 14th of september
+A month between the two is a good margin. If the scaffolding stands on the pavement you need a second permit; let the firm ask for that.
+> we're away from the 1st to the 16th of august. my sister in law Odile empties the letterbox
+Tell her to look out for a registered letter from the town hall: the post keeps it for a short time only and then sends it back. She needs a line from you that she may collect it.
+> the water heater. I set it to 11 to 14 as you said. the last one to shower in the evening had cold water, there was drama
+Three hours are too short for four people: it draws 2.4 kW and has 200 litres to heat. Give it 11 to 16, and a short hour at five in the morning until the panels are there.
+> 11 to 16 is fine, nobody complains
+Good. Once the panels are up it runs mostly on them.
+> yes from the town hall! but the frames of the panels must be black. ours are silver
+Then ask Mr. Bressol for the same panel in black and for the difference in writing, before you sign anything.
+> 380 more. so 11,180 altogether
+11,180, then. Have it written as one new offer, and tear up the old one.
+> signed. he wants 30 percent now
+That is 3,354. Pay by transfer, with the number of the offer on it, and keep the rest until the inspector has been.
+> does the house insurance have to know
+Yes, tell them before the first screw: the panels become part of the house. Ask whether hail is covered, and up to what sum.
+> 18 euros more a year, hail included. now the scaffolding people are late. it's the 28th of september, not the 14th
+Monday the 28th. Tell the insurer too, since they cover it from the day it is on the roof.
+> while they're up there, can they do the broken tiles
+They counted nine, by your notes. Ask for a price for each before they start; it costs little while the scaffolding is there.
+> done with the tiles, 6 each. the tree: I talked to the neighbour, Mme Fabre. she has it trimmed in february and we pay half
+Get a price first, so that the half is a figure: a cedar that size can cost several hundred. And not more than a quarter of the crown at once.
+> 480 the man says, so 240 for us. she wants to keep the lowest branch, for the swing
+240 in February, and the swing stays. A cheap way to make a neighbour happy.
+> they're on the roof!! twelve panels, two days, very clean people
+Take photographs of the labels on the back if they still let you, and of the box with the fuses. Ask for the first visit after a year to be written into the invoice.
+> the inspector came, all in order. the box for the app has no signal in the cellar
+A pair of plugs that carry the network through the power line does it, or move the box to the ground floor. The panels work without it; you only do not see it.
+> the plugs work. what's missing now
+The contract to sell what is left over. The page says they pay only once the grid has it signed, with your bank details, and that after three months you lose money.
+> signed it. the bank details I still have to send, I don't have them here
+Still to do: the bank details to the grid, before the end of December. Then everything is done until the bill for the tree.
+@ 2026-11-12 19:30
+> six weeks of sun, or what they call it. is this good?
+! read {"path":"/conversation/attachments/production.txt"} < production.txt
+409 kWh, and nearly three quarters of it used in the house, which is a good share. On clear days they still make about 20 in October and 14 in November. All twelve report every day. It is as it should be at this time of the year.
+> should we change our supplier now? prices are all over the place
+! webfetch {"url":"https://www.prixdukwh.example/maisons"} < tariffs.txt
+Look at the night: with the sun gone by five that is when you buy. A tariff with cheap hours from 23 to 7 suits you better than one with cheap hours at noon. Énergie du Ventoux has one with 14.20 cents then, and no minimum time.
+> do we lose the contract for what we sell
+No. That page says the one has nothing to do with the other: you can go to another supplier at any time and the meter stays.
+> and do I have to clean them
+Rain does it, as they are steep enough. Look at them in the spring after the pollen; if there is a grey film, water from the hose in the early morning, no brush and no soap.

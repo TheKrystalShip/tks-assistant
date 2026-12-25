@@ -1,0 +1,81 @@
+<fetched_page url="https://www.prixdukwh.example/maisons" title="Electricity prices for houses">
+Electricity prices for houses, November 2026
+The standing charge in euros a month, the rest in cents a kWh with all taxes.
+
+For a house with panels the cheap hours count when the sun is away: what you take in summer between ten and five is little. A price that is low at noon helps a house without panels more than one with them. Prices by the hour can be negative in spring and very high on a winter evening. You can go from one supplier to another at any time and at no cost, and the meter stays the same. The contract for what you sell goes on untouched.
+
+Supplier | Kind | Power | Standing | Price | Cheap hours | When | Bound for months | Green
+Élan | three colours | 12 kVA | 18.72 | 20.45 | 13.18 | 12-14 h and 1-7 h | 24 | no
+Élan | weekend | 9 kVA | 12.33 | 20.23 | 14.53 | 22-6 h | 24 | yes
+Comptoir Vert | by the hour | 12 kVA | 17.37 | 21.19 | 14.97 | 12-14 h and 1-7 h | 0 | no
+Kilowatt Clair | night and day | 9 kVA | 18.21 | 20.94 | 15.81 | 22-6 h | 24 | yes
+Volta Rhône | weekend | 6 kVA | 17.61 | 20.18 | 15.57 | 12-14 h and 1-7 h | 24 | no
+Lumen Sud | weekend | 9 kVA | 12.50 | 18.81 | 15.37 | 13-17 h | 12 | no
+Énergie du Ventoux | weekend | 9 kVA | 18.15 | 23.12 | 14.79 | 22-6 h | 12 | yes
+Comptoir Vert | weekend | 6 kVA | 20.77 | 18.77 | 11.92 | 23-7 h | 24 | yes
+Comptoir Vert | by the hour | 9 kVA | 19.00 | 20.83 | 16.79 | 13-17 h | 24 | yes
+Kilowatt Clair | by the hour | 6 kVA | 14.53 | 21.56 | 16.90 | 13-17 h | 0 | yes
+Kilowatt Clair | three colours | 9 kVA | 16.63 | 23.09 | 15.92 | 23-7 h | 0 | no
+Élan | by the hour | 12 kVA | 20.24 | 19.07 | 13.89 | 23-7 h | 0 | yes
+Volta Rhône | weekend | 6 kVA | 15.16 | 23.05 | 17.09 | all day Sat Sun | 0 | no
+Énergie du Ventoux | weekend | 9 kVA | 16.15 | 20.72 | 17.34 | 13-17 h | 24 | yes
+Kilowatt Clair | by the hour | 9 kVA | 20.21 | 22.69 | 18.60 | 23-7 h | 24 | no
+Énergie du Ventoux | three colours | 6 kVA | 18.72 | 22.70 | 14.44 | all day Sat Sun | 12 | yes
+Kilowatt Clair | by the hour | 9 kVA | 18.27 | 18.41 | 12.23 | all day Sat Sun | 0 | no
+Plein Jour | by the hour | 12 kVA | 16.26 | 20.57 | 16.44 | all day Sat Sun | 0 | no
+Volta Rhône | night and day | 9 kVA | 18.87 | 17.90 | 14.31 | 23-7 h | 12 | no
+Kilowatt Clair | three colours | 6 kVA | 18.73 | 18.31 | 15.41 | 22-6 h | 24 | no
+Plein Jour | night and day | 12 kVA | 18.99 | 22.60 | 17.42 | 13-17 h | 0 | yes
+Plein Jour | by the hour | 9 kVA | 13.81 | 19.83 | 16.75 | 22-6 h | 0 | no
+Élan | weekend | 12 kVA | 16.47 | 20.43 | 16.05 | 12-14 h and 1-7 h | 12 | no
+Kilowatt Clair | weekend | 12 kVA | 16.90 | 17.78 | 14.97 | 22-6 h | 0 | yes
+Lumen Sud | by the hour | 9 kVA | 16.42 | 21.37 | 14.03 | 13-17 h | 24 | yes
+Volta Rhône | three colours | 12 kVA | 18.57 | 20.85 | 14.49 | 23-7 h | 12 | no
+Kilowatt Clair | three colours | 9 kVA | 20.71 | 20.54 | 14.22 | 13-17 h | 24 | yes
+Volta Rhône | three colours | 12 kVA | 13.29 | 18.16 | 14.81 | 23-7 h | 24 | yes
+Lumen Sud | weekend | 9 kVA | 12.30 | 21.61 | 13.93 | 22-6 h | 12 | no
+Énergie du Ventoux | weekend | 6 kVA | 15.23 | 23.45 | 17.27 | 13-17 h | 24 | yes
+Volta Rhône | by the hour | 12 kVA | 13.70 | 22.47 | 15.93 | all day Sat Sun | 0 | no
+Énergie du Ventoux | by the hour | 6 kVA | 16.96 | 23.04 | 18.69 | 12-14 h and 1-7 h | 0 | yes
+Volta Rhône | one price | 12 kVA | 13.75 | 19.72 | 19.72 | - | 12 | no
+Lumen Sud | night and day | 12 kVA | 12.26 | 23.07 | 15.28 | 23-7 h | 24 | yes
+Comptoir Vert | by the hour | 9 kVA | 20.64 | 18.47 | 14.57 | all day Sat Sun | 12 | yes
+Comptoir Vert | one price | 12 kVA | 17.81 | 22.79 | 22.79 | - | 12 | no
+Plein Jour | by the hour | 9 kVA | 14.24 | 18.22 | 11.42 | 13-17 h | 12 | no
+Énergie du Ventoux | night and day | 6 kVA | 17.11 | 17.77 | 11.36 | 22-6 h | 0 | yes
+Plein Jour | weekend | 9 kVA | 14.72 | 19.80 | 14.22 | 13-17 h | 12 | no
+Kilowatt Clair | one price | 6 kVA | 18.76 | 19.14 | 19.14 | - | 12 | no
+Comptoir Vert | three colours | 9 kVA | 13.35 | 18.25 | 12.64 | 12-14 h and 1-7 h | 24 | yes
+Lumen Sud | by the hour | 9 kVA | 17.27 | 17.98 | 14.55 | 12-14 h and 1-7 h | 24 | no
+Kilowatt Clair | weekend | 9 kVA | 16.94 | 20.74 | 13.87 | 13-17 h | 12 | yes
+Comptoir Vert | night and day | 12 kVA | 20.54 | 20.22 | 15.92 | 12-14 h and 1-7 h | 0 | yes
+Kilowatt Clair | one price | 9 kVA | 12.23 | 21.11 | 21.11 | - | 0 | no
+Lumen Sud | weekend | 9 kVA | 14.78 | 19.59 | 12.76 | 12-14 h and 1-7 h | 0 | no
+Plein Jour | by the hour | 6 kVA | 17.67 | 17.71 | 14.04 | 13-17 h | 0 | yes
+Énergie du Ventoux | night and day | 9 kVA | 14.10 | 20.40 | 14.20 | 23-7 h | 0 | yes
+Plein Jour | weekend | 12 kVA | 18.36 | 21.24 | 14.05 | 23-7 h | 0 | no
+Énergie du Ventoux | by the hour | 9 kVA | 13.45 | 20.58 | 16.63 | 22-6 h | 0 | no
+Kilowatt Clair | night and day | 9 kVA | 12.01 | 18.66 | 15.86 | 22-6 h | 12 | yes
+Plein Jour | three colours | 9 kVA | 19.26 | 23.34 | 14.72 | 22-6 h | 0 | no
+Kilowatt Clair | night and day | 9 kVA | 15.13 | 22.08 | 15.59 | 13-17 h | 12 | no
+Plein Jour | weekend | 12 kVA | 17.64 | 22.45 | 14.60 | 23-7 h | 0 | no
+Énergie du Ventoux | one price | 12 kVA | 17.30 | 22.34 | 22.34 | - | 24 | no
+Kilowatt Clair | three colours | 6 kVA | 17.80 | 22.78 | 17.81 | 22-6 h | 0 | no
+Énergie du Ventoux | three colours | 9 kVA | 19.28 | 22.55 | 17.70 | all day Sat Sun | 24 | no
+Plein Jour | weekend | 9 kVA | 16.19 | 17.72 | 11.20 | 23-7 h | 12 | no
+Énergie du Ventoux | one price | 9 kVA | 18.57 | 22.60 | 22.60 | - | 12 | yes
+Comptoir Vert | night and day | 9 kVA | 17.94 | 20.46 | 14.10 | 13-17 h | 24 | yes
+Énergie du Ventoux | weekend | 9 kVA | 16.08 | 21.97 | 16.02 | 12-14 h and 1-7 h | 24 | no
+Volta Rhône | weekend | 9 kVA | 12.29 | 21.22 | 13.21 | all day Sat Sun | 12 | no
+Volta Rhône | night and day | 9 kVA | 16.13 | 17.87 | 13.50 | 12-14 h and 1-7 h | 12 | yes
+Kilowatt Clair | night and day | 12 kVA | 19.95 | 19.65 | 15.60 | 12-14 h and 1-7 h | 24 | no
+Comptoir Vert | one price | 9 kVA | 12.13 | 21.03 | 21.03 | - | 24 | no
+Élan | by the hour | 9 kVA | 14.76 | 18.76 | 12.06 | 13-17 h | 24 | yes
+Volta Rhône | three colours | 9 kVA | 13.19 | 22.87 | 18.12 | 23-7 h | 12 | yes
+Lumen Sud | one price | 9 kVA | 13.39 | 20.96 | 20.96 | - | 12 | yes
+Plein Jour | night and day | 12 kVA | 18.56 | 23.40 | 16.72 | 22-6 h | 12 | no
+Élan | three colours | 6 kVA | 16.63 | 21.81 | 14.43 | 22-6 h | 24 | no
+Comptoir Vert | three colours | 12 kVA | 16.38 | 21.85 | 17.20 | 12-14 h and 1-7 h | 12 | yes
+Plein Jour | night and day | 9 kVA | 12.75 | 20.82 | 16.24 | all day Sat Sun | 24 | no
+Élan | night and day | 9 kVA | 14.32 | 18.93 | 15.02 | all day Sat Sun | 12 | no
+</fetched_page>
