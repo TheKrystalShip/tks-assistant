@@ -3,8 +3,10 @@ using System.Net.Http.Json;
 
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Assistant;
 using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Harness.Past;
 using TheKrystalShip.Harness.Person;
@@ -208,6 +210,29 @@ public class PastIndexTests
 
         Items(fx).Should().ContainSingle().Which.Owner.Should().Be(Bo);
         IndexOf(fx).StateOf("kgsm", Una).Should().Be(new PastConversations { On = true });
+    }
+
+    [Fact]
+    public async Task A_person_erased_under_an_agent_that_is_configured_no_more_leaves_it_there_too()
+    {
+        await using var fx = Harness();
+        await SayAsync(fx, await fx.RegisterAsync(Profiles.Kgsm()), "m1", Plumber);
+        // What an agent that has since left the configuration holds: the same rows under its name.
+        using (var connection = IndexOf(fx).Open())
+        {
+            using var rename = connection.CreateCommand();
+            rename.CommandText = "UPDATE conversation_entries SET plugin = 'retired'; UPDATE past_read SET plugin = 'retired'; UPDATE emb_items SET owner_secondary = 'retired';";
+            rename.ExecuteNonQuery();
+        }
+
+        await SayAsync(fx, await fx.RegisterAsync(Profiles.Kgsm()), "m2", Kitchen);
+        fx.Services.GetRequiredService<IOptions<AssistantOptions>>().Value.Agents.Should().NotContainKey("retired");
+
+        var left = await fx.Services.GetRequiredService<LocalHarness>().EraseHoldingsAsync("retired", Una, CancellationToken.None);
+
+        left.Value!.Conversations.Should().Be(0);
+        Items(fx).Should().ContainSingle().Which.Text.Should().Be($"{Kitchen}\nok");
+        Holds(fx, Plumber).Should().BeFalse();
     }
 
     [Fact]
@@ -522,7 +547,128 @@ public class PastIndexTests
         Unsearched(fx);
         ReadAll(fx);
         Found();
-        (await HistoryAsync(fx, "c2")).Entries.Single().Turn!.Tools.Single().Summary.Should().Be(ForgettingMemoryStore.Tidied);
+        (await HistoryAsync(fx, "c2")).Entries.Single().Turn!.Tools.Single().Summary.Should().Contain("Lives in Girona.", "nobody asked for what was read to go");
+    }
+
+    // Lives in Girona, said in c1 and read in c2, is replaced in c3 where the person says they moved: by the review, or by the turn itself.
+    private static async Task<string> ReplacedAsync(HarnessFixture fx, bool byTheReview)
+    {
+        fx.Scheduler.AsideText = "no";
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        await SayAsync(fx, hash, "m1", $"I live by the {Plumber}", conversation: "c1", steps: [Remember("Lives in Girona."), Steps.Say("Kept.")]);
+        var key = (await EntryAsync(fx)).Key;
+        await SayAsync(fx, hash, "m2", $"where do I live, {Kitchen}?", conversation: "c2",
+            steps: [Steps.Call(("recall", $$"""{"query":"{{key}}"}""")), Steps.Say("Girona.")]);
+        await SayAsync(fx, hash, "m3", $"my {Secret} is ill", conversation: "c4");
+        await SayAsync(fx, hash, "m4", "hello", conversation: "c3");
+        var dropped = Steps.Call(("forget", $$"""{"text":"{{key}}","quote":"I moved to Barcelona"}"""));
+        await SayAsync(fx, hash, "m5", "I moved to Barcelona", conversation: "c3", steps: byTheReview
+            ? [Steps.Say("ok"), dropped, Steps.Call(("remember", """{"text":"Lives in Barcelona.","quote":"moved to Barcelona"}""")), Steps.Say("Done.")]
+            : [Remember("Lives in Barcelona."), Steps.Say("Kept."), dropped, Steps.Say("Done.")]);
+        await fx.Services.GetRequiredService<LocalHarness>().ReviewsIdleAsync();
+        (await EntryAsync(fx)).Summary.Should().Be("Lives in Barcelona.");
+        Holds(fx, Plumber).Should().BeTrue();
+        Holds(fx, Kitchen).Should().BeTrue();
+        return hash;
+    }
+
+    private static async Task OldHomeIsGoneAsync(HarnessFixture fx)
+    {
+        for (var again = false; ; again = true)
+        {
+            Holds(fx, Plumber).Should().BeFalse("it was said there");
+            Holds(fx, Kitchen).Should().BeFalse("it was read there");
+            Holds(fx, Secret).Should().BeTrue("nothing was forgotten of that");
+            if (again)
+                break;
+            Again(fx);
+        }
+
+        (await HistoryAsync(fx, "c2")).Entries.Single().Turn!.Tools.Single().Summary.Should().Be(ForgettingMemoryStore.Redacted);
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public async Task Forgetting_a_line_takes_out_what_was_said_of_the_one_it_replaced(bool byTheReview, bool makesPrivate)
+    {
+        await using var fx = Harness(("Harness:MemoryReviewEvery", "2"), ("Harness:PrivateMemory", "true"));
+        await ReplacedAsync(fx, byTheReview);
+
+        var key = (await EntryAsync(fx)).Key;
+        if (makesPrivate)
+            (await fx.Client().PutAsJsonAsync(
+                HarnessRoutes.Memory(Una, key), new MemoryWrite { Summary = "Where they live.", Private = true, SealedBody = [1, 2, 3] }, Json.Default.MemoryWrite))
+                .EnsureSuccessStatusCode();
+        else
+            await ForgetAsync(fx, key);
+
+        await OldHomeIsGoneAsync(fx);
+    }
+
+    [Fact]
+    public async Task Asking_to_forget_what_a_review_took_out_before_takes_out_what_was_said_of_it()
+    {
+        await using var fx = Harness(("Harness:MemoryReviewEvery", "2"));
+        var hash = await ReplacedAsync(fx, byTheReview: true);
+
+        var frames = await SayAsync(fx, hash, "m6", "forget that I lived in Girona", conversation: "c5",
+            steps: [Steps.Call(("forget", """{"text":"Girona"}""")), Steps.Say("Forgotten.")]);
+
+        frames.Single(f => f.Type == "tool.success").Str("text").Should().Be("Forgotten: Lives in Girona.");
+        (await EntryAsync(fx)).Summary.Should().Be("Lives in Barcelona.");
+        await OldHomeIsGoneAsync(fx);
+        Items(fx).Should().NotContain(i => i.Conversation == $"{Una}:c5", "it says what was forgotten");
+    }
+
+    [Fact]
+    public async Task What_a_review_takes_out_leaves_the_turns_that_read_it_known_for_what_else_they_read()
+    {
+        await using var fx = Harness(("Harness:MemoryReviewEvery", "2"));
+        fx.Scheduler.AsideText = "no";
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        foreach (var (key, line) in new[] { ("home", "The house stands in Girona"), ("alarm", "The house has an alarm code") })
+            (await fx.Client().PutAsJsonAsync(HarnessRoutes.Memory(Una, key), new MemoryWrite { Summary = line, Always = false }, Json.Default.MemoryWrite)).EnsureSuccessStatusCode();
+        var read = await SayAsync(fx, hash, "m1", "look it up", conversation: "c1",
+            steps: [Steps.Call(("recall", """{"query":"house"}""")), Steps.Say($"It is {Secret}.")]);
+        read.Single(f => f.Type == "tool.success").Str("text").Should().Contain("key home: ").And.Contain("key alarm: ");
+        await SayAsync(fx, hash, "m2", "hello", conversation: "c3");
+        await SayAsync(fx, hash, "m3", "I sold it", conversation: "c3",
+            steps: [Steps.Say("ok"), Steps.Call(("forget", """{"text":"home","quote":"I sold it"}""")), Steps.Say("Done.")]);
+        await fx.Services.GetRequiredService<LocalHarness>().ReviewsIdleAsync();
+        Holds(fx, Secret).Should().BeTrue();
+
+        await ForgetAsync(fx, "alarm");
+
+        Holds(fx, Secret).Should().BeFalse("the turn read the code beside the line the review took out");
+    }
+
+    [Fact]
+    public async Task An_answer_the_person_kept_and_a_review_took_out_goes_with_the_line_that_replaced_it()
+    {
+        await using var fx = Harness(("Harness:MemoryReviewEvery", "2"));
+        fx.Scheduler.AsideText = "no";
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        await SayAsync(fx, hash, "m1", "which code", steps: Steps.Say($"It is {Secret}."));
+        var answer = (await HistoryAsync(fx)).Entries[^1].RecordId;
+        (await fx.Client().PutAsJsonAsync(
+            HarnessRoutes.Memory(Una, "kept"),
+            new MemoryWrite { Summary = "The code.", From = new MemoryShare { Conversation = "c1", RecordId = answer, Kind = MemorySource.Answer } },
+            Json.Default.MemoryWrite)).EnsureSuccessStatusCode();
+        await SayAsync(fx, hash, "m2", "hello", conversation: "c2");
+        await SayAsync(fx, hash, "m3", "the code is new now", conversation: "c2", steps:
+        [
+            Steps.Say("ok"), Steps.Call(("forget", """{"text":"kept","quote":"the code is new"}""")),
+            Steps.Call(("remember", """{"text":"Has a new code.","quote":"the code is new"}""")), Steps.Say("Done."),
+        ]);
+        await fx.Services.GetRequiredService<LocalHarness>().ReviewsIdleAsync();
+        Holds(fx, Secret).Should().BeTrue();
+
+        await ForgetAsync(fx, (await EntryAsync(fx)).Key);
+
+        Holds(fx, Secret).Should().BeFalse("where the line was kept from is known after it was taken out");
     }
 
     [Theory]

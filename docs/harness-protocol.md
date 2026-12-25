@@ -487,7 +487,7 @@ the order here:
 | Tool | Offered | Does |
 |---|---|---|
 | `remember` | always | saves one line of free text about the turn's person to their memory (§10), `text` at most `Memory:MaxSummaryLength` characters (and an optional `quote`, which the memory review requires, §10), dated with the day it was saved, as an entry every turn reads. A line equal to one saved changes nothing and says it is already saved. Nothing is dropped to make room. A line records the turn's agent. Class `write` |
-| `forget` | always | removes the entry whose line holds `text`, or whose key `text` is; words that no line holds answer the few lines nearest them (else the newest), and words several lines hold answer those, each with its key |
+| `forget` | always | removes the entry whose line holds `text`, or whose key `text` is; words that no line holds answer the few lines nearest them (else the newest), and words several lines hold answer those, each with its key. A line a memory review took out before is forgotten by its words too: what was said of it leaves the search of past conversations (§10.5) |
 | `recall` | always | searches every entry of the turn's person and agent (§10), those the block shows and those it does not, by the words of `query` and, where the host embeds, by its meaning (over the model's floor, below), and answers the best matches, those that hold before those expired, each as `- key <key>: <summary> (saved <day>[; holds until <day> \| ; EXPIRED <day>])` over its text when that has at most 240 characters, else over the words around the match or, when only the summary matches, over the first 240 characters; when the entry holds more than what is shown, a line under it says that it goes on and which key reads the rest; an entry with no text says that it has none and names its files; a `query` that is an entry's key reads that entry whole instead, its pictures attached for the rest of the turn when the model reads pictures (otherwise the result says how many it holds), its body from line `offset` (1 when not given) for as many lines as `Harness:RecallShare` of the window takes (8% by default, at 3.5 characters a token), ending with where to read on. A private entry (§10, Private entries) is listed by its summary alone, its heading
 saying `private, opening it asks the person`; read by its key it is opened only by the host's answer (§10), or the result
 says it stays closed and why. Either closes with the line that where an entry disagrees with `<person>`, `<person>` is right; a search that finds nothing says to answer from `<person>`, `<memory>` or another tool when one holds it. A word of one character is left out of a search while a longer one stands. Class `read` |
@@ -2158,7 +2158,9 @@ own. The conversation at hand is left out.
 - everything, when the switch goes off.
 
 A line the memory review takes out because it no longer holds leaves its turns where they are; when the person asked in that conversation for
-something to be forgotten, or may have, it counts as theirs (§10.2).
+something to be forgotten, or may have, it counts as theirs (§10.2). They leave later when the person forgets the line that took its
+place (one the same review saved, or one saved from the message that showed the old one wrong), makes that line private, or has `forget`
+called with the old line's words.
 
 A turn that opened a private entry, and one in which the assistant forgot an entry, never enter. A turn that left stays out, also when
 the switch goes off and on. The conversations themselves stay as they are, and nothing in a result says that anything is missing.
@@ -2169,7 +2171,8 @@ true when the conversation was deleted since, and `title` is then empty when it 
 history entry `recordId`. `past.found` lists the turns that stand beside the message, and `turn.final`'s `past` the turns the
 reply drew on, whichever way they were found: the harness compares what the reply says with what each turn said and names at
 most three, one for a conversation, so the model writes no link. The history answers both as the conversations stand when it
-is read.
+is read. A turn that was forgotten or taken back is in neither, from then on and in earlier answers too; a conversation whose first
+message was forgotten has an empty `title`.
 
 ## 11 · Commands
 

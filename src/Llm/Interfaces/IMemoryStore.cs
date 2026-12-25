@@ -77,6 +77,14 @@ public interface IMemoryStore
     Task<bool> TidyAsync(string person, string agent, string key, CancellationToken cancellationToken = default) =>
         ForgetAsync(person, agent, key, cancellationToken);
 
+    /// <summary>
+    /// Forgets the entries that were taken out with nobody asking (<see cref="TidyAsync"/>) and held <paramref name="words"/>: the person asks
+    /// for something the memory holds no more, and what was said of it goes now. Answers the lines it knew. A store that forgets what it tidies
+    /// has none.
+    /// </summary>
+    Task<IReadOnlyList<ReviewedMemory>> ForgetTidiedAsync(string person, string agent, string words, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<ReviewedMemory>>([]);
+
     /// <summary>Every person and agent that has written a memory, each pair once: whose memory a host's sweep visits.</summary>
     Task<IReadOnlyList<(string Person, string Agent)>> OwnersAsync(CancellationToken cancellationToken = default);
 

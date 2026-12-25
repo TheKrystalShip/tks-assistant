@@ -171,7 +171,9 @@ internal sealed class PastIndex : ITurnIndex
 
     /// <summary>
     /// What an entry of the person's memory said is not to be found any more: it was forgotten, or made private. The turns that hold it
-    /// are kept out, and what a turn of the search showed of them is cut from the conversations that read it.
+    /// are kept out, and what a turn of the search showed of them is cut from the conversations that read it. The entries a memory review
+    /// took out for this one go with it, since it says what became of them: those a review took out as it saved it, and those taken out for
+    /// what was said in a turn it came from.
     /// </summary>
     /// <param name="origins">Where each write of the entry came from.</param>
     public void EntryLeft(
@@ -179,18 +181,52 @@ internal sealed class PastIndex : ITurnIndex
     {
         var prefix = ConversationKeys.PrefixOf(subject);
         var leaving = new Dictionary<long, string>();
+        var tidied = SqliteMemoryStore.Tidied(connection, subject, plugin);
+        var reviews = tidied.Count == 0 ? [] : SqliteConversationStore.ReviewsThatTookOut(connection, plugin, prefix);
 
-        // The turn each write came from: the one its source names, or, for a line a review saved, the one the review names.
-        foreach (var origin in origins.Concat(SqliteConversationStore.ReviewedSources(connection, plugin, prefix, key)))
-            if (origin is { ConversationId: { } conversation, Source: { } source }
-                && SqliteConversationStore.TurnOf(connection, plugin, conversation, source) is { } turn
-                && turn.Turn.ConversationId.StartsWith(prefix, StringComparison.Ordinal))
-                leaving[turn.Id] = turn.Turn.ConversationId;
+        var going = new List<string> { key };
+        for (var i = 0; i < going.Count; i++)
+        {
+            var entry = going[i];
 
-        // Every turn that saved it, read it or had it beside its message.
-        foreach (var turn in SqliteConversationStore.TurnsHolding(connection, plugin, prefix, [Named(key), RecallTool.KeyMark(key)]))
-            if (Holds(turn.Turn, key))
-                leaving[turn.Id] = turn.Turn.ConversationId;
+            // The turn each write came from: the one its source names, or, for a line a review saved, the one the review names.
+            var from = new HashSet<long>();
+            foreach (var origin in (i == 0 ? origins : []).Concat(tidied.GetValueOrDefault(entry) ?? [])
+                .Concat(SqliteConversationStore.ReviewedSources(connection, plugin, prefix, entry)))
+                if (origin is { ConversationId: { } conversation, Source: { } source }
+                    && SqliteConversationStore.TurnOf(connection, plugin, conversation, source) is { } turn
+                    && turn.Turn.ConversationId.StartsWith(prefix, StringComparison.Ordinal))
+                {
+                    leaving[turn.Id] = turn.Turn.ConversationId;
+                    from.Add(turn.Id);
+                }
+
+            // Every turn that saved it, read it or had it beside its message.
+            foreach (var turn in SqliteConversationStore.TurnsHolding(connection, plugin, prefix, [Named(entry), RecallTool.KeyMark(entry)]))
+                if (Holds(turn.Turn, entry))
+                {
+                    leaving[turn.Id] = turn.Turn.ConversationId;
+                    if (Saved(turn.Turn, entry))
+                        from.Add(turn.Id);
+                }
+
+            // The conversations that read a line a review took out hold it still; from here on it is as forgotten as any.
+            if (tidied.ContainsKey(entry))
+            {
+                SqliteConversationStore.RewriteShown(
+                    connection, plugin, prefix, [RecallTool.KeyMark(entry)], text => text, call => Showed(call, entry)
+                        ? call with { Summary = ForgettingMemoryStore.Redacted, Read = null }
+                        : call);
+                SqliteMemoryStore.ForgetTidied(connection, subject, plugin, entry);
+            }
+
+            foreach (var (conversation, review) in reviews)
+                foreach (var line in review.Forgotten)
+                    if (tidied.ContainsKey(line.Key) && !going.Contains(line.Key)
+                        && (review.Remembered.Any(saved => saved.Key == entry)
+                            || line.Source is { } reason && SqliteConversationStore.TurnOf(connection, plugin, conversation, reason) is { } said && from.Contains(said.Id)))
+                        going.Add(line.Key);
+        }
 
         // Every turn this search showed one of them to, and every turn it then showed that one to.
         for (IReadOnlyCollection<long> last = [.. leaving.Keys]; last.Count > 0;)
@@ -218,6 +254,31 @@ internal sealed class PastIndex : ITurnIndex
         // The conversation's other turns may have stood under a title that says it.
         foreach (var conversation in leaving.Values.Distinct(StringComparer.Ordinal))
             ReadAgain(connection, transaction, plugin, conversation);
+    }
+
+    /// <summary>
+    /// Forgets the entries memory reviews took out that held <paramref name="words"/>, as their reviews name them: what was said of them is
+    /// not to be found any more either. Answers their lines.
+    /// </summary>
+    public IReadOnlyList<ReviewedMemory> ForgetTidied(string plugin, string subject, string words)
+    {
+        if (words.Length == 0)
+            return [];
+        using (var connection = Open())
+            if (SqliteMemoryStore.Tidied(connection, subject, plugin).Count == 0)
+                return [];
+
+        var forgotten = new List<ReviewedMemory>();
+        InTransaction((connection, transaction) =>
+        {
+            foreach (var line in SqliteConversationStore.ReviewsThatTookOut(connection, plugin, ConversationKeys.PrefixOf(subject)).SelectMany(r => r.Review.Forgotten))
+                if (line.Text.Contains(words, StringComparison.OrdinalIgnoreCase) && SqliteMemoryStore.Tidied(connection, subject, plugin).ContainsKey(line.Key))
+                {
+                    EntryLeft(connection, transaction, plugin, subject, line.Key, []);
+                    forgotten.Add(line);
+                }
+        }, erases: true);
+        return forgotten;
     }
 
     // Takes the excerpts of the turns out of what the conversations whose key begins with the prefix were shown.
@@ -280,7 +341,10 @@ internal sealed class PastIndex : ITurnIndex
     private static SaidTurn SaidOf(LoggedTurn turn) =>
         new(turn.Id, turn.Turn.ConversationId, turn.Turn.StartedAt, SaidIn(turn.Turn), turn.Turn.Final?.Trim() ?? "");
 
-    /// <summary>The past turns a turn was recorded with, as a surface shows them: their conversations as they stand now.</summary>
+    /// <summary>
+    /// The past turns a turn was recorded with, as a surface shows them: their conversations as they stand now. One of a deleted conversation
+    /// is named as that; one that is not to be found any more, or was taken back, is left out.
+    /// </summary>
     public IReadOnlyList<PastTurn> Shown(string plugin, string subject, IReadOnlyList<PastTurnRecord>? found)
     {
         if (found is not { Count: > 0 })
@@ -291,15 +355,14 @@ internal sealed class PastIndex : ITurnIndex
         {
             var held = SqliteConversationStore.TurnsNamed(connection, plugin, [past.RecordId]).SingleOrDefault();
             var deleted = SqliteConversationStore.IsDeleted(connection, plugin, past.ConversationId);
-            // A turn that was kept out, or taken back, is named by its day alone.
-            var said = held is null || deleted || !MayBeFound(connection, plugin, subject, held)
-                ? null
-                : SaidIn(held.Turn) is { Length: > 0 } words ? words : held.Turn.Final?.Trim();
+            if (held is not null && (IsOut(connection, plugin, held.Id) || !deleted && !MayBeFound(connection, plugin, subject, held)))
+                continue;
+            var said = held is null || deleted ? null : SaidIn(held.Turn) is { Length: > 0 } words ? words : held.Turn.Final?.Trim();
             shown.Add(new PastTurn
             {
                 ConversationId = ConversationKeys.IdOf(subject, past.ConversationId),
                 RecordId = past.RecordId,
-                Title = held is null ? "" : SqliteConversationStore.TitleIn(connection, plugin, past.ConversationId),
+                Title = held is null ? "" : NameOf(connection, plugin, past.ConversationId),
                 At = past.At,
                 Said = said is { Length: > 0 } ? ConversationTitle.Shorten(said) : null,
                 Deleted = deleted ? true : null,
@@ -509,10 +572,19 @@ internal sealed class PastIndex : ITurnIndex
         turn.Memories?.Any(m => !m.Knowledge && m.Key == key) == true
         || turn.Tools.Any(call => call.Name.Name switch
         {
-            BaseTools.Recall => call.Summary.Contains(RecallTool.KeyMark(key), StringComparison.Ordinal),
+            BaseTools.Recall => Showed(call, key),
             BaseTools.Remember or BaseTools.Forget or KeepTool.Name => call.Card?.GetRawText().Contains(Named(key), StringComparison.Ordinal) == true,
             _ => false,
         });
+
+    // Whether the entry was written in the turn.
+    private static bool Saved(ConversationTurnRecord turn, string key) => turn.Tools.Any(call =>
+        call.Name.Name is BaseTools.Remember or KeepTool.Name && call.Card?.GetRawText().Contains(Named(key), StringComparison.Ordinal) == true);
+
+    // Whether the call read the entry: a result cut for the model shows less than the whole one it was cut from.
+    private static bool Showed(RecordedToolCall call, string key) =>
+        call.Name.Name == BaseTools.Recall
+        && (call.Summary.Contains(RecallTool.KeyMark(key), StringComparison.Ordinal) || call.Read?.Contains(RecallTool.KeyMark(key), StringComparison.Ordinal) == true);
 
     // How the card of a memory tool, and an entry beside a message, name their entry where they are stored.
     private static string Named(string key) => $"\"key\":\"{key}\"";
@@ -528,6 +600,12 @@ internal sealed class PastIndex : ITurnIndex
         SqliteConversationStore.FirstAsked(connection, plugin, conversationId) is { } first && !IsOut(connection, plugin, first.Id)
             ? ConversationTitle.For(first.Turn.UserPrompt)
             : "";
+
+    // What a surface calls the conversation: as the person's list does, but for a first message that is not to be found.
+    private static string NameOf(SqliteConnection connection, string plugin, string conversationId) =>
+        SqliteConversationStore.FirstAsked(connection, plugin, conversationId) is { } first && IsOut(connection, plugin, first.Id)
+            ? ""
+            : SqliteConversationStore.TitleIn(connection, plugin, conversationId);
 
     // ---- the rows ---------------------------------------------------------------------------------
 

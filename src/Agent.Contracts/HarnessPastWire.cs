@@ -54,7 +54,7 @@ public sealed record PastTurn
     /// <summary>The turn's history entry (<see cref="HistoryEntry.RecordId"/>), which the conversation is opened at.</summary>
     public long RecordId { get; set; }
 
-    /// <summary>What the conversation is called; empty when it was erased.</summary>
+    /// <summary>What the conversation is called; empty when it was erased, and when the message it is called after is not to be found any more.</summary>
     public string Title { get; set; } = "";
 
     /// <summary>When the turn began.</summary>
@@ -62,7 +62,7 @@ public sealed record PastTurn
 
     /// <summary>
     /// The start of what the person wrote in the turn, on one line; of the reply when they wrote no words. Absent when the
-    /// conversation does not show the turn any more, and when the search no longer holds it.
+    /// conversation was deleted.
     /// </summary>
     public string? Said { get; set; }
 

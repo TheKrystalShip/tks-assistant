@@ -283,8 +283,9 @@ public class PastSearchTests
         listed.Outcome.Should().Be("1 found");
         var chained = (await TurnAsync("chained")).Tools.Single();
         (chained.Summary, chained.Outcome).Should().Be((PastQuotes.Nothing, "0 found"));
-        // The card of the answer stays, and says nothing of what was said.
-        (await TurnAsync("beside")).PastFound.Should().ContainSingle().Which.Said.Should().BeNull();
+        // The answer it stood beside keeps no mark of it.
+        var answered = await TurnAsync("beside");
+        (answered.PastFound ?? []).Concat(answered.Past ?? []).Should().BeEmpty();
         // The next request of the conversation it stood in replays the message without it.
         await SayAsync(fx, hash, "m4", "thanks", "beside");
         fx.Scheduler.Requests.Last().Messages.Should().NotContain(m => m.Content.Contains("<quoted>", StringComparison.Ordinal) || m.Content.Contains("84 euros", StringComparison.Ordinal));
@@ -309,7 +310,10 @@ public class PastSearchTests
 
         await ForgetWhatWasSaidAsync(fx, "old-plumber");
         gate.SetResult();
-        await stream.ReadToEndAsync();
+        var frames = await stream.ReadToEndAsync();
+        frames.Should().Contain(f => f.Type == FrameTypes.PastFound);
+        JsonSerializer.Deserialize(frames[^1].Data.GetRawText(), Json.Default.TurnFinalFrame)!.Past.Should().BeNullOrEmpty("the reply repeats a turn that has left since");
+        (await HistoryAsync(fx, "now")).Entries[^1].Turn!.Past.Should().BeNullOrEmpty();
         fx.Scheduler.AsideText = null;
         await SayAsync(fx, hash, "m2", "thanks", "now");
 
@@ -364,6 +368,30 @@ public class PastSearchTests
         (await erasing.Client().DeleteAsync(HarnessRoutes.Conversation(Una, "old-plumber"))).EnsureSuccessStatusCode();
         card = (await HistoryAsync(erasing, "now")).Entries.Single().Turn!.Past.Should().ContainSingle().Subject;
         (card.Title, card.Said, card.Deleted).Should().Be(("", null, true));
+    }
+
+    [Fact]
+    public async Task An_earlier_answer_names_no_turn_that_was_forgotten_since_and_no_title_that_says_it()
+    {
+        await using var fx = Harness();
+        var hash = await PastAsync(fx);
+        await SayAsync(fx, hash, "p3", "the painter is Marta Soler", "old-plumber", "Noted.");
+        await EmbedAsync(fx);
+        fx.Scheduler.AsideText = "1";
+        await SayAsync(fx, hash, "m1", "who was the boiler plumber?", "now", "Ramon Vidal.");
+        await SayAsync(fx, hash, "m2", "look", "now", "Marta Soler.", before: Search("""{"query":"painter Marta Soler"}"""));
+        async Task<List<PastTurn>> CardsAsync() => [.. (await HistoryAsync(fx, "now")).Entries.SelectMany(e => e.Turn!.Past ?? [])];
+        (await CardsAsync()).Select(c => c.Title).Should().Equal("the plumber for the boiler is Ramon Vidal", "the plumber for the boiler is Ramon Vidal");
+
+        var first = (await HistoryAsync(fx, "old-plumber")).Entries[0].RecordId;
+        (await fx.Client().PutAsJsonAsync(
+            HarnessRoutes.Memory(Una, "said"),
+            new MemoryWrite { Summary = "Something said.", From = new MemoryShare { Conversation = "old-plumber", RecordId = first, Kind = MemorySource.Message } },
+            Json.Default.MemoryWrite)).EnsureSuccessStatusCode();
+        (await fx.Client().DeleteAsync(HarnessRoutes.Memory(Una, "said"))).EnsureSuccessStatusCode();
+
+        var card = (await CardsAsync()).Should().ContainSingle().Subject;
+        (card.Title, card.Said).Should().Be(("", "the painter is Marta Soler"));
     }
 
     [Fact]
@@ -500,6 +528,21 @@ public class PastSearchTests
         (await harness.IndexPastConversationsAsync("kgsm", Una, 0, CancellationToken.None)).Value.Should().Be((0, 2));
         (await harness.IndexPastConversationsAsync("kgsm", Una, 1, CancellationToken.None)).Value.Should().Be((1, 1));
         (await harness.IndexPastConversationsAsync("kgsm", Una, 32, CancellationToken.None)).Value.Should().Be((1, 0));
+    }
+
+    [Theory]
+    [InlineData("I find nothing about gutters from Ramon Vidal in our conversations.", 0)]
+    [InlineData("I find nothing about gutters, only that Ramon Vidal charges 84 euros.", 1)]
+    public async Task An_answer_that_found_nothing_has_no_card_though_it_repeats_a_name_that_was_asked_about(string reply, int cards)
+    {
+        await using var fx = Harness();
+        var hash = await PastAsync(fx);
+        fx.Scheduler.AsideText = "1";
+
+        var frames = await SayAsync(fx, hash, "m1", "what did the plumber Ramon Vidal say about the gutters?", "now", reply);
+
+        frames.Should().Contain(f => f.Type == FrameTypes.PastFound);
+        (JsonSerializer.Deserialize(frames[^1].Data.GetRawText(), Json.Default.TurnFinalFrame)!.Past?.Count ?? 0).Should().Be(cards);
     }
 
     [Fact]

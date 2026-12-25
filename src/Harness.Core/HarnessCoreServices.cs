@@ -64,7 +64,8 @@ public static class HarnessCoreServices
         services.AddSingleton<IMemoryStore>(sp => new ForgettingMemoryStore(
             new SqliteMemoryStore(sp.GetRequiredService<IOptions<ConversationOptions>>(), sp.GetService<TimeProvider>(), sp.GetRequiredService<MemoryIndex>()),
             sp.GetRequiredService<IConversationStore>(),
-            sp.GetRequiredService<NoticeBook>()));
+            sp.GetRequiredService<NoticeBook>(),
+            sp.GetRequiredService<Past.PastIndex>()));
         services.AddSingleton<IToolDispatcher, NoToolsOutsideATurn>();
 
         // Every clock the harness reads is this one: the system's, or the instant Harness:FixedTime names.

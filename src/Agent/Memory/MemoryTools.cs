@@ -123,16 +123,21 @@ public sealed class MemoryTools(IMemoryStore memories, IMemoryFinder finder, Mem
         var matching = standing.FirstOrDefault(m => string.Equals(m.Key, text, StringComparison.Ordinal)) is { } keyed
             ? [keyed]
             : standing.Where(m => Line(m.Summary).Contains(text, StringComparison.OrdinalIgnoreCase)).ToList();
+
+        // The person asks for what a review took out before, too: the memory holds it no more, and where it was said it is still found.
+        async Task<IReadOnlyList<ReviewedMemory>> TidiedAsync() =>
+            tidies is null ? await memories.ForgetTidiedAsync(owner, plugin, text, cancellationToken) : [];
+
         if (matching.Count == 1 && await (tidies is not null && await tidies()
                 ? memories.TidyAsync(owner, plugin, matching[0].Key, cancellationToken)
                 : memories.ForgetAsync(owner, plugin, matching[0].Key, cancellationToken)))
         {
             wrote?.Invoke(new MemoryChange(false, matching[0].Key, matching[0].Summary, source));
-            return ToolOutput.Card(
-                $"Forgotten: {matching[0].Summary}",
-                new MemoryCard { Action = MemoryCard.Forgotten, Key = matching[0].Key, Summary = matching[0].Summary },
-                MemoryCardJsonContext.Default.MemoryCard);
+            return Forgotten([new ReviewedMemory(matching[0].Summary, Key: matching[0].Key), .. await TidiedAsync()]);
         }
+
+        if (matching.Count == 0 && await TidiedAsync() is { Count: > 0 } gone)
+            return Forgotten(gone);
 
         if (standing.Count == 0)
             return "Nothing is saved, so there is nothing to forget.";
@@ -148,6 +153,13 @@ public sealed class MemoryTools(IMemoryStore memories, IMemoryFinder finder, Mem
                 ? $"Several saved lines hold \"{text}\". Call {names.Forget} with more of the one to remove, or its key:\n"
                 : $"No saved line holds \"{text}\". The {(nearest ? "nearest" : "newest")} saved lines:\n")
             + string.Join("\n", among.Take(ListedLines).Select(m => $"- {m.Summary} (key {m.Key})"));
+    }
+
+    private static ToolOutput Forgotten(IReadOnlyList<ReviewedMemory> lines)
+    {
+        var said = string.Join("; ", lines.Select(l => l.Text).Distinct(StringComparer.Ordinal));
+        return ToolOutput.Card(
+            $"Forgotten: {said}", new MemoryCard { Action = MemoryCard.Forgotten, Key = lines[0].Key, Summary = said }, MemoryCardJsonContext.Default.MemoryCard);
     }
 
     /// <summary>The most lines a forget that matched none or several lists.</summary>

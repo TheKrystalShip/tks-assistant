@@ -40,7 +40,10 @@ public sealed class SqliteMemoryStore : IMemoryStore
     /// </summary>
     private const string KindForgotten = "forgotten";
 
-    /// <summary>A memory that no longer held and was taken out with nobody asking: gone like a forgotten one, and what was said of it is not.</summary>
+    /// <summary>
+    /// A memory that no longer held and was taken out with nobody asking: gone like a forgotten one, and what was said of it is not. Its
+    /// tombstone keeps where its writes came from, for the day the person asks for it to be forgotten.
+    /// </summary>
     private const string KindTidied = "tidied";
 
     private readonly string _connectionString;
@@ -333,11 +336,13 @@ public sealed class SqliteMemoryStore : IMemoryStore
                 _index.Prepare(connection);
                 InTransaction(connection, transaction =>
                 {
+                    var origins = Origins(connection, transaction, person, agent, key);
                     if (kind == KindForgotten)
-                        _index.Left(connection, transaction, person, agent, key, Origins(connection, transaction, person, agent, key));
+                        _index.Left(connection, transaction, person, agent, key, origins);
                     // What the key was ever written with is erased in place; the tombstone appended after it is what stands.
                     Erase(connection, transaction, person, agent, key);
-                    Insert(connection, transaction, person, agent, key, kind, _clock.GetUtcNow(), string.Empty);
+                    Insert(connection, transaction, person, agent, key, kind, _clock.GetUtcNow(),
+                        kind == KindTidied ? JsonSerializer.Serialize(origins, StoreJsonContext.Default.ListMemoryOrigin) : string.Empty);
                     DeleteFiles(connection, transaction, person, agent, key);
                     _index.Forget(connection, transaction, person, agent, key);
                 });
@@ -346,6 +351,41 @@ public sealed class SqliteMemoryStore : IMemoryStore
 
             return true;
         }
+    }
+
+    /// <summary>
+    /// The person's entries under the agent that were taken out with nobody asking (<see cref="TidyAsync"/>) and written no more, each with
+    /// where its writes came from.
+    /// </summary>
+    public static IReadOnlyDictionary<string, IReadOnlyList<MemoryOrigin>> Tidied(SqliteConnection connection, string person, string agent)
+    {
+        using var read = connection.CreateCommand();
+        read.CommandText = $"SELECT memory_key, payload FROM ({StandingSql}) WHERE rn = 1 AND kind = $tidied;";
+        read.Parameters.AddWithValue("$person", person);
+        read.Parameters.AddWithValue("$agent", agent);
+        read.Parameters.AddWithValue("$tidied", KindTidied);
+        var tidied = new Dictionary<string, IReadOnlyList<MemoryOrigin>>(StringComparer.Ordinal);
+        using var reader = read.ExecuteReader();
+        while (reader.Read())
+            tidied[reader.GetString(0)] = JsonSerializer.Deserialize(reader.GetString(1), StoreJsonContext.Default.ListMemoryOrigin) ?? [];
+        return tidied;
+    }
+
+    /// <summary>Has an entry that was taken out with nobody asking count as one the person had forgotten.</summary>
+    public static void ForgetTidied(SqliteConnection connection, string person, string agent, string key)
+    {
+        using var forget = connection.CreateCommand();
+        forget.CommandText =
+            """
+            UPDATE memory_entries SET kind = $forgotten, payload = ''
+            WHERE person = $person AND plugin = $agent AND memory_key = $key AND kind = $tidied;
+            """;
+        forget.Parameters.AddWithValue("$person", person);
+        forget.Parameters.AddWithValue("$agent", agent);
+        forget.Parameters.AddWithValue("$key", key);
+        forget.Parameters.AddWithValue("$tidied", KindTidied);
+        forget.Parameters.AddWithValue("$forgotten", KindForgotten);
+        forget.ExecuteNonQuery();
     }
 
     /// <summary>Where each write of the key that has not been erased came from.</summary>

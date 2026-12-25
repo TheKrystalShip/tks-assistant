@@ -10267,7 +10267,7 @@
                 },
                 "title": {
                   "type": "string",
-                  "description": "What the conversation is called; empty when it was erased."
+                  "description": "What the conversation is called; empty when it was erased, and when the message it is called after is not to be found any more."
                 },
                 "at": {
                   "type": "string",
@@ -10276,7 +10276,7 @@
                 },
                 "said": {
                   "type": "string",
-                  "description": "The start of what the person wrote in the turn, on one line; of the reply when they wrote no words. Absent when the conversation does not show the turn any more, and when the search no longer holds it.",
+                  "description": "The start of what the person wrote in the turn, on one line; of the reply when they wrote no words. Absent when the conversation was deleted.",
                   "nullable": true
                 },
                 "deleted": {
@@ -10327,7 +10327,7 @@
           },
           "title": {
             "type": "string",
-            "description": "What the conversation is called; empty when it was erased."
+            "description": "What the conversation is called; empty when it was erased, and when the message it is called after is not to be found any more."
           },
           "at": {
             "type": "string",
@@ -10336,7 +10336,7 @@
           },
           "said": {
             "type": "string",
-            "description": "The start of what the person wrote in the turn, on one line; of the reply when they wrote no words. Absent when the conversation does not show the turn any more, and when the search no longer holds it.",
+            "description": "The start of what the person wrote in the turn, on one line; of the reply when they wrote no words. Absent when the conversation was deleted.",
             "nullable": true
           },
           "deleted": {
@@ -13226,7 +13226,7 @@
                 },
                 "title": {
                   "type": "string",
-                  "description": "What the conversation is called; empty when it was erased."
+                  "description": "What the conversation is called; empty when it was erased, and when the message it is called after is not to be found any more."
                 },
                 "at": {
                   "type": "string",
@@ -13235,7 +13235,7 @@
                 },
                 "said": {
                   "type": "string",
-                  "description": "The start of what the person wrote in the turn, on one line; of the reply when they wrote no words. Absent when the conversation does not show the turn any more, and when the search no longer holds it.",
+                  "description": "The start of what the person wrote in the turn, on one line; of the reply when they wrote no words. Absent when the conversation was deleted.",
                   "nullable": true
                 },
                 "deleted": {

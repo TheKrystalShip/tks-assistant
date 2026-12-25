@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 using Microsoft.Data.Sqlite;
@@ -128,6 +129,29 @@ public sealed partial class SqliteConversationStore
         }
 
         return origins;
+    }
+
+    /// <summary>
+    /// The memory reviews of the conversations whose key begins with <paramref name="prefix"/> that took a line out, each with the
+    /// conversation it was of.
+    /// </summary>
+    public static IReadOnlyList<(string ConversationId, MemoryReviewRecord Review)> ReviewsThatTookOut(
+        SqliteConnection connection, string plugin, string prefix)
+    {
+        using var cmd = Reading(connection, plugin,
+            """
+            SELECT conversation_id, created_at, payload FROM conversation_entries
+            WHERE plugin = $plugin AND substr(conversation_id, 1, length($prefix)) = $prefix AND kind = 'review' AND json_array_length(payload, '$.forgotten') > 0
+            ORDER BY id;
+            """,
+            [("$prefix", prefix)]);
+        var reviews = new List<(string, MemoryReviewRecord)>();
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+            if (JsonSerializer.Deserialize(reader.GetString(2), StoreJsonContext.Default.MemoryReviewPayload) is { } stored)
+                reviews.Add((reader.GetString(0),
+                    new MemoryReviewRecord(DateTimeOffset.Parse(reader.GetString(1), CultureInfo.InvariantCulture), stored.Remembered, stored.Forgotten)));
+        return reviews;
     }
 
     /// <summary>

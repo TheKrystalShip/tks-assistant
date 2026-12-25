@@ -137,6 +137,10 @@ internal sealed partial class PastSearch(
     /// <summary>The turns said before and after <paramref name="id"/> in its conversation, and itself, oldest first; none when it may not be read.</summary>
     internal IReadOnlyList<SaidTurn> Around(PastScope scope, long id) => index.Around(scope.Plugin, scope.Subject, id);
 
+    /// <summary>Which of the turns may be found now.</summary>
+    internal IReadOnlySet<long> Standing(PastScope scope, IReadOnlyCollection<long> ids) =>
+        index.Standing(scope.Plugin, scope.Subject, ids).Select(t => t.Id).ToHashSet();
+
     /// <summary>What a result may hold, in characters.</summary>
     internal async Task<int> BudgetAsync(CancellationToken cancellationToken)
     {
