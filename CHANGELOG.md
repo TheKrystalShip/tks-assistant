@@ -3,6 +3,11 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Llm 38.1.0, Harness.Native 15.1.0: a warm-up reads what the app has let go
+
+- **`describe` may say `open`**, whether a conversation is open in the engine. Where a host says `false`, `conversations.warm` has the conversation read again; it was skipped for one the engine had been
+  sent before its model was let go, and the person's next message then waited for all of it. A host that does not say `open` is taken to hold what it was sent, as before.
+
 ## TheKrystalShip.Harness 20.0.2, Harness.Native 15.0.1: a saved entry shown in part says that it goes on
 
 - **An excerpt of a longer entry says that the entry goes on**, also where the words found stand inside its text, and an entry of at most 240 characters is shown whole. The assistant reads the
