@@ -24,7 +24,7 @@ public class ShellTests
         var all = new Dictionary<string, string?>
         {
             ["Harness:Shell:Enabled"] = "true",
-            ["Harness:Shell:Ask"] = "false",
+            ["Harness:Shell:Ask"] = "none",
             ["Harness:Shell:Directory"] = Path.GetTempPath(),
         };
         foreach (var (key, value) in settings)
@@ -337,7 +337,7 @@ public class ShellTests
     [InlineData(PermissionReplies.Reject, null)]
     public async Task A_command_asks_first_showing_itself_whole_and_runs_only_when_allowed(string reply, string? wrote)
     {
-        await using var fx = Fixture(("Ask", "true"));
+        await using var fx = Fixture(("Ask", "every"));
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         var file = Path.Combine(fx.Root, "wrote");
         var command = $"printf ran > {file}";
@@ -361,7 +361,7 @@ public class ShellTests
     [Fact]
     public async Task A_command_with_a_wildcard_is_never_saved_and_a_conversation_offers_to_allow_every_command()
     {
-        await using var fx = Fixture(("Ask", "true"));
+        await using var fx = Fixture(("Ask", "every"));
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         using var client = fx.Client();
         fx.Scheduler.Enqueue(Steps.Call((ShellTool.Name, Args("ls *.none"))), Steps.Say("Done."));

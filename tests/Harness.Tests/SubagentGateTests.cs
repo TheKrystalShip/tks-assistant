@@ -149,7 +149,7 @@ public class SubagentGateTests
         await using var fx = new HarnessFixture(new Dictionary<string, string?>
         {
             ["Harness:Shell:Enabled"] = "true",
-            ["Harness:Shell:Ask"] = "false",
+            ["Harness:Shell:Ask"] = "none",
             ["Harness:Shell:Directory"] = Path.GetTempPath(),
         });
         var hash = await fx.RegisterAsync(Profiles.Kgsm());

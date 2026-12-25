@@ -143,6 +143,7 @@ The front acts on `error`; `message` and `problems` are for a log.
 | `POST /people/{subject}/turns/{turnId}/permissions/{requestId}` | the person's answer to an ask (§6.2); `204` |
 | `GET /people/{subject}/permissions` | the agent's rules and the person's saved approvals (§6.2) |
 | `DELETE /people/{subject}/permissions/{id}` | remove a saved approval; `204` |
+| `PUT /people/{subject}/permissions/always/{rule}` | whether a command that always asks does so in the project's folder (§6.2); `204` |
 | `GET /people/{subject}/monitors` | the person's standing monitors, then those ended in the last day (§5.8) |
 | `GET /people/{subject}/conversations/{id}/monitors` | a conversation's monitors (§5.8) |
 | `DELETE /people/{subject}/monitors/{monitorId}` | stop a monitor; `204` (§5.8) |
@@ -1383,7 +1384,8 @@ an answered one `409 permission-replied`, and an unknown reply `400`. An ask sti
 rejected, and the person's event stream carries its `permission.replied` with `lapsed: true`. The recorded call keeps what was asked
 and how it was answered as `permission` on the history tool (§9): `{ request, reply, message?, source?, repliedAt? }`.
 
-`GET /people/{subject}/permissions` answers `{ rules, approvals }`: the agent's `permissions` as declared, and
+`GET /people/{subject}/permissions` answers `{ rules, always?, approvals }`: the agent's `permissions` as declared, followed by the
+harness's own `shell` rule on a host where each command asks; the commands that always ask (below); and
 the person's saved approvals, newest first, each `{ id, permission, pattern, title, createdAt }`. Approvals are a log of
 grants and removals per (agent, person, permission, pattern), the newest entry standing; an approval's `id` is derived
 from its agent, permission and pattern, and granting a removed approval again stands under the same `id`.
@@ -1398,6 +1400,14 @@ permission the conversation does not offer is `400 bad-request`. A change is kep
 carries as a `rule` entry (§9), and the person's event stream carries `conversation.rules`. A rule allowed lets every waiting ask
 of the person's turns that it now covers go on, as `once`. A call that only the conversation's rules allowed is
 recorded with `permission.reply` `here`, and its `tool.success` or `tool.failed` carries `allowedHere: true`.
+
+**Commands that always ask.** On a host with a shell, unless `Harness:Shell:Ask` is `none`, a command that meets one of the harness's own
+rules asks the person every time: no approval, no rule and no conversation setting answers it, and only a deny goes before it. The ask's `request` carries `rule`,
+one of `push`, `download`, `delete`, `disk`, `publish` and `unclear` (a command whose parts are only known when it runs), an
+empty `always`, what it would do as its `title`, and the whole command as its `summary`. `always` in the list above holds each as
+`{ rule, title, folder?, asks }`, and is absent where nothing asks. `folder`, on `push` alone, is the project's folder, where the person may switch the rule off:
+`PUT /people/{subject}/permissions/always/push` with `{ "asks": false }` answers `204`, and from then on a push from that folder asks as any command does. Any other
+rule answers `400 bad-request` to that, and one this host has not `404`. The setting is the person's, under that agent.
 
 **The web after a memory entry was read.** Once a conversation has read an entry of the person's memory whole (a
 `recall` whose result opened the entry, `key <key>: `, in the running turn or in any turn the conversation records,

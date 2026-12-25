@@ -751,6 +751,7 @@ and the call waits, for as long as the turn lasts, until the person answers. The
 | `edits` | what the call would edit, `[{ path, before, after, startLine? }]` as a change carries them; a client draws the diff |
 | `notification` | whether a push notification's buttons may answer it; when it is `false` the notification offers Reject alone |
 | `reasked` | `true` when the ask is put again because what the person was shown changed since they answered it, so a surface says so |
+| `rule` | on a command that always asks, which rule it met: `push`, `download`, `delete`, `disk`, `publish` or `unclear`; `always` is then empty and `summary` is the whole command. A surface says that it always asks, and offers no Always allow |
 
 `POST /turns/{turnId}/permissions/{requestId}` takes `{ reply, message? }` and answers `204`. The front adds where the answer came
 from, which a caller does not send (`source`, below):
@@ -780,10 +781,11 @@ or `a notification` for a button of a push notification. Both are on the answer'
 a call the conversation's rules allowed and on an answer recorded before the fields. A surface draws a closed ask as "Allowed once · from
 Cinema · 8:20 PM".
 
-`GET /permissions` answers `{ rules, approvals }`: the agent's default rules, `[{ permission, pattern, action }]`
-with `action` `allow`, `ask` or `deny`, and the person's saved approvals, newest first,
+`GET /permissions` answers `{ rules, always?, approvals }`: the agent's default rules, `[{ permission, pattern, action }]`
+with `action` `allow`, `ask` or `deny`; on a host with a shell the commands that ask every time, `[{ rule, title, folder?, asks }]`; and the person's saved approvals, newest first,
 `[{ id, permission, pattern, title, createdAt }]`. `DELETE /permissions/{id}` removes one (`204`; `404` for one
-the person does not hold).
+the person does not hold). A rule with a `folder` may be switched off there: `PUT /permissions/always/{rule}` with `{ asks }` answers `204`, and `400` for a rule
+that always holds.
 
 `GET /conversations/{id}/rules` answers `{ rules }`, the conversation's own rules: each `{ permission, title, allowed,
 changedAt? }`, a permission the agent asks about by default under the title a person reads, then `*`, every ask of

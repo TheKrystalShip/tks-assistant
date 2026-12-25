@@ -18,6 +18,9 @@ public static class ShellTool
     /// <summary>How a conversation offers to allow every command.</summary>
     public const string RuleTitle = "Run commands";
 
+    /// <summary>The harness's own rule of the shell where each command asks.</summary>
+    internal static PermissionRule AskRule { get; } = new() { Permission = Name, Pattern = "*", Action = PermissionActions.Ask, Title = RuleTitle };
+
     /// <summary>What a file tool says of a path it does not reach: the command that does the same.</summary>
     public static string Elsewhere(string tool, string path) => $"{tool} cannot open {path}. Use {Name}: " + tool switch
     {

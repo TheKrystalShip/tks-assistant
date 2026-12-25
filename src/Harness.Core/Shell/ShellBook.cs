@@ -104,7 +104,7 @@ internal sealed partial class ShellBook : IDisposable
         if (args!.Timeout is <= 0)
             return Failed("timeout must be a number of seconds, 1 or more.");
 
-        if (_options.Ask && await session.AskAsync(AskFor(command), cancellationToken) == PermissionReplies.Reject)
+        if (_options.Ask == ShellAsk.Every && await session.AskAsync(AskFor(command), cancellationToken) == PermissionReplies.Reject)
             return Failed("The person did not allow it, so nothing was run.");
         cancellationToken.ThrowIfCancellationRequested();
 
