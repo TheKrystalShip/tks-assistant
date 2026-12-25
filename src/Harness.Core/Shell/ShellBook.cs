@@ -69,7 +69,11 @@ internal sealed partial class ShellBook : IDisposable
         if (!_options.Offered || !Directory.Exists(_folder))
             return;
 
-        foreach (var path in Directory.EnumerateFiles(_folder, "*.json", SearchOption.AllDirectories))
+        // A turn may have started a command by now, whose files are not an earlier harness's.
+        List<string> left;
+        lock (_admit)
+            left = [.. Directory.EnumerateFiles(_folder, "*.json", SearchOption.AllDirectories).Where(path => !_running.ContainsKey(Path.GetFileNameWithoutExtension(path)))];
+        foreach (var path in left)
         {
             try
             {

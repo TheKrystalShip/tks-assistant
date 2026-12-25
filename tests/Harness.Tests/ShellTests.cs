@@ -555,8 +555,11 @@ public class ShellTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         var folder = Directory.CreateDirectory(Path.Combine(fx.Root, "shell", "of-c1")).FullName;
         var record = new ShellRecord("sh_1", "kgsm", Una, "Una", "c1", hash, "UTC", true, "make test", fx.Clock.GetUtcNow());
-        await File.WriteAllTextAsync(Path.Combine(folder, "sh_1.json"), System.Text.Json.JsonSerializer.Serialize(record, ShellJson.Default.ShellRecord));
+        // The harness looks for them as it starts, which goes on beside the test: it finds all of what was left, or nothing yet.
         await File.WriteAllTextAsync(Path.Combine(folder, "sh_1.log"), "12 of 40 passed\n");
+        var written = Path.Combine(fx.Root, "record");
+        await File.WriteAllTextAsync(written, System.Text.Json.JsonSerializer.Serialize(record, ShellJson.Default.ShellRecord));
+        File.Move(written, Path.Combine(folder, "sh_1.json"));
 
         Harness(fx).RecoverCommands();
         Harness(fx).RecoverCommands();
@@ -566,6 +569,22 @@ public class ShellTests
         told.Source!.Reports!.Single().Text.Should()
             .StartWith("It did not finish: the assistant's service restarted and the command was stopped.\n").And.Contain("12 of 40 passed")
             .And.NotContain("Run it again");
+    }
+
+    [Fact]
+    public async Task A_command_that_runs_while_the_harness_looks_for_what_was_cut_off_is_none_of_it()
+    {
+        var gate = Path.Combine(Path.GetTempPath(), "gate-" + Guid.NewGuid().ToString("N"));
+        await using var fx = Fixture();
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        await TurnAsync(fx, hash, Args($"until [ -e {gate} ]; do sleep 0.01; done; echo it ended", ",\"background\":true"));
+
+        Harness(fx).RecoverCommands();
+        Harness(fx).InboxOf("kgsm", Una, "c1").Inputs.Should().BeEmpty();
+        await File.WriteAllTextAsync(gate, "");
+
+        (await ReportAsync(fx)).Text.Should().Contain("state=\"completed\"").And.Contain("it ended");
+        File.Delete(gate);
     }
 
     // ---- what is shown ------------------------------------------------------------------------
