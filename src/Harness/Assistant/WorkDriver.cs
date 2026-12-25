@@ -11,7 +11,8 @@ namespace TheKrystalShip.Harness.Assistant;
 /// <summary>
 /// Starts the work an agent's conversations hold, itself, as the person: a queued message whose turn is due, a
 /// monitor's wake, and a turn the harness left unfinished. It looks when asked to, when the model is back after it lent the
-/// graphics card, and every <see cref="AssistantOptions.WorkInterval"/>.
+/// graphics card, when sub-agents' reports have waited for the others as long as they may, and every
+/// <see cref="AssistantOptions.WorkInterval"/>.
 /// </summary>
 /// <remarks>
 /// A person the agent's header source refuses with a lasting refusal has nothing started for them: what waits for them
@@ -41,9 +42,14 @@ internal sealed class WorkDriver(
         {
             while (!stoppingToken.IsCancellationRequested)
             {
+                // Read before the pass, so a wait that ends while it runs has the next one follow at once.
+                var due = await NextAsync(stoppingToken);
                 await PassAsync(stoppingToken);
+                var wait = options.Value.WorkInterval;
+                if (due is { } at && at - clock.GetUtcNow() is var left && left < wait)
+                    wait = left > TimeSpan.Zero ? left : TimeSpan.Zero;
                 using var round = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
-                await Task.WhenAny(Task.Delay(options.Value.WorkInterval, clock, round.Token), _asked.WaitAsync(round.Token));
+                await Task.WhenAny(Task.Delay(wait, clock, round.Token), _asked.WaitAsync(round.Token));
                 await round.CancelAsync();
                 while (_asked.CurrentCount > 0)
                     await _asked.WaitAsync(stoppingToken);
@@ -57,6 +63,20 @@ internal sealed class WorkDriver(
             harness.WorkChanged -= Ask;
             headers.Resumed -= AskPerson;
             presence.Returned -= AskBack;
+        }
+    }
+
+    // When work falls due by time alone; null when none does, or when it cannot be read, and the interval is the next look.
+    private async Task<DateTimeOffset?> NextAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await harness.NextWorkAsync(null, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Could not read when the next work falls due");
+            return null;
         }
     }
 

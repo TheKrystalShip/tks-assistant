@@ -24,8 +24,9 @@ internal sealed record SubagentScope(
 /// <summary>
 /// The conversations' sub-agents (decision 0146, after OpenCode's): started by the model with <c>subagent</c>, each a
 /// conversation of the same person and agent whose first input is its task. Each time its run goes idle its parent's inbox
-/// gains a report holding its whole last answer, which wakes the parent when no turn of it runs. The person opens, messages
-/// and stops a sub-agent like any conversation; stopping a parent's turn stops its sub-agents.
+/// gains a report holding its whole last answer; the reports wait there until none of the parent's sub-agents works any more
+/// (<see cref="WaitingReports"/>) and wake the parent together. The person opens, messages and stops a sub-agent like any
+/// conversation; stopping a parent's turn stops its sub-agents.
 /// </summary>
 internal sealed class SubagentBook
 {
@@ -42,6 +43,10 @@ internal sealed class SubagentBook
 
     // The sub-agents whose stop came with their parent's turn, which is not told of it.
     private readonly ConcurrentDictionary<string, bool> _stoppedWithParent = new(StringComparer.Ordinal);
+
+    // The turns that have ended and whose end is not yet reported, each with its conversation: a sub-agent works until its
+    // report is held.
+    private readonly ConcurrentDictionary<string, string> _ending = new(StringComparer.Ordinal);
 
     internal SubagentBook(
         IConversationStore store, PersonEvents events, TurnManager turns, ProfileRegistry registry, TimeProvider clock,
@@ -294,7 +299,49 @@ internal sealed class SubagentBook
             }
         });
 
+    /// <summary>
+    /// The conversation's sub-agents that still work, oldest first: one with a task or a message waiting, a turn that runs or
+    /// waits on the person, a turn the harness left unfinished (<paramref name="unfinished"/>, conversations as the store keys
+    /// them), or an end that is not reported yet. The others' reports wait for these.
+    /// </summary>
+    internal async Task<IReadOnlyList<SubagentSpec>> AtWorkAsync(
+        string plugin, string parentKey, IReadOnlySet<string> unfinished, CancellationToken cancellationToken) =>
+        [.. (await _store.ListSubagentsAsync(plugin, parentKey, null, cancellationToken)).Select(l => l.Spec)
+            .Where(s => _turns.Occupied(plugin, s.ChildKey) || _ending.Values.Contains(Cache(plugin, s.ChildKey)) || unfinished.Contains(s.ChildKey))];
+
+    /// <summary>The names of the conversation's sub-agents that still work, for the turn that tells the others' reports.</summary>
+    internal async Task<IReadOnlyList<string>> StillWorkingAsync(string plugin, string parentKey, CancellationToken cancellationToken) =>
+        [.. (await AtWorkAsync(plugin, parentKey, await UnfinishedAsync(plugin, cancellationToken), cancellationToken)).Select(s => s.Description)];
+
+    /// <summary>
+    /// Each wait of reports in the inboxes, with whether another sub-agent of the conversation still works: the agent
+    /// <paramref name="plugin"/>'s, or every agent's for null. <paramref name="unfinished"/> is the agent's conversations with a
+    /// turn left unfinished, read here when null.
+    /// </summary>
+    internal async Task<IReadOnlyList<(ReportWait Wait, bool OthersWork)>> WaitsAsync(
+        string? plugin, IReadOnlySet<string>? unfinished, CancellationToken cancellationToken)
+    {
+        var waits = new List<(ReportWait, bool)>();
+        foreach (var agent in _turns.ReportWaits().Where(w => plugin is null || w.Plugin == plugin).GroupBy(w => w.Plugin))
+        {
+            var left = unfinished ?? await UnfinishedAsync(agent.Key, cancellationToken);
+            foreach (var conversation in agent.GroupBy(w => w.ConversationKey))
+            {
+                var others = (await AtWorkAsync(agent.Key, conversation.Key, left, cancellationToken)).Count > 0;
+                waits.AddRange(conversation.Select(w => (w, others)));
+            }
+        }
+
+        return waits;
+    }
+
+    private async Task<IReadOnlySet<string>> UnfinishedAsync(string plugin, CancellationToken cancellationToken) =>
+        (await _store.ListUnfinishedAsync(plugin, cancellationToken)).Select(u => u.ConversationId).ToHashSet(StringComparer.Ordinal);
+
     // ---- reports ------------------------------------------------------------------------------
+
+    /// <summary>Called before a turn that has ended leaves its lane: its conversation works until <see cref="TurnEndedAsync"/> is through.</summary>
+    internal void Ending(HarnessTurn turn) => _ending[turn.Id] = Cache(turn.Plugin, turn.ConversationKey);
 
     /// <summary>
     /// Called when a turn has ended and left its lane. A sub-agent with nothing running or waiting is idle: its end is
@@ -319,6 +366,10 @@ internal sealed class SubagentBook
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Could not report the end of sub-agent turn {Turn}", turn.Id);
+        }
+        finally
+        {
+            _ending.TryRemove(turn.Id, out _);
         }
     }
 
@@ -355,11 +406,7 @@ internal sealed class SubagentBook
 
         var withParent = state == SubagentReportStates.Stopped && _stoppedWithParent.TryRemove(spec.ChildKey, out _);
         var now = _clock.GetUtcNow();
-        await _store.RecordSubagentReportAsync(
-            plugin, spec.ChildKey,
-            new SubagentReport(state, now, through, reason, !withParent, limit),
-            CancellationToken.None);
-
+        // The report is in the inbox before the sub-agent is recorded as idle: a harness that ends between the two has it to tell.
         if (!withParent)
         {
             var body = new StringBuilder();
@@ -396,6 +443,10 @@ internal sealed class SubagentBook
                 spec.ProfileHash, joinsRun: false);
         }
 
+        await _store.RecordSubagentReportAsync(
+            plugin, spec.ChildKey,
+            new SubagentReport(state, now, through, reason, !withParent, limit),
+            CancellationToken.None);
         await PublishAsync(plugin, spec.Subject, link.ParentKey, CancellationToken.None);
     }
 
@@ -442,6 +493,8 @@ internal sealed class SubagentBook
                 }
 
                 await PublishAsync(plugin, parent.Request.Person.Subject, parent.ConversationKey, CancellationToken.None);
+                // One that had only its task waiting ends here, with no turn whose end would say so.
+                _turns.WorkMayStart(plugin);
             }
             catch (Exception ex)
             {

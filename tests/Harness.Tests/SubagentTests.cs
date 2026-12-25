@@ -81,7 +81,7 @@ public class SubagentTests
         fx.Scheduler.Enqueue(Steps.Say(answer));
         await RunChildAsync(fx, hash, childId);
 
-        await Eventually.Holds(() => Harness(fx).InboxOf("kgsm", Una, "c1").Inputs.Count == 1, "the report is held");
+        await Harness(fx).TurnsIdleAsync();
         var report = Harness(fx).InboxOf("kgsm", Una, "c1").Inputs.Single();
         report.Text.Should().StartWith($"<background-result kind=\"subagent\" sessionID=\"{childId}\" state=\"completed\" description=\"Backups\">")
             .And.Contain(answer).And.EndWith("</background-result>");
@@ -102,7 +102,7 @@ public class SubagentTests
             .GetProperty("card").GetProperty("id").GetString()!;
         fx.Scheduler.Enqueue(Steps.Say("Two servers have no backup."));
         await RunChildAsync(fx, hash, childId);
-        await Eventually.Holds(() => Harness(fx).InboxOf("kgsm", Una, "c1").Inputs.Count == 1, "the report is held");
+        await Harness(fx).TurnsIdleAsync();
 
         var report = (await Harness(fx).WorkAsync("kgsm")).Queued.Single(q => q.ConversationId == "c1");
         fx.Scheduler.Enqueue(Steps.Say("Noted."));

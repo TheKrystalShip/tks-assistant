@@ -5,7 +5,6 @@ using Microsoft.Extensions.DependencyInjection;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Subagents;
 using TheKrystalShip.Llm.Models;
-using TheKrystalShip.Testing;
 
 namespace TheKrystalShip.Harness.Tests;
 
@@ -44,7 +43,7 @@ public class SubagentReportTests
 
     private static async Task<(PendingInput Input, SourceReport Report)> ReportAsync(HarnessFixture fx)
     {
-        await Eventually.Holds(() => Harness(fx).InboxOf("kgsm", Una, "c1").Inputs.Count == 1, "the report is held");
+        await Harness(fx).TurnsIdleAsync();
         var input = Harness(fx).InboxOf("kgsm", Una, "c1").Inputs.Single();
         return (input, input.Source!.Reports!.Single());
     }

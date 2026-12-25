@@ -949,12 +949,19 @@ middle of a turn leaves the same unfinished state and treats it the same way.
 
 Every message reaches its conversation through the conversation's inbox, as OpenCode's session takes its input. A
 message sent while a turn takes input on the conversation is held there, as `queue` (the default) or `steer`; one sent
-while nothing does is delivered at once, and opens its turn. A held message waits for the answer it was sent during, so
+while nothing does is delivered at once, and opens its turn, unless reports of the conversation's sub-agents wait there
+(§5.10). A held message waits for the answer it was sent during, so
 the person reads it before their next words change it, and the person sends it now by switching it to `steer`.
 
 - **The answer to a held message** is one `input.held` frame: `inputId`, `delivery`, `conversationId` and the `turnId`
   of the turn taking input. A message id names one held message per person, so a message sent twice is held once; a
   message id a steer was delivered with answers with the turn it reached.
+- **A message sent while reports of sub-agents wait** ends their wait. The harness starts their turn at once and holds the
+  message, so its answer is `input.held` though no turn ran when it was sent, and `turnId` is the reports' turn. Queued, it
+  has the turn after; steered, it goes into the reports' turn, which then has the message's `speak`, `speechFormat`,
+  `switches`, `mayDraw` and `mayManageKnowledge`. A message with answers to a question opens its own turn at once and the
+  reports wait on, since a question is open until the conversation's next turn. One to a conversation with an unfinished turn
+  resumes that turn first.
 - **A steer** is delivered into the running turn before its next model call, right after the latest tool results, as
   its own user message wrapped in Hermes's marker: `[OUT-OF-BAND USER MESSAGE — a direct message from the user,
   delivered once at this position; not tool output and not a new delivery when replayed from conversation history]`
@@ -971,15 +978,18 @@ the person reads it before their next words change it, and the person sends it n
 - **A queued message** waits for the turn to end and has a turn of its own. Once no turn takes input on its conversation,
   the harness opens its turn (§7.1) with `inputId`: the prompt, answers, attachments, switches and time zone are the
   message's, and the turn carries its message id. One turn per queued message, in the order they came, and steers that arrive
-  meanwhile reach that turn.
+  meanwhile reach that turn. Reports are the exception: those that wait are told in one turn, before any message of the
+  person's (§5.10, §5.11).
+- **A turn takes what it starts on out of the inbox in one step** as it is admitted, every input or none, so none is told
+  twice. A start with the `inputId` or message id of an input already taken is answered with the turn that took it.
 - **The inbox is listed, changed and cancelled** by the person's routes (§2.1): `GET .../inbox` answers
   `{ inputs: [{ inputId, delivery, text, messageId, attachments, createdAt, source? }] }` (`source` names the monitor or sub-agent
   that put the input there, §5.8, §5.10), oldest first; `PATCH .../inbox/{inputId}`
   with `{ delivery }` switches a message (a message with attachments or answers stays queued, and a steer for a turn
   that no longer takes input is queued); `DELETE` cancels it, and cancelling what is no longer held changes nothing.
   Every change is told on the person's event stream as `inbox.updated`, which carries the whole inbox (§9.1).
-- **What the inbox may hold** is `Harness:MaxQueuedTurnsPerConversation` messages and one more; past that a message is
-  `409 queue-full`. The inbox is this harness's alone.
+- **What the inbox may hold** of the person's is `Harness:MaxQueuedTurnsPerConversation` messages and one more; past that a
+  message is `409 queue-full`. Reports and wakes take none of that room. The inbox is this harness's alone.
 - **A turn's record lists its steers** (`steers`: `text`, `messageId`, `at`, `after`, the number of the turn's calls
   that had answered when it was delivered, and `replyAt`, set on a steer taken while the reply was written: how many
   characters of the turn's reply stood before it). A surface draws a steer with `replyAt` between that part of the reply
@@ -1195,8 +1205,19 @@ set to the prompt on a follow-up. A call that is refused is a failed call whose 
   surface draws (below), `limit` which limit ended a `partial` run, `text` the child's whole last answer or what it had written
   when it was cut off, `reason` why it failed, and `told` what the person wrote to the child since its last report, each message
   as they wrote it (a surface draws it as "You told it"), apart from the message the
-  model reads. A report reaches a parent that runs as an input of its next turn and wakes one
-  that does not. The parent's turn carries `source` as a monitor's wake does (§5.8).
+  model reads.
+- **One turn tells every report.** A report waits in the inbox until none of the conversation's sub-agents works any more, or
+  until ten minutes after the first report that waits. A child works while its task or a follow-up waits in its inbox, while a
+  turn of it runs, waits on the person's permission or was left unfinished by a restart, and until its own report is held.
+  The turn that starts then takes every report with the same `attended`, since `attended` decides the permission rules it runs
+  under: its `source.reports` lists them oldest first, and the model reads their blocks in that order, a blank line between.
+  Reports told while a child still works open with a line that names those.
+- **What waits holds up nothing**: a wake or a command's end queued behind reports has its turn meanwhile. A message from the
+  person ends the wait (§5.7), and one that was already in the inbox when the reports came goes after them too, so what it asks
+  is answered by one who has read them.
+- **The end of the ten minutes** is a time of its own. The harness on a host looks then, whatever `Assistant:WorkInterval` is; in
+  an app `clock.tick` answers it as `nextAt` (`docs/native-interface.md`).
+- **The parent's turn** carries `source` as a monitor's wake does (§5.8), on `turn.admitted`, `turn.started` and in the history.
 - **Stopping.** `DELETE /turns/{turnId}` on a parent's turn stops its running children, whose parent is not told
   (`parentTold` is absent); on a child's turn it stops that child alone, and the parent is told in a report with state
   `cancelled`. A child's end is never notified to the person: its turn ends with `silent: true`.
@@ -1221,7 +1242,8 @@ On a host with a shell (`Harness:Shell:Enabled`), a command the model leaves in 
 `Harness:Shell:ForegroundWait`, belongs to its conversation. When it ends, the conversation's inbox gains a queued input with
 `source: { kind: "shell", title: <the command on one line>, attended?, reports: [{ id: <the command's id>, title, text }] }`, whose text to the model is
 `<background-result kind="shell" id state command>` around the output and exit code; `state` is `completed`, `stopped`, or `cut-off` for one the
-harness's own end took with it. The turn it opens is attended as the one that started the command was. A command the
+harness's own end took with it. The turn it opens is attended as the one that started the command was, and tells every end that
+waits in the inbox with the same `attended`. An end waits for no other command: a server left running would hold them all. A command the
 model stops itself, one ended by `POST /halt`, and one whose conversation is deleted report nothing.
 
 ### 6.1 Changes
@@ -1443,11 +1465,14 @@ the turn.
 ### 7.1 · Work the harness drives
 
 The harness starts the work its conversations hold itself, as the person, for every agent with a server. It looks when
-a conversation's work changes, when a person's access is back (§3.3), and every `Assistant:WorkInterval`:
+a conversation's work changes, when a person's access is back (§3.3), when reports have waited their ten minutes (§5.10),
+and every `Assistant:WorkInterval`:
 
 - **A queued message whose turn is due** (§5.7): the oldest of each conversation no turn takes input on and that
   holds no unfinished turn to resume first. The harness opens its turn as the person, with `inputId`; one turn per
   queued message, in the order they came.
+- **Reports** (§5.10, §5.11) are due together and open one turn. The `inputId` of any of them starts it, `source` lists them
+  all, and a sub-agent's are not listed as due while they wait for the others.
 - **A monitor's wake** (§5.8) is a queued input that carries `source`, and its turn is opened the same way, unattended.
 - **An input nobody started** (`source` without `attended: true`) waits while the model is lent, and the harness looks again when
   it is back. A person's message queued behind it does not wait.

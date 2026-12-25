@@ -184,6 +184,39 @@ internal sealed class InboxStore
         }
     }
 
+    /// <summary>
+    /// Removes the inputs one turn starts on, all of them or, when the inbox no longer holds every one, none; answers whether it
+    /// did.
+    /// </summary>
+    public bool Take(string plugin, IReadOnlyList<string> ids)
+    {
+        lock (_write)
+        {
+            using var connection = Open();
+            using var transaction = connection.BeginTransaction();
+            foreach (var id in ids)
+            {
+                using var cmd = connection.CreateCommand();
+                cmd.Transaction = transaction;
+                cmd.CommandText = "DELETE FROM inbox_entries WHERE plugin = $plugin AND id = $id;";
+                cmd.Parameters.AddWithValue("$plugin", plugin);
+                cmd.Parameters.AddWithValue("$id", id);
+                if (cmd.ExecuteNonQuery() == 0)
+                    return false;
+            }
+
+            transaction.Commit();
+            return true;
+        }
+    }
+
+    /// <summary>Every sub-agent's report the inboxes hold, whichever the plugin, oldest first.</summary>
+    public IReadOnlyList<InboxRow> Reports()
+    {
+        using var connection = Open();
+        return Find(connection, "json_extract(source, '$.kind') = $kind", ("$kind", Agent.Contracts.InputSources.SubagentReport));
+    }
+
     /// <summary>Takes a conversation's steers, oldest first: they are removed as they are answered.</summary>
     public IReadOnlyList<InboxRow> TakeSteers(string plugin, string conversationKey)
     {

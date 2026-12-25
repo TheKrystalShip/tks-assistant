@@ -122,7 +122,8 @@ what it is set to.
 A body field naming a profile, context blocks, rules or switches is not read.
 
 A conversation runs **one turn at a time**, and every message reaches it through its inbox
-(`harness-protocol.md` §5.7). A message sent while a turn runs there is held: the answer is one `input.held` frame
+(`harness-protocol.md` §5.7). A message sent while a turn runs there, or while reports of its sub-agents wait to be told
+(§4.2), is held: the answer is one `input.held` frame
 (`inputId`, `delivery`, `conversationId`, `turnId`) and nothing more, or `202` with that object for a buffered caller.
 A **steer** reaches the running turn before its next step, shown on that turn's stream as `input.delivered` at that
 point, and the turn's reply answers it; a **queued** message waits for the turn to end and the harness then starts a
@@ -529,8 +530,10 @@ rewind as the new turn begins, and the turn is the first after it.
 
 The assistant hands part of its work to a sub-agent: a conversation of the same assistant, started by a `subagent` tool call
 of its parent, with the parent's rules, one level deep and at most ten working at once. The call returns at once; each
-time the sub-agent goes idle its parent receives its whole last answer as a report, which waits for the parent's running
-turn to end and starts a turn of its own otherwise. A sub-agent is a conversation like any other: the person opens it, messages it and stops it
+time the sub-agent goes idle its parent is sent its whole last answer as a report. Reports wait in the parent's inbox until
+none of its sub-agents works any more, ten minutes at the most, and then start one turn that answers them all. A message
+the person sends meanwhile has that turn start at once and is held behind it: its answer is `input.held`, though no turn ran
+when it was sent, with that turn's `turnId`. A sub-agent is a conversation like any other: the person opens it, messages it and stops it
 (`DELETE /turns/{turnId}`); stopping its parent's turn stops it too.
 
 A sub-agent is a `SubagentInfo`:

@@ -11,8 +11,8 @@ public static class SignalTypes
     public const string WorkChanged = "work.changed";
 
     /// <summary>
-    /// A monitor was made, removed or ran, or a notice with a time ahead was made: the next due time may have
-    /// moved.
+    /// A monitor was made, removed or ran, a notice with a time ahead was made, or a sub-agent's report began to wait for the
+    /// others: the next due time may have moved.
     /// </summary>
     public const string ClockChanged = "clock.changed";
 
@@ -70,6 +70,7 @@ internal sealed class HarnessSignals
     {
         turns.WorkChanged += plugin => Add(new HarnessSignal(SignalTypes.WorkChanged, plugin));
         notices.Changed += () => Add(new HarnessSignal(SignalTypes.ClockChanged));
+        turns.ReportHeld += () => Add(new HarnessSignal(SignalTypes.ClockChanged));
         notices.Announced += (plugin, subject, due) => Add(new HarnessSignal(
             SignalTypes.NoticeDue, plugin, subject, due.NoticeId, due.Kind, due.ConversationId, due.TurnId));
     }

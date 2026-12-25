@@ -68,6 +68,10 @@ public static class SubagentTools
             : "The subagent reached its limit of steps before it was done.")
         + " A follow-up with this sessionID goes on with the work.";
 
+    /// <summary>What reports told before every sub-agent is idle open with: who has not reported.</summary>
+    public static string StillWorking(IEnumerable<string> descriptions) =>
+        $"Still working, and not in what follows: {string.Join(", ", descriptions)}. Each sends its report when it goes idle.";
+
     /// <summary>What stands between why a sub-agent failed and what it had written by then.</summary>
     public const string WrittenBefore = "Before that it had written:";
 
