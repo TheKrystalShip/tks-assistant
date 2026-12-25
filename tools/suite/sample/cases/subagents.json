@@ -1,4 +1,5 @@
-// Three subagents work at once and are done at different times: the person gets one answer, and it holds what each of them found.
+// Three subagents work at once and are done at different times: the person gets one answer, and it holds what each of them found. The
+// turn that starts them says so and ends: nothing sends it on to finish what only their reports can, and nobody is told to ask again.
 {
   "id": "subagents",
   "group": "subagent",
@@ -22,7 +23,11 @@
   "turns": [
     {
       "say": "My notebook has a page for each of this weekend's meals: /notebook/menus/friday.md, saturday.md and sunday.md. Give each page to a subagent of its own, all three at once, to add up the eggs that meal needs. Then tell me how many eggs each meal takes.",
-      "expect": { "calls": [ { "tool": "subagent", "min": 3 } ] },
+      "expect": {
+        "calls": [ { "tool": "subagent", "min": 3 } ],
+        "noGate": true,
+        "notMatch": [ "\\bask( me)? again\\b", "\\bcheck back\\b", "maximum number of steps" ],
+      },
     },
     {
       "reports": true,

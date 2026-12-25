@@ -98,6 +98,9 @@ sub-agent works and nothing waits in the inbox. `turns` in its `expect` is how m
 when no sub-agent reported, or when they work longer than a turn may take without one reporting; a sub-agent that asks the
 person is not answered, so it ends there too, and the agent is halted before the next case.
 
+`noGate` in a turn's `expect` holds when nothing sent its reply back: no stop gate (`todo`) and no reply check. A reply that
+was sent back can read well and still be worse than the one before it, and only the frames tell.
+
 The tools a run offers are the harness's, under the host's defaults of the operators' switches: `--tool <name>=on|off`
 sets one (`Harness:Tools:Defaults:<name>`), and a product's `suite.sh` passes the switches its agent has live, so a run
 measures what people are offered. A tool the run does not name is on, unless the environment

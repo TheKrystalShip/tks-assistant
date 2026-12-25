@@ -394,6 +394,35 @@ public sealed class NativeClockTests : IAsyncLifetime
             .Signals.Should().BeEmpty("the end of a wait is said once");
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ATurnThatStartedASubagent_EndsOnItsPromise_AndOneThatStartedNone_IsSentBack(bool starts)
+    {
+        const string promise = "I'm on it. I'll let you know as soon as it's finished.";
+        await RegisterAsync();
+        var list = new LiteRtLmToolCall("todowrite", """{"todos":[{"content":"Sum up the mail","status":"pending"}]}""");
+        _engine.Answers.Enqueue(
+        [
+            new(ToolCalls: starts ? [list, new LiteRtLmToolCall(SubagentTools.Name, """{"description":"Mail","prompt":"Read the mail"}""")] : [list]),
+            new(Done: true, PromptTokens: 90, ResponseTokens: 5),
+        ]);
+        _engine.Answers.Enqueue([new(Text: promise), new(Done: true, PromptTokens: 110, ResponseTokens: 9)]);
+        // Asked for only by a turn that is sent back: by the list, then for the promise.
+        _engine.Answers.Enqueue(
+        [
+            new(ToolCalls: [new LiteRtLmToolCall("todowrite", """{"todos":[{"content":"Sum up the mail","status":"completed"}]}""")]),
+            new(Done: true, PromptTokens: 130, ResponseTokens: 5),
+        ]);
+        _engine.Answers.Enqueue([new(Text: promise), new(Done: true, PromptTokens: 150, ResponseTokens: 9)]);
+        _engine.Answers.Enqueue([new(Text: "Ask me again later."), new(Done: true, PromptTokens: 170, ResponseTokens: 5)]);
+
+        await RunToEndAsync(await StartMessageAsync("c1", "m1", "what is in my mail?"));
+        await _harness.TurnsIdleAsync();
+
+        _engine.Answers.Count.Should().Be(starts ? 3 : 0);
+    }
+
     [Fact]
     public async Task TheTurnsAreIdle_OnlyOnceATurnHasEnded()
     {

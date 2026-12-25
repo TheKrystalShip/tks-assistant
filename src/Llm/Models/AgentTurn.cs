@@ -190,6 +190,12 @@ public sealed record AgentTurn
     public bool TodoGate { get; init; } = true;
 
     /// <summary>
+    /// Whether work the turn handed on has yet to report to the conversation, asked as a reply is written with items of the list
+    /// open: they are then for the turn that reads the report, and the reply stands. Null when the host hands no work on.
+    /// </summary>
+    public Func<CancellationToken, Task<bool>>? ReportsToCome { get; init; }
+
+    /// <summary>
     /// Told of each call a hook stopped, by its tool's name, and whether it was only held back: the dispatcher never sees such a
     /// call, and a host that keeps what the turn did needs to know it was tried.
     /// </summary>

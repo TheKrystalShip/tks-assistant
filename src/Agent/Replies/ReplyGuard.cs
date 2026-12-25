@@ -147,8 +147,8 @@ public static class ReplyChecks
 
     /// <summary>
     /// A reply that promises to come back to the person later while nothing will bring the assistant back
-    /// (<see cref="UnbackedFollowUp"/>). <paramref name="watching"/> says whether a monitor stands in the conversation as the
-    /// reply is written. Sent back once, then corrected: the person must not wait for a message that never comes.
+    /// (<see cref="UnbackedFollowUp"/>). <paramref name="watching"/> says whether something will as the reply is written: a monitor,
+    /// or work of the conversation that reports when it ends. Sent back once, then corrected: the person must not wait for a message that never comes.
     /// </summary>
     public static ReplyCheck UnbackedFollowUpCheck(Func<bool> watching) => new(UnbackedFollowUpName, reply =>
         Replies.UnbackedFollowUp.In(reply) is { } promise && !watching()

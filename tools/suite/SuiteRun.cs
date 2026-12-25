@@ -265,6 +265,7 @@ public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeHeaderSource
         step.Calls.AddRange(turn.Calls);
         step.Asks.AddRange(turn.Asks);
         step.Questions.AddRange(turn.Questions);
+        step.Gates.AddRange(turn.Gates);
         step.Frames.AddRange(turn.Frames);
         step.Seconds += turn.Seconds;
         step.PromptTokens = turn.PromptTokens ?? step.PromptTokens;

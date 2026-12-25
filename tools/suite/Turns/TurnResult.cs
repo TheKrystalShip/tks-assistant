@@ -56,6 +56,9 @@ public sealed class TurnResult
     /// <summary>The questions the turn ended on; empty when it ended on none.</summary>
     public List<QuestionRecord> Questions { get; } = [];
 
+    /// <summary>What sent the reply back before the turn ended, in order: a stop gate (<c>todo</c>) or a reply check, by its name.</summary>
+    public List<string> Gates { get; } = [];
+
     /// <summary>The reply.</summary>
     public string Reply { get; set; } = "";
 

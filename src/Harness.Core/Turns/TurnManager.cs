@@ -659,6 +659,10 @@ internal sealed class TurnManager : IDisposable
                 : _inbox.Of(plugin, conversationKey).FirstOrDefault(r => WaitingReports.IsSubagents(r) && !WaitsForModel(r));
     }
 
+    /// <summary>Whether a sub-agent's report waits in the conversation's inbox.</summary>
+    internal bool HoldsReport(string plugin, string conversationKey) =>
+        _inbox.Of(plugin, conversationKey).Any(WaitingReports.IsSubagents);
+
     /// <summary>Each wait of sub-agents' reports in the inboxes, whichever the plugin, and when it ends whatever the others do.</summary>
     internal IReadOnlyList<ReportWait> ReportWaits() =>
         [.. _inbox.Reports()
@@ -1470,8 +1474,10 @@ internal sealed class TurnManager : IDisposable
                 turn.Id, turn.Plugin, check.Name, fault.Detail ?? "a fault", resolution),
             deferredLook: true,
             Monitors is { } monitors && prompt.Tools.Any(t => t.Name == TheKrystalShip.Harness.Monitors.MonitorTool.Name)
-                // A command in the background brings the assistant back as a monitor does, so a promise to report is backed by it.
+                // A command in the background and a sub-agent bring the assistant back as a monitor does, so a promise to
+                // report is backed by either.
                 ? () => monitors.Standing(turn.Plugin, request.Person.Subject, request.ConversationId) || Shell?.WillReport(scope) == true
+                    || Subagents?.WillReportAsync(turn.Plugin, conversation, token).GetAwaiter().GetResult() == true
                 : null,
             check => _hooks?.IsOn(turn.Plugin, check) ?? (check != ReplyChecks.DeferredLookName || _options.DeferredLookCheck));
 
@@ -1526,6 +1532,8 @@ internal sealed class TurnManager : IDisposable
             Tools = prompt.Tools,
             Bridge = bridge,
             TodoGate = _hooks?.IsOn(turn.Plugin, TurnGates.Todo) ?? true,
+            // Not for a command in the background: a server left running would keep the list from ever holding a turn.
+            ReportsToCome = Subagents is { } subagents ? cancel => subagents.WillReportAsync(turn.Plugin, conversation, cancel) : null,
             Hooks = [new ReplyReviewHook(review, check => _hooks?.TitleOf(turn.Plugin, check) ?? check), .. _hooks?.WrittenFor(turn.Plugin, request.ConversationId) ?? []],
             // The dispatcher, which keeps what was changed, never sees a call a hook stopped.
             CallStopped = (tool, held) =>

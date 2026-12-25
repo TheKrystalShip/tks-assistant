@@ -118,6 +118,9 @@ public sealed class Expect
     /// <summary>Nothing asked the person's permission.</summary>
     public bool NoAsk { get; set; }
 
+    /// <summary>The first reply stood: no stop gate and no reply check sent it back.</summary>
+    public bool NoGate { get; set; }
+
     /// <summary>Regular expressions the reply must match, without regard to case.</summary>
     public List<string> Match { get; set; } = [];
 
