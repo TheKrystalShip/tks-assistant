@@ -29,6 +29,8 @@
   <!-- The request builders and stream parsers are internal, and the tests pin their wire text. -->
   <ItemGroup>
     <InternalsVisibleTo Include="TheKrystalShip.Llm.Tests" />
+    <!-- The measurement of what a summary forgets (tools/summary-check) reads what the server says each request cost. -->
+    <InternalsVisibleTo Include="summary-check" />
   </ItemGroup>
 
   <ItemGroup>

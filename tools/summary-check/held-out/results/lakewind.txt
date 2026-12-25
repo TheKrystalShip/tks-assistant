@@ -1,0 +1,83 @@
+<fetched_page url="https://www.derralake.example/weather/june" title="Wind on the lake">
+Lough Derra, wind at the slip in June
+Read by the club's mast, in knots, with the strongest gust of the day. Water and air in degrees.
+
+The wind on the lake is mostly made by the sun: light until ten, strongest between two and five, gone by eight. The north shore lies under the trees and has the least of it. The red flag goes up at 18 knots on the mast.
+
+Day | 9:00 | 12:00 | 15:00 | Gust | 18:00 | Water | Air | Sky
+02/06/2023 | 7 kn W | 12 kn S | 13 kn SW | 19 | 11 kn S | 14 | 15 | dry
+04/06/2023 | 8 kn NW | 11 kn NW | 13 kn NW | 22 | 6 kn SW | 18 | 15 | sun
+06/06/2023 | 6 kn W | 11 kn S | 14 kn W | 21 | 6 kn SW | 18 | 19 | sun
+08/06/2023 | 9 kn NW | 14 kn S | 19 kn W | 27 | 12 kn S | 18 | 17 | sun
+10/06/2023 | 4 kn NW | 5 kn NW | 10 kn SW | 12 | 1 kn SW | 14 | 13 | sun
+12/06/2023 | 4 kn NW | 7 kn NW | 13 kn SW | 15 | 7 kn W | 15 | 22 | showers
+14/06/2023 | 6 kn S | 8 kn NW | 14 kn SW | 17 | 8 kn W | 16 | 15 | rain
+16/06/2023 | 7 kn W | 8 kn S | 10 kn SW | 15 | 8 kn S | 14 | 24 | sun
+18/06/2023 | 5 kn S | 10 kn W | 13 kn NW | 22 | 10 kn SW | 18 | 15 | dry
+20/06/2023 | 2 kn SW | 6 kn S | 9 kn SW | 16 | 6 kn SW | 15 | 23 | rain
+22/06/2023 | 7 kn SW | 8 kn S | 10 kn W | 16 | 8 kn SW | 13 | 23 | dry
+24/06/2023 | 3 kn W | 6 kn S | 12 kn NW | 21 | 3 kn NW | 14 | 20 | dry
+26/06/2023 | 2 kn NW | 4 kn SW | 7 kn SW | 12 | 4 kn W | 15 | 16 | rain
+28/06/2023 | 2 kn NW | 6 kn NW | 7 kn W | 15 | 6 kn S | 17 | 22 | cloud
+30/06/2023 | 9 kn W | 14 kn SW | 19 kn W | 22 | 10 kn W | 18 | 13 | rain
+01/06/2024 | 9 kn S | 13 kn S | 18 kn NW | 25 | 13 kn NW | 17 | 15 | cloud
+02/06/2024 | 6 kn S | 8 kn S | 12 kn SW | 14 | 6 kn SW | 16 | 17 | sun
+03/06/2024 | 8 kn NW | 12 kn S | 16 kn SW | 19 | 8 kn W | 14 | 14 | showers
+04/06/2024 | 8 kn NW | 12 kn S | 16 kn NW | 23 | 7 kn S | 17 | 13 | dry
+05/06/2024 | 9 kn NW | 10 kn NW | 14 kn SW | 23 | 9 kn S | 15 | 19 | dry
+06/06/2024 | 3 kn SW | 8 kn S | 11 kn SW | 19 | 3 kn W | 17 | 15 | sun
+07/06/2024 | 2 kn W | 6 kn NW | 7 kn W | 9 | 4 kn NW | 16 | 13 | showers
+08/06/2024 | 4 kn SW | 7 kn W | 9 kn NW | 18 | 5 kn SW | 18 | 18 | sun
+09/06/2024 | 6 kn NW | 9 kn SW | 15 kn NW | 23 | 6 kn S | 15 | 22 | sun
+10/06/2024 | 5 kn W | 8 kn NW | 11 kn SW | 20 | 3 kn NW | 17 | 15 | dry
+11/06/2024 | 4 kn NW | 7 kn S | 9 kn W | 12 | 2 kn NW | 14 | 21 | rain
+12/06/2024 | 8 kn SW | 11 kn W | 15 kn SW | 22 | 7 kn SW | 13 | 22 | cloud
+13/06/2024 | 3 kn W | 6 kn W | 9 kn W | 16 | 2 kn W | 17 | 16 | dry
+14/06/2024 | 9 kn SW | 11 kn NW | 12 kn W | 20 | 7 kn SW | 14 | 21 | sun
+15/06/2024 | 6 kn SW | 7 kn SW | 12 kn SW | 17 | 5 kn W | 14 | 20 | rain
+16/06/2024 | 5 kn SW | 9 kn S | 11 kn NW | 17 | 9 kn W | 17 | 19 | cloud
+17/06/2024 | 2 kn W | 6 kn W | 12 kn W | 19 | 6 kn W | 16 | 23 | showers
+18/06/2024 | 4 kn S | 6 kn NW | 11 kn SW | 15 | 4 kn SW | 18 | 22 | dry
+19/06/2024 | 3 kn SW | 8 kn S | 11 kn NW | 15 | 3 kn SW | 16 | 19 | dry
+20/06/2024 | 8 kn SW | 12 kn SW | 15 kn W | 22 | 8 kn W | 17 | 16 | rain
+21/06/2024 | 9 kn SW | 14 kn SW | 20 kn W | 28 | 13 kn W | 14 | 18 | dry
+22/06/2024 | 6 kn W | 9 kn S | 15 kn SW | 19 | 4 kn SW | 14 | 22 | cloud
+23/06/2024 | 6 kn W | 8 kn NW | 14 kn SW | 19 | 3 kn NW | 17 | 17 | rain
+24/06/2024 | 6 kn W | 11 kn NW | 16 kn W | 24 | 9 kn W | 18 | 22 | rain
+25/06/2024 | 5 kn S | 7 kn NW | 12 kn SW | 21 | 3 kn NW | 17 | 23 | showers
+26/06/2024 | 5 kn S | 10 kn NW | 14 kn SW | 19 | 8 kn S | 17 | 18 | dry
+27/06/2024 | 5 kn NW | 9 kn W | 14 kn SW | 20 | 8 kn S | 16 | 19 | dry
+28/06/2024 | 4 kn S | 9 kn W | 13 kn SW | 20 | 7 kn W | 13 | 17 | dry
+29/06/2024 | 8 kn W | 10 kn NW | 16 kn SW | 20 | 7 kn NW | 16 | 18 | dry
+30/06/2024 | 5 kn SW | 8 kn W | 12 kn W | 19 | 6 kn S | 17 | 17 | showers
+01/06/2025 | 7 kn S | 9 kn SW | 12 kn SW | 16 | 8 kn NW | 16 | 19 | cloud
+02/06/2025 | 4 kn SW | 8 kn S | 10 kn SW | 14 | 5 kn NW | 17 | 18 | showers
+03/06/2025 | 2 kn NW | 6 kn W | 8 kn SW | 11 | 2 kn SW | 18 | 14 | rain
+04/06/2025 | 5 kn SW | 7 kn W | 10 kn SW | 16 | 3 kn NW | 17 | 17 | dry
+05/06/2025 | 9 kn NW | 11 kn W | 15 kn W | 24 | 6 kn S | 13 | 13 | dry
+06/06/2025 | 7 kn S | 12 kn NW | 17 kn W | 24 | 11 kn W | 18 | 16 | sun
+07/06/2025 | 4 kn W | 7 kn SW | 10 kn SW | 15 | 6 kn W | 18 | 22 | rain
+08/06/2025 | 9 kn S | 12 kn SW | 15 kn NW | 18 | 12 kn SW | 14 | 24 | showers
+09/06/2025 | 2 kn SW | 3 kn S | 7 kn SW | 14 | -2 kn SW | 16 | 16 | rain
+10/06/2025 | 8 kn S | 11 kn S | 14 kn NW | 21 | 8 kn NW | 14 | 15 | dry
+11/06/2025 | 2 kn NW | 7 kn W | 12 kn NW | 18 | 7 kn W | 16 | 16 | sun
+12/06/2025 | 4 kn NW | 9 kn W | 10 kn SW | 15 | 6 kn W | 13 | 13 | sun
+13/06/2025 | 4 kn S | 9 kn SW | 12 kn W | 18 | 4 kn W | 13 | 16 | sun
+14/06/2025 | 5 kn SW | 8 kn NW | 10 kn SW | 18 | 6 kn NW | 18 | 19 | rain
+15/06/2025 | 9 kn SW | 11 kn W | 14 kn NW | 21 | 8 kn S | 13 | 22 | dry
+16/06/2025 | 9 kn W | 13 kn S | 15 kn W | 20 | 11 kn S | 13 | 17 | rain
+17/06/2025 | 7 kn SW | 11 kn W | 15 kn NW | 18 | 7 kn NW | 15 | 17 | cloud
+18/06/2025 | 8 kn SW | 12 kn S | 14 kn W | 18 | 9 kn S | 16 | 20 | sun
+19/06/2025 | 9 kn W | 13 kn SW | 14 kn SW | 16 | 11 kn SW | 16 | 20 | showers
+20/06/2025 | 3 kn W | 7 kn NW | 11 kn SW | 14 | 4 kn SW | 15 | 21 | sun
+21/06/2025 | 6 kn S | 7 kn S | 11 kn SW | 15 | 7 kn S | 14 | 14 | rain
+22/06/2025 | 5 kn SW | 9 kn S | 11 kn SW | 20 | 9 kn SW | 18 | 23 | dry
+23/06/2025 | 9 kn W | 10 kn NW | 16 kn W | 19 | 7 kn SW | 17 | 16 | dry
+24/06/2025 | 9 kn W | 10 kn W | 14 kn NW | 22 | 10 kn S | 17 | 22 | dry
+25/06/2025 | 7 kn NW | 12 kn NW | 13 kn NW | 21 | 12 kn S | 17 | 22 | dry
+26/06/2025 | 3 kn S | 4 kn W | 8 kn SW | 17 | 0 kn NW | 13 | 20 | dry
+27/06/2025 | 5 kn S | 6 kn NW | 8 kn SW | 14 | 3 kn S | 17 | 19 | dry
+28/06/2025 | 9 kn NW | 14 kn SW | 16 kn SW | 21 | 12 kn SW | 15 | 18 | sun
+29/06/2025 | 2 kn SW | 6 kn W | 7 kn SW | 15 | 1 kn S | 17 | 13 | dry
+30/06/2025 | 9 kn S | 12 kn S | 17 kn SW | 19 | 8 kn S | 13 | 16 | cloud
+</fetched_page>

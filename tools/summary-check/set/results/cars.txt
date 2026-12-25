@@ -1,0 +1,82 @@
+<fetched_page url="https://www.cotxesgirona.example/estates?max=9000" title="Estate cars">
+Estate cars up to 9,000 euros
+
+Car | Year | Engine | Kilometres | Price | Place
+Ford Focus estate | 2015 | 1.0 petrol | 112,200 | 8,800 | Ripoll
+Dacia Logan MCV | 2014 | 0.9 petrol | 148,400 | 6,400 | Blanes
+Hyundai i30 CW | 2017 | 1.6 petrol | 152,300 | 6,700 | Girona
+Ford Focus estate | 2017 | 1.0 petrol | 177,700 | 7,700 | Blanes
+Hyundai i30 CW | 2014 | 1.6 petrol | 183,800 | 8,300 | Vic
+Opel Astra estate | 2014 | 1.4 petrol | 175,500 | 6,500 | Girona
+Peugeot 308 SW | 2014 | 1.2 PureTech petrol | 144,200 | 6,200 | Blanes
+VW Golf estate | 2014 | 1.6 diesel | 171,400 | 7,300 | Blanes
+Dacia Logan MCV | 2016 | 0.9 petrol | 133,700 | 6,600 | Figueres
+Skoda Octavia estate | 2015 | 1.4 TSI petrol | 132,000 | 8,400 | Olot
+Hyundai i30 CW | 2011 | 1.6 petrol | 169,600 | 6,500 | Salt
+Opel Astra estate | 2015 | 1.4 petrol | 102,600 | 5,100 | Vic
+Opel Astra estate | 2011 | 1.4 petrol | 206,600 | 5,500 | Salt
+Hyundai i30 CW | 2013 | 1.6 petrol | 103,600 | 6,400 | Blanes
+VW Golf estate | 2015 | 1.6 diesel | 208,300 | 8,500 | Blanes
+Renault Megane estate | 2013 | 1.5 diesel | 191,200 | 5,300 | Girona
+VW Golf estate | 2017 | 1.6 diesel | 112,100 | 8,700 | Vic
+Dacia Logan MCV | 2016 | 0.9 petrol | 132,700 | 8,400 | Salt
+Renault Megane estate | 2015 | 1.5 diesel | 183,200 | 5,700 | Girona
+Opel Astra estate | 2012 | 1.4 petrol | 156,600 | 7,600 | Figueres
+Ford Focus estate | 2013 | 1.0 petrol | 126,400 | 5,400 | Girona
+Ford Focus estate | 2015 | 1.0 petrol | 146,300 | 6,600 | Girona
+Seat Leon ST | 2014 | 1.2 TSI petrol | 98,000 | 8,900 | Girona
+Opel Astra estate | 2017 | 1.4 petrol | 195,800 | 5,600 | Blanes
+Renault Megane estate | 2011 | 1.5 diesel | 154,500 | 7,600 | Blanes
+Dacia Logan MCV | 2017 | 0.9 petrol | 100,400 | 7,100 | Vic
+Opel Astra estate | 2016 | 1.4 petrol | 114,000 | 6,200 | Salt
+Opel Astra estate | 2012 | 1.4 petrol | 144,100 | 5,700 | Ripoll
+Kia Ceed SW | 2016 | 1.6 petrol | 137,100 | 8,600 | Vic
+Hyundai i30 CW | 2014 | 1.6 petrol | 201,100 | 6,500 | Salt
+Renault Megane estate | 2012 | 1.5 diesel | 117,800 | 7,300 | Girona
+Opel Astra estate | 2016 | 1.4 petrol | 167,700 | 8,600 | Blanes
+Dacia Logan MCV | 2016 | 0.9 petrol | 195,000 | 5,600 | Salt
+Hyundai i30 CW | 2011 | 1.6 petrol | 108,300 | 6,300 | Girona
+Dacia Logan MCV | 2012 | 0.9 petrol | 150,600 | 5,200 | Vic
+Toyota Auris hybrid estate | 2014 | 1.8 hybrid | 151,000 | 8,950 | Banyoles
+Kia Ceed SW | 2014 | 1.6 petrol | 199,800 | 7,800 | Girona
+Dacia Logan MCV | 2016 | 0.9 petrol | 202,100 | 5,200 | Blanes
+Dacia Logan MCV | 2011 | 0.9 petrol | 196,100 | 6,600 | Blanes
+Kia Ceed SW | 2015 | 1.6 petrol | 144,800 | 7,500 | Figueres
+Ford Focus estate | 2017 | 1.0 petrol | 200,100 | 7,500 | Salt
+Kia Ceed SW | 2013 | 1.6 petrol | 163,400 | 5,200 | Figueres
+Dacia Logan MCV | 2014 | 0.9 petrol | 122,500 | 6,700 | Ripoll
+Opel Astra estate | 2017 | 1.4 petrol | 174,500 | 8,800 | Girona
+Peugeot 308 SW | 2015 | 1.2 PureTech petrol | 159,100 | 7,400 | Blanes
+Renault Megane estate | 2011 | 1.5 diesel | 143,000 | 6,700 | Blanes
+VW Golf estate | 2013 | 1.6 diesel | 119,400 | 6,700 | Blanes
+Opel Astra estate | 2017 | 1.4 petrol | 180,500 | 7,500 | Vic
+VW Golf estate | 2013 | 1.6 diesel | 160,200 | 7,200 | Figueres
+Hyundai i30 CW | 2017 | 1.6 petrol | 150,800 | 6,300 | Ripoll
+Ford Focus estate | 2017 | 1.0 petrol | 130,700 | 5,800 | Blanes
+VW Golf estate | 2015 | 1.6 diesel | 116,100 | 8,700 | Ripoll
+Dacia Logan MCV | 2015 | 0.9 petrol | 156,300 | 5,800 | Ripoll
+Kia Ceed SW | 2016 | 1.6 petrol | 140,000 | 6,300 | Salt
+VW Golf estate | 2014 | 1.6 diesel | 190,300 | 5,200 | Blanes
+Hyundai i30 CW | 2016 | 1.6 petrol | 132,700 | 5,200 | Blanes
+Ford Focus estate | 2015 | 1.0 petrol | 173,600 | 6,400 | Figueres
+VW Golf estate | 2015 | 1.6 diesel | 166,300 | 6,200 | Girona
+VW Golf estate | 2016 | 1.6 diesel | 135,600 | 5,200 | Vic
+Dacia Logan MCV | 2014 | 0.9 petrol | 206,700 | 5,200 | Ripoll
+Peugeot 308 SW | 2014 | 1.2 PureTech petrol | 182,400 | 5,100 | Girona
+Opel Astra estate | 2014 | 1.4 petrol | 111,600 | 5,500 | Ripoll
+Renault Megane estate | 2017 | 1.5 diesel | 169,000 | 8,200 | Girona
+Ford Focus estate | 2014 | 1.0 petrol | 139,000 | 8,100 | Ripoll
+Renault Megane estate | 2016 | 1.5 diesel | 105,600 | 7,700 | Salt
+Ford Focus estate | 2011 | 1.0 petrol | 115,000 | 8,100 | Girona
+VW Golf estate | 2014 | 1.6 diesel | 125,200 | 5,600 | Ripoll
+VW Golf estate | 2013 | 1.6 diesel | 159,200 | 6,100 | Vic
+Renault Megane estate | 2014 | 1.5 diesel | 124,400 | 5,100 | Ripoll
+Opel Astra estate | 2014 | 1.4 petrol | 101,400 | 5,700 | Girona
+Hyundai i30 CW | 2014 | 1.6 petrol | 186,500 | 8,700 | Blanes
+VW Golf estate | 2016 | 1.6 diesel | 130,600 | 8,500 | Ripoll
+Ford Focus estate | 2014 | 1.0 petrol | 178,100 | 7,500 | Girona
+Dacia Logan MCV | 2011 | 0.9 petrol | 123,600 | 6,700 | Girona
+Hyundai i30 CW | 2017 | 1.6 petrol | 175,400 | 7,600 | Blanes
+Renault Megane estate | 2013 | 1.5 diesel | 197,300 | 7,100 | Girona
+Kia Ceed SW | 2015 | 1.6 petrol | 207,500 | 6,400 | Ripoll
+</fetched_page>

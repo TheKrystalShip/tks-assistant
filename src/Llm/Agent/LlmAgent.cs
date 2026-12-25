@@ -194,7 +194,7 @@ public class LlmAgent : ILlmAgent
         var results = ResultsMount(turn, held);
         if (turn.Resume is { } resumed)
         {
-            await ResumeAsync(resumed, log, working, trajectory, held);
+            await ResumeAsync(turn, resumed, log, working, trajectory, held, cancellationToken);
             log.Resumes.Add(new TurnResume(trajectory.Count, _clock.GetUtcNow()));
         }
         // Monotonic across the whole turn (every round), so a call the backend gave no id gets a unique,
@@ -255,7 +255,7 @@ public class LlmAgent : ILlmAgent
                 // tool round, so a turn that gathers a lot is fitted as it grows.
                 var fitted = new FitResult();
                 await foreach (var fitEvent in FitAsync(
-                    turn, working, tools, turnStart, overflowed: false, allowSummary: !summaryFailed, fitted, cancellationToken))
+                    turn, log, working, tools, turnStart, overflowed: false, allowSummary: !summaryFailed, fitted, cancellationToken))
                     yield return fitEvent;
                 var fit = fitted.Fit;
                 turnStart = fit.TurnStart;
@@ -293,7 +293,7 @@ public class LlmAgent : ILlmAgent
                         turn.ConversationId);
                     var refitted = new FitResult();
                     await foreach (var fitEvent in FitAsync(
-                        turn, working, tools, turnStart, overflowed: true, allowSummary: true, refitted, cancellationToken))
+                        turn, log, working, tools, turnStart, overflowed: true, allowSummary: true, refitted, cancellationToken))
                         yield return fitEvent;
                     var refit = refitted.Fit;
                     turnStart = refit.TurnStart;
@@ -717,7 +717,7 @@ public class LlmAgent : ILlmAgent
                 turn.ConversationId, turn.Steps);
             working.Add(LlmMessage.User(_options.MaxStepsNote));
             await foreach (var fitEvent in FitAsync(
-                turn, working, tools, turnStart, overflowed: false,
+                turn, log, working, tools, turnStart, overflowed: false,
                 allowSummary: !summaryFailed, new FitResult(), cancellationToken))
                 yield return fitEvent;
             var closing = new StepState();
@@ -901,7 +901,7 @@ public class LlmAgent : ILlmAgent
     /// <paramref name="working"/> is rewritten in place.
     /// </summary>
     private async IAsyncEnumerable<AgentEvent> FitAsync(
-        AgentTurn turn, List<LlmMessage> working, IReadOnlyList<LlmToolDefinition> tools, int turnStart,
+        AgentTurn turn, TurnLog log, List<LlmMessage> working, IReadOnlyList<LlmToolDefinition> tools, int turnStart,
         bool overflowed, bool allowSummary, FitResult result,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
@@ -916,6 +916,7 @@ public class LlmAgent : ILlmAgent
             AttributeSpeakers = turn.Speaker is not null,
             Overflowed = overflowed,
             AllowSummary = allowSummary && !turn.Ephemeral,
+            Keep = !turn.Ephemeral,
             Think = turn.Think,
         };
 
@@ -928,11 +929,26 @@ public class LlmAgent : ILlmAgent
         if (!clearing.NeedsSummary)
         {
             result.Fit = clearing.ToFit(turnStart);
+            SayOverBudget(turn, log, working, result.Fit);
             yield break;
         }
 
         yield return AgentEvent.Compacting(CompactionStage.Summarizing);
         result.Fit = await _fitter.SummarizeAsync(request, clearing, cancellationToken);
+        SayOverBudget(turn, log, working, result.Fit);
+    }
+
+    // Once a turn: a request that nothing left to do brings under its budget, and how much of it is the turn's own, which is
+    // never folded.
+    private void SayOverBudget(AgentTurn turn, TurnLog log, List<LlmMessage> working, ContextFit fit)
+    {
+        if (fit.Fits || log.OverBudget || turn.Ephemeral)
+            return;
+
+        log.OverBudget = true;
+        _logger.LogWarning(
+            "A turn of {Conversation} is over its budget with everything cleared and folded: {Tokens} of {Budget} tokens, and {Own} of its {Messages} messages are its own",
+            turn.ConversationId, fit.EstimatedTokens, fit.BudgetTokens, working.Count - fit.TurnStart, working.Count);
     }
 
     /// <summary>Carries the outcome of <see cref="FitAsync"/>, which streams events and cannot return it.</summary>
@@ -1211,8 +1227,8 @@ public class LlmAgent : ILlmAgent
     /// not asked about again by a turn that is cut off once more. Nothing runs again.
     /// </summary>
     private async Task ResumeAsync(
-        UnfinishedTurn resumed, TurnLog log, List<LlmMessage> working, List<RecordedToolCall> trajectory,
-        OrderedDictionary<string, HeldResult> held)
+        AgentTurn turn, UnfinishedTurn resumed, TurnLog log, List<LlmMessage> working, List<RecordedToolCall> trajectory,
+        OrderedDictionary<string, HeldResult> held, CancellationToken cancellationToken)
     {
         var index = 0;
         foreach (var round in resumed.Rounds)
@@ -1242,6 +1258,10 @@ public class LlmAgent : ILlmAgent
 
             index++;
         }
+
+        // What the turn's requests were sent without before it was cut off stays out of them.
+        ModelContextProjection.Clear(
+            working, (await _conversationStore.GetReplayAsync(turn.Plugin, turn.ConversationId, cancellationToken)).Cleared);
     }
 
     // Delivers what the person steered into the turn: each message stands as its own user message in the marker, after
@@ -1299,6 +1319,9 @@ public class LlmAgent : ILlmAgent
         public bool Covers => Opened && _failed == 0;
 
         private int _failed;
+
+        /// <summary>Whether the turn was said to be over its budget.</summary>
+        public bool OverBudget { get; set; }
 
         /// <summary>Ends the conversation's unfinished turns other than the one this turn continues.</summary>
         public async Task EndOthersAsync()

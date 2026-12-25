@@ -1,0 +1,68 @@
+<fetched_page url="https://www.transit.example/compra-venda" title="Buying a car">
+Buying a car from a private person
+
+- the contract in two copies, signed on each page
+- the identity card of both
+- the registration certificate
+- the technical card with the last inspection
+- the receipt of this year's road tax
+- a certificate that nothing is owed on the car
+- proof that the price was paid
+
+The buyer pays the transfer tax and then changes the name, within thirty days. The seller reports the sale.
+
+Value of cars for the tax, new, by model
+Model | From | To | cc | Cylinders | Fuel | kW | Fiscal hp | Euros new
+OCTAVIA COMBI 1.4 | 2013 | 2016 | 1598 | 4 | H | 85 | 13.28 | 16,800
+ASTRA ST 1.2 | 2014 | 2017 | 1395 | 4 | D | 102 | 7.72 | 20,700
+OCTAVIA ST 2.0 | 2012 | 2018 | 999 | 3 | G | 97 | 10.26 | 24,500
+AURIS ST 1.6 | 2013 | 2020 | 1598 | 4 | G | 95 | 11.32 | 24,100
+GOLF ST 1.2 | 2012 | 2016 | 1197 | 3 | H | 88 | 12.22 | 23,800
+MEGANE ESTATE 1.6 | 2013 | 2017 | 1968 | 3 | G | 88 | 10.34 | 24,200
+ASTRA COMBI 1.0 | 2013 | 2020 | 1395 | 3 | G | 113 | 13.72 | 20,700
+OCTAVIA ESTATE 1.6 | 2013 | 2019 | 1197 | 4 | D | 68 | 13.33 | 16,600
+AURIS COMBI 1.4 | 2012 | 2020 | 1197 | 3 | G | 88 | 10.20 | 28,600
+AURIS COMBI 1.6 | 2012 | 2017 | 1598 | 4 | H | 73 | 8.03 | 17,300
+MEGANE COMBI 1.4 | 2014 | 2018 | 999 | 4 | D | 107 | 7.91 | 23,700
+AURIS ST 1.0 | 2011 | 2017 | 1395 | 3 | H | 73 | 11.81 | 28,100
+ASTRA ST 1.0 | 2014 | 2019 | 1598 | 3 | D | 114 | 13.76 | 21,600
+AURIS COMBI 1.4 | 2013 | 2020 | 999 | 3 | H | 86 | 12.06 | 20,700
+FOCUS ST 1.0 | 2011 | 2020 | 1395 | 4 | D | 117 | 11.60 | 19,500
+FOCUS ST 1.2 | 2013 | 2019 | 1395 | 3 | G | 81 | 11.81 | 25,800
+FOCUS SW 1.4 | 2012 | 2017 | 1395 | 4 | D | 134 | 13.39 | 15,500
+ASTRA COMBI 1.2 | 2013 | 2020 | 1197 | 4 | G | 113 | 12.41 | 17,300
+OCTAVIA ST 1.2 | 2012 | 2018 | 1197 | 3 | H | 86 | 10.00 | 22,100
+AURIS SW 1.2 | 2013 | 2018 | 1197 | 3 | G | 118 | 11.15 | 22,500
+GOLF ESTATE 2.0 | 2013 | 2019 | 1968 | 3 | H | 114 | 8.46 | 19,400
+FOCUS ST 1.2 | 2013 | 2016 | 1197 | 3 | D | 133 | 9.06 | 18,100
+MEGANE COMBI 2.0 | 2011 | 2017 | 999 | 3 | G | 77 | 11.67 | 26,600
+AURIS ST 1.6 | 2013 | 2018 | 1968 | 4 | D | 91 | 10.54 | 24,700
+LEON ST 2.0 | 2014 | 2016 | 999 | 3 | G | 65 | 7.85 | 24,100
+AURIS SW 1.6 | 2011 | 2017 | 1598 | 3 | G | 111 | 12.05 | 28,400
+FOCUS SW 2.0 | 2011 | 2017 | 1968 | 4 | D | 85 | 13.05 | 15,300
+LEON COMBI 1.6 | 2013 | 2020 | 1197 | 4 | H | 100 | 12.48 | 24,700
+LEON ST 1.6 | 2013 | 2018 | 999 | 4 | H | 96 | 9.39 | 18,700
+ASTRA ESTATE 1.4 | 2011 | 2016 | 1968 | 3 | G | 123 | 7.15 | 25,400
+ASTRA COMBI 1.2 | 2011 | 2017 | 1968 | 3 | G | 101 | 10.29 | 22,800
+AURIS ESTATE 1.6 | 2011 | 2016 | 1395 | 3 | G | 78 | 9.38 | 26,500
+OCTAVIA SW 2.0 | 2012 | 2016 | 1395 | 4 | H | 125 | 12.25 | 19,700
+FOCUS ST 1.2 | 2012 | 2018 | 1968 | 4 | H | 89 | 11.96 | 22,500
+GOLF SW 2.0 | 2011 | 2020 | 1968 | 3 | G | 92 | 12.93 | 28,500
+FOCUS ST 2.0 | 2012 | 2016 | 1197 | 3 | D | 125 | 10.17 | 20,400
+MEGANE SW 1.6 | 2014 | 2019 | 999 | 4 | H | 85 | 7.25 | 16,500
+GOLF ESTATE 1.2 | 2014 | 2019 | 1395 | 3 | G | 125 | 8.41 | 25,200
+GOLF ST 1.6 | 2013 | 2017 | 1968 | 4 | G | 65 | 10.78 | 28,700
+ASTRA ST 1.6 | 2014 | 2018 | 999 | 4 | D | 74 | 11.60 | 21,100
+AURIS COMBI 1.6 | 2013 | 2019 | 1197 | 4 | D | 76 | 13.76 | 26,800
+MEGANE ESTATE 1.6 | 2011 | 2016 | 999 | 3 | G | 85 | 11.66 | 25,500
+FOCUS ST 2.0 | 2012 | 2016 | 1197 | 3 | H | 128 | 13.73 | 18,800
+GOLF SW 1.2 | 2012 | 2018 | 999 | 3 | G | 92 | 8.01 | 21,700
+FOCUS SW 1.2 | 2012 | 2018 | 1968 | 4 | G | 116 | 13.38 | 16,400
+FOCUS ESTATE 1.6 | 2011 | 2020 | 1395 | 3 | D | 122 | 12.71 | 26,300
+MEGANE ST 1.0 | 2012 | 2019 | 1598 | 4 | H | 68 | 13.17 | 27,700
+MEGANE ESTATE 1.4 | 2012 | 2019 | 1395 | 3 | H | 125 | 11.05 | 23,400
+AURIS SW 2.0 | 2014 | 2019 | 1968 | 4 | D | 71 | 8.86 | 28,700
+AURIS ST 2.0 | 2013 | 2020 | 1395 | 4 | H | 134 | 9.04 | 23,600
+ASTRA ESTATE 1.4 | 2011 | 2017 | 1968 | 4 | G | 63 | 13.18 | 18,800
+LEON SW 1.0 | 2014 | 2020 | 1968 | 3 | D | 116 | 7.31 | 16,300
+</fetched_page>

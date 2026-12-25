@@ -27,9 +27,9 @@ namespace TheKrystalShip.Llm.Conversation;
 /// consecutive requests, each merging into the running summary.
 /// </para>
 /// <para>
-/// The summary is OpenCode's: its template (objective, requirements, decisions, work state, next move, the
-/// records to read again, important context) and rules, its update prompt when a previous summary is given,
-/// and its nudge when a reply leaves the template out. A summary is written ahead in the background
+/// The summary has OpenCode's headings (objective, requirements, decisions, work state, next move, the records to read again,
+/// important context), and the request says by kind what to keep (<see cref="Template"/>). It has OpenCode's update prompt when a
+/// previous summary is given, and its nudge when a reply leaves the headings out. A summary is written ahead in the background
 /// (<see cref="PrepareAsync"/>) and swapped in when compaction is due, as OpenCode's is.
 /// </para>
 /// </remarks>
@@ -37,6 +37,9 @@ public sealed class ConversationCompactor : IConversationCompactor
 {
     /// <summary>Below this, compaction isn't worth a model round-trip — there's nothing to fold.</summary>
     private const int MinMessagesToCompact = 2;
+
+    // The least of a conversation a summarizer request is given, however small the window.
+    private const int MinInputChars = 512;
 
     // The instruction and tags around the conversation in a summarizer request, beside its system prompt: the
     // longest instruction, an update of a checkpoint in the earlier format, with room for the tags.
@@ -186,19 +189,41 @@ public sealed class ConversationCompactor : IConversationCompactor
         var inputChars = InputChars(family, window);
         foreach (var chunk in Chunk(fold, inputChars))
         {
-            var request = new List<LlmMessage>
+            var written = await FoldAsync(family, running, chunk, inputChars, window, cancellationToken);
+            if (written.IsFailure && !cancellationToken.IsCancellationRequested)
             {
-                LlmMessage.System(SummarizerPrompt),
-                LlmMessage.User(BuildInput(running, chunk, inputChars)),
-            };
+                _logger.LogWarning("A summary request failed and is tried once more on a shorter input: {Reason}", written.Error);
+                written = await FoldShorterAsync(family, running, chunk, inputChars, window, cancellationToken);
+            }
 
-            var written = await AskAsync(family, request, window, cancellationToken);
             if (written.IsFailure)
                 return (null, written.Error);
             running = written.Value!;
         }
 
         return (new WrittenSummary(replay.Summary, fold[0].Id, fold[^1].Id, foldedMessages, running), null);
+    }
+
+    /// <summary>The summary <paramref name="running"/> with the turns of <paramref name="chunk"/> merged into it.</summary>
+    private Task<Result<string>> FoldAsync(
+        string family, string running, List<ConversationEntry> chunk, int inputChars, int window, CancellationToken cancellationToken) =>
+        AskAsync(
+            family, [LlmMessage.System(SummarizerPrompt), LlmMessage.User(BuildInput(running, chunk, inputChars))], window, cancellationToken);
+
+    /// <summary>The same turns in requests that each carry at most half of what the one that failed carried.</summary>
+    private async Task<Result<string>> FoldShorterAsync(
+        string family, string running, List<ConversationEntry> chunk, int inputChars, int window, CancellationToken cancellationToken)
+    {
+        var half = Math.Max(MinInputChars, chunk.Sum(entry => Render(entry, inputChars).Length) / 2);
+        foreach (var part in Chunk(chunk, half))
+        {
+            var written = await FoldAsync(family, running, part, half, window, cancellationToken);
+            if (written.IsFailure)
+                return written;
+            running = written.Value!;
+        }
+
+        return Result.Success(running);
     }
 
     /// <summary>One summarizer request, sent once more with OpenCode's nudge when the reply leaves the template out.</summary>
@@ -269,7 +294,7 @@ public sealed class ConversationCompactor : IConversationCompactor
     {
         var tokens = window - (int)(window * _options.ReserveFraction) - (2 * SummaryTokens(window))
             - _calibration.Tokens(family, SummarizerPrompt.Length + InstructionChars);
-        return Math.Max(512, (int)(tokens * _calibration.CharsPerToken(family)));
+        return Math.Max(MinInputChars, (int)(tokens * _calibration.CharsPerToken(family)));
     }
 
     /// <summary>The longest summary a request may write: a share of the window.</summary>
@@ -327,65 +352,38 @@ public sealed class ConversationCompactor : IConversationCompactor
         || summary.Contains("## User messages", StringComparison.Ordinal);
 
     /// <summary>
-    /// OpenCode's template: the sections a summary has. <b>Relevant Records</b> stands where OpenCode lists the
-    /// files to open again: a plugin's work is about the records of its product.
+    /// What a summary keeps, by the kinds of thing a person comes back to, and the headings it has, which are OpenCode's. The length it
+    /// names is about half of what <see cref="ContextOptions.SummaryFraction"/> allows, so that no summary is cut.
+    /// <c>tools/summary-check</c> measures what a summary to these words forgets.
     /// </summary>
     internal const string Template =
         """
-        You MUST use this format for your response (you may omit sections that aren't applicable). Do not include the <template> tags in your response.
-        <template>
+        What the summary does not hold is lost, and the user will come back to details. Go through the conversation from its first message on and keep from every topic, the small ones too:
+        - names: each person, place, product and file, with who or what it is
+        - numbers: prices, sizes, times, dates, codes and limits, with what each is for
+        - decisions with their reasons, and what was turned down and why
+        - corrections: only the value that holds in the end
+        - what is still open, and who is to do, ask or decide it
+
+        Use these headings, each followed by bullets of one line. Several facts may share a line:
         ## Objective
-        - [one or two brief sentences describing what the user is trying to accomplish]
-
         ## Requirements
-        - [constraints, preferences, requirements, and scope boundaries stated by the user, or "(none)"]
-
         ## Decisions
-        - [decisions already made and why, or "(none)"]
-
         ## Work State
-        Break the objective into smaller goals and report which are completed, which are being worked on, and which are blocked.
-        ### Completed
-        - [goals that have been completed; otherwise "(none)"]
-
-        ### Active
-        - [goals currently being worked on; otherwise "(none)"]
-
-        ### Blocked
-        - [anything blocking progress, and why; otherwise "(none)"]
-
         ## Next Move
-        1. [ordered list of next actions, or "(none)"]
-
         ## Relevant Records
-        List the records (named items, documents, files and the like) that another agent would need to read again to continue this work, by their exact names. Include at most 15, most important first. Do not list every record that was read or changed. If none, write "(none)".
-        - `[record]`: [brief reason it matters]
-
         ## Important Context
-        - [facts the next agent cannot continue without and cannot easily find on its own; or "(none)"]
-        </template>
+
+        Write up to 600 words and say nothing twice. Leave out your own instructions and the current time. Begin with ## Objective.
         """;
 
-    /// <summary>OpenCode's rules for a summary; the workflow states are those of a product's actions.</summary>
-    internal const string Rules =
-        """
-        Rules:
-        - Keep each section concise. Use terse, single-line bullets, not prose paragraphs or nested lists.
-        - Prefer short references over detailed restatement. It is fine to leave out information the next agent can recover from the records listed above.
-        - Preserve exact names, ids, figures, error strings, URLs, and identifiers.
-        - Carry forward only user questions or requests that remain unanswered or require further action. Do not repeat ones that newer history has answered or resolved. Preserve exact wording when carrying one forward.
-        - Preserve consequential workflow state, including whether actions were asked, allowed, rejected, running, done, or undone.
-        - Do not mention the summary process or that context was compacted.
-        """;
-
-    /// <summary>The instruction after the conversation: OpenCode's prompt for a first summary or for an update.</summary>
+    /// <summary>The instruction after the conversation: OpenCode's prompt for a first summary or for an update, around <see cref="Template"/>.</summary>
     internal static string Instruction(bool update, bool legacy)
     {
         string[] shared =
         [
             "Summarize only what the user and the assistant said and did. Leave out instructions and setup the assistant was given rather than told by the user: the product's instructions, the base prompt, and live context such as the time. The next agent receives current versions of all of these separately.",
             Template,
-            Rules,
             "Do not continue the task or call tools.",
             "Return only the structured summary in the requested format. Do not include a preamble, explanation, or other commentary.",
         ];

@@ -1,0 +1,121 @@
+<fetched_page url="https://www.clasificar.example/cdu" title="The UDC, short">
+The Universal Decimal Classification, short
+For practice. The library's own table is longer.
+
+- The first figure is the great class. Each further figure divides it. After three figures there is a point, for the eye alone.
+- 4 is empty: languages stand with literature in 8.
+- Round brackets with a figure from 4 to 9 are a place, with a 0 a form. Quotes are a time, an equals sign a language.
+- A colon joins two subjects that belong together, a plus sign two that merely stand side by side.
+- On the shelf the general comes before the special: 7, then 7(03), then 72, then 72(460).
+- In Galician literature the number is 821.134.4 with a dash for the kind: -1 poems, -2 plays, -3 novels.
+
+Number | Subject | Made | Shelf
+0 | Generalities | main table | shelf 40
+004 | Computers | main table | shelf 24
+02 | Libraries | main table | shelf 37
+1 | Philosophy | main table | shelf 20
+159.9 | Psychology | main table | shelf 25
+2 | Religion | main table | shelf 27
+3 | Social sciences | main table | shelf 11
+32 | Politics | main table | shelf 21
+33 | Economics | main table | shelf 29
+34 | Law | main table | shelf 24
+37 | Education | main table | shelf 12
+39 | Customs, folklore | main table | shelf 11
+5 | Science | main table | shelf 24
+51 | Mathematics | main table | shelf 2
+52 | Astronomy | main table | shelf 6
+53 | Physics | main table | shelf 13
+54 | Chemistry | main table | shelf 8
+55 | Geology | main table | shelf 26
+58 | Plants | main table | shelf 24
+59 | Animals | main table | shelf 16
+61 | Medicine | main table | shelf 14
+62 | Engineering | main table | shelf 22
+63 | Farming | main table | shelf 27
+64 | The household | main table | shelf 23
+641.5 | Cooking | main table | shelf 39
+7 | The arts | main table | shelf 29
+72 | Architecture | main table | shelf 33
+75 | Painting | main table | shelf 2
+77 | Photography | main table | shelf 37
+78 | Music | main table | shelf 32
+79 | Games and sport | main table | shelf 24
+8 | Language, literature | main table | shelf 24
+9 | Geography, history | main table | shelf 24
+91 | Geography | main table | shelf 11
+929 | Lives of people | main table | shelf 17
+94 | History | main table | shelf 32
+58(45) | Plants, Italy | put together | shelf 40
+58(460) | Plants, Spain | put together | shelf 28
+59"18" | Animals, 19th century | put together | shelf 15
+37"17" | Education, 18th century | put together | shelf 20
+94"17" | History, 18th century | put together | shelf 14
+2(410) | Religion, Great Britain | put together | shelf 24
+52(461.1) | Astronomy, Galicia | put together | shelf 34
+78(44) | Music, France | put together | shelf 16
+641.5"18" | Cooking, 19th century | put together | shelf 19
+32(091) | Politics, history of it | put together | shelf 23
+02(038) | Libraries, word lists | put together | shelf 11
+94(460) | History, Spain | put together | shelf 25
+91"18" | Geography, 19th century | put together | shelf 9
+2(091) | Religion, history of it | put together | shelf 24
+02(084) | Libraries, pictures | put together | shelf 40
+75(091) | Painting, history of it | put together | shelf 8
+02(410) | Libraries, Great Britain | put together | shelf 25
+54"17" | Chemistry, 18th century | put together | shelf 3
+77(03) | Photography, dictionaries | put together | shelf 12
+61(05) | Medicine, journals | put together | shelf 30
+641.5(460) | Cooking, Spain | put together | shelf 9
+004(410) | Computers, Great Britain | put together | shelf 1
+32(084) | Politics, pictures | put together | shelf 30
+641.5"17" | Cooking, 18th century | put together | shelf 5
+75(461.1) | Painting, Galicia | put together | shelf 12
+78(084) | Music, pictures | put together | shelf 8
+37(45) | Education, Italy | put together | shelf 30
+72"20" | Architecture, 21st century | put together | shelf 30
+2(05) | Religion, journals | put together | shelf 4
+54(410) | Chemistry, Great Britain | put together | shelf 20
+55(461.1) | Geology, Galicia | put together | shelf 18
+64"18" | The household, 19th century | put together | shelf 16
+7(091) | The arts, history of it | put together | shelf 16
+58(03) | Plants, dictionaries | put together | shelf 24
+54"18" | Chemistry, 19th century | put together | shelf 29
+58(091) | Plants, history of it | put together | shelf 37
+3(469) | Social sciences, Portugal | put together | shelf 20
+32(44) | Politics, France | put together | shelf 24
+7(461.1) | The arts, Galicia | put together | shelf 24
+75(075) | Painting, schoolbooks | put together | shelf 11
+52"18" | Astronomy, 19th century | put together | shelf 11
+58(05) | Plants, journals | put together | shelf 32
+54"19" | Chemistry, 20th century | put together | shelf 32
+59(410) | Animals, Great Britain | put together | shelf 2
+34(460) | Law, Spain | put together | shelf 15
+72(084) | Architecture, pictures | put together | shelf 34
+929(05) | Lives of people, journals | put together | shelf 29
+7(084) | The arts, pictures | put together | shelf 25
+8(038) | Language, literature, word lists | put together | shelf 25
+0"20" | Generalities, 21st century | put together | shelf 33
+61(091) | Medicine, history of it | put together | shelf 20
+53(45) | Physics, Italy | put together | shelf 20
+58(469) | Plants, Portugal | put together | shelf 27
+33(084) | Economics, pictures | put together | shelf 37
+59(469) | Animals, Portugal | put together | shelf 20
+5(091) | Science, history of it | put together | shelf 2
+33(05) | Economics, journals | put together | shelf 23
+1"20" | Philosophy, 21st century | put together | shelf 35
+2(084) | Religion, pictures | put together | shelf 40
+59"20" | Animals, 21st century | put together | shelf 14
+94(03) | History, dictionaries | put together | shelf 24
+75"20" | Painting, 21st century | put together | shelf 4
+91"20" | Geography, 21st century | put together | shelf 5
+33(44) | Economics, France | put together | shelf 19
+91(038) | Geography, word lists | put together | shelf 22
+37(084) | Education, pictures | put together | shelf 16
+75(460) | Painting, Spain | put together | shelf 21
+02(091) | Libraries, history of it | put together | shelf 38
+55"19" | Geology, 20th century | put together | shelf 13
+0(44) | Generalities, France | put together | shelf 24
+59"19" | Animals, 20th century | put together | shelf 31
+62(038) | Engineering, word lists | put together | shelf 15
+</fetched_page>

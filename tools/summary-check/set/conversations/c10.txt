@@ -1,0 +1,80 @@
+# c10 This and that
+@ 2026-11-02 07:50
+> good morning. three things today: 1) what can I cook with half a pumpkin and chickpeas 2) remind me what the word for the smell of rain is 3) I must call my aunt
+A stew: fry an onion with cumin and smoked paprika, add the pumpkin in cubes, the chickpeas and a tin of tomatoes, and leave it for 25 minutes. The word is petrichor. For your aunt I can set a reminder if you tell me a time.
+> petrichor!! yes. No reminder, I'm calling her at lunch. Aunt Remei, she turns 80 on the 28th of this month
+Eighty on 28 November, a Saturday. Do you want ideas for a present?
+> yes, she likes: birds, crosswords, she can't see well. she already has a radio
+Something for birds and poor sight: a feeder with a window mount, so they come within a metre of her. Or a book of crosswords in large print. A subscription lasts longer than either.
+> feeder with the window thing. my cousin Berta will say it's too cheap. how much are they
+! webfetch {"url":"https://www.ocellsijardi.example/feeders"} < feeders.txt
+On that page the ones for a window cost 14 to 46 euros. The ones with a tray that comes out are easier to clean, which matters if she does it herself.
+> ok the one with the tray that comes out, 31 euros. Berta and I split it. She owes me 15.50 then
+Half of 31 is 15.50. She owes you that.
+> different thing: my bike makes a noise when I pedal hard, click click, on the right side only
+A click under load on one side is most often the pedal or the crank bolt on that side, then the bottom bracket. Take the right pedal off, grease the thread and tighten it. If it still clicks, try the crank bolt.
+> it was the crank bolt!! 40 newton metre says the manual. thanks
+Good. Check it again after 50 kilometres; they settle.
+> what was that film with the lighthouse and two men, black and white
+The Lighthouse, by Robert Eggers, of 2019, with Willem Dafoe and Robert Pattinson.
+> watching it friday with Quim. he's allergic to cats by the way so I have to lock Mixa in the bedroom, important
+Then lock Mixa away and hoover the sofa an hour before he comes: the hair on it troubles him more than the cat behind a door.
+> my landlord wants to put the rent up from 780 to 830 in january, can he
+! web_search {"query":"actualización renta alquiler 2027 límite índice contrato vigente"}
+<search_results query="actualización renta alquiler 2027 límite índice contrato vigente">
+1. Tope a la subida anual - https://www.inquilinos.example/tope - La actualización anual no puede pasar del índice de referencia publicado para el mes en que se cumple el año del contrato.
+2. Cómo se comunica - https://www.inquilinos.example/comunicar - Por escrito, con el porcentaje aplicado y el índice.
+3. Contratos sin cláusula - https://www.inquilinos.example/clausula - Si el contrato no prevé la actualización, la renta no cambia durante su vigencia.
+</search_results>
+From 780 to 830 is 6.4%. In a running contract he may only follow the index published for the month, and only if the contract provides for a yearly change. Look for that clause first.
+> my contract has the clause and the index is 2.2%. so 797.16
+780 and 2.2% are 797.16 euros. That is the most he can ask from January.
+> I'll tell him 797. He's called Mr. Bosom, don't laugh
+I would not dream of it. Write to him with the index and the clause's number, so that there is nothing to argue about.
+> done. he said "bueno, vale". Now: I promised to bake for the office on the 20th, 14 people, Fina doesn't eat egg
+A loaf cake with apple sauce or yoghurt in place of the egg, or shortbread, which has none to begin with. For 14 people two loaf tins.
+> shortbread. two trays. actually Fina says egg is fine now, it was nuts. no nuts
+No nuts, then, and egg is fine. Shortbread still works, as long as the flour and the chocolate are not marked for nuts.
+> how do I get red wine out of a white tablecloth, it's my mother's so careful
+Cold water and salt at once, then a paste of bicarbonate for an hour. If it is linen and white, an oxygen bleach at 40 degrees. No chlorine: it yellows old linen. Try a corner first.
+> it's out! ok now, choir: we sing on the 13th of december in Besalú, at 19:00, need black clothes. I don't have black trousers that fit. need to buy before
+Then black trousers before 13 December. Besalú at 19:00, and you will want to be there an hour before to sing in.
+> remind me nothing, I'll do it saturday. what's a good way to learn the alto part by heart
+Learn it backwards: the last eight bars first, then the eight before them, so that you always sing toward what you know. Ten minutes a day beat an hour on Sunday.
+> the neighbour's kid, Nil, wants to learn to solder, he's 11. what can we make together on a sunday
+A torch with a switch, a battery and an LED: three joints and it works at the end. Or a kit for a small radio, with about forty joints, for a second Sunday.
+> torch. what do I need to buy
+! webfetch {"url":"https://www.electronica.example/kits/infantil"} < kits.txt
+An iron with a stand and a temperature you can set, lead-free solder with flux, a sponge, and safety glasses for both. The parts come to about five euros.
+> do I put it at 350?
+350 degrees for lead-free solder is right. Three seconds a joint, the tip on the wire and the pad, the solder to the wire and not to the tip.
+> he did it!!! he's so proud. next sunday the radio. his mother asks what it costs, I say nothing, she insists
+Let her bring lunch. It costs you nothing to say yes, and she does not feel in your debt.
+> hahaha she makes a great couscous. ok. the library: I have 3 books overdue since the 20th of october. how much is the fine
+! webfetch {"url":"https://www.biblioteques.example/prestec"} < library.txt
+There is no money to pay in that network: you are left out of lending for as many days as you were late, for each book. Three books, so it can add up to weeks.
+> I took them back today, 15 days late x 3 = 45 days?? until christmas almost
+Forty-five days from today, so until 20 December. The electronic loans often stay open meanwhile.
+> one was "The Leopard", loved it. what do I read after that
+Something with an old house and a time that ends: Buddenbrooks by Thomas Mann, The Garden of the Finzi-Continis by Giorgio Bassani, or Embers by Sándor Márai, which is short.
+> Embers. my friend Olga has it. She also asked if I can water her plants from the 9th to the 16th
+A week, then. Ask her which ones drink much and which do not, and where the water is turned off in case something leaks.
+> the orchid only once, by putting the pot in water for 10 minutes. the ferns every two days. the cactus NO. keys are with the porter, Mr. Salvat
+Orchid once, ten minutes in water; ferns every two days; the cactus not at all; the keys with Mr. Salvat, the porter. From the 9th to the 16th.
+> also my knee hurts when I go down stairs, not up. I'm 47
+Pain going down and not up often comes from the kneecap or its tendon. Rest from what hurts, strengthen the front of the thigh, and have it looked at if it swells, locks, gives way or lasts more than some weeks.
+> the physio said the same, name Ester, she gave me 3 exercises. squats against the wall 3x30 seconds, step down slowly 3x10, and a bridge 3x12. every second day
+Written down: wall squats 3 x 30 seconds, slow step-downs 3 x 10, bridge 3 x 12, every second day.
+> next visit with Ester on the 24th at 16:15
+Tuesday 24 November at 16:15 with Ester.
+@ 2026-11-05 21:30
+> I want to see birds myself now haha. where near here, there's a list of observatories
+! webfetch {"url":"https://www.ocellsijardi.example/observatoris"} < birds.txt
+The Aiguamolls have the most hides and the easiest paths, and in November the ducks and the cranes are there. Go early or in the last two hours of light, with the sun behind you.
+> which binoculars, not expensive, page here
+! webfetch {"url":"https://www.ocellsijardi.example/binoculars"} < binoculars.txt
+8 x 42 is the usual choice: bright enough at dusk and steady in the hand. 10 x brings the birds nearer and shakes more. In that list there are decent ones from about 90 euros.
+> 8x42 then. do I need a tripod
+Not for 8x. A tripod is for a telescope or for 12x and more. Leaning on the edge of the hide does as well.
+> and an app to know the songs
+There are some that listen and name the bird. They are right for common ones and guess with the rest, so take the name as a hint and look at the bird.

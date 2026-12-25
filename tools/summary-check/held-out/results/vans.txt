@@ -1,0 +1,95 @@
+<fetched_page url="https://www.gruppenfahrt.example/flensburg/busse" title="Vans for groups">
+Vans for groups, Flensburg
+In euros a day with VAT. Km are the ones included each day, beyond that each costs what the next column says.
+
+Up to nine seats, the one behind the wheel included, an ordinary licence is enough. Children under 150 cm need a booster: clubs borrow them from us for nothing if they say so when they book. Fetch the van the evening before from 17:00 without paying for that day. Abroad only where the column says yes.
+
+Firm | Seats | A day | Km | Km more | Excess | Abroad | Age from | Tow bar
+Nordmobil | 9 | 82 | 150 | 0.25 | 1000 | no | 23 | no
+Fördevan | 16 | 125 | 150 | 0.25 | 500 | on request | 21 | no
+Autohof Jensen | 8 | 87 | 300 | 0.22 | 750 | on request | 23 | yes
+Hansen & Co | 9 | 89 | 300 | 0.18 | 500 | yes | 25 | no
+Fördevan | 9 | 89 | 150 | 0.18 | 1000 | on request | 23 | yes
+Fördevan | 16 | 148 | 400 | 0.25 | 500 | yes | 21 | yes
+Nordmobil | 9 | 101 | 300 | 0.22 | 500 | yes | 25 | no
+Fördevan | 8 | 77 | 400 | 0.25 | 750 | yes | 23 | yes
+Küstencar | 9 | 101 | 150 | 0.25 | 750 | no | 21 | no
+Küstencar | 9 | 93 | 200 | 0.25 | 750 | on request | 25 | yes
+Fördevan | 5 | 65 | 300 | 0.18 | 500 | no | 25 | yes
+Fördevan | 8 | 89 | 400 | 0.18 | 1000 | on request | 23 | yes
+Hansen & Co | 7 | 77 | 300 | 0.22 | 750 | no | 23 | yes
+Autohof Jensen | 9 | 102 | 300 | 0.25 | 1000 | yes | 25 | no
+Küstencar | 9 | 86 | 150 | 0.22 | 1000 | no | 21 | no
+Hansen & Co | 9 | 93 | 200 | 0.25 | 500 | yes | 23 | yes
+Fördevan | 5 | 72 | 400 | 0.22 | 750 | yes | 21 | yes
+Nordmobil | 16 | 127 | 200 | 0.18 | 1000 | on request | 25 | yes
+Fördevan | 9 | 89 | 400 | 0.18 | 750 | no | 25 | yes
+Autohof Jensen | 9 | 86 | 150 | 0.18 | 500 | yes | 25 | yes
+Fördevan | 9 | 82 | 300 | 0.22 | 1000 | on request | 23 | yes
+Küstencar | 9 | 83 | 400 | 0.22 | 500 | yes | 23 | no
+Fördevan | 9 | 85 | 200 | 0.18 | 500 | yes | 23 | no
+Küstencar | 5 | 66 | 300 | 0.25 | 750 | on request | 21 | no
+Autohof Jensen | 7 | 85 | 400 | 0.22 | 500 | yes | 21 | yes
+Fördevan | 9 | 78 | 300 | 0.18 | 500 | yes | 21 | no
+Autohof Jensen | 8 | 93 | 300 | 0.22 | 1000 | yes | 21 | yes
+Hansen & Co | 7 | 73 | 300 | 0.22 | 500 | yes | 23 | yes
+Küstencar | 16 | 144 | 400 | 0.25 | 500 | yes | 25 | no
+Küstencar | 16 | 143 | 150 | 0.25 | 750 | yes | 23 | no
+Nordmobil | 9 | 82 | 400 | 0.18 | 750 | yes | 21 | yes
+Küstencar | 5 | 69 | 300 | 0.25 | 1000 | yes | 23 | no
+Hansen & Co | 16 | 112 | 200 | 0.22 | 750 | on request | 23 | no
+Fördevan | 8 | 92 | 300 | 0.22 | 750 | on request | 23 | no
+Autohof Jensen | 9 | 92 | 400 | 0.25 | 500 | yes | 21 | no
+Autohof Jensen | 9 | 87 | 300 | 0.18 | 500 | yes | 25 | no
+Nordmobil | 16 | 146 | 200 | 0.25 | 750 | yes | 23 | yes
+Fördevan | 9 | 88 | 200 | 0.22 | 750 | no | 23 | yes
+Hansen & Co | 8 | 90 | 150 | 0.25 | 1000 | yes | 21 | yes
+Nordmobil | 9 | 87 | 200 | 0.22 | 750 | yes | 23 | yes
+Autohof Jensen | 5 | 69 | 400 | 0.22 | 750 | on request | 23 | yes
+Küstencar | 9 | 84 | 300 | 0.22 | 750 | on request | 23 | no
+Fördevan | 16 | 131 | 200 | 0.18 | 500 | on request | 23 | no
+Hansen & Co | 5 | 71 | 150 | 0.25 | 1000 | yes | 21 | yes
+Küstencar | 8 | 95 | 400 | 0.18 | 750 | on request | 21 | no
+Hansen & Co | 16 | 143 | 400 | 0.22 | 750 | yes | 25 | yes
+Nordmobil | 8 | 85 | 200 | 0.22 | 750 | on request | 25 | yes
+Hansen & Co | 9 | 102 | 300 | 0.25 | 750 | on request | 21 | yes
+Fördevan | 8 | 76 | 200 | 0.25 | 1000 | yes | 23 | yes
+Nordmobil | 16 | 144 | 400 | 0.25 | 500 | yes | 25 | yes
+Fördevan | 9 | 82 | 400 | 0.18 | 1000 | no | 23 | no
+Nordmobil | 9 | 89 | 200 | 0.25 | 1000 | yes | 25 | no
+Fördevan | 7 | 77 | 150 | 0.22 | 1000 | yes | 21 | yes
+Autohof Jensen | 8 | 75 | 150 | 0.18 | 500 | on request | 23 | yes
+Autohof Jensen | 7 | 80 | 400 | 0.18 | 1000 | yes | 25 | yes
+Autohof Jensen | 7 | 87 | 300 | 0.18 | 1000 | no | 23 | yes
+Hansen & Co | 9 | 82 | 200 | 0.22 | 500 | on request | 21 | yes
+Nordmobil | 8 | 78 | 150 | 0.22 | 750 | no | 21 | yes
+Autohof Jensen | 5 | 71 | 300 | 0.18 | 750 | yes | 23 | no
+Fördevan | 9 | 102 | 150 | 0.25 | 500 | yes | 21 | yes
+Nordmobil | 7 | 76 | 150 | 0.25 | 500 | on request | 25 | yes
+Nordmobil | 8 | 76 | 400 | 0.18 | 1000 | yes | 21 | yes
+Autohof Jensen | 8 | 90 | 400 | 0.22 | 750 | on request | 23 | yes
+Küstencar | 16 | 148 | 400 | 0.25 | 1000 | no | 23 | yes
+Nordmobil | 5 | 72 | 200 | 0.25 | 750 | on request | 21 | yes
+Nordmobil | 7 | 85 | 400 | 0.25 | 500 | yes | 23 | yes
+Autohof Jensen | 16 | 141 | 150 | 0.22 | 1000 | on request | 25 | yes
+Hansen & Co | 9 | 90 | 400 | 0.22 | 500 | on request | 25 | no
+Küstencar | 5 | 72 | 150 | 0.22 | 750 | no | 21 | yes
+Hansen & Co | 5 | 62 | 300 | 0.18 | 750 | yes | 21 | no
+Nordmobil | 8 | 77 | 300 | 0.25 | 500 | on request | 21 | no
+Fördevan | 5 | 62 | 200 | 0.22 | 500 | on request | 23 | yes
+Hansen & Co | 7 | 85 | 150 | 0.25 | 1000 | yes | 21 | yes
+Hansen & Co | 8 | 84 | 200 | 0.18 | 500 | no | 21 | yes
+Nordmobil | 5 | 68 | 200 | 0.22 | 500 | on request | 23 | yes
+Fördevan | 16 | 123 | 400 | 0.25 | 500 | no | 21 | no
+Fördevan | 9 | 95 | 200 | 0.25 | 750 | on request | 21 | yes
+Fördevan | 7 | 72 | 200 | 0.25 | 1000 | yes | 23 | no
+Fördevan | 9 | 86 | 300 | 0.18 | 500 | on request | 21 | no
+Autohof Jensen | 5 | 74 | 200 | 0.22 | 1000 | no | 21 | no
+Fördevan | 7 | 75 | 400 | 0.18 | 1000 | on request | 25 | yes
+Hansen & Co | 5 | 66 | 150 | 0.18 | 500 | yes | 21 | yes
+Autohof Jensen | 16 | 126 | 150 | 0.18 | 500 | no | 21 | yes
+Autohof Jensen | 9 | 100 | 200 | 0.22 | 750 | on request | 25 | yes
+Autohof Jensen | 9 | 92 | 400 | 0.22 | 1000 | on request | 21 | yes
+Nordmobil | 8 | 82 | 150 | 0.22 | 750 | no | 23 | no
+Autohof Jensen | 7 | 85 | 400 | 0.25 | 750 | yes | 21 | yes
+</fetched_page>

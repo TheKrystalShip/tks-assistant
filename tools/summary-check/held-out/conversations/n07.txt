@@ -1,0 +1,70 @@
+# n07 The library's exam
+@ 2026-04-13 22:05
+> they published the call for library assistants, six posts, at the provincial library in Lugo. I'm 41 and work mornings in a pharmacy. am I mad?
+! read {"path":"/conversation/attachments/call.txt"} < call.txt
+Not mad. By the call there is a test of 80 questions on 38 topics, where a wrong answer takes off a quarter of a right one. Then three books to catalogue, then points for merits. You have until 8 May to apply, and the test is on 17 October.
+> 38 topics!! when
+Two a week makes nineteen weeks, and seven are left to go over everything. Which hours are really yours?
+> monday to thursday 16 to 18, sundays 10 to 14. fridays are sacred, that's my swimming
+Twelve hours a week. New things from Monday to Thursday, and on Sunday the old ones again: what you do not repeat within a week is gone.
+> alone or with an academy?
+! webfetch {"url":"https://www.opolugo.example/academias"} < academies.txt
+The cheapest one on that page for libraries is Academia Miño: 95 a month and 30 to enter, Tuesday and Thursday at 17:00, here in Monforte.
+> that's exactly when I take my son to the speech therapist. and 95 a month. no
+Then the money goes into the province's reader, and the hours stay as they are. What an academy gives you besides is other people; look for two who are doing the same.
+> there are two! Brais and Noelia, they tried last time. wednesdays 18:30 at Brais's
+Divide the topics: each one explains one a week to the others. Whoever has to explain it knows it.
+> applied. 14.60 paid. they gave me a number, 2026-0583-LB
+Keep the receipt with 2026-0583-LB on it, and look in June whether you are on the list of those admitted. Mistakes can only be reported within ten days.
+> two weeks in. I made 400 flashcards and know maybe 30 of them. all my time goes into making cards
+Then stop. Say a topic aloud from memory instead, look up what was missing, and say it again the next day.
+> better idea: I read them out into my phone and listen on the way to work, it's a 25 minute walk
+Good, and leave gaps in the recording: ask, wait five seconds, answer. Then you work while you walk.
+> the law topics put me to sleep. can I leave them for the end?
+A quarter of the questions comes from those ten, and at the end you will be tired. One law and one library topic a week, the law first, while you are fresh.
+> and if I run out of time, what can I skip? somebody counted the old tests
+! webfetch {"url":"https://www.opolugo.example/bibliotecas/exames"} < oldexams.txt
+Topics 4, 19 and 22 had five or six questions every time: those have to be firm. At the other end 31 and 36 had one question each in three tests.
+> then 31 and 36 go. old prints and watermarks, bye bye
+Both out. That is five days won, for two questions that may not even come.
+> the group is on tuesdays now, 19:00. Noelia has choir on wednesdays
+Tuesdays at 19:00. Then the new topic for the group has to be ready on Sunday.
+> they want Celga 4. I have it, from 2009. the certificate itself... lost in a move
+By the call you need the certificate or an official duplicate, within ten days after the first part. Ask for the duplicate now: that is not a thing to start in those ten days.
+> asked. they say 3 to 4 weeks. still nothing
+Still open, then: the duplicate of the Celga 4. Write down when you asked, and ring them if a month goes by.
+> first mock test. 41 right, 22 wrong, 17 blank. how much is that
+41 less a quarter of 22: 35.5 points. You need 40, so for the first one that is not bad at all.
+> when do I guess and when do I leave it blank
+With four answers a blind guess gives nothing and costs nothing on average. As soon as you can strike out one of the four, guess.
+> guess what. it's not the 17th of october any more. saturday the 7th of november, it's in the gazette
+Three weeks more. Do not fill them with new topics: a third round through the ten that you know least.
+> my boss, Mr. Valcárcel, gives me the two weeks before. from the 26th of october
+From Monday the 26th, then. Keep the hours of the test in those days: at the desk at ten, 80 questions, 90 minutes, no telephone.
+> the practical part scares me more. who looks at my records? nobody in the group can
+A cataloguer who is retired would be ideal. Ask at the library of your own town: they know each other.
+> Brais has an aunt! Marisa Outeiro, 30 years of it in Santiago. ten euros an hour, she won't take more
+Then send her three records a week, always done against the clock, 20 minutes each. She should mark them and not explain them: you look up why.
+> merits. I did a course once on keeping old photographs, 30 hours. does it count?
+By the call courses on conservation count, 0.10 for every ten hours, so 0.30. You need the certificate with the hours on it.
+> found it, in the drawer with the guarantees. second mock: 52, 14, 14
+48.5 points. That would have been enough to go on. Look at which topics the 14 wrong ones came from, not at the sum.
+> my eyes hurt from the screen
+Print what you read more than twice. And every half hour look out of the window at something far away until you know what it is.
+> the stationer does it for 4 cents a page. and I sleep at my cousin Antía's the night before, five minutes on foot from the faculty
+Good. Walk the way once on the evening before. Identity card, a black pen and a second black pen, says the call; water is allowed.
+> and if I fail I'll never hear the end of it from my mother
+Then tell her the number of candidates, and that the ones who passed last time were mostly there for the second time. Brais and Noelia can say so too.
+> haha ok. I'll study the statute now
+Read it with a pencil, and make a question out of each article. What cannot be asked, you need not learn.
+@ 2026-09-27 12:20
+> class numbers. I mix up the brackets and the quotes every time
+! webfetch {"url":"https://www.clasificar.example/cdu"} < udc.txt
+Three signs. Round brackets with a figure from 4 to 9 are a place, with a 0 they are a form, and quotes are a time. So 72(460) is architecture in Spain, 72(03) a dictionary of architecture, and 72"18" architecture of the 19th century.
+> and on the shelf, what comes first
+The general before the special: 7, then 7(03), then 72, then 72(460). Take ten books at home, write numbers on slips and put them in order. It is quicker than reading about it.
+> the rules for lending, they gave us the new paper. what would they ask
+! read {"path":"/conversation/attachments/loans.txt"} < loans.txt
+The figures in the articles: the card for five years, nothing older than 1958 is lent, three days at the desk, at most 90 days blocked. The table is too long for a test; learn from it only the row for the adult card.
+> I get stomach ache when I sit down in front of a test
+Do the first five minutes always in the same way: name, breathe out slowly, read ten questions without answering, then begin with the easiest. The body learns that as well.

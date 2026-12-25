@@ -1,0 +1,102 @@
+<fetched_page url="https://www.eines.example/manteniment" title="Keeping tools">
+Rust comes off with vinegar and a brush. Oil keeps it off.
+
+Tool | Clean with | Oil | Angle of the edge | File | Every
+Spade Taronja | sand | none | 30 degrees | stone | use
+Fork Lluna | sand | linseed | 26 degrees | round | use
+Rake Faro | vinegar | linseed | 24 degrees | round | use
+Sickle Horta | steel wool | linseed | 45 degrees | flat | month
+Spade Marina | sand | camellia | 48 degrees | stone | use
+Saw Illa | vinegar | camellia | 20 degrees | flat | season
+Sickle Estel | wire brush | none | 30 degrees | stone | use
+Shears Pinya | wire brush | linseed | 43 degrees | flat | season
+Saw Alba | sand | linseed | 43 degrees | flat | month
+Rake Sorra | sand | linseed | 28 degrees | round | season
+Trowel Alba | vinegar | linseed | 38 degrees | round | use
+Trowel Taronja | sand | camellia | 45 degrees | round | month
+Hoe Pinya | sand | camellia | 44 degrees | flat | use
+Trowel Sorra | steel wool | none | 42 degrees | round | use
+Sickle Neu | steel wool | none | 36 degrees | stone | use
+Hoe Sorra | steel wool | linseed | 41 degrees | round | month
+Fork Gavina | wire brush | linseed | 37 degrees | flat | use
+Sickle Brisa | sand | camellia | 15 degrees | round | month
+Rake Sorra | wire brush | none | 23 degrees | round | use
+Fork Xaloc | sand | camellia | 15 degrees | stone | season
+Fork Gavina | steel wool | none | 16 degrees | flat | season
+Saw Lluna | wire brush | none | 28 degrees | stone | month
+Spade Estel | steel wool | linseed | 49 degrees | round | use
+Shears Lluna | vinegar | linseed | 23 degrees | stone | month
+Shears Dama | vinegar | camellia | 36 degrees | round | season
+Rake Jonc | sand | linseed | 20 degrees | flat | month
+Shears Lluna | sand | camellia | 26 degrees | flat | use
+Hoe Lluna | steel wool | none | 31 degrees | stone | use
+Rake Pinya | vinegar | linseed | 49 degrees | flat | season
+Sickle Vela | wire brush | none | 26 degrees | flat | season
+Sickle Roca | steel wool | linseed | 39 degrees | stone | use
+Rake Taronja | wire brush | none | 22 degrees | stone | use
+Saw Cala | vinegar | none | 49 degrees | stone | season
+Trowel Jonc | sand | none | 41 degrees | stone | month
+Shears Lluna | wire brush | linseed | 31 degrees | stone | month
+Sickle Dama | steel wool | linseed | 45 degrees | round | month
+Saw Horta | wire brush | camellia | 41 degrees | round | season
+Trowel Pinya | wire brush | none | 35 degrees | flat | use
+Trowel Pinya | wire brush | camellia | 45 degrees | stone | season
+Rake Estel | vinegar | linseed | 37 degrees | round | season
+Spade Lluna | steel wool | linseed | 20 degrees | stone | month
+Saw Onada | vinegar | linseed | 31 degrees | stone | month
+Spade Taronja | vinegar | camellia | 31 degrees | flat | month
+Rake Gavina | steel wool | none | 30 degrees | round | season
+Trowel Neu | wire brush | linseed | 26 degrees | round | season
+Spade Illa | steel wool | camellia | 40 degrees | round | month
+Shears Sorra | vinegar | none | 46 degrees | stone | use
+Sickle Marina | sand | camellia | 30 degrees | round | month
+Sickle Sorra | steel wool | linseed | 35 degrees | stone | month
+Shears Vela | wire brush | linseed | 23 degrees | round | month
+Shears Sorra | steel wool | none | 40 degrees | round | use
+Fork Lluna | vinegar | camellia | 42 degrees | stone | month
+Spade Dama | steel wool | none | 34 degrees | round | season
+Fork Vela | wire brush | linseed | 30 degrees | stone | month
+Saw Xaloc | steel wool | camellia | 40 degrees | stone | use
+Saw Gavina | steel wool | linseed | 40 degrees | stone | season
+Trowel Sorra | steel wool | linseed | 36 degrees | stone | season
+Trowel Gavina | wire brush | camellia | 27 degrees | round | season
+Sickle Lluna | steel wool | camellia | 18 degrees | flat | use
+Sickle Estel | wire brush | none | 26 degrees | stone | season
+Fork Faro | vinegar | linseed | 40 degrees | stone | month
+Fork Roca | vinegar | none | 25 degrees | round | month
+Hoe Jonc | wire brush | camellia | 33 degrees | stone | season
+Fork Xaloc | wire brush | camellia | 26 degrees | round | use
+Hoe Horta | vinegar | linseed | 19 degrees | stone | use
+Fork Sorra | vinegar | none | 33 degrees | stone | use
+Fork Cala | wire brush | linseed | 19 degrees | flat | month
+Sickle Neu | wire brush | none | 39 degrees | stone | use
+Spade Taronja | wire brush | none | 15 degrees | flat | season
+Hoe Sorra | sand | none | 25 degrees | round | use
+Shears Brisa | wire brush | linseed | 37 degrees | stone | season
+Fork Jonc | steel wool | none | 34 degrees | stone | season
+Trowel Jonc | vinegar | camellia | 36 degrees | flat | use
+Shears Xaloc | steel wool | linseed | 42 degrees | round | use
+Fork Alba | wire brush | none | 41 degrees | stone | month
+Shears Onada | steel wool | camellia | 43 degrees | round | season
+Fork Roca | sand | camellia | 25 degrees | round | month
+Sickle Neu | sand | camellia | 19 degrees | flat | use
+Rake Illa | sand | none | 37 degrees | flat | season
+Spade Vela | wire brush | camellia | 28 degrees | stone | month
+Spade Sorra | sand | camellia | 36 degrees | flat | use
+Fork Taronja | wire brush | none | 18 degrees | round | season
+Shears Gavina | sand | linseed | 20 degrees | flat | month
+Sickle Neu | wire brush | none | 15 degrees | stone | month
+Hoe Neu | sand | linseed | 46 degrees | round | use
+Trowel Estel | steel wool | linseed | 17 degrees | stone | season
+Fork Illa | sand | camellia | 47 degrees | round | season
+Shears Sorra | sand | none | 37 degrees | flat | season
+Shears Horta | steel wool | none | 36 degrees | flat | use
+Shears Pinya | wire brush | camellia | 18 degrees | flat | month
+Trowel Cala | steel wool | linseed | 31 degrees | round | season
+Shears Roca | wire brush | none | 26 degrees | flat | month
+Spade Sorra | wire brush | linseed | 43 degrees | stone | month
+Rake Dama | wire brush | linseed | 48 degrees | flat | season
+Saw Alba | vinegar | camellia | 29 degrees | stone | season
+Shears Horta | sand | linseed | 22 degrees | stone | month
+Sickle Alba | vinegar | camellia | 23 degrees | flat | month
+</fetched_page>

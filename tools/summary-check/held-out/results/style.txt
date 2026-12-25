@@ -1,0 +1,86 @@
+<fetched_page url="https://www.skjaerforlag.example/authors/speech" title="House rules">
+House rules: how people talk on the page
+For authors, before a manuscript goes to the editor.
+
+1. Speech stands in double quotes. The comma or the full stop goes before the closing quote: "It was here," she said.
+2. After a question mark there is no comma, and the verb stays small: "Here?" she asked.
+3. When something is done and nothing is said about speaking, it is a sentence of its own: "Here." She pointed at the rope.
+4. When she stops in the middle of a sentence and goes on, commas on both sides: "It was," she said, "always here."
+5. Speech over several paragraphs: open the quotes in each, close them only in the last.
+6. A dash breaks a line off, three dots let it fade. Not more than one of either on a page.
+7. Numbers up to a hundred are written out when somebody says them.
+8. What is shouted gets no capitals.
+
+Rule by rule
+No | Rule | When | For | Who decides | Since
+1.6 | speech before action, full stop | never two in a row | fiction | proofreader | 2012
+7.19 | new speaker, new line | mostly | crime | proofreader | 2019
+1.13 | a question without a verb after it | never two in a row | all books | author | 2018
+3.16 | speech before action, full stop | by feel | young readers | proofreader | 2009
+9.16 | double quotes, comma inside | mostly | young readers | proofreader | 2011
+7.9 | action before speech, full stop | never two in a row | crime | author | 2023
+5.11 | single quotes inside double | always | crime | author | 2020
+1.16 | three dots for a voice that fades | never two in a row | young readers | proofreader | 2009
+7.21 | double quotes, comma inside | mostly | fiction | proofreader | 2012
+2.18 | speech before action, full stop | by feel | young readers | editor | 2013
+7.6 | a question without a verb after it | always | fiction | editor | 2015
+1.16 | a name in the first line only | by feel | all books | proofreader | 2018
+6.7 | speech before action, full stop | always | fiction | author | 2019
+5.7 | thoughts without quotes | by feel | crime | editor | 2011
+9.25 | a question without a verb after it | mostly | fiction | proofreader | 2014
+1.13 | new speaker, new line | by feel | fiction | author | 2023
+1.28 | new speaker, new line | never two in a row | all books | editor | 2013
+3.13 | action before speech, full stop | never two in a row | all books | author | 2022
+2.3 | double quotes, comma inside | never two in a row | crime | editor | 2022
+7.23 | a pause as a sentence | always | fiction | author | 2021
+2.12 | a pause as a sentence | mostly | young readers | editor | 2023
+3.30 | a question without a verb after it | by feel | crime | proofreader | 2016
+6.4 | speech before action, full stop | mostly | young readers | author | 2019
+8.12 | three dots for a voice that fades | always | young readers | author | 2017
+9.5 | double quotes, comma inside | never two in a row | crime | editor | 2023
+1.5 | a pause as a sentence | by feel | crime | editor | 2020
+9.5 | a name in the first line only | by feel | fiction | author | 2012
+2.6 | single quotes inside double | never two in a row | crime | editor | 2025
+7.20 | action before speech, full stop | mostly | young readers | author | 2016
+3.17 | a pause as a sentence | never two in a row | fiction | proofreader | 2025
+8.4 | action before speech, full stop | mostly | all books | author | 2025
+4.21 | dash for a broken line | mostly | crime | editor | 2023
+4.21 | a pause as a sentence | mostly | fiction | proofreader | 2024
+5.4 | single quotes inside double | never two in a row | young readers | editor | 2010
+4.25 | a name in the first line only | always | fiction | proofreader | 2024
+4.26 | a pause as a sentence | mostly | young readers | author | 2015
+8.18 | said, not exclaimed | never two in a row | fiction | proofreader | 2023
+6.18 | a pause as a sentence | by feel | crime | editor | 2016
+4.21 | said, not exclaimed | never two in a row | crime | proofreader | 2017
+3.12 | a name in the first line only | never two in a row | young readers | proofreader | 2014
+1.18 | new speaker, new line | mostly | crime | proofreader | 2013
+2.8 | double quotes, comma inside | never two in a row | young readers | author | 2011
+3.15 | a name in the first line only | never two in a row | all books | proofreader | 2011
+3.26 | single quotes inside double | by feel | young readers | proofreader | 2014
+4.3 | speech before action, full stop | always | all books | editor | 2019
+3.10 | speech before action, full stop | never two in a row | young readers | editor | 2015
+3.24 | double quotes, comma inside | mostly | crime | proofreader | 2016
+4.10 | a name in the first line only | mostly | young readers | editor | 2013
+2.18 | speech before action, full stop | always | young readers | author | 2021
+5.30 | a question without a verb after it | always | crime | proofreader | 2010
+4.25 | action before speech, full stop | by feel | crime | proofreader | 2013
+1.7 | a pause as a sentence | never two in a row | young readers | editor | 2017
+1.28 | a name in the first line only | always | young readers | proofreader | 2009
+3.7 | speech before action, full stop | mostly | young readers | author | 2010
+2.6 | new speaker, new line | always | young readers | author | 2012
+1.20 | a pause as a sentence | mostly | all books | author | 2019
+4.19 | speech before action, full stop | mostly | fiction | author | 2011
+9.26 | thoughts without quotes | never two in a row | all books | author | 2022
+2.26 | single quotes inside double | always | all books | proofreader | 2023
+8.24 | thoughts without quotes | by feel | crime | editor | 2009
+9.16 | speech before action, full stop | never two in a row | crime | editor | 2011
+8.16 | three dots for a voice that fades | by feel | fiction | author | 2009
+1.17 | double quotes, comma inside | by feel | young readers | author | 2017
+4.13 | new speaker, new line | always | fiction | editor | 2019
+2.20 | dash for a broken line | always | crime | proofreader | 2021
+3.17 | thoughts without quotes | never two in a row | all books | editor | 2021
+8.25 | three dots for a voice that fades | mostly | young readers | proofreader | 2018
+1.24 | speech before action, full stop | by feel | fiction | editor | 2012
+6.11 | a name in the first line only | always | fiction | author | 2019
+7.19 | a question without a verb after it | always | all books | proofreader | 2016
+</fetched_page>

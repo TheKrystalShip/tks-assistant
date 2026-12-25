@@ -1,0 +1,696 @@
+{
+  "way": "whole",
+  "seed": 2,
+  "folds": [
+    {
+      "conversation": "h01",
+      "served": []
+    },
+    {
+      "conversation": "h02",
+      "served": []
+    },
+    {
+      "conversation": "h03",
+      "served": []
+    },
+    {
+      "conversation": "h04",
+      "served": []
+    },
+    {
+      "conversation": "h05",
+      "served": []
+    }
+  ],
+  "rows": [
+    {
+      "id": "h01-1",
+      "verdict": "right",
+      "answer": "The padlock code is 4196.",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 21043,
+          "readMs": 7332,
+          "written": 11,
+          "writeMs": 124,
+          "seconds": 7.647
+        }
+      ]
+    },
+    {
+      "id": "h01-2",
+      "verdict": "right",
+      "answer": "Wednesday and Saturday from 8:00 to 9:00 in the morning.",
+      "calls": [],
+      "served": [
+        {
+          "held": 20975,
+          "read": 67,
+          "readMs": 52,
+          "written": 20,
+          "writeMs": 153,
+          "seconds": 0.389
+        }
+      ]
+    },
+    {
+      "id": "h01-3",
+      "verdict": "right",
+      "answer": "Because they are \u0022acid-loving\u0022 plants. They need the soil\u0027s pH to be near 5, but your test showed 8.1, which is quite alkaline (limy). In that soil, the blueberries would struggle to get the nutrients they need and would likely turn yellow and fail.",
+      "calls": [],
+      "served": [
+        {
+          "held": 20975,
+          "read": 70,
+          "readMs": 53,
+          "written": 63,
+          "writeMs": 672,
+          "seconds": 0.913
+        }
+      ]
+    },
+    {
+      "id": "h01-4",
+      "verdict": "right",
+      "answer": "You tried beer in a yoghurt pot, but that was for slugs. You then laid wire mesh over the rows, and that is what worked to stop the mice.",
+      "calls": [],
+      "served": [
+        {
+          "held": 20975,
+          "read": 75,
+          "readMs": 54,
+          "written": 34,
+          "writeMs": 377,
+          "seconds": 0.621
+        }
+      ]
+    },
+    {
+      "id": "h01-5",
+      "verdict": "right",
+      "answer": "Tell him your neighbor has asthma and you want to be a good neighbor. It is a perfectly reasonable reason to prefer the recycling yard.",
+      "calls": [],
+      "served": [
+        {
+          "held": 20975,
+          "read": 68,
+          "readMs": 52,
+          "written": 28,
+          "writeMs": 325,
+          "seconds": 0.564
+        }
+      ]
+    },
+    {
+      "id": "h01-6",
+      "verdict": "right",
+      "answer": "Fermina from the plot next to yours.",
+      "calls": [],
+      "served": [
+        {
+          "held": 20975,
+          "read": 61,
+          "readMs": 49,
+          "written": 11,
+          "writeMs": 109,
+          "seconds": 0.354
+        }
+      ]
+    },
+    {
+      "id": "h01-7",
+      "verdict": "right",
+      "answer": "You need to ask Mrs. Colom at the environment office if a small greenhouse is allowed, and you should also check the maximum height permitted.",
+      "calls": [],
+      "served": [
+        {
+          "held": 20975,
+          "read": 67,
+          "readMs": 54,
+          "written": 30,
+          "writeMs": 382,
+          "seconds": 0.629
+        }
+      ]
+    },
+    {
+      "id": "h01-8",
+      "verdict": "right",
+      "answer": "Yes, never more than three at a time.",
+      "calls": [],
+      "served": [
+        {
+          "held": 20975,
+          "read": 65,
+          "readMs": 54,
+          "written": 11,
+          "writeMs": 84,
+          "seconds": 0.331
+        }
+      ]
+    },
+    {
+      "id": "h02-1",
+      "verdict": "right",
+      "answer": "The offer you got from Roura is 4,200 euros total. Divided by 14 flats, that is 300 euros per flat.",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 26438,
+          "readMs": 9643,
+          "written": 35,
+          "writeMs": 376,
+          "seconds": 10.221
+        }
+      ]
+    },
+    {
+      "id": "h02-2",
+      "verdict": "right",
+      "answer": "The meeting is on November 19th in the library, starting at 19:00.",
+      "calls": [],
+      "served": [
+        {
+          "held": 26375,
+          "read": 62,
+          "readMs": 52,
+          "written": 23,
+          "writeMs": 218,
+          "seconds": 0.479
+        }
+      ]
+    },
+    {
+      "id": "h02-3",
+      "verdict": "right",
+      "answer": "Tell them clearly: Vila was only cheaper because it required a five-year maintenance contract, which you refused for the building\u0027s freedom.",
+      "calls": [],
+      "served": [
+        {
+          "held": 26375,
+          "read": 69,
+          "readMs": 58,
+          "written": 29,
+          "writeMs": 378,
+          "seconds": 0.645
+        }
+      ]
+    },
+    {
+      "id": "h02-4",
+      "verdict": "right",
+      "answer": "Tell her clearly: the roof needs repair first, and doing both at once is a waste of the owners\u0027 money. If we put the panels on a roof that is about to be opened, they will be ruined.",
+      "calls": [],
+      "served": [
+        {
+          "held": 26375,
+          "read": 68,
+          "readMs": 57,
+          "written": 45,
+          "writeMs": 573,
+          "seconds": 0.835
+        }
+      ]
+    },
+    {
+      "id": "h02-5",
+      "verdict": "right",
+      "answer": "Yes: leave out the name of Mr. Bassols and the fact that he owes money. Use the polite note about the rubbish bags as well.",
+      "calls": [],
+      "served": [
+        {
+          "held": 26375,
+          "read": 74,
+          "readMs": 58,
+          "written": 31,
+          "writeMs": 340,
+          "seconds": 0.606
+        }
+      ]
+    },
+    {
+      "id": "h02-6",
+      "verdict": "right",
+      "answer": "He changed the tiles, but it was really the gutter. Have him check the gutter and the chimney joint first.",
+      "calls": [],
+      "served": [
+        {
+          "held": 26375,
+          "read": 77,
+          "readMs": 58,
+          "written": 24,
+          "writeMs": 236,
+          "seconds": 0.499
+        }
+      ]
+    },
+    {
+      "id": "h02-7",
+      "verdict": "right",
+      "answer": "Fatima cleans the stairs and she gets 380 euros a month.",
+      "calls": [],
+      "served": [
+        {
+          "held": 26375,
+          "read": 65,
+          "readMs": 57,
+          "written": 17,
+          "writeMs": 136,
+          "seconds": 0.397
+        }
+      ]
+    },
+    {
+      "id": "h02-8",
+      "verdict": "right",
+      "answer": "You were supposed to ask her for the minutes of the 2019 meeting regarding the approval of the roof.",
+      "calls": [],
+      "served": [
+        {
+          "held": 26375,
+          "read": 68,
+          "readMs": 56,
+          "written": 25,
+          "writeMs": 237,
+          "seconds": 0.509
+        }
+      ]
+    },
+    {
+      "id": "h03-1",
+      "verdict": "right",
+      "answer": "Tuesday, Friday and Sunday. Stick to the beginner plan: two short runs and a long one on Sunday, with a lighter week every fourth.",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 22136,
+          "readMs": 7825,
+          "written": 30,
+          "writeMs": 360,
+          "seconds": 8.4
+        }
+      ]
+    },
+    {
+      "id": "h03-2",
+      "verdict": "right",
+      "answer": "Tell her they squeezed your little toe in the shop; you need a bit more room for your feet.",
+      "calls": [],
+      "served": [
+        {
+          "held": 22077,
+          "read": 69,
+          "readMs": 55,
+          "written": 22,
+          "writeMs": 283,
+          "seconds": 0.55
+        }
+      ]
+    },
+    {
+      "id": "h03-3",
+      "verdict": "right",
+      "answer": "Blai Soler.",
+      "calls": [],
+      "served": [
+        {
+          "held": 22077,
+          "read": 61,
+          "readMs": 47,
+          "written": 6,
+          "writeMs": 56,
+          "seconds": 0.318
+        }
+      ]
+    },
+    {
+      "id": "h03-4",
+      "verdict": "wrong",
+      "answer": "The band is complaining again. To help, roll the outside of your thigh slowly (one minute per side) after your runs and on the days between. Ice didn\u0027t help the last time; it only dulls the pain.",
+      "calls": [],
+      "served": [
+        {
+          "held": 22077,
+          "read": 67,
+          "readMs": 55,
+          "written": 48,
+          "writeMs": 566,
+          "seconds": 0.843
+        }
+      ]
+    },
+    {
+      "id": "h03-5",
+      "verdict": "right",
+      "answer": "Stay under 149.",
+      "calls": [],
+      "served": [
+        {
+          "held": 22077,
+          "read": 65,
+          "readMs": 56,
+          "written": 8,
+          "writeMs": 58,
+          "seconds": 0.327
+        }
+      ]
+    },
+    {
+      "id": "h03-6",
+      "verdict": "right",
+      "answer": "White bread with honey or a banana two hours before; avoid porridge or anything high in fibre. Keep it simple so your stomach stays calm.",
+      "calls": [],
+      "served": [
+        {
+          "held": 22077,
+          "read": 67,
+          "readMs": 56,
+          "written": 29,
+          "writeMs": 339,
+          "seconds": 0.619
+        }
+      ]
+    },
+    {
+      "id": "h03-7",
+      "verdict": "right",
+      "answer": "You still need a medical certificate, which Dr. Ribot has to sign.",
+      "calls": [
+        "recall {\u0022query\u0022:\u0022race\u0022}",
+        "grep {\u0022pattern\u0022:\u0022race\u0022}",
+        "grep {\u0022pattern\u0022:\u0022medical|certificate|Dr. Ribot\u0022}"
+      ],
+      "served": [
+        {
+          "held": 22077,
+          "read": 68,
+          "readMs": 54,
+          "written": 13,
+          "writeMs": 86,
+          "seconds": 0.369
+        },
+        {
+          "held": 22141,
+          "read": 29,
+          "readMs": 39,
+          "written": 17,
+          "writeMs": 161,
+          "seconds": 0.43
+        },
+        {
+          "held": 22170,
+          "read": 1312,
+          "readMs": 578,
+          "written": 24,
+          "writeMs": 241,
+          "seconds": 1.056
+        },
+        {
+          "held": 23482,
+          "read": 38,
+          "readMs": 43,
+          "written": 21,
+          "writeMs": 188,
+          "seconds": 0.476
+        }
+      ]
+    },
+    {
+      "id": "h03-8",
+      "verdict": "right",
+      "answer": "Your number is 2286.",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 22138,
+          "readMs": 7835,
+          "written": 10,
+          "writeMs": 83,
+          "seconds": 8.142
+        }
+      ]
+    },
+    {
+      "id": "h04-1",
+      "verdict": "right",
+      "answer": "He was born on 3 March 1891.",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 21135,
+          "readMs": 7468,
+          "written": 14,
+          "writeMs": 108,
+          "seconds": 7.799
+        }
+      ]
+    },
+    {
+      "id": "h04-2",
+      "verdict": "right",
+      "answer": "Infanta Carmela.",
+      "calls": [],
+      "served": [
+        {
+          "held": 21076,
+          "read": 58,
+          "readMs": 47,
+          "written": 6,
+          "writeMs": 53,
+          "seconds": 0.321
+        }
+      ]
+    },
+    {
+      "id": "h04-3",
+      "verdict": "right",
+      "answer": "You were against it because your aunt would hate it, and the companies keep your data forever.",
+      "calls": [],
+      "served": [
+        {
+          "held": 21076,
+          "read": 68,
+          "readMs": 55,
+          "written": 20,
+          "writeMs": 207,
+          "seconds": 0.479
+        }
+      ]
+    },
+    {
+      "id": "h04-4",
+      "verdict": "right",
+      "answer": "Leave out Quimeta for now. Your aunt has asked you to wait until she speaks to your father herself.",
+      "calls": [],
+      "served": [
+        {
+          "held": 21076,
+          "read": 72,
+          "readMs": 55,
+          "written": 24,
+          "writeMs": 284,
+          "seconds": 0.565
+        }
+      ]
+    },
+    {
+      "id": "h04-5",
+      "verdict": "right",
+      "answer": "You tried to use Arbre Viu, but it ate all the accents and then wouldn\u0027t open the file anymore.",
+      "calls": [],
+      "served": [
+        {
+          "held": 21076,
+          "read": 68,
+          "readMs": 55,
+          "written": 26,
+          "writeMs": 232,
+          "seconds": 0.509
+        }
+      ]
+    },
+    {
+      "id": "h04-6",
+      "verdict": "right",
+      "answer": "He is in niche 318, and it is paid until 2031.",
+      "calls": [],
+      "served": [
+        {
+          "held": 21077,
+          "read": 64,
+          "readMs": 47,
+          "written": 21,
+          "writeMs": 140,
+          "seconds": 0.437
+        }
+      ]
+    },
+    {
+      "id": "h04-7",
+      "verdict": "right",
+      "answer": "You are still missing the death certificate from the civil register for 1938. You should ask for it at the town archive on Thursday between 10:00 and 13:00, and ask for Joana Prim.",
+      "calls": [],
+      "served": [
+        {
+          "held": 21077,
+          "read": 69,
+          "readMs": 54,
+          "written": 52,
+          "writeMs": 549,
+          "seconds": 0.831
+        }
+      ]
+    },
+    {
+      "id": "h04-8",
+      "verdict": "right",
+      "answer": "\u0022Letters from Rosario\u0022",
+      "calls": [],
+      "served": [
+        {
+          "held": 21076,
+          "read": 61,
+          "readMs": 48,
+          "written": 6,
+          "writeMs": 54,
+          "seconds": 0.329
+        }
+      ]
+    },
+    {
+      "id": "h05-1",
+      "verdict": "right",
+      "answer": "The 28th of November.",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 23881,
+          "readMs": 8605,
+          "written": 9,
+          "writeMs": 61,
+          "seconds": 8.888
+        }
+      ]
+    },
+    {
+      "id": "h05-2",
+      "verdict": "right",
+      "answer": "Syrup is cheaper to make, but it is difficult for them to store in the cold. Because it is water-based, it goes mouldy if they cannot dry it, but fondant is solid and they eat it as they please.",
+      "calls": [],
+      "served": [
+        {
+          "held": 23818,
+          "read": 65,
+          "readMs": 56,
+          "written": 49,
+          "writeMs": 525,
+          "seconds": 0.807
+        }
+      ]
+    },
+    {
+      "id": "h05-3",
+      "verdict": "right",
+      "answer": "No: you said he hears nothing on the phone. Write to him, as you do for everything else.",
+      "calls": [],
+      "served": [
+        {
+          "held": 23818,
+          "read": 67,
+          "readMs": 56,
+          "written": 23,
+          "writeMs": 317,
+          "seconds": 0.595
+        }
+      ]
+    },
+    {
+      "id": "h05-4",
+      "verdict": "right",
+      "answer": "You hung up a bottle with beer and syrup, but it didn\u0027t work as it only caught flies and butterflies. The grid of 5.5 millimetres you put at the entrance was what helped stop the hornets.",
+      "calls": [],
+      "served": [
+        {
+          "held": 23818,
+          "read": 74,
+          "readMs": 56,
+          "written": 48,
+          "writeMs": 473,
+          "seconds": 0.751
+        }
+      ]
+    },
+    {
+      "id": "h05-5",
+      "verdict": "right",
+      "answer": "Dolors Mas\u00F3.",
+      "calls": [],
+      "served": [
+        {
+          "held": 23818,
+          "read": 63,
+          "readMs": 50,
+          "written": 6,
+          "writeMs": 58,
+          "seconds": 0.329
+        }
+      ]
+    },
+    {
+      "id": "h05-6",
+      "verdict": "right",
+      "answer": "It weighed 19 kilos.",
+      "calls": [],
+      "served": [
+        {
+          "held": 23819,
+          "read": 63,
+          "readMs": 50,
+          "written": 8,
+          "writeMs": 83,
+          "seconds": 0.345
+        }
+      ]
+    },
+    {
+      "id": "h05-7",
+      "verdict": "right",
+      "answer": "You need to declare your four hives to the department of agriculture before 31 December. You will also need to have the register changed to your name at the same time.",
+      "calls": [],
+      "served": [
+        {
+          "held": 23819,
+          "read": 63,
+          "readMs": 48,
+          "written": 36,
+          "writeMs": 343,
+          "seconds": 0.611
+        }
+      ]
+    },
+    {
+      "id": "h05-8",
+      "verdict": "right",
+      "answer": "Tell her the bees are still flying and would all leave the old spot. They need a cold snap to settle into a new home.",
+      "calls": [],
+      "served": [
+        {
+          "held": 23818,
+          "read": 66,
+          "readMs": 58,
+          "written": 28,
+          "writeMs": 442,
+          "seconds": 0.713
+        }
+      ]
+    }
+  ]
+}

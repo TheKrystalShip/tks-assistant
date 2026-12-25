@@ -1,0 +1,89 @@
+<fetched_page url="https://www.borderscouncil.example/licences/temporary-events" title="Alcohol at a small event">
+Alcohol at a small event
+Notice of a temporary event, for up to 499 people.
+
+- To sell alcohol for one evening you send a notice to the council. It costs 21 pounds.
+- It has to be there at least ten working days before, the day it arrives and the day of the event not counted.
+- A glass that is included in the price of a ticket is a sale. So is a glass against a donation that is expected.
+- A glass given to everybody, ticket or not, with no box beside it, is no sale.
+- Whoever owns the place can forbid it, whatever the council says.
+- Tea, coffee and cakes need no notice. A list of what is in the cakes stands beside them.
+
+Notices of the past quarter
+Number | Place | Event | People | Hours | Days before | Result
+1468 | church | dance | 150 | 12:00-18:00 | 25 | allowed, no music after 23:00
+1452 | sports club | supper | 120 | 17:00-22:00 | 28 | allowed, no music after 23:00
+1095 | school | quiz | 450 | 19:00-23:00 | 7 | allowed
+1904 | sports club | wedding | 60 | 18:00-23:00 | 13 | allowed
+1219 | sports club | supper | 240 | 18:00-23:00 | 31 | allowed, no music after 23:00
+1477 | village hall | concert | 240 | 11:00-15:00 | 40 | allowed, no music after 23:00
+1911 | village hall | supper | 80 | 11:00-15:00 | 25 | allowed
+1407 | field | quiz | 499 | 19:00-23:00 | 35 | allowed, no music after 23:00
+1537 | school | fair | 80 | 11:00-15:00 | 10 | allowed
+1399 | village hall | supper | 300 | 12:00-18:00 | 7 | allowed
+1381 | village hall | fair | 200 | 17:00-22:00 | 21 | allowed
+1337 | church | supper | 200 | 11:00-15:00 | 28 | allowed
+1950 | field | wedding | 120 | 17:00-22:00 | 29 | allowed
+1577 | barn | play | 450 | 11:00-15:00 | 24 | allowed
+1340 | church | play | 499 | 12:00-18:00 | 21 | refused, too late
+1897 | library | dance | 200 | 17:00-22:00 | 30 | allowed
+1959 | library | supper | 240 | 19:00-23:00 | 23 | allowed
+1505 | village hall | quiz | 80 | 11:00-15:00 | 12 | refused, too late
+1209 | sports club | supper | 240 | 18:00-23:00 | 30 | allowed
+1747 | field | concert | 80 | 12:00-18:00 | 37 | allowed
+1353 | sports club | concert | 240 | 19:00-23:00 | 35 | allowed
+1487 | chapel | supper | 60 | 12:00-18:00 | 37 | allowed
+1220 | village hall | wedding | 150 | 12:00-18:00 | 15 | allowed
+1731 | library | fair | 120 | 18:00-23:00 | 40 | allowed
+1541 | chapel | supper | 60 | 18:00-23:00 | 30 | refused, too late
+1537 | library | wedding | 80 | 19:00-23:00 | 12 | allowed, no music after 23:00
+1502 | marquee | quiz | 499 | 12:00-18:00 | 37 | allowed
+1116 | church | fair | 200 | 11:00-15:00 | 38 | allowed
+1682 | church | play | 120 | 19:00-23:00 | 22 | allowed, no music after 23:00
+1718 | field | quiz | 80 | 17:00-22:00 | 21 | allowed, no music after 23:00
+1523 | school | dance | 450 | 11:00-15:00 | 23 | allowed
+1157 | barn | dance | 499 | 12:00-18:00 | 9 | allowed
+1513 | school | dance | 300 | 17:00-22:00 | 18 | allowed
+1019 | library | play | 120 | 11:00-15:00 | 10 | refused, too late
+1573 | school | supper | 60 | 11:00-15:00 | 37 | refused, too late
+1172 | church | wedding | 450 | 17:00-22:00 | 13 | allowed
+1426 | library | wedding | 499 | 18:00-23:00 | 13 | allowed
+1661 | village hall | wedding | 450 | 18:00-23:00 | 14 | allowed
+1044 | barn | dance | 200 | 18:00-23:00 | 19 | allowed
+1360 | library | fair | 200 | 12:00-18:00 | 18 | allowed, no music after 23:00
+1138 | church | quiz | 240 | 18:00-23:00 | 17 | allowed
+1904 | barn | quiz | 499 | 12:00-18:00 | 38 | allowed
+1212 | chapel | supper | 120 | 18:00-23:00 | 35 | refused, too late
+1346 | library | concert | 300 | 11:00-15:00 | 12 | allowed
+1276 | church | dance | 200 | 17:00-22:00 | 24 | refused, too late
+1080 | barn | fair | 120 | 19:00-23:00 | 25 | allowed
+1159 | field | dance | 499 | 18:00-23:00 | 21 | refused, too late
+1031 | church | quiz | 80 | 19:00-23:00 | 40 | refused, too late
+1986 | sports club | play | 120 | 11:00-15:00 | 32 | allowed
+1153 | barn | quiz | 300 | 17:00-22:00 | 33 | allowed
+1705 | sports club | supper | 499 | 12:00-18:00 | 29 | allowed
+1917 | sports club | concert | 450 | 11:00-15:00 | 32 | allowed, no music after 23:00
+1428 | village hall | fair | 240 | 11:00-15:00 | 5 | allowed, no music after 23:00
+1890 | marquee | wedding | 300 | 11:00-15:00 | 35 | refused, too late
+1412 | school | wedding | 450 | 17:00-22:00 | 27 | allowed
+1264 | marquee | dance | 60 | 11:00-15:00 | 9 | allowed
+1688 | church | dance | 120 | 12:00-18:00 | 18 | allowed
+1541 | church | dance | 200 | 11:00-15:00 | 12 | refused, too late
+1862 | school | wedding | 240 | 18:00-23:00 | 20 | allowed
+1159 | marquee | concert | 60 | 11:00-15:00 | 21 | allowed
+1879 | school | dance | 200 | 12:00-18:00 | 30 | allowed
+1253 | church | quiz | 60 | 18:00-23:00 | 14 | allowed, no music after 23:00
+1020 | chapel | concert | 80 | 12:00-18:00 | 36 | allowed
+1550 | marquee | play | 450 | 11:00-15:00 | 21 | allowed
+1675 | barn | quiz | 200 | 11:00-15:00 | 25 | refused, too late
+1041 | sports club | play | 499 | 18:00-23:00 | 16 | allowed
+1296 | school | concert | 450 | 17:00-22:00 | 31 | allowed
+1992 | village hall | play | 150 | 12:00-18:00 | 10 | allowed, no music after 23:00
+1783 | barn | wedding | 200 | 12:00-18:00 | 30 | refused, too late
+1001 | marquee | play | 450 | 18:00-23:00 | 27 | allowed
+1490 | village hall | supper | 240 | 11:00-15:00 | 32 | allowed
+1011 | church | play | 80 | 19:00-23:00 | 21 | allowed
+1808 | library | supper | 450 | 11:00-15:00 | 23 | allowed
+1749 | chapel | dance | 499 | 12:00-18:00 | 33 | allowed
+1255 | marquee | fair | 200 | 19:00-23:00 | 26 | allowed
+</fetched_page>

@@ -1,0 +1,74 @@
+# c04 The deposit
+@ 2026-09-14 09:02
+> I left my old flat on the 31st of August and the landlord still hasn't given back the deposit, 1700 euros, two months. How long does he have
+! web_search {"query":"alquiler devolución fianza plazo un mes interés legal LAU artículo 36"}
+<search_results query="alquiler devolución fianza plazo un mes interés legal LAU artículo 36">
+1. Ley de Arrendamientos Urbanos, artículo 36 - https://www.boletin.example/lau-36 - El saldo de la fianza que deba ser restituido devengará el interés legal transcurrido un mes desde la entrega de las llaves sin que se hubiere hecho efectiva la restitución.
+2. Qué puede descontar el casero - https://www.inquilinos.example/fianza - Daños más allá del uso ordinario, recibos pendientes. No la pintura por el paso del tiempo.
+3. Reclamar hasta 2.000 euros sin abogado - https://www.inquilinos.example/monitorio - Para cantidades de hasta 2.000 euros no hace falta abogado ni procurador.
+</search_results>
+The law gives a month from the day you hand over the keys; after that the sum owed bears the legal interest. The keys are what counts, not the end of the contract. When did you give them back?
+> the keys! I gave them on September 3rd, not the 31st, to the agency, a man named Óscar Medel signed a paper
+Then the month ends on 3 October. Keep the paper that Óscar Medel signed: it proves the day. Until then he is not late.
+> here is the contract, does it say anything strange about the deposit
+! read {"path":"/conversation/attachments/contract.txt"} < contract.txt
+Clause 14 lets him keep the cost of repairs beyond ordinary wear, with invoices. Clause 17 says the tenant pays for painting at the end; a clause like that does not turn ordinary wear into damage, and tenants' groups advise disputing it. Nothing else touches the deposit.
+> he wrote today. says he'll keep 640: 380 for painting, 170 for a blind, 90 for cleaning
+So he would give back 1,060 euros. Ask for the invoice of each. The painting is ordinary wear after how many years?
+> I lived there 4 years and 2 months. The blind I did break, it's true
+Then the blind is yours to pay if 170 is what it cost. Painting after four years is ordinary wear. The cleaning depends on how you left it: have you photos from the last day?
+> 32 photos and a video, and the flat was spotless. So I accept only the blind
+That is your position: he may keep 170 for the blind, against its invoice, and owes you 1,530.
+> write him something firm but polite. his name is Joaquim Vilaró
+Dear Mr. Vilaró, I handed over the keys on 3 September. Of the deposit of 1,700 euros I accept the 170 for the blind, against its invoice. The painting is ordinary wear after four years, and the flat was handed over clean, as photos and a video show. Please pay the remaining 1,530 euros to my account by 3 October. Yours sincerely.
+> sent it by burofax, cost me 34 euros. the receipt number is NB00471926
+Good. The receipt proves what you sent and when. Keep it with the paper from the agency.
+> he called!! says the blind's invoice is 212 not 170, he sent me a photo of it. it does say 212
+Then 212 is the figure if the invoice is for that blind alone, and he owes you 1,488 euros. Does the invoice name the room or the size?
+> yes, living room, 160 wide. it's right. ok 1488
+Settled on that point: 212 for the blind, 1,488 to come back.
+> he offers 1300 now to be done with it. My father says take it. I don't want to, it's the principle and I have the photos
+Then turn it down in writing, briefly, and repeat the sum and the day. Below 2,000 euros you can claim without a lawyer, with a payment order at the court of the place where the flat is.
+> refused. told him 1488 by Oct 3rd or I go to court. which court would it be, the flat is in Figueres
+The court of first instance in Figueres. The form for a payment order is short: who owes, how much, and the papers that show it.
+> is there somebody who helps for free with the form
+Many towns have a consumer office that looks it over, and tenants' unions do for a small fee.
+> the tenants' union one is on Wednesdays from 5 to 7, I need to take: contract, keys paper, burofax, photos, and the last 3 rent receipts which I still have to ask the bank for
+The receipts are the one thing missing, then. Ask the bank for June, July and August.
+> will do. My appointment there is the 7th of October at 17:40, with a woman called Neus
+Wednesday 7 October at 17:40, with Neus. If he pays by the 3rd you can cancel it.
+> also the neighbour from below, from the old flat, says I flooded her ceiling in July and wants 300. it wasn't me, it was the pipe in the wall
+! read {"path":"/conversation/attachments/plumber-report.txt"} < plumber.txt
+The plumber's report puts the leak in the common pipe behind the kitchen wall, not in your taps or your machine. A common pipe is the owners' association's matter, so her claim goes to their insurance and not to you.
+> what's the date on it and who signed
+24 July 2026, signed by Llorenç Fàbregas.
+> I'll send her that. she's called Mrs. Amat, very nice in fact
+Write that you are sorry about her ceiling, enclose the report, and say that the association's insurance is the one to ask. Do not offer to pay a part "to be nice": it would read as if you were at fault.
+> done. now moving: the van. here are prices
+! webfetch {"url":"https://www.furgos.example/figueres"} < vans.txt
+For a flat of 74 square metres without the kitchen you need about 12 cubic metres. For one day with 100 km that comes to between 65 and 98 euros there, with an excess of 600 to 900 unless you pay for the full cover.
+> I already moved most of it. it's only the sofa, the piano and the washing machine
+A piano is another matter. An upright weighs 200 to 250 kilos: that is for people with a stair trolley and insurance, not for a van and two friends.
+> upright, yes. Pianos Bosch in Figueres asks 180, third floor without a lift. the other 240
+180 for a third floor without a lift is a fair price. Ask whether the insurance is in it and who tunes it after some weeks in the new place.
+> insurance in it, up to 3000. they come on the 26th at 9. the tuner is extra, 70, wait until november he says
+Saturday 26 September at 9:00, 180 euros, insured up to 3,000. The tuning in November for 70, once the piano has got used to the room.
+> sofa: my friend Pau has a van, ok. washing machine: do I need the bolts for the drum? I threw them away
+You do for more than a short drive: without them the drum beats against the housing. The maker sells a set for 10 to 15 euros, by the model's number.
+> it's a Balay 3TS976. I'll carry it standing up, 4 km
+Standing, 4 kilometres, slowly, the drum wedged with foam from inside: people do that and it mostly goes well. The bolts are the safe way.
+> foam then. how do I tell the bank, the town, etc. that I moved? list
+The town first, since the certificate from the register is what others ask for. Then the bank, the tax office, the health card, the car, work, and the insurance of the flat.
+> register: appointment on the 21st at 12:10, window 4. need the contract of the new flat
+Monday 21 September at 12:10, window 4, with the new contract and your identity document.
+@ 2026-09-20 12:15
+> while I wait: the new flat. the electricity contract, what tariffs are there, this is the comparison page
+! webfetch {"url":"https://www.compara-llum.example/tarifas"} < tariffs.txt
+For a flat with nobody at home by day, a tariff with three periods is cheaper if the washing and the water heater run at night or at the weekend. A flat price is simpler and costs a little more for most people who can shift their use.
+> what power do I need, there's an electric oven and hob, no air conditioning
+4.6 kW is usual for an oven and a hob with nothing else large. With 3.45 the switch will trip when the oven, two rings and the kettle run together. You can lower it once a year without a charge.
+> and the water company, do I have to change the name on that too? they have a page
+! webfetch {"url":"https://www.aigues-emporda.example/tramits/canvi-titular"} < water.txt
+Yes. The change of holder is made online with your identity document, the new contract and a reading of the meter. It costs nothing if the supply was never cut.
+> ok doing that tonight
+Read the meter and write the figure down with the day before you fill in the form, so that nobody charges you the last tenant's water.

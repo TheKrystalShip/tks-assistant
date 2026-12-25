@@ -1,0 +1,75 @@
+# h04 Great-grandfather's papers
+@ 2026-10-11 17:30
+> I want to find out who my great-grandfather was. Isidre Vilanova Pont, born in 1889 I think, in Sant Aniol
+Start with what the family has, then the parish and the civil register. A second surname like his makes it much easier. Who is the oldest person you can ask?
+> my aunt Roser. she has a box with letters and photos, but I can only look at it at her place, on sundays
+Take pictures of everything, front and back, with a note of the order in which it lay in the box.
+> there's a photo of him as a soldier, on the back it says Melilla 1912
+Then he was called up for Morocco. The military archives keep a sheet on each soldier, with his height, his trade and where he served.
+> where are the books of the parish?
+! webfetch {"url":"https://www.arxiudiocesa.example/llibres"} < parish.txt
+The baptisms of Sant Aniol of those years are there on film, and can be seen without paying after signing up as a reader.
+> FOUND HIM. baptised 3 march 1891, born the same day. book 14, page 112
+So he was born on 3 March 1891, two years later than you thought. Write down the book and the page, you will need them again.
+> parents: Bonaventura Vilanova, charcoal burner, and Caterina Pont
+A charcoal burner lived in the woods for half the year. That may explain why the family is in no list of the town.
+> wrote to the military archive. reference M-4410, they say six weeks
+Six weeks, reference M-4410. Meanwhile look at what the letters say of the years after Melilla.
+> he emigrated. my aunt says to Cuba
+Many from there went to Cuba. The lists of passengers from Barcelona are partly on the web; do you know the year?
+> 1913. here
+! webfetch {"url":"https://www.vaixells.example/barcelona/1913"} < ships.txt
+There are several ships that year for Havana, and more for Buenos Aires. Without the name of the ship you would have to go through each list.
+> the letters are from Rosario! that's Argentina, so not Cuba
+Rosario is in Argentina, on the Paraná. So he sailed for Buenos Aires, and your aunt mixed him up with somebody else.
+> yes with his brother Narcís, he was the one in Cuba. and the ship is in a letter: Infanta Carmela
+Infanta Carmela, then. Look for her sailings of 1913 to Buenos Aires; the list should give his age and trade.
+> there's a page that has everything they say, 19 euros a month. should I?
+Look first which books it has. Such sites are strong in some provinces and have nothing of others.
+> nothing at all from ours. so no
+Then the money is better spent on copies.
+> can you read this? it's a letter of 1919
+! read {"path":"/conversation/attachments/letter-1919.txt"} < letter.txt
+Most of it: he writes about the harvest, the flu of the year before and money he sends. Near the end he says that the watch is for Quimeta when she is grown.
+> who is Quimeta??? I asked my aunt. he had a daughter there. nobody knew
+Then there may be cousins in Rosario. Children born there are in the civil register of the city, by year.
+> my aunt doesn't want my father to hear about the daughter before christmas, she'll tell him herself. so not a word in the family group
+Not a word of her in the family group until your aunt has told him.
+> he came back in 1922 and married Assumpció Rourera, 9 june 1924
+Then her family's papers may hold more on him than his own. Ask for the marriage entry: it names the witnesses.
+> I tried to make the tree with a program, Arbre Viu. it ate all the accents and then it didn't open the file any more
+Then keep it simple: a sheet with one person a line, a number for each, and the numbers of the parents. Any program can read that later.
+> sheet it is, works great
+Keep a column for the source, or in a year nobody knows what came from a paper and what from your aunt.
+> the army paper came! he carried the wounded, and he was shot in the left hand
+A stretcher bearer, then, which was as dangerous as the front. The wound may explain why the later letters are in another hand.
+> my cousin wants us all to do a DNA test
+It would show cousins in Argentina, if they did one too. You give away more than your own, though: it says something of all your relatives.
+> that's why not. my aunt would hate it and they keep your data forever
+Then leave it. The registers get you there as well, only slower.
+> he's buried in niche 318, paid until 2031
+Niche 318, until 2031. Put the date in the sheet, somebody will have to renew it.
+> the archive of the town opens thursdays 10 to 13, I should ask for Joana Prim
+Take the list of what you look for on one page; archivists help more when they see it at a glance.
+> what I don't have is where and how he died, in 38. I'd need the death certificate from the civil register. haven't asked for it
+Still to do: ask the civil register for the death certificate of 1938. It gives the place, the hour and the cause, if one was written.
+> I'm making a book of all this for my father for christmas. 40 pages, 5 copies. title: The Charcoal Burner's Son
+! webfetch {"url":"https://www.llibresapetici.example/preus"} < printers.txt
+For five copies of 40 pages with a hard cover they ask between 21 and 34 euros each. Look at the paper: photos want at least 150 grams.
+> the one of 23.50. they need the file by 9 december
+Five times 23.50 is 117.50. Have somebody who does not know the story read it before the 9th.
+> changed the title. "Letters from Rosario"
+It is better: it says what the reader will find. Put the picture of 1912 on the cover.
+> scanning the photos at 600, is that enough
+More than enough for printing them at their size, and for twice that. Save them without compression and keep them in two places.
+@ 2026-11-14 18:00
+> the old handwriting kills me. is there a guide for the abbreviations
+! webfetch {"url":"https://www.paleografia.example/abreviatures"} < abbreviations.txt
+That one is good: look at the sign over the word first, since it says that letters are missing. After twenty pages the eye does it by itself.
+> and how do I keep the photos so that they last
+! webfetch {"url":"https://www.conservacio.example/fotografies"} < photos.txt
+In sleeves of paper without acid, upright in a box, in a cupboard of an inner room. No cellar, no attic, no plastic that smells.
+> I cried a bit today with one of the letters
+That happens when somebody of a hundred years ago suddenly speaks like someone you know.
+> yes. exactly that
+Then let that letter stand alone on its page in the book.

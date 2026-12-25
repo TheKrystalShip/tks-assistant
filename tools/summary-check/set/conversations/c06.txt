@@ -1,0 +1,82 @@
+# c06 The photo script
+@ 2026-07-11 16:44
+> I have 41,000 photos in folders with silly names from three cameras and two phones. I want a python script that puts them in year/month folders and renames them by date. Can you help me plan it before writing anything
+Yes. The questions to settle are: which date to trust, what the new name looks like, what happens to doubles, and whether it moves or copies. Then the script is short.
+> date: the EXIF one. but the old Canon had its clock wrong, one year behind for the whole of 2014
+Then read DateTimeOriginal, and add a year to files whose camera model is the Canon and whose date falls in 2013 or 2014. What model does its EXIF name?
+> "Canon PowerShot SX240 HS". and it was from March 2014 when the battery died, until the end of December
+So for that model, dates from March to December 2013 get a year added. Dates before March are right.
+> no exif at all: whatsapp ones. the name has the date, IMG-20190612-WA0003
+Then the order is: EXIF, then a date in the file's name, and if there is neither, the file goes to a folder named undated and keeps its name. The modification time is not used, since copying changes it.
+> yes undated folder. new name: 2019-06-12_14-33-07.jpg
+And two taken in the same second?
+> add _2 _3 at the end. What about doubles, I have many
+! webfetch {"url":"https://docs.fotohash.example/compare"} < hashes.txt
+A hash of the whole file finds exact copies and nothing else. A perceptual hash also finds the same picture resized or saved again, but it takes a burst of nearly equal shots for doubles too. For a first pass use the exact one.
+> only exact then, I have many bursts of the dogs and want them all. sha256?
+SHA-256 is fine; the disk is the slow part. Group by size first and hash only files whose size another file shares, which saves nine tenths of the reading.
+> smart. move or copy? disk has 380 GB free, photos are 260
+Copy, then. The originals stay as they are until you have looked at the result, and you have room for it.
+> ok copy. Actually no: hardlinks! same disk, no space, originals stay
+Hard links are better here: nothing is duplicated and the old folders stay whole. Two limits: both must be on one filesystem, and editing a photo in place changes it under both names.
+> I edit with darktable which writes xmp files and doesn't touch the photo. so hardlinks
+Settled: hard links. The .xmp files must then be linked beside their photo under the new name, or darktable loses the edits.
+> how do xmp names look: DSC_0412.NEF.xmp
+So the new one is 2019-06-12_14-33-07.nef.xmp: the photo's new name, then .xmp.
+> library for exif?
+! webfetch {"url":"https://pypi.example/search?q=exif"} < packages.txt
+Pillow does not read raw files. exifread is plain Python and reads NEF and CR2. Calling exiftool once for a whole folder is the fastest and reads everything, HEIC from the phones included, but it has to be installed.
+> exiftool I have. with -json. ok and videos? mp4 from the phones
+exiftool reads their CreateDate, but it is in UTC by the standard, while photos carry local time. A video of the evening of 30 June would land in July or stay in June depending on that.
+> convert to Madrid time. but skip videos over 2 GB, those are the football matches, they go to a folder "matches" by hand, I'll do that myself
+Videos in Madrid time, and those over 2 GB are left out and listed at the end, for you to move by hand.
+> also dry run first!
+--dry-run writes a CSV with the old path, the new path and the reason for the date, and touches nothing. Make it the default, and have the script act only with --apply.
+> yes default dry, --apply to act. Name of the script: "endreça.py"? python doesn't like ç in module names maybe
+The file runs with a ç, but some tools and archives garble it. endreca.py is safe.
+> endreca.py. I'll test on the folder "Formentera 2017" first, 812 files
+Good choice: large enough to show the odd cases. Look at the CSV before --apply.
+> it's my first script over 100 lines. One question left for you to think about: what to do with live photos of the iphone, HEIC + MOV with the same name. we didn't decide
+Right, that is open. Either the MOV follows its HEIC under the same new name, or it is taken for a video with a time of its own. The first keeps the pairs together.
+> let me ask Júlia, it's her phone. leave it open
+Left open until Júlia has said what she wants.
+> where should the new tree live. /srv/photos/sorted? the old ones are in /srv/photos/raw
+Both are on one filesystem, so the hard links work. Keep the word raw for something else, though: with NEF and CR2 files about, it will be read as the format.
+> ok rename: /srv/photos/old and /srv/photos/tree
+Old in /srv/photos/old, new in /srv/photos/tree.
+> months as 06 or 06-june?
+06 sorts right in every language and tool. Names of months do not.
+> 06. And the album folders like "Formentera 2017", "Mum 70 years", I don't want to lose these names!
+That is information the dates do not have. Three ways: write the album into the file as a keyword, keep a list of which file came from which album, or make a second tree by album, with hard links again.
+> second tree by album, links cost nothing. /srv/photos/albums
+A second tree in /srv/photos/albums, one folder an album, linked to the same files. Which folders count as albums? Many old ones will be called 100CANON or DCIM.
+> those not. rule: a folder counts if its name has a letter in lower case. 100CANON, DCIM, NIKON D70 don't
+A folder is an album if its name has a lower-case letter. That leaves out 100CANON, DCIM and NIKON D70, and it would take "Camera" and "WhatsApp Images" in.
+> good catch: put these two in a list of exceptions
+Exceptions: Camera and WhatsApp Images. Keep the list at the top of the script, so that you can add to it.
+> how do other people do it, is there some documentation of tools like that
+! webfetch {"url":"https://docs.fotohash.example/organisers"} < organisers.txt
+Most of them move files and keep their own database. Yours links, and keeps nothing but the file system, which is why it can be thrown away and run again.
+> I like that. and if I run it twice?
+Then a link that is there already and points to the same file is left as it is, and one with the same name that points elsewhere gets a number. So a second run only adds what is new.
+> same inode check, ok. logs: where
+One line for each file it links, in a file beside the script named by the day, and the counts on the screen.
+> /var/log/endreca needs root, no. ~/.local/state/endreca/ better
+Logs in ~/.local/state/endreca/, one file a run.
+> python version on that machine is 3.9. so no match statement
+Right: match came with 3.10. Type hints such as str | None do not work there either without a future import.
+> tests? I've never written one
+Three are worth it: the Canon's year, a name from WhatsApp, and two photos in the same second. Each makes an empty file with a date you choose and looks at the name that comes out.
+! webfetch {"url":"https://docs.pytest.example/tmp_path"} < pytest.txt
+pytest gives each test an empty folder of its own through tmp_path, so nothing touches your photos.
+@ 2026-07-18 11:09
+> first run on Formentera, the CSV looks like this, anything odd?
+! read {"path":"/conversation/attachments/plan.csv"} < plan.txt
+It looks right: the names follow the date, and shots of the same second got their number at the end. The rows whose reason is "name" are the ones with no EXIF. I see no two rows with the same new path.
+> how do I run it on the whole thing without waiting for days
+Reading the metadata is the slow part, and exiftool takes many files in one call. Give it whole folders with -r and -fast2, and write its JSON to a file, so that a second run does not read the photos again.
+> took 40 minutes. log here
+! read {"path":"/conversation/attachments/run.log"} < runlog.txt
+No line of it is an error. The warnings are about maker notes that exiftool could not read whole, which do not touch the date.
+> great. then a progress bar would be nice
+Print a line every thousand files with the count and the time that has passed. It needs no library and still reads well in a log.

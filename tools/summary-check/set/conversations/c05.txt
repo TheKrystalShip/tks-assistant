@@ -1,0 +1,73 @@
+# c05 The Christmas stall
+@ 2026-11-09 17:22
+> our school's parents' association has a stall at the Christmas market on the 12th and 13th of December and somehow I'm in charge. We sell mulled wine, hot chocolate and biscuits. Help me not to go mad
+First the frame: what the town asks for, who works when, how much to make, and the money. Do you have the rules of the market?
+> yes here
+! read {"path":"/conversation/attachments/market-rules.txt"} < market-rules.txt
+Three things bind you: the stall must be set up by 9:30 and stay until 20:00, open flames are not allowed, so only electric hobs, and anybody who serves food needs a food handler's certificate or must be supervised by somebody who has one. You are at stall 27.
+> electric hobs... how much power do we get
+The rules give each stall one socket of 2,300 watts. Two hobs of 1,500 do not run on it together. One hob of 2,000 and an insulated urn that keeps things hot is what fits.
+> Núria has an urn of 15 litres, and Pol's dad lends a hob. Who has the certificate? I think Samira does, she works in a school kitchen
+Then Samira should be there or reachable the whole time, or two more people take the course online; it takes about three hours.
+> how much should we make. last year they sold 240 cups in two days, but last year it rained on Sunday
+! web_search {"query":"mulled wine litres per 100 cups 200 ml market stall quantity"}
+<search_results query="mulled wine litres per 100 cups 200 ml market stall quantity">
+1. Glühwein for a crowd - https://www.festkitchen.example/gluhwein - Reckon 150 to 200 ml a cup and lose a tenth to steam.
+2. Hot chocolate for a school fair - https://www.festkitchen.example/chocolate - 1 kg of chocolate to 8 litres of milk for about 45 small cups.
+3. Pricing a charity stall - https://www.festkitchen.example/pricing - Three times the cost of the ingredients is usual.
+</search_results>
+If it stays dry, count on 320 cups: 190 of wine and 130 of chocolate. At 180 ml a cup and a tenth lost to steam that is 38 litres of wine and 26 of chocolate.
+> the headteacher says no alcohol at a school stall. so NO mulled wine. apple juice with the spices instead
+Then hot spiced apple juice in its place: 190 cups, 38 litres. It is cheaper too, and children can drink it.
+> prices? last year 2 euros each
+Apple juice costs you about 35 cents a cup with the spices and the cup, chocolate about 60. Two euros for juice and 2.50 for chocolate leaves about 560 euros over both days, before biscuits.
+> one price is easier for change. 2 euros everything, biscuits 1 euro
+Two euros a drink, one euro a biscuit bag. That leaves about 495 euros if you sell all 320 drinks.
+> Biscuits: Mrs. Ferrer from class 3B bakes 200, Aleix' grandmother 100. Both without nuts, Jana in 2A is very allergic
+All biscuits without nuts, then, and a card on the stall that lists what is in them. Ask both bakers whether they use flour or chocolate marked "may contain nuts".
+> Mrs Ferrer can't, she broke her wrist, poor thing. the bakery Can Solà gives us 150 instead for free if we put up their sign
+So 150 from Can Solà and 100 from Aleix' grandmother, 250 in all. The bakery has nuts in the house, so ask them how they keep them apart; for Jana that matters more than the sign.
+> I asked, they bake ours on Friday morning before anything else and pack them closed. good enough for Jana's mother too, I called her
+Good, with Jana's mother agreed that is settled.
+> shifts. 5 of us both days. Me, Núria, Samira, Pol's dad (Enric) and Laia. Laia can only on Saturday
+Saturday 12th: Samira and Enric 9:00 to 13:00, Núria and Laia 13:00 to 17:00, you and Enric 17:00 to 20:30. Sunday 13th: Samira and you 9:00 to 13:00, Núria and Enric 13:00 to 17:00, you and Samira 17:00 to 20:30.
+> cash box: who? and we need a float. Last year Tomàs did it and 60 euros were missing
+Two people count it together at each change of shift and write the sum on a sheet. A float of 80 euros in coins of one and two is enough with your prices.
+> ok float 80, from the association's account, I must ask the treasurer for it, Gemma Roig, not done yet. and paper cups! 400
+Still to do: the float from Gemma Roig. For the cups, 400 leaves a fifth to spare; take ones that hold 200 ml and are lined for hot drinks.
+> Sign: "Hot apple, warm heart" was Laia's idea, I hate it but we vote. it won 4 to 1 lol
+Then "Hot apple, warm heart" it is. Four to one.
+> what do we need to make 38 litres of juice, spices I mean
+! webfetch {"url":"https://www.festkitchen.example/spiced-apple"} < spices.txt
+For 38 litres: 38 cinnamon sticks, about 75 cloves, 8 oranges in slices and a piece of ginger as long as a hand. Put the cloves in a cloth bag, so that nobody finds one in the cup.
+> no orange! one of the teachers, Mr. Duran, gets a rash. lemon ok?
+Then lemon, 6 of them, in slices, and put it in at the end or it turns bitter. And write lemon on the card.
+> tables: the school lends 2, 180 long. and Enric brings a gazebo 3x3
+The rules give you the size of your place: look at your line in the list before he brings it. A gazebo of 3 x 3 does not fit a place of 2 x 2.
+> ours is 3x2. so no gazebo. Laia's uncle has a parasol of 2.5
+A parasol of 2.5 metres stands out half a metre in front, which is usually let through. Weigh its foot down with 40 kilos: the square is windy.
+> water canisters as weight, 4x10 litres. Now who drives the stuff there on saturday early, cars out before 9:15
+One car is enough: tables, urn, hob, juice, cups, box. Somebody who can be there at 8:15 and is not on the first shift is best, but it has to be somebody with a boot for two tables of 180.
+> Núria's husband Martí, he has the Berlingo. 8:15 at the school gate
+Martí with the Berlingo, 8:15 at the school's gate on Saturday the 12th.
+> what do we do with the money after? Last year it went to the trip to the farm. this year the vote was: library corner
+All of it for the library corner, then. Say so on a small card on the stall: people give more when they know what for.
+> yes. the goal is 450. it's for beanbags and a shelf
+450 euros for beanbags and a shelf. Your estimate was about 495 with every cup sold, before the biscuits, so it can be reached.
+> the photographer of the town magazine comes on Saturday at 11 and wants children in the picture. do we need a paper for that
+Yes: a written yes from the parents of every child who can be recognised. Many schools collect it at the start of the year; ask the secretary who has said no.
+! webfetch {"url":"https://www.proteccio-dades.example/escoles/imatges"} < images.txt
+That page says the same: the consent has to name what the picture is for, and the school's own form often covers the school's channels alone and not a magazine.
+> secretary says 3 children have a no: from 1A, 3B and 4A. I'll keep them away at 11
+Three with a no, one each in 1A, 3B and 4A. Tell whoever is on the shift at eleven, which is Samira and Enric.
+@ 2026-11-12 21:03
+> list of wholesalers for cups and juice near here, this page
+! webfetch {"url":"https://www.majoristes.example/girona/food"} < wholesalers.txt
+Several of them sell to associations with a tax number. Those marked "public" take anybody. Look for one with both juice in 5 or 10 litre boxes and paper cups, so you drive once.
+> and what should go on the card about allergens
+The fourteen allergens the European rules name, and which of them each thing holds: milk in the chocolate, gluten, egg and milk in most biscuits. Write it large, and keep the packets under the counter in case someone asks.
+> we also want a small raffle, are there rules for that? the town has a page
+! webfetch {"url":"https://www.ajuntament.example/tramits/rifes"} < raffle.txt
+A raffle for a good cause by an association needs a notice to the town some days before, with the number of tickets, the price and the prizes. Under a small total it is free of tax. The page has the form.
+> then no raffle, too much paper
+A tombola where every ticket wins something small avoids the draw, but the notice is the same. Leaving it out keeps the stall simple.

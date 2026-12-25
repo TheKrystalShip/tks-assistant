@@ -1,0 +1,126 @@
+<fetched_page url="https://www.porters.example/sistemes" title="Intercoms">
+Prices for a panel and one telephone.
+
+Model | Wires | Picture | Rings a mobile | Homes up to | Panel mm | Euros
+Jonc 718 | 2 | black and white | yes | 64 | 94 x 229 | 338
+Marina 687 | 5 | colour | no | 16 | 92 x 310 | 174
+Marina 278 | 4 | none | yes | 32 | 114 x 213 | 117
+Sorra 639 | 4 | colour | yes | 16 | 176 x 326 | 262
+Alba 401 | 5 | colour | no | 32 | 94 x 244 | 361
+Lluna 357 | 4 | colour | yes | 32 | 94 x 283 | 198
+Xaloc 924 | 4 | black and white | no | 8 | 128 x 329 | 195
+Alba 352 | 4 | none | no | 64 | 179 x 191 | 83
+Alba 333 | 4 | none | no | 32 | 133 x 181 | 72
+Onada 864 | 2 | colour | yes | 32 | 127 x 207 | 389
+Roca 117 | 4 | none | no | 16 | 178 x 296 | 324
+Gavina 729 | 4 | black and white | yes | 16 | 135 x 327 | 140
+Neu 454 | 5 | none | no | 64 | 151 x 304 | 304
+Gavina 127 | 5 | black and white | no | 64 | 101 x 194 | 328
+Onada 267 | 4 | colour | no | 64 | 135 x 315 | 425
+Marina 987 | 2 | black and white | no | 32 | 97 x 220 | 155
+Dama 209 | 5 | black and white | yes | 8 | 164 x 264 | 396
+Vela 365 | 2 | black and white | no | 32 | 172 x 321 | 130
+Vela 520 | 4 | none | no | 16 | 143 x 308 | 511
+Horta 482 | 4 | colour | yes | 16 | 119 x 191 | 84
+Sorra 485 | 5 | black and white | yes | 16 | 175 x 286 | 271
+Marina 776 | 5 | black and white | yes | 64 | 146 x 321 | 313
+Jonc 664 | 5 | none | no | 16 | 103 x 212 | 428
+Alba 495 | 2 | colour | yes | 8 | 98 x 286 | 237
+Neu 681 | 4 | colour | no | 16 | 152 x 201 | 233
+Neu 934 | 4 | colour | yes | 64 | 147 x 255 | 279
+Lluna 904 | 5 | colour | no | 32 | 113 x 301 | 262
+Brisa 753 | 4 | none | no | 16 | 134 x 262 | 71
+Estel 772 | 4 | black and white | yes | 64 | 149 x 201 | 324
+Horta 543 | 5 | black and white | no | 8 | 131 x 300 | 337
+Roca 148 | 5 | colour | yes | 8 | 156 x 260 | 231
+Onada 550 | 5 | colour | yes | 8 | 90 x 192 | 360
+Dama 832 | 4 | black and white | no | 64 | 120 x 276 | 432
+Pinya 825 | 5 | colour | yes | 16 | 131 x 323 | 496
+Jonc 577 | 5 | colour | yes | 16 | 143 x 267 | 439
+Sorra 932 | 2 | none | no | 32 | 130 x 321 | 178
+Roca 505 | 2 | colour | yes | 8 | 98 x 303 | 73
+Xaloc 242 | 2 | colour | no | 16 | 108 x 306 | 215
+Cala 531 | 4 | black and white | yes | 64 | 171 x 201 | 139
+Cala 498 | 5 | none | yes | 32 | 139 x 255 | 373
+Horta 980 | 2 | colour | no | 8 | 174 x 186 | 212
+Lluna 604 | 5 | none | yes | 16 | 97 x 328 | 87
+Brisa 650 | 2 | none | no | 32 | 91 x 307 | 96
+Marina 446 | 4 | black and white | no | 16 | 105 x 222 | 287
+Faro 741 | 5 | colour | no | 32 | 138 x 234 | 424
+Faro 142 | 4 | black and white | yes | 8 | 119 x 232 | 424
+Brisa 499 | 4 | black and white | no | 64 | 115 x 250 | 150
+Illa 653 | 4 | colour | no | 8 | 107 x 304 | 243
+Xaloc 839 | 4 | colour | yes | 16 | 164 x 269 | 111
+Neu 457 | 4 | none | yes | 64 | 91 x 202 | 242
+Lluna 488 | 4 | none | no | 64 | 152 x 229 | 508
+Neu 701 | 2 | none | no | 16 | 151 x 211 | 355
+Faro 164 | 5 | none | yes | 8 | 134 x 221 | 238
+Onada 758 | 4 | black and white | yes | 64 | 130 x 266 | 447
+Illa 520 | 4 | colour | yes | 32 | 112 x 296 | 218
+Horta 856 | 5 | none | no | 64 | 152 x 260 | 337
+Vela 398 | 5 | none | yes | 16 | 93 x 304 | 447
+Brisa 532 | 5 | colour | yes | 32 | 165 x 222 | 492
+Horta 131 | 4 | black and white | no | 64 | 106 x 180 | 366
+Sorra 558 | 4 | none | no | 64 | 140 x 290 | 283
+Alba 768 | 5 | none | no | 16 | 111 x 196 | 248
+Onada 964 | 2 | black and white | yes | 16 | 102 x 280 | 386
+Lluna 623 | 2 | colour | no | 32 | 171 x 215 | 446
+Xaloc 384 | 4 | black and white | yes | 32 | 163 x 182 | 160
+Roca 563 | 4 | colour | no | 32 | 143 x 265 | 308
+Brisa 688 | 4 | colour | no | 64 | 113 x 200 | 118
+Lluna 491 | 2 | black and white | no | 32 | 165 x 326 | 386
+Roca 118 | 4 | colour | no | 32 | 163 x 240 | 270
+Vela 787 | 2 | none | yes | 16 | 98 x 258 | 329
+Illa 806 | 2 | none | no | 8 | 133 x 261 | 109
+Estel 493 | 2 | colour | yes | 8 | 171 x 299 | 85
+Horta 261 | 5 | colour | yes | 32 | 152 x 187 | 198
+Illa 254 | 2 | none | no | 16 | 155 x 286 | 402
+Cala 728 | 4 | none | no | 8 | 166 x 320 | 225
+Pinya 883 | 5 | none | no | 8 | 137 x 271 | 428
+Brisa 134 | 5 | colour | no | 16 | 141 x 291 | 150
+Cala 947 | 5 | black and white | yes | 32 | 173 x 267 | 99
+Pinya 802 | 2 | colour | yes | 32 | 174 x 289 | 368
+Illa 468 | 2 | colour | yes | 8 | 165 x 256 | 427
+Taronja 315 | 4 | black and white | yes | 8 | 107 x 197 | 174
+Onada 499 | 4 | none | yes | 32 | 140 x 202 | 167
+Cala 678 | 2 | none | yes | 8 | 139 x 201 | 155
+Neu 523 | 4 | black and white | yes | 16 | 138 x 327 | 326
+Cala 128 | 2 | none | no | 32 | 140 x 218 | 390
+Xaloc 113 | 2 | none | no | 8 | 169 x 190 | 97
+Alba 452 | 5 | none | no | 32 | 121 x 244 | 369
+Cala 915 | 5 | black and white | yes | 16 | 90 x 217 | 518
+Gavina 273 | 4 | black and white | no | 16 | 136 x 305 | 177
+Estel 683 | 2 | colour | no | 8 | 170 x 202 | 276
+Jonc 808 | 5 | colour | yes | 32 | 91 x 209 | 243
+Alba 403 | 2 | colour | no | 16 | 153 x 224 | 474
+Pinya 346 | 5 | colour | yes | 32 | 138 x 279 | 197
+Neu 275 | 5 | black and white | no | 32 | 151 x 300 | 129
+Brisa 419 | 4 | none | no | 32 | 112 x 322 | 434
+Xaloc 663 | 5 | none | yes | 16 | 109 x 250 | 335
+Marina 721 | 5 | colour | yes | 32 | 136 x 292 | 370
+Cala 396 | 5 | none | no | 16 | 146 x 206 | 402
+Brisa 596 | 4 | colour | no | 16 | 154 x 213 | 444
+Cala 960 | 5 | colour | no | 32 | 139 x 183 | 414
+Gavina 320 | 4 | none | yes | 16 | 110 x 256 | 318
+Lluna 816 | 5 | colour | no | 64 | 116 x 208 | 69
+Alba 550 | 5 | black and white | yes | 32 | 112 x 244 | 94
+Neu 568 | 5 | none | no | 32 | 91 x 324 | 228
+Faro 245 | 5 | none | no | 32 | 115 x 317 | 204
+Dama 490 | 5 | black and white | no | 16 | 114 x 257 | 121
+Alba 104 | 4 | none | no | 64 | 159 x 328 | 161
+Faro 110 | 5 | none | yes | 8 | 175 x 233 | 370
+Illa 437 | 5 | colour | yes | 16 | 108 x 224 | 105
+Jonc 136 | 2 | none | yes | 8 | 143 x 200 | 406
+Dama 642 | 5 | none | no | 32 | 131 x 274 | 239
+Neu 285 | 2 | black and white | yes | 64 | 130 x 228 | 253
+Alba 618 | 2 | none | no | 64 | 165 x 219 | 249
+Taronja 241 | 2 | black and white | no | 64 | 137 x 198 | 240
+Neu 108 | 2 | none | no | 64 | 132 x 308 | 338
+Pinya 504 | 2 | colour | yes | 64 | 162 x 188 | 318
+Brisa 140 | 4 | black and white | yes | 8 | 119 x 185 | 120
+Pinya 754 | 4 | black and white | no | 64 | 167 x 197 | 161
+Lluna 984 | 4 | none | no | 64 | 153 x 266 | 509
+Estel 137 | 2 | black and white | no | 16 | 131 x 216 | 162
+Vela 800 | 4 | colour | yes | 8 | 107 x 259 | 199
+Dama 174 | 2 | black and white | yes | 16 | 119 x 251 | 79
+</fetched_page>

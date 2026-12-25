@@ -1,0 +1,85 @@
+<fetched_page url="https://www.feina-lab.example/girona?role=technician" title="Laboratory technicians">
+Laboratory technicians, province of Girona and around
+Pay in euros a year before tax, as the advert states it.
+
+Company | Place | Work | Pay | Hours | Contract
+Sorra Aigua | Blanes | stores | 25,400 | shifts | permanent
+Faro Química | Vic | stores | 21,400 | shifts | 1 year
+Marina Química | Blanes | analysis | 25,000 | day | 1 year
+Jonc Farma | Figueres | analysis | 27,800 | shifts | permanent
+Neu Química | Cassà | quality control | 22,800 | shifts | permanent
+Taronja Aigua | Blanes | production | 23,800 | shifts | 1 year
+Colorants Ter | Salt | quality control | 29,500 | day | permanent
+Marina Labs | Celrà | sampling | 24,800 | shifts | 6 months
+Faro Química | Vic | sampling | 22,000 | day | permanent
+Xaloc Paper | Vic | sampling | 21,400 | nights | permanent
+Estel Labs | Ripoll | quality control | 24,000 | day | 1 year
+Marina Labs | Cassà | analysis | 23,400 | shifts | 6 months
+Dama Aigua | Cassà | sampling | 24,000 | day | permanent
+Sorra Aigua | Cassà | analysis | 23,400 | nights | 1 year
+Alba Aigua | Ripoll | stores | 24,800 | shifts | permanent
+Illa Aigua | Blanes | quality control | 26,800 | nights | permanent
+Vela Labs | Figueres | sampling | 22,800 | day | permanent
+Biolàctia | Vic | microbiology | 32,000 | shifts | permanent
+Illa Labs | Cassà | production | 25,000 | day | 1 year
+Pinya Química | Cassà | sampling | 22,800 | shifts | 6 months
+Marina Química | Ripoll | analysis | 22,400 | nights | 6 months
+Sorra Labs | Blanes | quality control | 27,400 | shifts | permanent
+Onada Labs | Olot | analysis | 23,000 | shifts | 1 year
+Vela Aigua | Celrà | stores | 22,800 | day | 1 year
+Xaloc Aigua | Celrà | quality control | 26,400 | day | 6 months
+Faro Aigua | Cassà | sampling | 22,000 | day | 6 months
+Pinya Aigua | Vic | analysis | 22,000 | nights | 6 months
+Pinya Paper | Blanes | production | 27,800 | nights | 6 months
+Horta Paper | Cassà | production | 22,000 | day | 6 months
+Alba Química | Blanes | analysis | 24,800 | nights | permanent
+Sorra Aigua | Figueres | sampling | 26,800 | shifts | 6 months
+University, research group | Girona | laboratory technician | 27,800 | day | 2 years
+Faro Labs | Blanes | production | 24,400 | day | 1 year
+Jonc Paper | Blanes | quality control | 22,400 | nights | permanent
+Cala Aigua | Cassà | production | 27,400 | day | 1 year
+Cala Farma | Olot | production | 21,000 | nights | permanent
+Marina Farma | Celrà | production | 26,400 | nights | permanent
+Neu Labs | Ripoll | production | 24,000 | day | permanent
+Estel Labs | Figueres | stores | 23,400 | nights | 1 year
+Roca Labs | Ripoll | production | 25,000 | shifts | 6 months
+Marina Farma | Cassà | quality control | 24,400 | nights | permanent
+Illa Labs | Blanes | sampling | 27,400 | nights | 1 year
+Illa Química | Figueres | analysis | 26,000 | day | permanent
+Lluna Farma | Blanes | production | 21,400 | day | 6 months
+Estel Paper | Cassà | sampling | 24,000 | day | 1 year
+Xaloc Labs | Olot | quality control | 24,800 | nights | 1 year
+Alba Paper | Cassà | quality control | 23,400 | nights | 6 months
+Dama Aigua | Ripoll | quality control | 22,000 | day | 1 year
+Xaloc Paper | Blanes | sampling | 22,400 | day | 6 months
+Roca Labs | Cassà | sampling | 23,800 | shifts | 1 year
+Neu Química | Figueres | stores | 25,400 | day | 6 months
+Pinya Paper | Celrà | sampling | 22,400 | day | 1 year
+Faro Química | Figueres | sampling | 23,400 | day | 6 months
+Alba Farma | Cassà | analysis | 27,800 | day | 1 year
+Marina Labs | Celrà | stores | 21,800 | day | 1 year
+Illa Farma | Blanes | production | 26,800 | shifts | permanent
+Estel Labs | Figueres | sampling | 26,000 | nights | 6 months
+Alba Aigua | Celrà | analysis | 21,400 | nights | permanent
+Cala Farma | Celrà | quality control | 21,800 | day | permanent
+Illa Química | Vic | quality control | 27,000 | shifts | permanent
+Jonc Aigua | Olot | quality control | 21,400 | nights | 6 months
+Pinya Paper | Blanes | quality control | 27,000 | shifts | permanent
+Xaloc Química | Figueres | production | 26,400 | day | 6 months
+Neu Aigua | Olot | quality control | 25,400 | shifts | 1 year
+Alba Paper | Ripoll | quality control | 23,800 | shifts | 1 year
+Illa Paper | Olot | stores | 26,000 | nights | permanent
+Vela Farma | Cassà | production | 26,000 | nights | 6 months
+Onada Farma | Vic | quality control | 21,400 | nights | 6 months
+Xaloc Paper | Olot | quality control | 27,800 | day | 6 months
+Xaloc Farma | Olot | production | 23,400 | day | 6 months
+Dama Farma | Vic | analysis | 21,800 | day | permanent
+Pinya Química | Figueres | sampling | 27,000 | day | 1 year
+Dama Farma | Celrà | stores | 27,400 | shifts | 6 months
+Cala Farma | Blanes | quality control | 22,000 | shifts | permanent
+Neu Paper | Figueres | production | 25,800 | nights | 6 months
+Lluna Aigua | Cassà | stores | 26,400 | nights | 6 months
+Horta Labs | Celrà | sampling | 25,800 | shifts | permanent
+Gavina Aigua | Celrà | analysis | 24,800 | shifts | 1 year
+Estel Paper | Celrà | analysis | 25,400 | shifts | 1 year
+</fetched_page>

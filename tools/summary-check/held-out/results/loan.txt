@@ -1,0 +1,91 @@
+<fetched_page url="https://www.uitleenzorg.example/assortiment" title="Loan shop for care at home">
+Loan shop for care at home
+Loan is free for 26 weeks with the basic insurance. Bring an identity card and the number of the insurance.
+
+After 26 weeks ask for a longer loan through the insurance, or bring the things back clean. A thing that comes back late costs 5 euros a week. What is for rent or for sale is not paid by the basic insurance.
+
+Thing | Size | Carries | How | Price | Shop | In stock
+walking frame | one size | up to 130 kg | loan | 0 | Zutphen | 12
+standing chair | S | up to 130 kg | rent | 13.89 a week | Zutphen | 11
+bed table | L | up to 160 kg | rent | 18.04 a week | Zutphen | 3
+wheelchair | L | up to 160 kg | loan | 0 | Apeldoorn | 13
+bed pan | one size | up to 160 kg | loan | 0 | Zutphen | 8
+walking frame | M | up to 100 kg | loan | 0 | Apeldoorn | 3
+leg rest | L | up to 120 kg | rent | 14.34 a week | Deventer | 9
+sliding sheet | M | up to 160 kg | rent | 21.50 a week | Deventer | 0
+hospital bed | one size | up to 130 kg | sale | 52.04 | Deventer | 2
+standing chair | L | up to 130 kg | loan | 0 | Zutphen | 8
+wheelchair | M | up to 150 kg | loan | 0 | Deventer | 8
+commode chair | L | up to 160 kg | loan | 0 | Apeldoorn | 3
+cushion against sores | one size | up to 150 kg | sale | 65.44 | Deventer | 1
+perching stool | L | up to 150 kg | loan | 0 | Apeldoorn | 13
+bed pan | M | up to 150 kg | loan | 0 | Zutphen | 4
+leg rest | M | up to 150 kg | loan | 0 | Apeldoorn | 9
+walker with four wheels | M | up to 130 kg | rent | 10.31 a week | Zutphen | 11
+bed pan | one size | up to 130 kg | rent | 5.67 a week | Deventer | 13
+bed pan | one size | up to 120 kg | loan | 0 | Deventer | 12
+standing chair | one size | up to 100 kg | sale | 30.19 | Deventer | 7
+bath board | one size | up to 100 kg | loan | 0 | Deventer | 8
+stocking frame | one size | up to 160 kg | loan | 0 | Deventer | 12
+walking frame | S | up to 160 kg | sale | 41.94 | Deventer | 3
+bed table | L | up to 130 kg | sale | 13.06 | Deventer | 3
+walker with four wheels | L | up to 130 kg | loan | 0 | Deventer | 2
+stocking frame | one size | up to 160 kg | loan | 0 | Zutphen | 10
+rail for the toilet | one size | up to 100 kg | loan | 0 | Apeldoorn | 9
+sliding sheet | one size | up to 160 kg | loan | 0 | Deventer | 7
+commode chair | L | up to 100 kg | sale | 28.65 | Zutphen | 3
+ramp | one size | up to 160 kg | sale | 118.64 | Zutphen | 9
+commode chair | M | up to 130 kg | loan | 0 | Deventer | 3
+bath board | S | up to 100 kg | loan | 0 | Zutphen | 4
+walker with four wheels | M | up to 160 kg | loan | 0 | Apeldoorn | 3
+rail for the toilet | one size | up to 120 kg | rent | 16.42 a week | Zutphen | 4
+shower stool | one size | up to 100 kg | sale | 116.49 | Zutphen | 13
+bed table | M | up to 160 kg | loan | 0 | Deventer | 4
+leg rest | L | up to 160 kg | rent | 9.53 a week | Apeldoorn | 12
+perching stool | L | up to 160 kg | loan | 0 | Apeldoorn | 2
+leg rest | one size | up to 100 kg | sale | 23.24 | Zutphen | 9
+shower stool | M | up to 130 kg | sale | 21.17 | Zutphen | 5
+hospital bed | M | up to 120 kg | sale | 61.30 | Deventer | 12
+cushion against sores | M | up to 160 kg | rent | 23.79 a week | Zutphen | 10
+raised toilet seat, 10 cm | one size | up to 150 kg | loan | 0 | Zutphen | 9
+standing chair | one size | up to 150 kg | loan | 0 | Apeldoorn | 8
+perching stool | S | up to 120 kg | sale | 14.11 | Deventer | 11
+standing chair | L | up to 120 kg | sale | 73.23 | Apeldoorn | 13
+bed blocks, 4 pieces, 10 cm | one size | up to 250 kg | loan | 0 | Zutphen | 6
+ramp | M | up to 100 kg | rent | 8.57 a week | Deventer | 5
+standing chair | S | up to 160 kg | rent | 5.07 a week | Deventer | 5
+bed pan | one size | up to 100 kg | sale | 80.28 | Zutphen | 2
+shower stool | one size | up to 160 kg | rent | 19.75 a week | Deventer | 2
+ramp | S | up to 120 kg | loan | 0 | Apeldoorn | 12
+shower stool | M | up to 130 kg | loan | 0 | Zutphen | 14
+stocking frame | M | up to 120 kg | loan | 0 | Deventer | 11
+sliding sheet | S | up to 150 kg | loan | 0 | Zutphen | 12
+walker with four wheels | M | up to 150 kg | rent | 18.63 a week | Apeldoorn | 2
+hospital bed | M | up to 150 kg | loan | 0 | Deventer | 11
+ramp | L | up to 120 kg | sale | 115.05 | Zutphen | 3
+sliding sheet | M | up to 120 kg | loan | 0 | Deventer | 3
+transfer board | S | up to 100 kg | loan | 0 | Zutphen | 9
+sliding sheet | one size | up to 150 kg | loan | 0 | Deventer | 8
+commode chair | one size | up to 120 kg | sale | 105.22 | Deventer | 3
+grabber, 80 cm | one size | - | sale | 14.95 | Zutphen | 11
+bed table | S | up to 150 kg | loan | 0 | Deventer | 0
+elbow crutches, a pair | one size | up to 130 kg | loan | 0 | Zutphen | 22
+bed table | M | up to 120 kg | loan | 0 | Zutphen | 1
+ramp | L | up to 100 kg | loan | 0 | Apeldoorn | 1
+bed rail | one size | up to 100 kg | loan | 0 | Apeldoorn | 2
+rail for the toilet | M | up to 160 kg | rent | 7.05 a week | Apeldoorn | 7
+walker with four wheels | one size | up to 130 kg | loan | 0 | Zutphen | 14
+wheelchair | S | up to 130 kg | sale | 110.37 | Deventer | 11
+standing chair | one size | up to 160 kg | loan | 0 | Apeldoorn | 2
+standing chair | S | up to 100 kg | loan | 0 | Deventer | 13
+rail for the toilet | S | up to 100 kg | loan | 0 | Apeldoorn | 3
+bath board | M | up to 120 kg | rent | 7.81 a week | Deventer | 12
+wheelchair | one size | up to 120 kg | sale | 92.33 | Deventer | 11
+bed pan | S | up to 120 kg | loan | 0 | Deventer | 7
+transfer board | S | up to 100 kg | loan | 0 | Zutphen | 1
+hospital bed | S | up to 100 kg | loan | 0 | Zutphen | 8
+standing chair | S | up to 160 kg | loan | 0 | Deventer | 6
+stocking frame | M | up to 100 kg | loan | 0 | Deventer | 12
+walking frame | L | up to 120 kg | sale | 43.74 | Deventer | 13
+commode chair | one size | up to 150 kg | rent | 6.49 a week | Zutphen | 10
+</fetched_page>
