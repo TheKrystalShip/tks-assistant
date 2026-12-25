@@ -99,7 +99,7 @@ public class VoiceTests
         (session.ConversationId, session.Opener, session.Speak, session.SpeechFormat)
             .Should().Be(("c1", VoiceOpeners.Button, true, SpeechFormats.Wav));
         session.OpenedAt.Should().Be(fx.Clock.GetUtcNow());
-        session.Commands.Select(c => c.Name).Should().Equal("close", "stop", "repeat", "cancel");
+        session.Commands.Select(c => c.Name).Should().Equal("close", "stop", "repeat", "cancel", "mute", "unmute");
         (await follower.UntilAsync(FrameTypes.VoiceOpened)).Found.Data.GetProperty("session").GetProperty("sessionId").GetString()
             .Should().Be(session.SessionId);
 
@@ -304,7 +304,7 @@ public class VoiceTests
             new VoiceCommand { Name = "next", Phrases = ["next", "next step", "siguiente"] },
             new VoiceCommand { Name = "timer", Phrases = ["set a timer for {minutes:number} minutes", "timer {minutes:number} minutes"] }));
         var session = await OpenedAsync(fx);
-        session.Commands.Select(c => c.Name).Should().Equal("close", "stop", "repeat", "cancel", "next", "timer");
+        session.Commands.Select(c => c.Name).Should().Equal("close", "stop", "repeat", "cancel", "mute", "unmute", "next", "timer");
 
         var next = await HearAsync(fx, "Next step.");
         (next.Became, next.Command!.Name).Should().Be((VoiceBecame.Command, "next"));
@@ -732,7 +732,7 @@ public class VoiceTests
         (withCommands, changed).Should().Be((plain, plain));
         ProfileWithAsk().ContentHash().Should().Be(ProfileWithAsk(new VoiceCommand { Name = "x", Phrases = ["x"] }).ContentHash());
         var session = await OpenedAsync(fx);
-        session.Commands.Select(c => c.Name).Should().Equal("close", "stop", "repeat", "cancel", "back");
+        session.Commands.Select(c => c.Name).Should().Equal("close", "stop", "repeat", "cancel", "mute", "unmute", "back");
     }
 
     private sealed class Captured : ILoggerProvider
@@ -775,7 +775,7 @@ public class VoiceTests
             new VoiceCommand { Name = "kind", Phrases = ["go {x:colour}"] },
             new VoiceCommand { Name = "good", Phrases = ["fine", "go on"] }));
 
-        (await OpenedAsync(fx)).Commands.Select(c => c.Name).Should().Equal("close", "stop", "repeat", "cancel", "good");
+        (await OpenedAsync(fx)).Commands.Select(c => c.Name).Should().Equal("close", "stop", "repeat", "cancel", "mute", "unmute", "good");
         (await HearAsync(fx, "go on")).Command!.Name.Should().Be("good");
         var warnings = logs.Warnings.Where(w => w.Contains("voice command")).ToList();
         warnings.Should().HaveCount(6);

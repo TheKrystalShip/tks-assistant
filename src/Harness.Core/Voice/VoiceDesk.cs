@@ -24,6 +24,10 @@ namespace TheKrystalShip.Harness.Voice;
 /// <see cref="VoiceBecame.Unclear"/> and the person is asked again; otherwise it is <see cref="VoiceBecame.Empty"/>.
 /// </para>
 /// <para>
+/// An utterance of a client that is muted (<see cref="VoiceUtterance.Muted"/>) is read for <c>unmute</c> and nothing else, before
+/// every other rule: its words go to no conversation, frame or log, and what the session holds is left as it is.
+/// </para>
+/// <para>
 /// A segment is routed in this order. (1) A whole-utterance match acts at once, whatever the verdict: the common set, an agent's
 /// command, a yes or no to a waiting ask. (2) Words decide before the verdict: no words is empty, only fillers is held. (3) The
 /// end-of-turn verdict: a turn that is not finished is held as pending, and a finished one is routed, a turn it opens being
@@ -149,7 +153,7 @@ public sealed class VoiceDesk
     /// What the harness does with a text utterance, said in the person's open session; a text with no words and a
     /// <see cref="VoiceUtterance.Continues"/> is a settle. Typed text is always a complete utterance; text with the client's
     /// verdict is a spoken segment, judged as a recording is; <see cref="VoiceUtterance.Unheard"/> is speech the client could
-    /// not put into words.
+    /// not put into words; <see cref="VoiceUtterance.Muted"/> is something said while the client is muted.
     /// </summary>
     public Task<Answer<VoiceOutcome>> HearAsync(string plugin, string subject, VoiceUtterance utterance, CancellationToken cancellationToken) =>
         HearAsync(
@@ -157,19 +161,22 @@ public sealed class VoiceDesk
             new Segment(
                 utterance.Text, null, [], utterance.Continues,
                 utterance.EndOfTurn is null && utterance.AudioMs is null ? null : new ClientVerdict(utterance.EndOfTurn, utterance.AudioMs),
-                utterance.Unheard == true),
+                utterance.Unheard == true, utterance.Muted == true),
             cancellationToken);
 
     /// <summary>
     /// What the harness does with a recording of 16 kHz mono 16-bit PCM, said in the person's open session. A recording that
-    /// carries on a held utterance (<paramref name="continues"/>) is joined to its audio and read as a whole.
+    /// carries on a held utterance (<paramref name="continues"/>) is joined to its audio and read as a whole; one made while the
+    /// client is <paramref name="muted"/> is read for <c>unmute</c> alone.
     /// </summary>
     public Task<Answer<VoiceOutcome>> HearRecordingAsync(
-        string plugin, string subject, byte[] pcm, IReadOnlyList<string> vocabulary, string? continues, CancellationToken cancellationToken) =>
-        HearAsync(plugin, subject, new Segment(null, pcm, vocabulary, continues, null, false), cancellationToken);
+        string plugin, string subject, byte[] pcm, IReadOnlyList<string> vocabulary, string? continues, bool muted,
+        CancellationToken cancellationToken) =>
+        HearAsync(plugin, subject, new Segment(null, pcm, vocabulary, continues, null, false, muted), cancellationToken);
 
     private sealed record Segment(
-        string? Text, byte[]? Pcm, IReadOnlyList<string> Vocabulary, string? Continues, ClientVerdict? Verdict, bool Unheard)
+        string? Text, byte[]? Pcm, IReadOnlyList<string> Vocabulary, string? Continues, ClientVerdict? Verdict, bool Unheard,
+        bool Muted)
     {
         public bool IsSettle => Text is null && Pcm is null && !Unheard;
     }
@@ -182,6 +189,20 @@ public sealed class VoiceDesk
     private static List<string> Misfits(LiveVoice live, Segment segment)
     {
         var problems = new List<string>();
+        if (segment.Muted)
+        {
+            // What is said while the client is muted is whole, and only its words are read.
+            if (segment.Text is null && segment.Pcm is null)
+                problems.Add("A muted utterance is a recording or text.");
+            if (segment.Verdict is not null)
+                problems.Add("A muted utterance carries no endOfTurn or audioMs.");
+            if (segment.Continues is not null)
+                problems.Add("A muted utterance continues nothing.");
+            if (segment.Unheard)
+                problems.Add("A muted utterance is not unheard as well.");
+            return problems;
+        }
+
         if (segment.Unheard)
         {
             // Speech with no words is whole and final, in any session: it has no words, no verdict and nothing it carries on.
@@ -217,7 +238,7 @@ public sealed class VoiceDesk
     {
         if (_sessions.Reach(plugin, subject) is not { } live)
             return Answer<VoiceOutcome>.Refused(HarnessErrors.VoiceClosed);
-        if (segment.IsSettle && segment.Continues is null)
+        if (segment.IsSettle && segment.Continues is null && !segment.Muted)
             return Answer<VoiceOutcome>.Refused(HarnessErrors.BadRequest, "An utterance is a recording or text; a settle names the utterance it settles.");
         if (Misfits(live, segment) is { Count: > 0 } misfits)
             return Answer<VoiceOutcome>.Refused(HarnessErrors.BadRequest, string.Join(" ", misfits), problems: misfits);
@@ -234,7 +255,10 @@ public sealed class VoiceDesk
                     return Answer<VoiceOutcome>.Refused(HarnessErrors.BadRequest, "continues names no utterance of this session.");
             }
 
-            var outcome = new VoiceOutcome { UtteranceId = "ut_" + Guid.NewGuid().ToString("N"), Heard = segment.Text ?? "" };
+            if (segment.Muted)
+                return await MutedAsync(plugin, subject, live, segment, cancellationToken);
+
+            var outcome = new VoiceOutcome { UtteranceId = NewId(), Heard = segment.Text ?? "" };
             lock (live)
             {
                 live.Utterances.Add(outcome.UtteranceId);
@@ -267,6 +291,35 @@ public sealed class VoiceDesk
         {
             live.Serial.Release();
         }
+    }
+
+    private static string NewId() => "ut_" + Guid.NewGuid().ToString("N");
+
+    // What a muted client heard: `unmute` as a sentence of its own, or nothing the harness keeps or tells. It is read with no
+    // vocabulary, which a recogniser can write back when it hears noise, and only the word itself is given as heard.
+    private async Task<Answer<VoiceOutcome>> MutedAsync(
+        string plugin, string subject, LiveVoice live, Segment segment, CancellationToken cancellationToken)
+    {
+        var words = segment.Text;
+        if (segment.Pcm is { } pcm)
+        {
+            var read = await ReadAsync(pcm, [], false, cancellationToken);
+            if (read.Refusal is { } refusal)
+                return Answer<VoiceOutcome>.Refused(refusal);
+            words = read.Value.Text;
+        }
+
+        if (MatcherOf(plugin).Unmute(words) is not { } unmute)
+            return Told(new VoiceOutcome { UtteranceId = NewId(), Became = VoiceBecame.Muted });
+
+        var outcome = new VoiceOutcome { UtteranceId = NewId(), Became = VoiceBecame.Unmute, Heard = unmute };
+        _sessions.Say(plugin, subject, new VoiceHeardEvent
+        {
+            SessionId = live.Info.SessionId,
+            ConversationId = live.Info.ConversationId,
+            Outcome = outcome,
+        });
+        return Told(outcome);
     }
 
     // Reads one segment against the session's open utterance.
@@ -628,6 +681,11 @@ public sealed class VoiceDesk
                     return declined with { Became = VoiceBecame.Cancel };
                 return StopTurn(plugin, subject, conversationId, outcome with { Became = VoiceBecame.Cancel });
             }
+
+            // The client's to act on: what the session holds stays open, and the client settles it as it does when Mute is pressed.
+            case VoiceBecame.Mute:
+            case VoiceBecame.Unmute:
+                return outcome with { Became = match.Kind };
 
             case VoiceBecame.Command:
                 return outcome with { Became = VoiceBecame.Command, Command = match.Call };

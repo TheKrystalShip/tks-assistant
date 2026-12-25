@@ -95,7 +95,7 @@ public sealed class NativeVoiceTests : IAsyncLifetime
 
         var opened = await OpenAsync();
         opened.Error.Should().BeNull();
-        opened.Session!.Commands.Select(c => c.Name).Should().Equal("close", "stop", "repeat", "cancel", "next");
+        opened.Session!.Commands.Select(c => c.Name).Should().Equal("close", "stop", "repeat", "cancel", "mute", "unmute", "next");
 
         var read = await CallAsync("voice.get", new VoiceCall(Plugin, Subject), NativeJsonContext.Default.VoiceCall, NativeJsonContext.Default.VoiceSessionReply);
         read.Session!.SessionId.Should().Be(opened.Session.SessionId);
@@ -229,5 +229,18 @@ public sealed class NativeVoiceTests : IAsyncLifetime
 
         var withText = await HearAsync(new VoiceUtterance { Unheard = true, Text = "no" });
         withText.Error!.Error.Should().Be(HarnessErrors.BadRequest);
+    }
+
+    [Fact]
+    public async Task WhatIsSaidWhileMuted_IsReadForUnmuteAlone()
+    {
+        await RegisterAsync();
+        await OpenAsync();
+
+        (await HearAsync(new VoiceUtterance { Text = "mute" })).Outcome!.Became.Should().Be(VoiceBecame.Mute);
+        var room = await HearAsync(new VoiceUtterance { Text = "stop", Muted = true });
+        (room.Outcome!.Became, room.Outcome.Heard).Should().Be((VoiceBecame.Muted, ""));
+        (await HearAsync(new VoiceUtterance { Text = "activa el micrófono", Muted = true })).Outcome!.Became.Should().Be(VoiceBecame.Unmute);
+        (await HearAsync(new VoiceUtterance { Muted = true })).Error!.Error.Should().Be(HarnessErrors.BadRequest);
     }
 }

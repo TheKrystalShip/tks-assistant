@@ -86,7 +86,8 @@ internal static class VoiceEndpoints
     private static async Task<IResult> HearAsync(
         string subject, HttpContext http, [FromServices] VoiceDesk desk, [FromServices] SpeechService speech,
         [FromHeader(Name = HarnessRoutes.SpeechVocabularyHeader)] string? vocabulary,
-        [FromHeader(Name = HarnessRoutes.VoiceContinuesHeader)] string? continues)
+        [FromHeader(Name = HarnessRoutes.VoiceContinuesHeader)] string? continues,
+        [FromHeader(Name = HarnessRoutes.VoiceMutedHeader)] string? muted)
     {
         var plugin = AgentScope.AgentOf(http);
         // A session that is not open answers before any audio is read or transcribed.
@@ -106,6 +107,11 @@ internal static class VoiceEndpoints
                     StatusCodes.Status400BadRequest, HarnessErrors.BadRequest,
                     $"{HarnessRoutes.SpeechVocabularyHeader} must be the base64url of a UTF-8 JSON array of strings.");
 
+            // A value that is not understood is refused, so nothing said by a person who is muted is taken as said to the assistant.
+            if (!string.IsNullOrEmpty(muted) && muted != "1")
+                return HarnessEndpoints.Refusal(
+                    StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, $"{HarnessRoutes.VoiceMutedHeader} is 1 or absent.");
+
             var pcm = await SpeechEndpoints.ReadAudioAsync(http, SpeechLimits.MaxTranscribeBytes);
             if (pcm is { Length: 0 })
                 return HarnessEndpoints.Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "No audio was sent.");
@@ -116,12 +122,13 @@ internal static class VoiceEndpoints
             if (pcm.Length % 2 != 0)
                 return HarnessEndpoints.Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The audio is not 16-bit samples.");
 
-            outcome = await desk.HearRecordingAsync(plugin, subject, pcm, [.. live], string.IsNullOrWhiteSpace(continues) ? null : continues, http.RequestAborted);
+            outcome = await desk.HearRecordingAsync(
+                plugin, subject, pcm, [.. live], string.IsNullOrWhiteSpace(continues) ? null : continues, muted == "1", http.RequestAborted);
         }
         else if (type.StartsWith(Json, StringComparison.OrdinalIgnoreCase))
         {
             var meta = await HarnessEndpoints.ReadAsync(http, AgentContractsJsonContext.Default.VoiceUtterance);
-            if (meta is null || (meta.Text is null && meta.Continues is null && meta.Unheard != true))
+            if (meta is null || (meta.Text is null && meta.Continues is null && meta.Unheard != true && meta.Muted != true))
                 return HarnessEndpoints.Refusal(
                     StatusCodes.Status400BadRequest, HarnessErrors.BadRequest,
                     "The body is neither a recording, an utterance with text, an unheard one nor a settle.");

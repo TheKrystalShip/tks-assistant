@@ -3,6 +3,15 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 19.11.0, Harness.Native 14.10.0, Agent.Contracts 14.4.0, Assistant.Front 4.4.0: "mute" and "unmute", said aloud
+
+- **`mute` and `unmute` are commands of every voice session**, in English, Spanish and Catalan, and an utterance that is one becomes `mute` or `unmute`. An agent's
+  own command may not take the names.
+- **What is said while a client is muted goes nowhere.** The client marks it (`X-Voice-Muted: 1`, or `muted: true` in JSON). It is read for *unmute* alone, which may
+  stand among other sentences the recogniser wrote, and anything else becomes `muted`: no words in the answer, on the event stream or in a log, no
+  command, no answer to an ask, and what the session holds is untouched.
+- A client that knows none of it is as it was: it is told `mute` and goes on.
+
 ## TheKrystalShip.Assistant.Front 4.3.2: a dozing phone is told at once
 
 - **Pushes are sent at high urgency** (TheKrystalShip.Notifications 1.5.1). At the default a push service may hold a message until the phone next wakes on

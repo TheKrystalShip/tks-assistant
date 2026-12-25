@@ -89,6 +89,22 @@ public class VoiceRelayTests
     }
 
     [Fact]
+    public async Task What_a_muted_page_hears_reaches_the_harness_marked_and_a_site_may_send_the_mark()
+    {
+        await using var fx = new FrontFixture();
+        var client = fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience));
+        var audio = new ByteArrayContent([1, 2, 3, 4]);
+        audio.Headers.ContentType = MediaTypeHeaderValue.Parse("audio/L16; rate=16000");
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/voice/utterances") { Content = audio };
+        request.Headers.Add("X-Voice-Muted", "1");
+
+        (await client.SendAsync(request)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        fx.Harness.Calls.Single(c => c.PathOnly == "/people/una/voice/utterances").Muted.Should().Be("1");
+        TheKrystalShip.Assistant.Front.Relay.Cors.AllowedHeaders.Split(", ").Should().Contain("X-Voice-Muted");
+    }
+
+    [Fact]
     public async Task The_harness_s_refusal_of_a_closed_session_reaches_the_page_with_its_code()
     {
         await using var fx = new FrontFixture();

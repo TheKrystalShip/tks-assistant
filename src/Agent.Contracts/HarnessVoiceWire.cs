@@ -73,6 +73,21 @@ public static class VoiceBecame
 
     /// <summary>A settle made the provisional turn of the utterance it names final; what waited on it ran.</summary>
     public const string Settled = "settled";
+
+    /// <summary>
+    /// <c>mute</c>: the client goes on listening for <c>unmute</c> alone, and sends what it hears with
+    /// <see cref="VoiceUtterance.Muted"/>. The harness changes nothing: whether a session is muted is the client's to know.
+    /// </summary>
+    public const string Mute = "mute";
+
+    /// <summary><c>unmute</c>: the client is muted no longer. In a session that was not muted it changes nothing.</summary>
+    public const string Unmute = "unmute";
+
+    /// <summary>
+    /// Something else than <c>unmute</c> was said while the client was muted. It was read and thrown away:
+    /// <see cref="VoiceOutcome.Heard"/> is empty and no other surface is told.
+    /// </summary>
+    public const string Muted = "muted";
 }
 
 /// <summary>
@@ -260,6 +275,14 @@ public sealed record VoiceUtterance
     /// <c>endOfTurn</c>, <c>audioMs</c> or <c>continues</c>, or is <c>400 bad-request</c>. Absent: false.
     /// </summary>
     public bool? Unheard { get; set; }
+
+    /// <summary>
+    /// True when the client is muted by voice (<see cref="VoiceBecame.Mute"/>). The words are read for <c>unmute</c> before every
+    /// other rule and become <see cref="VoiceBecame.Unmute"/> or <see cref="VoiceBecame.Muted"/>; nothing the session holds
+    /// changes. It carries <c>text</c> and no <c>endOfTurn</c>, <c>audioMs</c>, <c>continues</c> or <c>unheard</c>, or is
+    /// <c>400 bad-request</c>. A recording says it in <see cref="HarnessRoutes.VoiceMutedHeader"/>. Absent: false.
+    /// </summary>
+    public bool? Muted { get; set; }
 }
 
 /// <summary>

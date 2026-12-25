@@ -39,6 +39,17 @@ public class VoiceMeaningTests
     [InlineData("Para", "stop")]
     [InlineData("repite eso", "repeat")]
     [InlineData("cancela", "cancel")]
+    [InlineData("Mute!", "mute")]
+    [InlineData("mute yourself", "mute")]
+    [InlineData("Mute the microphones.", "mute")]
+    [InlineData("silencia el micrófono", "mute")]
+    [InlineData("silencia al micrófono", "mute")]
+    [InlineData("silencia el micròfon", "mute")]
+    [InlineData("Unmute.", "unmute")]
+    [InlineData("un-mute", "unmute")]
+    [InlineData("On mute.", "unmute")]
+    [InlineData("unmute the microphone", "unmute")]
+    [InlineData("activa el micrófono", "unmute")]
     public void The_common_commands_match_as_the_whole_utterance_folded_of_case_punctuation_and_accents(string said, string kind)
     {
         Agent.Match(said)!.Kind.Should().Be(kind);
@@ -51,12 +62,31 @@ public class VoiceMeaningTests
     [InlineData("I said stop listening to him")]
     [InlineData("could you repeat that for me")]
     [InlineData("cancel my subscription")]
+    [InlineData("mute the video")]
+    [InlineData("you're on mute")]
+    [InlineData("nearly all of them mute")]
+    [InlineData("silencio")]
     [InlineData("")]
     [InlineData("   ")]
     [InlineData("...")]
     public void A_command_inside_a_longer_sentence_is_not_one(string said)
     {
         Agent.Match(said).Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("Unmute.", "Unmute")]
+    [InlineData("him. Unmute. Have a good privacy.", "Unmute")]
+    [InlineData("broken. On mute. It was past 14.", "On mute")]
+    [InlineData("activa el micrófono", "activa el micrófono")]
+    [InlineData("Failing unmute not a few of them", null)]
+    [InlineData("Don't unmute.", null)]
+    [InlineData("Mute.", null)]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public void A_muted_session_finds_unmute_as_a_sentence_of_its_own(string? said, string? sentence)
+    {
+        Agent.Unmute(said).Should().Be(sentence);
     }
 
     [Fact]

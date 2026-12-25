@@ -3,7 +3,7 @@ using TheKrystalShip.Agent.Contracts;
 namespace TheKrystalShip.Harness.Voice;
 
 /// <summary>What a whole utterance matched.</summary>
-/// <param name="Kind">One of <see cref="VoiceBecame"/>: <c>close</c>, <c>stop</c>, <c>repeat</c>, <c>cancel</c> or <c>command</c>.</param>
+/// <param name="Kind">One of <see cref="VoiceBecame"/>: <c>close</c>, <c>stop</c>, <c>repeat</c>, <c>cancel</c>, <c>mute</c>, <c>unmute</c> or <c>command</c>.</param>
 /// <param name="Call">The agent's command and its arguments, for <c>command</c>.</param>
 internal sealed record VoiceMatch(string Kind, VoiceCommandCall? Call = null);
 
@@ -15,7 +15,7 @@ internal sealed record VoiceMatch(string Kind, VoiceCommandCall? Call = null);
 internal sealed class VoiceMatcher
 {
     /// <summary>The names of the common commands, which an agent's may not take.</summary>
-    public static readonly IReadOnlyList<string> CommonNames = ["close", "stop", "repeat", "cancel"];
+    public static readonly IReadOnlyList<string> CommonNames = ["close", "stop", "repeat", "cancel", "mute", "unmute"];
 
     /// <summary>
     /// The common set, in English and the languages the trigger list carries. <c>close</c> ends the session; the matcher reads
@@ -30,6 +30,10 @@ internal sealed class VoiceMatcher
         new() { Name = "repeat", Phrases = ["repeat", "repeat that", "say that again", "say it again", "what was that",
             "repite", "repite eso", "repetir", "repeteix", "repeteix això"] },
         new() { Name = "cancel", Phrases = ["cancel", "cancel that", "cancela", "cancelar", "cancel·la"] },
+        new() { Name = "mute", Phrases = ["mute", "mute yourself", "mute the microphone", "mute the mic", "mute my mic",
+            "silencia el micrófono", "mutea", "silencia el micròfon"] },
+        new() { Name = "unmute", Phrases = ["unmute", "un-mute", "unmute yourself", "unmute the microphone", "unmute the mic", "unmute my mic",
+            "activa el micrófono", "desmutea", "activa el micròfon"] },
     ];
 
     // What a recogniser writes for a command that is not the word: "Council." for "Cancel." The forms are matched and never
@@ -37,6 +41,8 @@ internal sealed class VoiceMatcher
     private static readonly Dictionary<string, string[]> Misheard = new(StringComparer.Ordinal)
     {
         ["cancel"] = ["council"],
+        ["mute"] = ["mute the microphones", "silencia al micrófono"],
+        ["unmute"] = ["on mute", "unmute the microphones"],
     };
 
     private readonly List<(string Kind, List<Pattern> Patterns)> _common = [];
@@ -109,6 +115,17 @@ internal sealed class VoiceMatcher
 
         return null;
     }
+
+    /// <summary>
+    /// The sentence of <paramref name="text"/> that is <c>unmute</c>, as it was written; null when none is. With a voice playing
+    /// in the room a recogniser writes the room around the word ("him. Unmute. Have a"), so a session that is muted reads each
+    /// sentence by itself. A sentence that holds the word among others is none.
+    /// </summary>
+    public string? Unmute(string? text) =>
+        (text ?? "").Split(SentenceEnds, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .FirstOrDefault(sentence => Match(sentence)?.Kind == VoiceBecame.Unmute);
+
+    private static readonly char[] SentenceEnds = ['.', '!', '?', '…', '\n'];
 
     /// <summary>One phrase as words and slots.</summary>
     private sealed class Pattern

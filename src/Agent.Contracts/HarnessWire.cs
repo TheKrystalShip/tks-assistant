@@ -79,6 +79,12 @@ public static class HarnessRoutes
     /// </summary>
     public const string VoiceContinuesHeader = "X-Voice-Continues";
 
+    /// <summary>
+    /// The header, <c>1</c>, of a recording made while the client is muted by voice. A text utterance carries it as
+    /// <see cref="VoiceUtterance.Muted"/>.
+    /// </summary>
+    public const string VoiceMutedHeader = "X-Voice-Muted";
+
     /// <summary><c>GET</c>: the harness's backend, scheduler, profiles and per-plugin usage.</summary>
     public const string Status = "/status";
 

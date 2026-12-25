@@ -2113,7 +2113,7 @@ harness has it as a host does (`docs/native-interface.md`, `voice.*`).
 | `GET /people/{subject}/voice` | | `VoiceSession`, or `404 voice-closed` |
 | `POST /people/{subject}/voice/alive` | | `204`, or `409 voice-closed` |
 | `DELETE /people/{subject}/voice` | | `204`, whether or not one was open |
-| `POST /people/{subject}/voice/utterances` | a recording (with `X-Voice-Continues?`), or `{ text?, language?, continues?, endOfTurn?, audioMs?, unheard? }` | `VoiceOutcome` |
+| `POST /people/{subject}/voice/utterances` | a recording (with `X-Voice-Continues?` or `X-Voice-Muted?`), or `{ text?, language?, continues?, endOfTurn?, audioMs?, unheard?, muted? }` | `VoiceOutcome` |
 
 - **One open session per person and agent.** `opener` is `button` or `trigger`; `speak` and `speechFormat` are a turn's
   own (§5), applied to every turn the session starts. Opening again, on another conversation or from another surface, moves the session: the one before ends with
@@ -2124,12 +2124,12 @@ harness has it as a host does (`docs/native-interface.md`, `voice.*`).
   is no idle timeout: a session the person leaves open and says nothing to stays open while the client's keep-alive
   comes. Sessions are held in memory; a restart ends them, and the client's next call is `409 voice-closed`.
 - **`VoiceSession`** is `{ sessionId, conversationId, opener, openedAt, speak, speechFormat, commands, endpointing? }`;
-  `commands` is `[{ name, phrases }]`: the common set (`close`, `stop`, `repeat`, `cancel`), then the agent's
+  `commands` is `[{ name, phrases }]`: the common set (`close`, `stop`, `repeat`, `cancel`, `mute`, `unmute`), then the agent's
   `voiceCommands` (§3). `endpointing` is `{ stopMs, fallbackMs }`, present only when the harness judges where a turn ends
   (below).
 - **An utterance** is `Content-Type: audio/L16; rate=16000` (raw 16 kHz mono 16-bit little-endian PCM, transcribed as
   `POST /speech/transcribe` transcribes it, with `X-Speech-Vocabulary` honoured) or `application/json`
-  `{ text?, language?, continues?, endOfTurn?, audioMs?, unheard? }`. `text` is required unless `continues` is set (a settle)
+  `{ text?, language?, continues?, endOfTurn?, audioMs?, unheard?, muted? }`. `text` is required unless `continues` is set (a settle)
   or `unheard` is (an empty `text` is an utterance that became `empty`); `endOfTurn` and `audioMs` are the client's verdict
   on a spoken segment (below). `language` is accepted; the common set and the agent's phrases are matched in every language
   they are written in. A `continues` that names no utterance of the session is `400 bad-request`. Neither a recording, text,
@@ -2151,6 +2151,15 @@ it is `empty`, since noise in the room is no request. It never touches the open 
 provisional turn runs on, with nothing joined, settled or cancelled. Its outcome is never `provisional`, and the client goes
 on continuing what it held with the `utteranceId` it held.
 
+**What is said while the client is muted** is an utterance that says so: `X-Voice-Muted: 1` on a recording, `muted: true` in JSON
+beside `text`. A person who says *mute* wants the assistant told nothing until they say *unmute*, so the client goes on listening
+and marks everything it hears; whether a session is muted is the client's to know, and the harness holds nothing of it. A marked
+utterance is read before everything below, for `unmute` and nothing else, as a sentence of its own (with a voice playing in the
+room a recogniser writes the room around the word: `him. Unmute. Have a`). It is `unmute`, with that sentence alone as `heard`,
+or `muted`, with `heard` empty: no `voice.heard`, nothing in a log, no command, no answer to an ask, no asking again, and
+the open utterance is left as it was. A recording is transcribed with no vocabulary and no verdict. It carries no `continues`,
+`endOfTurn`, `audioMs` or `unheard`, and its outcome is never `provisional`. A client whose microphone is off sends nothing.
+
 What an utterance becomes is decided in this order:
 
 | `became` | When | What the harness does |
@@ -2160,6 +2169,8 @@ What an utterance becomes is decided in this order:
 | `stop` | `stop` is the whole utterance | cancels the conversation's running turn (`turnId`) as `DELETE /turns/{turnId}` does, when one runs; while an ask waits, `stop` is the person's no (`answer`) |
 | `repeat` | `repeat that` | nothing; `turnId` names the conversation's latest turn whose log is still held, and the client reads its answer again |
 | `cancel` | `cancel` | withdraws the newest message of the person's the inbox holds (`inputId`, §5.7); with none held it is `stop`, which while an ask waits rejects it |
+| `mute`, `unmute` | *mute* or *unmute* is the whole utterance | nothing; the client mutes itself, and settles what is open when the outcome is `provisional`, or is muted no longer |
+| `muted` | the client was muted and *unmute* was not said | nothing |
 | `command` | one of the agent's `voiceCommands` | nothing; `command` names it with its arguments and the page carries it out |
 | `answer` | an ask waits on the person and the utterance is a clear yes or no | answers it `once` or `reject` as `POST .../permissions/{requestId}` does, with the answer's `source` set to `voice` (`requestId`, `turnId`) |
 | `unclear` | an answer is awaited and was not given: an ask waits and the utterance is neither a yes nor a no, or is `unheard`; or the last turn ended with a `question`, no turn runs, and the utterance is `unheard` | the ask or the question keeps waiting. `say` asks again with no model: for an ask, `Sorry, I didn't catch that. <the ask's title>? Say yes or no.` (`requestId`, `turnId`); for a question, `Sorry, I didn't catch that. Could you say it again?`. Each ask and each question is asked again at most twice, counting unclear words and unheard speech alike; after that `say` is absent and the ask is left to the buttons, the question to the chat |
@@ -2227,7 +2238,8 @@ each segment in this order:
 
 **What is refused**, as `400 bad-request`: `endOfTurn` or `audioMs` in a session not opened with `client-verdict`; one of
 them without the other; `endOfTurn` outside 0 to 1, or a negative `audioMs`; a verdict on a settle; a recording in a
-`client-verdict` session; `unheard` with `text`, `endOfTurn`, `audioMs` or `continues`.
+`client-verdict` session; `unheard` with `text`, `endOfTurn`, `audioMs` or `continues`; a muted
+utterance with any of `continues`, `endOfTurn`, `audioMs` and `unheard`, or an `X-Voice-Muted` other than `1`.
 
 **A provisional turn only reads.** A call to a tool of class `write` or `reversible`, the agent's and the harness's own
 (remember, monitor, drawing, writing files), waits before anything of it is announced (no `tool.started`), asked or run, until

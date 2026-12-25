@@ -646,7 +646,7 @@ internal sealed class FrontRelay(
     }
 
     // An utterance of the signed-in person's voice session: a recording or a JSON text or settle, sent as it came with the live
-    // vocabulary and the utterance it continues, to the session of that person and no other.
+    // vocabulary, the utterance it continues and whether the page is muted, to the session of that person and no other.
     private async Task VoiceUtteranceAsync(HttpContext http, Caller caller)
     {
         var body = await ReadBoundedAsync(http, SpeechLimits.MaxTranscribeBytes);
@@ -663,6 +663,8 @@ internal sealed class FrontRelay(
             headers[HarnessRoutes.SpeechVocabularyHeader] = vocabulary;
         if (http.Request.Headers[HarnessRoutes.VoiceContinuesHeader].ToString() is { Length: > 0 } continues)
             headers[HarnessRoutes.VoiceContinuesHeader] = continues;
+        if (http.Request.Headers[HarnessRoutes.VoiceMutedHeader].ToString() is { Length: > 0 } muted)
+            headers[HarnessRoutes.VoiceMutedHeader] = muted;
 
         await ForwardAsync(
             http,

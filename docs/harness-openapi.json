@@ -3086,6 +3086,13 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-Voice-Muted",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -13318,6 +13325,11 @@
           "unheard": {
             "type": "boolean",
             "description": "True when the client heard speech and its recogniser returned no words: the person said something that was not understood. Where an answer is awaited (an ask waits, or the conversation\u0027s last turn ended with a question) it becomes unclear and the person is asked again; otherwise empty. It is whole and final, in a session of any endpointing, and changes nothing the session holds. It carries no \u0060text\u0060, \u0060endOfTurn\u0060, \u0060audioMs\u0060 or \u0060continues\u0060, or is \u0060400 bad-request\u0060. Absent: false.",
+            "nullable": true
+          },
+          "muted": {
+            "type": "boolean",
+            "description": "True when the client is muted by voice (mute). The words are read for \u0060unmute\u0060 before every other rule and become unmute or muted; nothing the session holds changes. It carries \u0060text\u0060 and no \u0060endOfTurn\u0060, \u0060audioMs\u0060, \u0060continues\u0060 or \u0060unheard\u0060, or is \u0060400 bad-request\u0060. A recording says it in voiceMutedHeader. Absent: false.",
             "nullable": true
           }
         },

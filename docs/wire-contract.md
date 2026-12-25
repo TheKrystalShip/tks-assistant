@@ -1041,9 +1041,9 @@ activity, the end of a turn and playback; the harness decides what each utteranc
 | `GET /voice` | | `VoiceSession`, or `404 voice-closed` |
 | `POST /voice/alive` | | `204`, or `409 voice-closed`; any call keeps the session, and one nothing reached for 90 seconds ends `gone` |
 | `DELETE /voice` | | `204` |
-| `POST /voice/utterances` | `Content-Type: audio/L16; rate=16000` (raw 16 kHz mono 16-bit little-endian PCM, with `X-Speech-Vocabulary` as `POST /speech/transcribe` takes it) or `{ text?, language?, continues?, endOfTurn?, audioMs?, unheard? }` | `VoiceOutcome` `{ utteranceId, heard, became, turnId?, inputId?, requestId?, command?: { name, args }, say?, provisional? }` |
+| `POST /voice/utterances` | `Content-Type: audio/L16; rate=16000` (raw 16 kHz mono 16-bit little-endian PCM, with `X-Speech-Vocabulary` as `POST /speech/transcribe` takes it, and `X-Voice-Muted: 1` while the page is muted by voice) or `{ text?, language?, continues?, endOfTurn?, audioMs?, unheard?, muted? }` | `VoiceOutcome` `{ utteranceId, heard, became, turnId?, inputId?, requestId?, command?: { name, args }, say?, provisional? }` |
 
-- `became` is one of `empty`, `close`, `stop`, `repeat`, `cancel`, `command`, `answer`, `unclear`, `question`, `steer`,
+- `became` is one of `empty`, `close`, `stop`, `repeat`, `cancel`, `mute`, `unmute`, `muted`, `command`, `answer`, `unclear`, `question`, `steer`,
   `turn`, `pending`, `settled`. A `turn`, `question` or `steer` names the turn (`turnId`), which the page follows with
   `GET /turns/{turnId}/events`; `command` carries the agent's command and its arguments (numbers as JSON numbers, texts as
   strings) for the page to carry out; `say` is a short line to say aloud, such as the line that asks again for an
@@ -1052,6 +1052,9 @@ activity, the end of a turn and playback; the harness decides what each utteranc
   awaited (an ask waits, or the conversation's last turn ended with a question) it is `unclear` and `say` asks the person to
   say it again, at most twice for each ask or question; anywhere else it is `empty`. It leaves an utterance the harness
   holds as it was, and its outcome is never `provisional` (`docs/harness-protocol.md` §12.1).
+- On `mute` the page goes on listening and marks what it hears (`X-Voice-Muted: 1`, or `muted: true` beside `text`), until an
+  outcome is `unmute` or the person unmutes it by hand. A marked utterance that is not *unmute* is `muted`, with `heard` empty, and
+  is told to no other surface. It carries no `continues` (`docs/harness-protocol.md` §12.1).
 - A recording with no speech engine is `503 speech-unavailable`: send the text instead. Neither a recording, text,
   `unheard` nor a settle, `unheard` with anything beside it, or a `continues` that names no utterance of the session, is
   `400 bad-request`.
