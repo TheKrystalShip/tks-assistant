@@ -1555,7 +1555,7 @@ that agent and person.
 | `GET /people/{subject}/conversations` | → `{ conversations: [ConversationInfo] }`, most recently active first |
 | `POST /people/{subject}/conversations` | `{ conversationId? }` → `ConversationInfo`; `201` when created, `200` when the person already had it. Without an id the harness mints one |
 | `GET /people/{subject}/conversations/{id}` | → `{ id, think, entries: [..] }`, oldest first. An id with no history is an empty list |
-| `DELETE /people/{subject}/conversations/{id}` | → `204`. For an agent with `EraseDeleted` the conversation is erased with its files, its sub-agents and its monitors, once what runs in it has stopped; the turns a fork of it holds stay out of the list until the last such fork goes. For any other it leaves the list, every turn stays recorded, and a later turn in it brings it back |
+| `DELETE /people/{subject}/conversations/{id}` | → `204`, once what the conversation has going has ended: its turn, the messages and wakes that wait, its sub-agents, commands, monitors and memory review. For an agent with `EraseDeleted` it is then erased with its files, its sub-agents and its monitors; the turns a fork of it holds stay out of the list until the last such fork goes. For any other it leaves the list, every turn stays recorded, and a later turn in it brings it back |
 | `POST .../conversations/{id}/branches` | `{ conversationId?, throughRecordId? }` → `ConversationInfo`; `201` when created, `200` when the id already is that branch cut at the same turn (§9.5). `400` when `throughRecordId` is not a turn the conversation holds, or the id names another conversation; `404 not-found` for an unknown conversation |
 | `POST .../conversations/{id}/turns/{recordId}/feedback` | `{ rating?: "up"\|"down", note? }` → `204`. No rating withdraws a verdict; a note is kept on `down` only. `404 not-found` when the turn is not in that person's conversation or one it inherits (§9.5) |
 | `GET .../conversations/{id}/context` | → `{ countAvailable, lines: [{ key, tokens, count? }], tokens?, windowTokens, reserveTokens, freeTokens?, running, measured? }`. What is in the conversation's context window now, itemized. `lines` holds every key, in this order: `system-prompt`, `product-instructions`, `base-tools`, `product-tools` (the deferred ones included), `skills` (the catalog and the skills loaded), `memory`, `summary`, `messages`, `replies`, `tool-calls` (every tool round trip but a skill's, calls and results) and `images` (`count` is how many). Every line is counted by the model's own tokenizer over the prompt its chat template renders, template wrapping included, so the lines add up to `tokens`, the size of the request the model reads, which is what the context fitter decides from; the images are the backend's per-image cost. A backend that cannot count (`countAvailable` false) gives `lines` empty and no `tokens` or `freeTokens`. `running` says the figures are those of the request the conversation's running turn is working on, its tool results so far included; otherwise they are the request its next turn would open with, before that turn's own prompt. `reserveTokens` is the window's share kept for the reply, and `freeTokens` is the window less the reserve less `tokens`, never below 0. `measured` is the backend's own count of the latest request (`TurnUsage`), absent when it has counted none. `503 agent-unavailable` when the agent has served no definition yet |
@@ -1906,7 +1906,8 @@ Rewriting a key keeps what it said before in the store's log. **Forgetting erase
 with leaves the log and the search index, its files are deleted, and the log keeps only that the key was forgotten,
 and when. Every `recall` result that showed the entry, in every conversation of the person's under the agent, reads
 "A memory entry stood here; the person has since had it forgotten." from then on, in the turn's record and in the
-result recorded as the call answered; a result names each entry it shows by `key <key>: `, which is how it is found. A
+result recorded as the call answered; where the entry stood beside a message, it leaves without a word, from a turn that is
+running as soon as that ends. Both name each entry they show by `key <key>: `, which is how it is found. A
 reminder of the entry not yet told is settled. The turns that hold what it said leave the search of the past conversations
 (§10.5); `pastMayHold` is true on an entry whose turns the harness does not all know, and a surface says before the person
 confirms that a past conversation may still hold it. A `remember`
@@ -1954,7 +1955,7 @@ them, since a key the server held would protect nothing from the server.
   sealed. A private entry is never `always`, has no hash (the same thing sealed again is two entries) and waits on no
   reading (`read` is true, and `.../read` is a `400`). Its write erases every earlier text of its key from the store's
   log, as forgetting does, and every `recall` result that showed it in clear reads "A memory entry stood here; the person
-  has since made it private." from then on. A write without `private` opens the entry again: its sealed text and files
+  has since made it private." from then on; where it stood beside a message, it leaves. A write without `private` opens the entry again: its sealed text and files
   give way to what the write gives, and with no `attachments` it keeps no file. `sealedBody` or `sealedFiles` without
   `private` is a `400`.
 - **Listed**, a private entry has `private: true`, an empty `body`, and files whose bytes (`.../files/{fileId}`) are the

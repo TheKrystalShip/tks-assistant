@@ -700,10 +700,16 @@ public sealed partial class LocalHarness
     // Stops what runs in the person's conversations. It is not the request's to cut short: half of it stopped is worse than a wait.
     private async Task StopAsync(string plugin, string subject, Func<string, bool> which, IReadOnlyList<string> ids)
     {
-        using var within = new CancellationTokenSource(StopsWithin);
         foreach (var id in ids)
             _shell?.Erase(plugin, subject, id);
         _drawings?.CancelAll(plugin, subject, which);
+        await StopTurnsAsync(plugin, subject, which);
+    }
+
+    // Ends the turns, the messages and wakes that wait for one, and the monitors that would wake the conversations again.
+    private async Task StopTurnsAsync(string plugin, string subject, Func<string, bool> which)
+    {
+        using var within = new CancellationTokenSource(StopsWithin);
         await _turns.StopConversationsAsync(plugin, subject, which, within.Token);
         if (_turns.Monitors is { } monitors)
             await monitors.EndAsync(plugin, subject, which, within.Token);
@@ -712,7 +718,8 @@ public sealed partial class LocalHarness
     /// <summary>
     /// Deletes a person's conversation. For an agent whose host erases what is deleted, it is gone with its files, its
     /// sub-agents and its monitors (<see cref="Holdings.HoldingsList"/>). For any other a <c>deleted</c> entry takes it out of
-    /// the person's list while every entry stays. Deleting what is deleted, or what never existed, is the state asked for.
+    /// the person's list while every entry stays. Either way what it has going ends first, or its next wake would bring it back.
+    /// Deleting what is deleted, or what never existed, is the state asked for.
     /// </summary>
     public async Task<HarnessError?> DeleteConversationAsync(string plugin, string subject, string id, CancellationToken cancellationToken)
     {
@@ -730,10 +737,11 @@ public sealed partial class LocalHarness
             return null;
         }
 
+        string[] its = [id, .. _holdings?.ChildrenOf(plugin, subject, id) ?? []];
+        foreach (var one in its)
+            _shell?.StopAll(plugin, subject, one);
+        await StopTurnsAsync(plugin, subject, its.Contains);
         await _conversations.SoftDeleteAsync(plugin, ConversationKeys.Of(subject, id), cancellationToken);
-        _shell?.StopAll(plugin, subject, id);
-        if (_turns.Monitors is { } monitors)
-            await monitors.StopWorkAsync(plugin, subject, id, cancellationToken);
         _events.Publish(plugin, subject, new ConversationDeletedEvent { ConversationId = id });
         return null;
     }

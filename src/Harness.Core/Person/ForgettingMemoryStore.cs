@@ -8,12 +8,12 @@ using TheKrystalShip.Llm.Models;
 namespace TheKrystalShip.Harness.Person;
 
 /// <summary>
-/// The memory store as the harness uses it: forgetting an entry also rewrites the <c>recall</c> results that showed it,
-/// in every conversation of the person's under the agent, so what a person asks to be forgotten leaves the
-/// conversations that read it as well as the memory. The conversations stay; a result that showed the entry reads
-/// <see cref="Redacted"/>, and a reminder of the entry not yet told is settled. An entry taken out with nobody asking stays in the
-/// results that showed it, as what was read on its day. Making an entry private rewrites the results that showed it in clear the same way,
-/// to <see cref="Sealed"/>; a result that showed it after, opened by the person, stays as it is.
+/// The memory store as the harness uses it: forgetting an entry also takes it out of what was shown of it, in every conversation of the
+/// person's under the agent, so what a person asks to be forgotten leaves the conversations that read it as well as the memory. The
+/// conversations stay; a <c>recall</c> result that showed the entry reads <see cref="Redacted"/>, one that stood beside a message leaves
+/// it without a word, and a reminder of the entry not yet told is settled. An entry taken out with nobody asking stays in what showed it,
+/// as what was read on its day. Making an entry private takes out what was shown of it in clear as forgetting does, the results reading
+/// <see cref="Sealed"/>; a result that showed it after, opened by the person, stays as it is.
 /// </summary>
 internal sealed class ForgettingMemoryStore(IMemoryStore inner, IConversationStore conversations, NoticeBook notices, PastIndex past) : IMemoryStore
 {
@@ -75,10 +75,38 @@ internal sealed class ForgettingMemoryStore(IMemoryStore inner, IConversationSto
     public Task<IReadOnlyList<ReviewedMemory>> ForgetTidiedAsync(string person, string agent, string words, CancellationToken cancellationToken = default) =>
         Task.FromResult(past.ForgetTidied(agent, person, words));
 
-    // Every recall result names each entry it shows by its key, so the key's line marks the results to rewrite.
     private Task RedactAsync(string person, string agent, string key, string text, CancellationToken cancellationToken) =>
-        conversations.RedactResultsAsync(
-            agent, ConversationKeys.PrefixOf(person), BaseTools.Recall, RecallTool.KeyMark(key), text, cancellationToken);
+        LeaveOutAsync(conversations, person, agent, key, text, cancellationToken);
+
+    /// <summary>
+    /// Takes out of the conversations those of <paramref name="keys"/> that were forgotten, or made private, after <paramref name="since"/>.
+    /// </summary>
+    public static async Task LeaveOutAsync(
+        IMemoryStore memories, IConversationStore conversations, string person, string agent, IReadOnlyList<string> keys, DateTimeOffset since,
+        CancellationToken cancellationToken)
+    {
+        foreach (var key in keys)
+        {
+            var entry = await memories.GetAsync(person, agent, key, cancellationToken);
+            if (entry is null || entry.Private && entry.WrittenAt >= since)
+                await LeaveOutAsync(conversations, person, agent, key, entry is null ? Redacted : Sealed, cancellationToken);
+        }
+    }
+
+    // A recall result, and what stands beside a message, name each entry they show by its key. The result says that an entry stood in it;
+    // beside a message, where nobody asked for one, it leaves without a word.
+    private static Task LeaveOutAsync(
+        IConversationStore conversations, string person, string agent, string key, string text, CancellationToken cancellationToken)
+    {
+        var mark = RecallTool.KeyMark(key);
+        return conversations.RewriteShownAsync(
+            agent, ConversationKeys.PrefixOf(person), mark, beside => MemoryMatches.Without(beside, key),
+            call => call.Name.Name == BaseTools.Recall
+                && (call.Summary.Contains(mark, StringComparison.Ordinal) || call.Read?.Contains(mark, StringComparison.Ordinal) == true)
+                ? call with { Summary = text, Read = null }
+                : call,
+            cancellationToken);
+    }
 
     public Task<int> CountAsync(string person, string agent, CancellationToken cancellationToken = default) =>
         inner.CountAsync(person, agent, cancellationToken);
