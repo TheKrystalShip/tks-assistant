@@ -18,6 +18,11 @@ internal sealed record Row(string Id, IReadOnlyList<Found> Found)
 
     public int? Written { get; init; }
 
+    /// <summary>How long the server says it read and wrote, without the way there and back.</summary>
+    public double? ReadSeconds { get; init; }
+
+    public double? WriteSeconds { get; init; }
+
     /// <summary>What the model wrote, and the searches it asked for.</summary>
     public string? Raw { get; init; }
 

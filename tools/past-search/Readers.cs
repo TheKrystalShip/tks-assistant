@@ -114,6 +114,8 @@ internal static partial class Reading
         Read = (row.Read ?? 0) + timings?.PromptN,
         Held = (row.Held ?? 0) + timings?.CacheN,
         Written = (row.Written ?? 0) + timings?.PredictedN,
+        ReadSeconds = Math.Round((row.ReadSeconds ?? 0) + (timings?.PromptMs ?? 0) / 1000, 4),
+        WriteSeconds = Math.Round((row.WriteSeconds ?? 0) + (timings?.PredictedMs ?? 0) / 1000, 4),
     };
 
     [GeneratedRegex(@"\d+")]

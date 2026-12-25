@@ -117,10 +117,10 @@ internal sealed class PastIndex : IDisposable
     /// engine's search took. A day given keeps the turns of that day and after, or up to it.
     /// </summary>
     public async Task<(IReadOnlyList<Found> Found, double Seconds)> SearchAsync(
-        string text, string caller, int limit, DateTime? from = null, DateTime? to = null)
+        string text, string caller, int limit, DateTime? from = null, DateTime? to = null, IReadOnlyCollection<string>? aside = null)
     {
         // The turns outside the days asked for are set aside before the limit, as the engine sets aside the entries a block shows.
-        var outside = from is null && to is null ? [] : _days.Where(d => d.Value.Date < (from ?? DateTime.MinValue).Date || d.Value.Date > (to ?? DateTime.MaxValue).Date)
+        var outside = from is null && to is null ? aside ?? [] : _days.Where(d => d.Value.Date < (from ?? DateTime.MinValue).Date || d.Value.Date > (to ?? DateTime.MaxValue).Date)
             .Select(d => d.Key).ToList();
         var request = new HostSearchRequest(ItemKinds.MemoryEntry, caller, Owner, text, limit) { Shown = outside };
         var watch = Stopwatch.StartNew();

@@ -1,3 +1,7 @@
 bin/
 obj/
 runs/
+
+# Way A is measured again without a chat model, by the command engine. Its best form is kept: the other ways read it.
+results/a-*.json
+!results/a-before-message.json

@@ -16,11 +16,17 @@ internal static class Starters
 
     /// <summary>The harness, on every message: what lies over a threshold stands beside it.</summary>
     public const string Harness = "harness";
+
+    /// <summary>Both: the tool of its own, and on every message the harness names the days and first words of what may bear on it.</summary>
+    public const string Hint = "hint";
+
+    /// <summary>Both: the tool of its own, and on every message the harness puts the best turns themselves beside it.</summary>
+    public const string Beside = "beside";
 }
 
 /// <summary>
 /// A turn of the assistant over the set: the 12B under the harness's own base prompt, with the tools a personal assistant has
-/// and a few saved lines, and the past reached in one of three ways. The prompt and the tools' wording are the harness's; the loop
+/// and a few saved lines, and the past reached in one of the ways of <see cref="Starters"/>. The prompt and the tools' wording are the harness's; the loop
 /// is this file's, so the turn has none of the harness's reply checks.
 /// </summary>
 internal sealed partial class Starting(Server server, TestSet set, PastIndex index, string caller, string starter, bool picks, string basePrompt)
@@ -77,7 +83,7 @@ internal sealed partial class Starting(Server server, TestSet set, PastIndex ind
 
     private IReadOnlyList<ChatTool> Tools => starter switch
     {
-        Starters.Own => [.. Common, RecallSaved, SearchPast],
+        Starters.Own or Starters.Hint or Starters.Beside => [.. Common, RecallSaved, SearchPast],
         Starters.Recall => [.. Common, RecallAll],
         _ => [.. Common, RecallSaved],
     };
@@ -87,10 +93,16 @@ internal sealed partial class Starting(Server server, TestSet set, PastIndex ind
     {
         var reminder = new StringBuilder("<system-reminder>\n")
             .Append(CultureInfo.InvariantCulture, $"The current time is {TestSet.Now:yyyy-MM-dd HH:mm} +01:00 ({TestSet.Now:dddd}).\n");
-        if (beside.Count > 0)
+        if (beside.Count > 0 && starter == Starters.Hint)
+        {
+            reminder.Append("Past conversations that may bear on this message, by what the person wrote; search_conversations reads what was said:\n");
+            foreach (var turn in beside.Select(f => set.ById[f.Turn]))
+                reminder.Append(CultureInfo.InvariantCulture, $"- {turn.Day}: {(turn.Said.Length <= 80 ? turn.Said : turn.Said[..80].TrimEnd() + "…")}\n");
+        }
+        else if (beside.Count > 0)
             reminder.Append("Found for this message, which it may not bear on; use it only when it does. ").Append(Quoted(beside)).Append('\n');
         var messages = new List<ChatMessage> { new("system", _system), new("user", $"{text}\n\n{reminder}</system-reminder>") };
-        var row = new Row(id, beside) { Searches = [] };
+        var row = new Row(id, starter == Starters.Hint ? [] : beside) { Searches = [] };
         for (var round = 1; ; round++)
         {
             var (answer, seconds) = await server.ChatAsync(new ChatRequest(messages, 1.0, 0.95, 64, 800) { Tools = Tools, ToolChoice = round == MaxRounds ? "none" : null });
@@ -98,8 +110,10 @@ internal sealed partial class Starting(Server server, TestSet set, PastIndex ind
             var message = answer.Choices[0].Message;
             if (message.ToolCalls is not { Count: > 0 } || round == MaxRounds)
                 return row with { Answer = message.Content };
-            messages.Add(message with { Content = message.Content ?? "" });
-            foreach (var call in message.ToolCalls)
+            // A call that ran on into the reply's cap has arguments that end nowhere: the model is told so, as the harness tells it.
+            var calls = message.ToolCalls.Select(c => Whole(c.Function.Arguments) ? c : c with { Function = c.Function with { Arguments = "{}" } }).ToList();
+            messages.Add(message with { Content = message.Content ?? "", ToolCalls = calls });
+            foreach (var call in calls)
             {
                 row = row with { Searches = [.. row.Searches!, $"{call.Function.Name} {call.Function.Arguments}"] };
                 if (call.Function.Name == "question")
@@ -127,7 +141,7 @@ internal sealed partial class Starting(Server server, TestSet set, PastIndex ind
         if (picks && found.Count > 0)
         {
             var picked = await Reading.PickAsync(server, set, id, text, found, 64);
-            row = row with { Seconds = Math.Round(row.Seconds + picked.Seconds, 4), Read = row.Read + picked.Read, Held = row.Held + picked.Held, Written = row.Written + picked.Written };
+            row = row with { Seconds = Math.Round(row.Seconds + picked.Seconds, 4), Read = row.Read + picked.Read, Held = row.Held + picked.Held, Written = row.Written + picked.Written, ReadSeconds = row.ReadSeconds + picked.ReadSeconds, WriteSeconds = row.WriteSeconds + picked.WriteSeconds };
             found = picked.Found;
         }
 
@@ -136,6 +150,18 @@ internal sealed partial class Starting(Server server, TestSet set, PastIndex ind
         return (found.Count == 0
             ? $"Nothing said in past conversations answers \"{arguments.Query}\". Say that you do not find it."
             : Quoted(found), row);
+    }
+
+    private static bool Whole(string arguments)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize(arguments, Json.Default.SearchArguments) is not null;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     private string Quoted(IReadOnlyList<Found> found)
