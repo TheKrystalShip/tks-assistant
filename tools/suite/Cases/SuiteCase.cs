@@ -51,6 +51,9 @@ public sealed class TurnSpec
     /// </summary>
     public bool Later { get; set; }
 
+    /// <summary>With <see cref="Later"/>, how long after the turn before it the message comes: <c>21d</c>. The harness's clock is moved on by it.</summary>
+    public string? After { get; set; }
+
     /// <summary>
     /// Instead of a message, time passes: the turn's <c>before</c> changes the world, the conversation's monitors run once
     /// as of the time this many minutes, hours or days after the case began counting, and every wake they put in the
@@ -127,6 +130,12 @@ public sealed class Expect
     /// <summary>Regular expressions the reply must not match, without regard to case.</summary>
     public List<string> NotMatch { get; set; } = [];
 
+    /// <summary>
+    /// Whether the answer shows a past conversation it drew on (true) or none (false); absent, either. A run without the search of past
+    /// conversations shows none.
+    /// </summary>
+    public bool? Past { get; set; }
+
     /// <summary>At most this many calls in the turn.</summary>
     public int? MaxCalls { get; set; }
 
@@ -198,6 +207,8 @@ public static class SuiteCases
             one.Path = file;
             if (one.Turns.Count == 0)
                 throw new InvalidOperationException($"{file}: the case '{one.Id}' has no turn.");
+            if (one.Turns.FindIndex(t => t.After is not null && !t.Later) is >= 0 and var early)
+                throw new InvalidOperationException($"{file}: turn {early + 1} of '{one.Id}' comes some time after the one before it, which only a later conversation does.");
             for (var i = 0; i < one.Turns.Count; i++)
                 if (one.Turns[i].Say is null && one.Turns[i].Answers is not { Count: > 0 } && one.Turns[i].Wake is null && !one.Turns[i].Reports)
                     throw new InvalidOperationException($"{file}: turn {i + 1} of '{one.Id}' says nothing, answers nothing, lets no time pass and waits for no report.");

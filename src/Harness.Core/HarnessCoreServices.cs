@@ -60,12 +60,9 @@ public static class HarnessCoreServices
         // The model stack: the scheduler, the conversation and memory stores, the loop. The loop wants a
         // dispatcher registered; every turn brings its own, so this one only refuses.
         services.AddLocalLlm(configuration);
-        // Forgetting an entry also rewrites the recall results that showed it, in the person's conversations, and settles
-        // its reminder.
-        services.AddSingleton<IMemoryStore>(sp => new ForgettingMemoryStore(
-            new SqliteMemoryStore(sp.GetRequiredService<IOptions<ConversationOptions>>(), sp.GetService<TimeProvider>(), sp.GetRequiredService<MemoryIndex>()),
-            sp.GetRequiredService<IConversationStore>(),
-            sp.GetRequiredService<NoticeBook>()));
+        // Forgetting an entry also rewrites what the person's conversations were shown of it and settles its reminder, through its index.
+        services.AddSingleton<IMemoryStore>(sp => new SqliteMemoryStore(
+            sp.GetRequiredService<IOptions<ConversationOptions>>(), sp.GetService<TimeProvider>(), sp.GetRequiredService<MemoryIndex>()));
         services.AddSingleton<IToolDispatcher, NoToolsOutsideATurn>();
 
         // Every clock the harness reads is this one: the system's, or the instant Harness:FixedTime names.
@@ -101,6 +98,12 @@ public static class HarnessCoreServices
             sp.GetService<Knowledge.IKnowledgeSources>() is { } host
                 ? spec => host.SourceOf(spec) ?? new FileSystemSource(spec)
                 : null));
+        // The turns of the past conversations stand in the same engine; the conversation and the memory stores keep them in step.
+        services.AddSingleton<Past.PastIndex>();
+        services.AddSingleton<ITurnIndex>(sp => sp.GetRequiredService<Past.PastIndex>());
+        services.AddSingleton<Past.PastSearch>();
+        services.AddSingleton<Past.ForgetWish>();
+        services.AddSingleton<Past.PastRunner>();
         services.AddSingleton<MemoryIndex>();
         services.AddSingleton<IMemoryFinder>(sp => sp.GetRequiredService<MemorySearch>());
         // The move of a database the harness searched itself runs once, before the memory is first searched.
@@ -165,7 +168,8 @@ public static class HarnessCoreServices
             sp.GetRequiredService<IOptions<Llm.Conversation.MemoryOptions>>(), sp.GetRequiredService<TurnZone>(),
             sp.GetService<TimeProvider>() ?? TimeProvider.System, sp.GetRequiredService<PageBook>(), sp.GetRequiredService<IOptions<HarnessOptions>>()));
         services.AddSingleton<MemoryProposals>();
-        services.AddSingleton(sp => new Holdings.HoldingsStore(sp.GetRequiredService<HarnessState>(), sp.GetRequiredService<MemoryIndex>()));
+        services.AddSingleton(sp => new Holdings.HoldingsStore(
+            sp.GetRequiredService<HarnessState>(), sp.GetRequiredService<MemoryIndex>(), sp.GetRequiredService<Past.PastIndex>()));
         services.AddSingleton(sp => new PageBook(
             sp.GetRequiredService<IMemoryStore>(), sp.GetRequiredService<NoticeBook>(), sp.GetRequiredService<Holdings.HoldingsStore>(),
             sp.GetRequiredService<IOptions<Llm.Conversation.MemoryOptions>>(), sp.GetService<TimeProvider>() ?? TimeProvider.System,
@@ -206,7 +210,9 @@ public static class HarnessCoreServices
             sp.GetRequiredService<Shell.ShellBook>(),
             sp.GetRequiredService<Holdings.HoldingsStore>(),
             sp.GetService<Holdings.IHoldingRules>(),
-            sp.GetRequiredService<ImageService>()));
+            sp.GetRequiredService<ImageService>(),
+            sp.GetRequiredService<Past.PastIndex>(),
+            sp.GetRequiredService<Past.PastRunner>()));
         services.AddSingleton<Voice.VoiceSessions>();
         services.AddSingleton(sp => new Voice.VoiceDesk(
             sp.GetRequiredService<LocalHarness>(), sp.GetRequiredService<TurnManager>(), sp.GetRequiredService<ProfileRegistry>(),
@@ -231,7 +237,10 @@ public static class HarnessCoreServices
             floors[ItemKinds.KnowledgeFile] = file;
         if (options.KnowledgePictureFloor is { } picture)
             floors[ItemKinds.KnowledgePicture] = picture;
-        return new EmbeddingOptions { KindFloors = floors };
+        var gates = new Dictionary<string, double>(StringComparer.Ordinal);
+        if (options.PastConversations.Gate is { } past)
+            gates[ItemKinds.ConversationTurn] = past;
+        return new EmbeddingOptions { KindFloors = floors, KindGates = gates };
     }
 
     private sealed class NoToolsOutsideATurn : IToolDispatcher

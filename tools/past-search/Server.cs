@@ -13,6 +13,9 @@ internal sealed class Server : IDisposable
 
     private Server(HttpClient http) => _http = http;
 
+    /// <summary>The seed every request of the run is asked with, PAST_SEARCH_SEED, for a run that is made several times; null when none is given.</summary>
+    public static int? Seed { get; } = int.TryParse(Environment.GetEnvironmentVariable("PAST_SEARCH_SEED"), out var seed) ? seed : null;
+
     /// <summary>The server the environment names; null when it names none.</summary>
     public static Server? FromEnvironment()
     {

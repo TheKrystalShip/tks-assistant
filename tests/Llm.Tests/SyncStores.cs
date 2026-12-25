@@ -95,6 +95,9 @@ internal sealed class SyncMemoryStore(IMemoryStore store)
     public bool Forget(string person, string agent, string key) =>
         store.ForgetAsync(person, agent, key).GetAwaiter().GetResult();
 
+    public bool Tidy(string person, string agent, string key) =>
+        store.TidyAsync(person, agent, key).GetAwaiter().GetResult();
+
     public int Count(string person, string agent) =>
         store.CountAsync(person, agent).GetAwaiter().GetResult();
 

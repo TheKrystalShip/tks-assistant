@@ -163,6 +163,8 @@ public static class HarnessHost
         services.AddHostedService<KnowledgeSweep>();
         services.AddSingleton<MemoryReadingSweep>();
         services.AddHostedService(provider => provider.GetRequiredService<MemoryReadingSweep>());
+        services.AddSingleton<PastSweep>();
+        services.AddHostedService(provider => provider.GetRequiredService<PastSweep>());
         services.AddHostedService<ImageSweep>();
         services.AddHostedService<Voice.VoiceSweep>();
         services.AddHostedService<BackendWatchWorker>();

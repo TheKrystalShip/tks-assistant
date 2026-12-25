@@ -1,4 +1,5 @@
 using TheKrystalShip.Assistant.Suite.Cases;
+using TheKrystalShip.Assistant.Suite.Hosting;
 
 namespace TheKrystalShip.Assistant.Suite.Tests;
 
@@ -124,6 +125,26 @@ public sealed class CaseLoadingTests : IDisposable
         var load = () => SuiteCases.Load(_root);
 
         load.Should().Throw<InvalidOperationException>().WithMessage("*'same'*");
+    }
+
+    [Fact]
+    public void Only_a_later_conversation_comes_some_time_after_the_one_before_it()
+    {
+        Write("weeks.json", """{ "id": "weeks", "turns": [ { "say": "x" }, { "say": "y", "later": true, "after": "21d" } ] }""");
+        SuiteCases.Load(_root).Single().Turns[1].After.Should().Be("21d");
+
+        Write("weeks.json", """{ "id": "weeks", "turns": [ { "say": "x" }, { "say": "y", "after": "21d" } ] }""");
+        ((Action)(() => SuiteCases.Load(_root))).Should().Throw<InvalidOperationException>().WithMessage("*turn 2 of 'weeks'*");
+    }
+
+    [Fact]
+    public void The_harness_s_clock_is_the_computer_s_until_time_is_let_pass()
+    {
+        var clock = new SuiteClock();
+        clock.Moved.Should().BeFalse();
+        clock.Pass(TimeSpan.FromDays(21));
+        clock.Moved.Should().BeTrue();
+        (clock.GetUtcNow() - TimeProvider.System.GetUtcNow()).Should().BeCloseTo(TimeSpan.FromDays(21), TimeSpan.FromMinutes(1));
     }
 
     [Fact]

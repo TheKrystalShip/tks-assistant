@@ -14,6 +14,9 @@ internal sealed record Holding(string Table, string? Conversation, string? Perso
 /// </summary>
 internal static class HoldingsList
 {
+    private const string NoTurn =
+        "NOT EXISTS (SELECT 1 FROM conversation_entries e WHERE e.plugin = past_out.plugin AND e.id = past_out.record_id)";
+
     /// <summary>A sub-agent's and a fork's own rows go by the same rules, one conversation at a time (<see cref="HoldingsStore"/>).</summary>
     public static IReadOnlyList<Holding> All { get; } =
     [
@@ -26,8 +29,13 @@ internal static class HoldingsList
         new("approval_entries", null, "plugin = $plugin AND person = $subject", "An answer given for good holds in every conversation"),
         new("memory_files", null, "plugin = $plugin AND person = $subject", "What was remembered from a conversation stays"),
         new("memory_entries", null, "plugin = $plugin AND person = $subject", "What was remembered from a conversation stays"),
+        // After the turns: what is not to be found is remembered as long as its turn is kept, for a fork of the conversation.
+        new("past_out", $"plugin = $plugin AND conversation_id = $key AND {NoTurn}", "plugin = $plugin AND substr(conversation_id, 1, length($prefix)) = $prefix"),
+        new("past_read", "plugin = $plugin AND conversation_id = $key", "plugin = $plugin AND (conversation_id = $scope OR substr(conversation_id, 1, length($prefix)) = $prefix)"),
+        new("past_owed", null, null, "The numbers of turns whose words are still to leave the index; each goes once they have"),
+        new("past_off", null, null, "A person who wants their conversations not searched wants that still"),
 
-        new("emb_*", null, null, "A person's entries leave the index with the memory, in the same transaction; the rest is the agents' knowledge"),
+        new("emb_*", null, null, "A person's entries and turns leave the index with the memory and the conversations, the words of many turns in pieces right after (past_owed); the rest is the agents' knowledge"),
         new("person_entries", null, null, "What a person set about themselves is read by every agent, and is theirs to clear"),
         new("harness_knowledge_marks", null, null, "The agents' knowledge, which operators keep"),
         new("harness_memory_index", null, null, "Whether the index was made"),

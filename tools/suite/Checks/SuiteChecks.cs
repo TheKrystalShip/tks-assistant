@@ -133,6 +133,11 @@ public static partial class SuiteChecks
         else if (expect.Asks == false && turn.Questions.Count > 0)
             failures.Add($"{label}the turn ended on a question where an answer was expected: \"{Clip(said)}\"");
 
+        if (expect.Past is { } past && past != turn.Past.Count > 0)
+            failures.Add(past
+                ? $"{label}the answer shows no past conversation: \"{Clip(said)}\""
+                : $"{label}the answer shows a past conversation where none was expected: {string.Join(", ", turn.Past)}");
+
         if (expect.MaxCalls is { } most && turn.Calls.Count > most)
             failures.Add($"{label}{turn.Calls.Count} calls where at most {most} were expected: {Names(turn.Calls)}");
     }

@@ -104,6 +104,15 @@ public sealed record AgentTurn
     /// </summary>
     public IReadOnlyList<MemoryUseRecord>? MemoryUses { get; init; }
 
+    /// <summary>The turns of past conversations the host put beside the message, recorded with the turn; null when none.</summary>
+    public IReadOnlyList<PastTurnRecord>? PastFound { get; init; }
+
+    /// <summary>
+    /// Answers which turns of past conversations a reply drew on, asked once with the reply the turn ends with and recorded with it;
+    /// null on a host that searches none.
+    /// </summary>
+    public Func<string, IReadOnlyList<PastTurnRecord>>? PastDrawnOn { get; init; }
+
     /// <summary>
     /// Runs this turn's tool calls in place of the dispatcher the agent was built with. A host whose
     /// tools are reached through the turn itself (a different caller for every turn) supplies one per

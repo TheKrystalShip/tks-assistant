@@ -3,6 +3,7 @@ using System.Text.Json;
 
 using FluentAssertions;
 
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Llm.Agent;
@@ -88,10 +89,15 @@ public sealed class KeptClearingTests : IDisposable
         await SayAsync(Open(), "first", Numbers(0, 12));
         _client.Sent[^1].Should().Contain(m => Account(m) && m.Contains("n=0", StringComparison.Ordinal), "the oldest report was cleared");
 
-        var changed = await Open().RewriteShownAsync(
-            Plugin, "web:", "report 0 ", beside => beside,
-            call => (call.Read ?? call.Summary).StartsWith("report 0 ", StringComparison.Ordinal) ? call with { Summary = "forgotten", Read = null } : call);
-        changed.Should().BeGreaterThan(0);
+        using (var connection = new SqliteConnection($"Data Source={_dbPath}"))
+        {
+            connection.Open();
+            SqliteConversationStore.RewriteShown(
+                connection, Plugin, "web:", ["report 0 "], beside => beside,
+                call => (call.Read ?? call.Summary).StartsWith("report 0 ", StringComparison.Ordinal) ? call with { Summary = "forgotten", Read = null } : call)
+                .Should().BeGreaterThan(0);
+        }
+
         await SayAsync(Open(), "second");
 
         _client.Sent[^1].Should().Contain(m => m.Contains("\"forgotten\"", StringComparison.Ordinal))

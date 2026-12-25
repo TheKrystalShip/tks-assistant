@@ -66,9 +66,24 @@ public interface IMemoryStore
     /// Forgets the memory <paramref name="agent"/> filed under <paramref name="key"/>: every text it was ever written with
     /// is erased, from the log and from the index, and a tombstone records that the key was forgotten. Returns
     /// <see langword="false"/> when nothing stood there, so the caller can say which keys do exist instead of reporting a
-    /// success that changed nothing.
+    /// success that changed nothing. <paramref name="asked"/> is where it was asked for, when the act was one of a conversation.
     /// </summary>
-    Task<bool> ForgetAsync(string person, string agent, string key, CancellationToken cancellationToken = default);
+    Task<bool> ForgetAsync(string person, string agent, string key, MemoryOrigin? asked = null, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Takes out an entry that no longer holds, when nobody asked for it: erased as <see cref="ForgetAsync"/> erases it, but what was said
+    /// of it in the conversations is not told to go (<see cref="IMemoryIndex.Left"/>). A store that does not tell the two apart forgets it.
+    /// </summary>
+    Task<bool> TidyAsync(string person, string agent, string key, CancellationToken cancellationToken = default) =>
+        ForgetAsync(person, agent, key, null, cancellationToken);
+
+    /// <summary>
+    /// Forgets the entries that were taken out with nobody asking (<see cref="TidyAsync"/>) and held <paramref name="words"/>: the person asks
+    /// for something the memory holds no more, and what was said of it goes now. Answers the lines it knew. A store that forgets what it tidies
+    /// has none.
+    /// </summary>
+    Task<IReadOnlyList<ReviewedMemory>> ForgetTidiedAsync(string person, string agent, string words, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<ReviewedMemory>>([]);
 
     /// <summary>Every person and agent that has written a memory, each pair once: whose memory a host's sweep visits.</summary>
     Task<IReadOnlyList<(string Person, string Agent)>> OwnersAsync(CancellationToken cancellationToken = default);

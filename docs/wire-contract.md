@@ -43,10 +43,11 @@ route. A bearer token is the only credential: no cookie is read, and no credenti
 harness holds the definition of every configured agent (of one, with `?agent=<id>`), and `agents` maps each agent's id
 to the hash of the profile the harness runs it under, absent while it holds none.
 
-`GET /agent` answers `{ id, name, profileHash?, readAt?, memory? }`: the harness's `AgentInfo` of the agent
+`GET /agent` answers `{ id, name, profileHash?, readAt?, memory?, pastConversations? }`: the harness's `AgentInfo` of the agent
 the caller's token reaches, and nothing of any other, with `problem` (why the harness's last read of the definition
 failed) left out. `memory` is written only as `false`, for an agent whose definition turns the person's memory off: a
-chat offers no memory page for it. While the harness serves no such agent it answers `503`.
+chat offers no memory page for it, or one with the switch of §5.3 alone. `pastConversations` is written only as `false`, where the assistant
+searches no past conversations and there is no such switch. While the harness serves no such agent it answers `503`.
 
 This document covers the **turn** (`POST /turn`) with its **attachments**, **cancel** and **reattach**, the
 **conversations**, **memory**, the person's **profile**, the **commands**, what a person does when the assistant
@@ -325,7 +326,9 @@ rate it (§4) without inferring which turn was the last; it is not the `turnId` 
 addresses the live turn; it is **`0` when the turn could not be recorded**, which a client reads as "not
 addressable" and offers no action on. `text` is empty when the turn ended on a tool result that asked
 to end it and wrote nothing. `outcome` is `ok`, `capHit` when the turn stopped itself (the loop guard or its step
-limit ended it, and `text` says why) or `empty` when the model wrote nothing.
+limit ended it, and `text` says why) or `empty` when the model wrote nothing. `past` lists the turns of past conversations the reply
+drew on, at most three and one for a conversation, each a `PastTurn` (§5.3) a chat shows a card for under the reply; it is empty when
+the reply drew on none.
 
 `turn.error.code` is a coarse closed bucket; `message` carries the detail:
 
@@ -461,7 +464,8 @@ A history entry is `{ kind, createdAt, startedAt?, recordId, conversationId?, tu
 - A `review` entry carries `review: { remembered: [ReviewedLine], forgotten: [ReviewedLine] }`, a `ReviewedLine` being `{ key, text, from? }`, `key` the memory's key
   and `from` the memory source `{ kind, at, recordId?, messageId?, title? }` (§5). `createdAt` is when the review ended. A review that wrote
   nothing leaves no entry. A surface draws one as an event line ("Remembered 3 things and forgot 1") that opens the lines with their sources.
-- A turn is `{ prompt, attachments, final?, think, thinking?, tools: [{ tool, arguments, title?, class?, summary, outcome?, card?, isError, refused, durationMs, confirmation?, permission?, questions? }], usage?, outcome, unattended?, source?, silent?, steers: [{ text, messageId?, at, after, replyAt? }], gates: [{ gate, open, after, at }], resumes: [{ after, at }] }`, where `steers` lists the messages the person steered into the turn while it ran (§2), `after` being how many of `tools` had answered when each reached it and `replyAt`, on one taken while the reply was written, how many characters of `final` stood before it; `gates` the times a stop gate sent the reply back (`gate` is `todo`, `open` the todo items still open), and `resumes` the times the turn picked up after a restart.
+- A turn is `{ prompt, attachments, final?, think, thinking?, tools: [{ tool, arguments, title?, class?, summary, outcome?, card?, isError, refused, durationMs, confirmation?, permission?, questions? }], usage?, outcome, unattended?, source?, silent?, memories, pastFound: [PastTurn], past: [PastTurn], steers: [{ text, messageId?, at, after, replyAt? }], gates: [{ gate, open, after, at }], resumes: [{ after, at }] }`, where `steers` lists the messages the person steered into the turn while it ran (§2), `after` being how many of `tools` had answered when each reached it and `replyAt`, on one taken while the reply was written, how many characters of `final` stood before it; `gates` the times a stop gate sent the reply back (`gate` is `todo`, `open` the todo items still open), and `resumes` the times the turn picked up after a restart.
+  `pastFound` is what the turn's `past.found` frame carried and `past` what its `turn.final` did (§5.3), as the conversations they name stand now.
   `attachments` is the files the message carried, `[{ id, kind, name, mimeType, size }]` in the order
   attached and empty when there were none; each reads back by its `id` (§2.2).
   A tool carries the field names of the live frames, with the tool's `result` as `card`. A tool that
@@ -580,7 +584,7 @@ core profile (§5.1) is the one thing the agents share.
 
 | Route | Answers |
 |---|---|
-| `GET /memories` | `{ memories: [{ key, summary, body, until?, expired, always, files, read, proposedDay?, writtenAt, source, plugin, from?, private }] }`, newest first |
+| `GET /memories` | `{ memories: [{ key, summary, body, until?, expired, always, files, read, proposedDay?, writtenAt, source, plugin, from?, conversation?, pastMayHold?, private }] }`, newest first |
 | `GET /memories/{key}/files/{fileId}` | the file's bytes with their type |
 | `GET /memories/limits` | `{ maxSummaryLength }` |
 | `PUT /memories/{key}` | takes `{ summary, body?, until?, always?, attachments?, private?, sealedBody?, sealedFiles? }`; answers the memory as written |
@@ -623,7 +627,9 @@ core profile (§5.1) is the one thing the agents share.
 - **The same thing shared again is not kept twice**: a write whose body and files match an entry's moves that entry
   to the top and answers it, under its own key.
 - **Forgetting erases.** What a forgotten key said leaves the harness's store with its files, and the assistant's
-  results that showed it read that it was forgotten; where it stood beside a message, it leaves. Only that it was forgotten stays.
+  results that showed it read that it was forgotten; where it stood beside a message, it leaves. Only that it was forgotten
+  stays. The turns that hold it leave the search of the past conversations (§5.3). `pastMayHold` is true on an entry whose turns
+  the harness does not all know: a surface says "A past conversation may still hold it." before the person confirms.
 - **The hosted harness keeps no private entry.** A private entry's text and files are sealed by the person's device with
   a key only it holds, and a key the server held would protect nothing from the server, so a write with `private: true`
   is a `400` saying private entries are kept only where the device seals them. No entry this route lists is private, and
@@ -666,6 +672,29 @@ shows and sets them in its settings.
 
 Both are for whoever holds the application's `assistant.use` or its `own.delete`, and deleting asks for `own.delete`, so a person the assistant
 was taken from can still take away what it kept. An upload or a memory's file past `limitBytes` is refused `409` `storage-full`.
+
+### 5.3 · Past conversations: `/past-conversations`
+
+The assistant finds what was said in the person's other conversations with it, and shows where. The search is one set per
+person and agent, as the memory is. What was forgotten, what was private and what was deleted is not found (the harness protocol, §10.5).
+
+| Route | Answers |
+|---|---|
+| `GET /past-conversations` | `{ on, conversations, since?, reading? }` |
+| `PUT /past-conversations` | takes `{ on }`; answers the same; `409 past-conversations-off` where the assistant searches none |
+
+- **`on`** is the person's switch for this agent, on until they switch it off. Off empties the search; on reads what is stored again.
+- **`conversations` and `since`** are what the search holds: how many conversations, and when the oldest of it was said.
+- **`reading`** is `{ read, of }` while conversations that were stored before are still read, a little at a time while nobody uses
+  the assistant, and absent when all are. A surface that shows it asks again while it stands.
+- **A `PastTurn`** is `{ conversationId, recordId?, title, at, said?, deleted? }`, one turn of a past conversation. A chat shows a
+  card with the conversation's `title`, the day of `at` and the person's words, `said`, and opens the conversation at the history
+  entry `recordId` (§4). With no `recordId` the conversation shows the turn no more: the card opens it as it stands. `said` is absent
+  then, for a message that was a file alone, and while the search is off. `deleted` is true when the conversation was deleted since: the card says so and opens nothing. `title` is
+  then empty where deleting erases, and also when the message the conversation is called after was forgotten; the card then says "Past
+  conversation". A turn that was forgotten since is in no list.
+- **`past.found`** (`{ turns: [PastTurn] }`) comes once, before the answer, on a turn whose message past turns answer: a chat shows it as a
+  step ("Looked through past conversations"), as it shows a `search_conversations` call.
 
 ## 6 · Commands: `GET /commands`, `POST /commands/{name}`
 
@@ -1113,6 +1142,7 @@ client shows as given, and `code` is what a client acts on.
 | `push-unavailable` | 503 | the front keeps no push subscriptions (§8) |
 | `speech-unavailable` | 503 | there is no speech engine, model or card to do what a speech route asked (§10) |
 | `speech-failed` | 502 | the speech engine was asked and could not do it (§10) |
+| `past-conversations-off` | 409 | this assistant searches no past conversations, so there is nothing to switch (§5.3) |
 | `voice-closed` | 409 | no voice session is open: it was closed, moved, ended as gone, or the assistant restarted; open it again (§10.1). `GET /voice` answers `404` |
 | `assistant-unavailable` | 503 | the assistant cannot be used now: the harness is down or unreachable, the agent's server has served no definition, or there is no model to answer with |
 | `assistant_failed` | 502 | the buffered form of a turn that failed |

@@ -497,8 +497,4 @@ internal sealed class TestConversationStore : IConversationStore
 
     /// <summary>The model-replay projection across all stored turns — the view the agent persists into.</summary>
     public IReadOnlyList<LlmMessage> Messages => ModelContextProjection.Replay(Replay(_entries, _ => []), attributeSpeakers: false);
-
-    public Task<int> RewriteShownAsync(
-        string plugin, string conversationPrefix, string marker, Func<string, string> reminders, Func<RecordedToolCall, RecordedToolCall> calls,
-        CancellationToken cancellationToken = default) => Task.FromResult(0);
 }

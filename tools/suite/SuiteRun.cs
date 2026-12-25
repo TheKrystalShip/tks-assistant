@@ -60,8 +60,7 @@ public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeHeaderSource
         outcome.NotOffered.AddRange(SuiteCases.ExpectedTools(spec).Where(tool => !harness.Offers(tool)));
         if (outcome.NotOffered.Count > 0)
             return outcome;
-        // What an earlier case left standing would be in this one's reminder, for the model to read and stop.
-        await harness.StopMonitorsAsync(loaded.Subject, cancellationToken);
+        await harness.ClearAsync(loaded.Subject, cancellationToken);
 
         using var client = harness.Client();
         var conversation = $"{ConversationPrefix}{spec.Id}-{runId}";
@@ -102,6 +101,8 @@ public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeHeaderSource
             if (turn.Later)
             {
                 await harness.ReadMemoryAsync(loaded.Subject, cancellationToken);
+                if (turn.After is { } after)
+                    harness.Clock.Pass(Span(after));
                 conversation = $"{ConversationPrefix}{spec.Id}-{runId}-{index + 1}";
             }
 
@@ -156,7 +157,7 @@ public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeHeaderSource
         Dictionary<string, int> known, bool allow, int order, CancellationToken cancellationToken)
     {
         var step = new TurnResult { Say = $"(time passes: {after})" };
-        var at = DateTimeOffset.UtcNow + passed;
+        var at = harness.Clock.GetUtcNow() + passed;
         var held = await harness.RunMonitorsAsync(subject, conversation, at, known, cancellationToken);
         var replies = new List<string>();
         var silent = 0;
@@ -314,8 +315,9 @@ public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeHeaderSource
 
     private async Task<SuiteHarness> HarnessForAsync(WorldCase loaded, CancellationToken cancellationToken)
     {
-        // A case of another product reads another definition from the world server, so it gets a harness of its own.
-        if (_harness is { } running && _product == (loaded.Application, loaded.Audience))
+        // A case of another product reads another definition from the world server, so it gets a harness of its own, and so does one
+        // after a case that let days pass: its web pages and its world stand on today.
+        if (_harness is { Clock.Moved: false } running && _product == (loaded.Application, loaded.Audience))
             return running;
 
         if (_harness is not null)

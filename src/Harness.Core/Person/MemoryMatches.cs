@@ -196,7 +196,7 @@ public sealed class MemoryMatches(IMemoryStore memories, MemorySearch search, Em
                 MemoryFound.Both => MemoryMatchKinds.Both,
                 MemoryFound.Meaning => MemoryMatchKinds.Meaning,
                 _ => MemoryMatchKinds.Words,
-            })).ToList();
+            }, Closed: m.Memory.Private)).ToList();
         return new MemoryMatchResult(text.ToString().TrimEnd('\n'), used);
     }
 
@@ -204,6 +204,10 @@ public sealed class MemoryMatches(IMemoryStore memories, MemorySearch search, Em
     private const string EntriesLead =
         "Saved entries that may bear on this message, best match first. Use one only when it bears on the request; "
         + $"to read all of one, call the '{BaseTools.Recall}' tool with its key.\n";
+
+    /// <summary>Whether <paramref name="reminder"/> lists the entry <paramref name="key"/> as a private one, by its title alone.</summary>
+    internal static bool StandsClosed(string? reminder, string key) =>
+        reminder is not null && RecallTool.LineOf(reminder, key).Contains(RecallTool.ClosedMark, StringComparison.Ordinal);
 
     /// <summary>
     /// <paramref name="reminder"/> without the saved entry <paramref name="key"/>, and without its section when that held no other. An entry

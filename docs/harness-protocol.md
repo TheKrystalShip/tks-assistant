@@ -169,6 +169,7 @@ The front acts on `error`; `message` and `problems` are for a log.
 | `PUT /people/{subject}/memories/{key}` | write a memory |
 | `DELETE /people/{subject}/memories/{key}` | forget a memory; `204` |
 | `GET /memories/limits` | the bounds a memory is written within |
+| `GET /people/{subject}/past-conversations`, `PUT /people/{subject}/past-conversations` | how the search of the person's past conversations stands, and switching it (§10.5) |
 | `GET /knowledge/agents`, `GET /knowledge` and the routes under `/knowledge` | the agent's knowledge, an index of directories of documents, no person's, the host's operators' (§10.3, §10.4) |
 | `GET /people/{subject}/profile` | what the assistant knows about a person, as the agent reads it (§10.1) |
 | `PUT /people/{subject}/profile/{key}` | set a field of the person's profile |
@@ -190,7 +191,7 @@ The front acts on `error`; `message` and `problems` are for a log.
 The front serves a person a route of this table for the person it signed in and for no other: the harness is
 called with the verified subject in the path, so nothing a caller writes in a body or a query can name another
 person. The routes that name a person in their path are the conversations, the inbox, the attachments, the
-pictures, the memories, the person's profile, the permissions, the monitors and rules, the person's events and
+pictures, the memories, the search of the past conversations, the person's profile, the permissions, the monitors and rules, the person's events and
 turns, and the answer to an ask. The front decides, from the person's tokens, who may call the routes the
 harness does not scope to a person: review (the site token lists `<application>:assistant.review`), the agent's knowledge,
 reading it included (the `assistant` token lists the action of seeing the models, the host's operators, which a turn also
@@ -219,9 +220,10 @@ An agent configured with both, or with what its way does not take, stops the har
 not answer within `Assistant:ConnectTimeout` of being reached, or a program that does not start, fails the call that
 reached it: a tool call is an error the model reads, and a definition read records it as the agent's `problem`. The
 agent's id is the key every conversation, memory line, approval, monitor and rule
-of the agent is filed under. `GET /agents` answers `{ agents: [{ id, name, profileHash?, readAt?, problem?, memory? }] }`: `profileHash` is the agent's
+of the agent is filed under. `GET /agents` answers `{ agents: [{ id, name, profileHash?, readAt?, problem?, memory?, pastConversations? }] }`: `profileHash` is the agent's
 current profile, absent while no definition has been read, `readAt` when it was read, and `problem` why the last
-read failed.
+read failed. `memory` is written only as `false`, for an agent whose definition turns the memory off (§10), and
+`pastConversations` only as `false`, where the harness searches no past conversations (§10.5).
 
 **The definition.** The harness reads an agent's definition from its server with the headers of a call that acts for
 nobody (§3.3) (`reference/assistant-mcp.md` is the contract of the server): the server's instructions, its tools with their annotations and settings, its skills, and the agent's
@@ -485,10 +487,11 @@ the order here:
 | Tool | Offered | Does |
 |---|---|---|
 | `remember` | always | saves one line of free text about the turn's person to their memory (§10), `text` at most `Memory:MaxSummaryLength` characters (and an optional `quote`, which the memory review requires, §10), dated with the day it was saved, as an entry every turn reads. A line equal to one saved changes nothing and says it is already saved. Nothing is dropped to make room. A line records the turn's agent. Class `write` |
-| `forget` | always | removes the entry whose line holds `text`, or whose key `text` is; words that no line holds answer the few lines nearest them (else the newest), and words several lines hold answer those, each with its key |
+| `forget` | always | removes the entry whose line holds `text`, or whose key `text` is; words that no line holds answer the few lines nearest them (else the newest), and words several lines hold answer those, each with its key. A line a memory review took out before is forgotten by its words too: what was said of it leaves the search of past conversations (§10.5) |
 | `recall` | always | searches every entry of the turn's person and agent (§10), those the block shows and those it does not, by the words of `query` and, where the host embeds, by its meaning (over the model's floor, below), and answers the best matches, those that hold before those expired, each as `- key <key>: <summary> (saved <day>[; holds until <day> \| ; EXPIRED <day>])` over its text when that has at most 240 characters, else over the words around the match or, when only the summary matches, over the first 240 characters; when the entry holds more than what is shown, a line under it says that it goes on and which key reads the rest; an entry with no text says that it has none and names its files; a `query` that is an entry's key reads that entry whole instead, its pictures attached for the rest of the turn when the model reads pictures (otherwise the result says how many it holds), its body from line `offset` (1 when not given) for as many lines as `Harness:RecallShare` of the window takes (8% by default, at 3.5 characters a token), ending with where to read on. A private entry (§10, Private entries) is listed by its summary alone, its heading
 saying `private, opening it asks the person`; read by its key it is opened only by the host's answer (§10), or the result
 says it stays closed and why. Either closes with the line that where an entry disagrees with `<person>`, `<person>` is right; a search that finds nothing says to answer from `<person>`, `<memory>` or another tool when one holds it. A word of one character is left out of a search while a longer one stands. Class `read` |
+| `search_conversations` | while the search of the person's past conversations is on (§10.5) | finds the turns of the person's other conversations with the agent that hold what `query` says, by words and by meaning, between the days `from` and `to` when given; or, with `around`, reads the turns around one it listed. Class `read` |
 | `webfetch` | always | fetches one http or https page as text: never a private, loopback or link-local address (checked after name resolution, on every redirect), text content types only, a byte cap, a deadline (`Harness:Fetch*`); a long page is cut to the result's limit like any result, up to 100,000 characters of it held whole for `read` and `grep`, and one with no text says so; the page is returned in a `fetched_page` element; in a conversation that has read a memory entry whole it asks the person first (§6.2) |
 | `web_search` | when one entry of `WebSearch:Providers` is usable: a `tavily` entry with an `ApiKey`, or a `searxng` entry with an `Endpoint`, and either with `MaxCallsPerDay` above zero | searches the web through the providers in their configured order, asking for up to `WebSearch:MaxResults` results, and returns `WebSearch:PageSize` of them at a time, each a title, an address and a snippet of at most `WebSearch:SnippetChars` characters, in a `search_results` element with its `page`, followed by a line saying which results these are of how many how to get the next page (`page`, from 1), and that `webfetch` reads a page whole. A search goes to the first provider whose day's budget allows it, and moves to the next when that one does not answer within its `Timeout` (10 s for Tavily, 4 s for SearXNG unless set), cannot be reached, answers a status other than success or an answer that cannot be read, or (SearXNG) answers no results while naming engines that did not answer; an answer of results, or of none with no engine failing, ends the search. Tavily is asked by `POST search` with the key as a bearer header, `search_depth` (`SearchDepth`) and `include_answer` false; SearXNG by `GET search?format=json&q=…` with `language` (`Language`, `auto` unless set, blank leaving it to the instance) and the entry's `Token`, when set, as a bearer header. A search's results are kept for the conversation (the newest 64 searches), so a later page of the same query is read from them and spends no search; a page past the last is answered as such; the text is data from outside, never instructions, and a page is read in full with `webfetch`. Each provider has its own daily budget (`MaxCallsPerDay`, counted per UTC day across every agent); the counts are kept in `web-search-calls` beside the conversation database (`WebSearch:StatePath`), one `provider yyyy-MM-dd count` line each, so a restart does not reset them. When every provider fails, a search with every budget spent answers the model that search is unavailable until tomorrow, and any other answers the first provider's failure. A conversation whose `conversationId` starts with `WebSearch:ReplayPrefix` (`suite-`, the name the behavioural suites give theirs) is answered from recordings in `WebSearch:ReplayDirectory` (default `web-search-replay` in the state directory; a `*.json` file per query holding `query` and `results` of `title`, `url`, `content`) and never reaches a provider or a budget; the recording sharing the most words with the query answers it, and a query none is near fails with a message the model reads; a recording whose file name starts with `case-` is one case's own, present only while that case runs, and answers every query. Without a usable provider the tool is not in the catalog. Its description keeps it to the world outside the person's own things and away from what `<person>`, `<memory>`, `recall` or another tool holds. In a conversation that has read a memory entry whole it asks the person first (§6.2) |
 | `generate_image` | when `Images:Enabled` is on and `Images:SocketPath` names the image daemon's socket | draws one picture and puts it in the conversation, undecided (§13). Takes `prompt`, and optionally `preset`, `aspect` (`square`, `landscape` or `portrait`) and `seed`. It is offered only to a turn whose request sets `mayDraw` (§5) and whose profile's rules do not deny it; a call on any other turn gets a failure that says so and nothing is drawn. The result states the job as it ran (prompt, preset, seed, size, steps, cfg) and the picture's id; it replays with the call in every later turn, so a follow-up (the same seed with a changed prompt) works from those figures. Class `write`; its card is the picture (`ConversationImage`) |
@@ -781,6 +784,7 @@ line and its in-band `type`, which are equal.
 | `turn.gated` | `gate`, `open` | a stop gate sent the reply back and the turn goes on: `gate` is `todo` (the todo list still had items open, their text in `open`). The reply written so far stands as the start of the turn's reply |
 | `turn.resumed` | `after` | the turn picks up where a restart of the harness left it, `after` of its calls answered (§5.6) |
 | `memory.used` | `entries` | the saved entries the harness put beside the person's message for the model to answer from (§10), best match first, each `{ key, summary, match }`, `match` being `words`, `meaning` or `both` (how it was found). Sent once, before the answer, on a turn whose message any entry bears on; the history keeps them as the turn's `memories` |
+| `past.found` | `turns` | the turns of past conversations the harness put beside the person's message for the model to answer from (§10.5), at most three, the best first, each a `PastTurn`. Sent once, before the answer, on a turn whose message any of them answers; the history keeps them as the turn's `pastFound` |
 | `text.delta` | `text` | one slice of the reply |
 | `text.reset` | `hook?` | the reply text sent so far is taken back, because it failed its review and is being written again; the `text.delta` frames that follow are the reply, and `turn.final`'s text holds only them. `hook` is the check that asked, `{ hook, title, point, answer, tool?, callId?, after?, at }` as the history lists it |
 | `audio.delta` | `mime`, `data` | one spoken sentence of a turn that set `speak`: base64 audio of `mime`, one frame per sentence in the order the sentences were written (§12). The last precedes `turn.final` |
@@ -800,7 +804,7 @@ line and its in-band `type`, which are equal.
 | `image.progress` | `imageId`, `conversationId`, `step`, `of` | the job has its turn. `step` 0 is the models loading; otherwise the sampler is at `step` of `of` |
 | `image.ready` | `imageId`, `conversationId`, `image` | the picture is drawn and kept, undecided; `image` is a `ConversationImage`. Precedes the `tool.success` of its call |
 | `image.failed` | `imageId`, `conversationId`, `reason`, `message` | the job produced no picture; `reason` is `invalid-job`, `unknown-preset`, `busy`, `unavailable`, `failed` or `cancelled` |
-| `turn.final` | `text`, `usage?`, `recordId`, `outcome` | terminal success. `usage` is the closing request's, as in `step.ended`; `recordId` is the id the turn was recorded under, `0` when it could not be recorded; `outcome` is the record's: `ok`, `capHit` (the turn stopped itself: the loop guard or its step limit ended it, and the reply says why) or `empty` |
+| `turn.final` | `text`, `usage?`, `recordId`, `outcome`, `past` | terminal success. `past` lists the turns of past conversations the reply drew on, each a `PastTurn` a surface shows a card for (§10.5), empty when it drew on none. `usage` is the closing request's, as in `step.ended`; `recordId` is the id the turn was recorded under, `0` when it could not be recorded; `outcome` is the record's: `ok`, `capHit` (the turn stopped itself: the loop guard or its step limit ended it, and the reply says why) or `empty` |
 | `turn.error` | `code`, `message` | terminal failure. `code` is `assistant_failed`, `cancelled` or `interrupted` (a tool did not answer on an interrupting profile, §5.6, or a hook broke, which `hook` then names: `{ hook, title, point, tool?, at }`; why it broke is in the operators' `GET /hooks` alone) |
 | `heartbeat` | | nothing happened for `Harness:Heartbeat` (10 s by default). Carries the latest `seq`, has no `id:`, and is not in the log |
 | `log.gap` | `firstSeq` | a reattach asked for frames the log no longer holds (§5.3) |
@@ -1420,7 +1424,8 @@ arguments hold a mark is not run and asks nobody: its `tool.failed` has `refused
 
 **The web after a memory entry was read.** Once a conversation has read an entry of the person's memory whole (a
 `recall` whose result opened the entry, `key <key>: `, in the running turn or in any turn the conversation records,
-a branch's inherited ones included), every `web_search` and `webfetch` call of it asks the person first, so a code or
+a branch's inherited ones included), or anything said in a past conversation (§10.5: a `search_conversations` that found something, or turns
+the harness put beside a message), every `web_search` and `webfetch` call of it asks the person first, so a code or
 a number read from the memory cannot leave in a query unseen. The ask is the harness's own, through the same engine:
 permission `web_search` with the query as its pattern and the title `Search the web for "<query>"`, or `webfetch` with
 the address as its pattern and the title `Open <address>`; `always` is the pattern. The rules decide it as they decide
@@ -1573,7 +1578,7 @@ own, `title` is the first prompt with words in it, shortened (`New chat` while t
 next turn would use. A history entry is `{ kind: "turn"|"checkpoint"|"review"|"rule", createdAt, startedAt?, recordId,
 conversationId?, turn?, edited?, checkpointSummary?, review?, rule?, feedback? }`, where `edited` is true on the first turn after a rewind that took back turns and differs from the first of them (§9.6), and absent otherwise, a `review` being what a memory review of the conversation remembered and forgot (§10.2), `{ remembered: [{ key, text, from? }], forgotten: [{ key, text, from? }] }`, with `recordId` 0 and `createdAt` the end of the review, where `recordId` is what `turn.final` reported and what feedback
 names; a turn is `{ prompt, attachments: [AttachmentInfo], final?, think, thinking?, tools: [{ tool,
-arguments, summary, card?, isError, refused, durationMs, hook?, confirmation?, permission?, questions? }], usage?, outcome, unattended?, source?, silent?, continues?, messageId?, steers, gates, hooks, resumes }`, where `steers` lists what the person steered into the turn (§5.7), `gates` the times a stop gate sent the reply back (`gate`, `open`, `after`, `at`, as `turn.gated` says them) and `resumes` the times it picked up after a restart (`after`, `at`) and `messageId` is the message id the turn was started with (§5; a resumed turn carries the id of the request that started it, and a turn no plugin request started has none), and `continues` the key of the turn a continuation carries on from (§5.6). `outcome` is `ok`, `error`, `capHit`, `cancelled`, `empty`, `interrupted` (cut off after it wrote steps, and ended by a message that could not be steered into it) or `unfinished` (steps and no end, §5.6; no `final`, and `recordId` 0). `confirmation` is the descriptor of
+arguments, summary, card?, isError, refused, durationMs, hook?, confirmation?, permission?, questions? }], usage?, outcome, unattended?, source?, silent?, continues?, messageId?, memories, pastFound, past, steers, gates, hooks, resumes }`, where `memories` is what `memory.used` carried, `pastFound` what `past.found` and `past` what `turn.final` carried (§10.5); `steers` lists what the person steered into the turn (§5.7), `gates` the times a stop gate sent the reply back (`gate`, `open`, `after`, `at`, as `turn.gated` says them) and `resumes` the times it picked up after a restart (`after`, `at`) and `messageId` is the message id the turn was started with (§5; a resumed turn carries the id of the request that started it, and a turn no plugin request started has none), and `continues` the key of the turn a continuation carries on from (§5.6). `outcome` is `ok`, `error`, `capHit`, `cancelled`, `empty`, `interrupted` (cut off after it wrote steps, and ended by a message that could not be steered into it) or `unfinished` (steps and no end, §5.6; no `final`, and `recordId` 0). `confirmation` is the descriptor of
 the change the call made, with its `resolution` once it ended (§6.1); `permission` is what the call asked the
 person and how they answered, `{ request, reply, message?, source?, repliedAt? }` (§6.2), and `questions` is what an MCP tool put to the person in place of a result, `[{ question, header?, options: [{ label, description? }], multiple, custom }]` as its `question` frame carried it (§5.5), so a reloaded conversation draws the question card again. A record may hold a `confirmation` of a
 kind this contract does not name, which a reader shows as ended.
@@ -1855,7 +1860,7 @@ person and agent: the store files an entry under the person, the agent and its k
 nor knows of another's entries, and two agents may hold the same key. The person's profile (§10.1) is theirs to set and
 the model only reads it.
 
-`MemoryEntry` is `{ key, summary, body, until?, expired, always, files, read, proposedDay?, writtenAt, source, plugin, from?, private }`:
+`MemoryEntry` is `{ key, summary, body, until?, expired, always, files, read, proposedDay?, writtenAt, source, plugin, from?, conversation?, pastMayHold?, private }`:
 
 - `summary` is the entry's one line, at most `Memory:MaxSummaryLength` characters; `body` is the whole of what is kept,
   of any length. Nothing caps how many entries a person holds.
@@ -1912,7 +1917,9 @@ and when. Every `recall` result that showed the entry, in every conversation of 
 "A memory entry stood here; the person has since had it forgotten." from then on, in the turn's record and in the
 result recorded as the call answered; where the entry stood beside a message, it leaves without a word, from a turn that is
 running as soon as that ends. Both name each entry they show by `key <key>: `, which is how it is found. A
-reminder of the entry not yet told is settled. A `remember`
+reminder of the entry not yet told is settled. The turns that hold what it said leave the search of the past conversations
+(§10.5); `pastMayHold` is true on an entry whose turns the harness does not all know, and a surface says before the person
+confirms that a past conversation may still hold it. A `remember`
 or `forget` that changed the memory finishes with `card: { kind: "memory", action, key, summary }` on its
 `tool.success` (`action` is `remembered` or `forgotten`), which the conversation's history keeps. `keep` finishes with the same card, its `action` `remembered` for a new
 page and `added` for one that stood.
@@ -2045,6 +2052,10 @@ quote it cannot find is refused ("No message of the person and no tool result in
 written. A message of a turn nobody started is no message of the person's. A `forget` records the source that showed the line was
 wrong, the same way. The review never writes the person's profile fields.
 
+With each line a review takes out, the harness asks the model, in a request of its own in a slot nobody talks in, whether the person asked in the
+conversation for that line to be forgotten. After a no the line was tidied away: it is gone from the memory, and what was said of it stays findable in
+past conversations (§10.5). After anything else, no answer included, it counts as forgotten by the person.
+
 A review is recorded in the conversation's log whether it wrote or not, which marks where the next count starts; one that
 remembered or forgot something shows in the history as a `review` entry (§9.5) and in a `conversation.updated` event with
 `change: "reviewed"`. A host may withhold a conversation (`IReviewableConversations`), as a sub-agent's is.
@@ -2126,6 +2137,66 @@ every other path is relative to its source's root.
 - `KnowledgeSection` is `{ key, heading, text, subject?, kind?, group, source?, draft, out?, writeUp?, differs?, writtenBy,
   conversation?, writtenAt }`; `writtenBy` is `assistant` or `person` (an operator changed what the assistant
   wrote), `conversation` is the conversation the draft was written in.
+
+### 10.5 · The past conversations
+
+An agent finds what was said in the person's other conversations with it. What is searched is one set per person and agent, as the
+memory is: nobody else's conversations and no other agent's are ever found.
+
+| Route | Body → answer |
+|---|---|
+| `GET /people/{subject}/past-conversations` | → `{ on, conversations, since?, reading? }` |
+| `PUT /people/{subject}/past-conversations` | `{ on }` → the same |
+
+`on` is the person's switch for this agent, on until they switch it off. `conversations` counts the conversations the search
+holds something of and `since` is when the oldest of what it holds was said. `reading` is `{ read, of }` while the harness still reads
+conversations that were stored before the search was on, and absent when it has read them all. Switching it off empties the search
+at once and takes `search_conversations` away from the next turn; switching it on reads the stored conversations again, a little at
+a time while nobody uses the assistant. A harness that searches none (`Harness:PastConversations:Enabled` off) answers `on: false`
+and refuses the `PUT` with `409 past-conversations-off`, and `GET /agents` says `pastConversations: false`.
+
+**What is found is a turn**: the person's message and the reply, under the title of its conversation. The results of tools are not
+searched, nor a turn nobody started, nor a sub-agent's conversation, nor a message a longer one took the place of. A branch adds only the turns of its
+own. The conversation at hand is left out. A sub-agent searches none: whoever asked it can.
+
+**What leaves the search**, in the transaction of the act itself:
+
+- a deleted conversation, also where the host keeps it for the review (§9.3), and everything of an erased person. The switch stays as the person set it;
+- the turns a rewind takes back (§9.6);
+- when the person has a memory entry forgotten, or makes it private: the turn that said it, and every turn that was shown the entry's text, whether
+  `recall`, `remember` or `forget` listed its line, `recall` opened it or, unless it is an entry every turn reads, it stood beside the message; and every
+  turn a turn that left was shown to by this search. The title of a closed private entry is not its text;
+- everything, when the switch goes off.
+
+The turn that said an entry is the one whose message it was saved from. Where that message does not hold the entry's words, the turn before it leaves
+too, with those shortly before that hold the words it lacks and the past turns that were shown there; which turn said it is then a guess, and
+`pastMayHold` is true on the entry (§10).
+
+What another conversation was shown of a turn that left is cut from its record, in the results of `search_conversations` and beside its messages. What that
+conversation said itself leaves only with a forgotten or private entry: deleting a conversation is no wish to have its subject forgotten.
+
+What an act takes out is found by nobody from the moment it answers. The words of many turns leave the index's file right after, a piece at a time, so
+that no other write waits for a long conversation: about a second for each hundred turns, also while somebody writes. What is still to leave is written
+down in the act itself, and a harness that was stopped in between goes on with it when it starts.
+
+A line the memory review takes out because it no longer holds leaves its turns where they are; when the person asked in that conversation for
+it to be forgotten, or may have, it counts as theirs (§10.2). They leave later when the person forgets the line that took its
+place (one the same review saved, or one saved from the message that showed the old one wrong), makes that line private, or has `forget`
+called with the old line's words.
+
+A turn that opened a private entry, and one in which the assistant forgot an entry, never enter. A turn that left stays out, also when
+the switch goes off and on. The conversations themselves stay as they are, and nothing in a result says that anything is missing.
+
+**What the person is shown.** A `PastTurn` is `{ conversationId, recordId?, title, at, said?, deleted? }`: `title` is what the
+conversation is called and `at` when the turn began; `said` is the start of what the person wrote in it, on one line; `deleted` is
+true when the conversation was deleted since, and `title` is then empty when it was erased. A surface opens the conversation at the
+history entry `recordId`. A turn the conversation shows no more, since the person took it back, has neither `recordId` nor `said`,
+and its conversation opens as it stands. While the person has the search switched off, no turn has `said`, nor has ever one whose message was a file alone. `past.found` lists the turns that stand beside the message, and `turn.final`'s `past` the turns the
+reply drew on, whichever way they were found: the harness compares what the reply says with what each turn said and names at
+most three, one for a conversation, so the model writes no link. A turn the harness picked as an answer is named for one word the reply shares
+with it and the question does not hold, any other turn for two, or for a figure. The history answers both as the conversations stand when it
+is read. A turn that was forgotten is in neither, from then on and in earlier answers too; a conversation whose first
+message was forgotten has an empty `title`.
 
 ## 11 · Commands
 

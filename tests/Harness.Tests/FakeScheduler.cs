@@ -152,6 +152,20 @@ internal sealed class FakeScheduler : IBackendScheduler
         return step(request, cancellationToken);
     }
 
+    /// <summary>The short requests of no conversation, each with the family of the turn that asked.</summary>
+    public ConcurrentQueue<ModelRequest> Asides { get; } = new();
+
+    /// <summary>What answers a short request of no conversation; null: no slot is free for one.</summary>
+    public string? AsideText { get; set; }
+
+    public Task<LlmResponse?> ChatAsideAsync(
+        string? family, IReadOnlyList<LlmMessage> messages, LlmRequestOptions? options, TimeSpan quiet, TimeSpan within,
+        CancellationToken cancellationToken = default)
+    {
+        Asides.Enqueue(new ModelRequest(family, [.. messages], null, options));
+        return Task.FromResult(AsideText is { } text ? LlmResponse.Text(text) : null);
+    }
+
     /// <summary>Each conversation warm-up, with the request it read and its options.</summary>
     public ConcurrentQueue<(string Family, IReadOnlyList<LlmMessage> Messages, LlmRequestOptions? Options)> ConversationWarmups { get; } = new();
 

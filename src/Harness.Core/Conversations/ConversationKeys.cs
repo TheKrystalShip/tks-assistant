@@ -22,6 +22,9 @@ internal static class ConversationKeys
     /// <summary>The prefix every conversation key of <paramref name="subject"/> starts with, separator included.</summary>
     public static string PrefixOf(string subject) => ScopeOf(subject) + Separator;
 
+    /// <summary>The first key after every conversation key of <paramref name="subject"/>, in the store's order.</summary>
+    public static string PastPrefixOf(string subject) => ScopeOf(subject) + (char)(Separator + 1);
+
     /// <summary>The store key of <paramref name="conversationId"/> for <paramref name="subject"/>.</summary>
     public static string Of(string subject, string conversationId) =>
         ScopeOf(subject) + Separator + conversationId;

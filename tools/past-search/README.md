@@ -35,7 +35,7 @@ $P/model.sh qwen-rerank $P/run.sh rerank        # or bge-rerank
 $P/model.sh e4b         $P/run.sh read          # or e2b
 $P/model.sh e4b         $P/run.sh search
 tools/suite/elsewhere.sh $P/run.sh read         # C with the 12B; `read 10` gives it ten excerpts
-tools/suite/elsewhere.sh $P/run.sh start own ten                          # or: own picks, recall ten
+tools/suite/elsewhere.sh $P/run.sh start own ten                          # or: own picks, recall ten; PAST_SEARCH_SEED=<n> names one of several runs
 tools/suite/elsewhere.sh $P/run.sh start harness a-before-message 0.771   # A's best three over a floor, beside the message
 tools/suite/elsewhere.sh $P/run.sh start hint a-before-message 0.70       # lines naming them, and the tool
 tools/suite/elsewhere.sh $P/run.sh start beside a-before-message 0.70     # the best three themselves, and the tool

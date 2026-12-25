@@ -45,7 +45,9 @@ public sealed record MemoryChange(bool Remembered, string Key, string Text, Memo
 /// <param name="options">The bounds a memory is written within.</param>
 /// <param name="plugin">The plugin these tools run for, recorded on every line they write.</param>
 /// <param name="clock">What a line is dated by; the system's clock when none is given.</param>
-public sealed class MemoryTools(IMemoryStore memories, IMemoryFinder finder, MemoryOptions options, string plugin, TimeProvider? clock = null)
+/// <param name="conversation">The conversation they run in, by its key in the store, recorded on every line they write; null when the host names none.</param>
+public sealed class MemoryTools(
+    IMemoryStore memories, IMemoryFinder finder, MemoryOptions options, string plugin, TimeProvider? clock = null, string? conversation = null)
 {
     // A turn whose conversation resolved to nothing has no owner, and the only safe reading of that is "no
     // memory", never a namespace shared by everyone in the same position.
@@ -83,11 +85,11 @@ public sealed class MemoryTools(IMemoryStore memories, IMemoryFinder finder, Mem
 
         var standing = await OwnLinesAsync(owner, cancellationToken);
         if (standing.FirstOrDefault(m => Same(m.Summary, text)) is { } known)
-            return $"Already saved: {known.Summary}";
+            return $"Already saved: {known.Summary} (key {known.Key})";
 
-        // The key is what the plugin's surfaces remove a line by; the model never sees it.
+        // What forget and the plugin's surfaces take a line out by.
         var memory = new MemoryRecord(
-            "m" + Guid.NewGuid().ToString("N")[..16], text, string.Empty, (clock ?? TimeProvider.System).GetUtcNow(), owner, plugin, source);
+            "m" + Guid.NewGuid().ToString("N")[..16], text, string.Empty, (clock ?? TimeProvider.System).GetUtcNow(), conversation ?? owner, plugin, source);
         if (!await memories.WriteAsync(owner, memory, cancellationToken))
             return "Error: the line could not be saved.";
 
@@ -104,11 +106,12 @@ public sealed class MemoryTools(IMemoryStore memories, IMemoryFinder finder, Mem
 
     /// <summary>
     /// Removes the line holding some text, and tells <paramref name="wrote"/> of the line once it is removed, with
-    /// <paramref name="source"/> as what showed it was wrong.
+    /// <paramref name="source"/> as what showed it was wrong. <paramref name="tidies"/> is asked with the line once it is known: whether it is taken
+    /// out because it no longer holds, with nobody asking for it (<see cref="IMemoryStore.TidyAsync"/>).
     /// </summary>
     public async Task<ToolOutput> ForgetAsync(
         LlmToolCall call, MemoryToolNames names, MemorySource? source, Action<MemoryChange>? wrote,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, Func<string, Task<bool>>? tidies = null)
     {
         if (!TryOwner(out var owner, out var refusal))
             return refusal;
@@ -122,14 +125,21 @@ public sealed class MemoryTools(IMemoryStore memories, IMemoryFinder finder, Mem
         var matching = standing.FirstOrDefault(m => string.Equals(m.Key, text, StringComparison.Ordinal)) is { } keyed
             ? [keyed]
             : standing.Where(m => Line(m.Summary).Contains(text, StringComparison.OrdinalIgnoreCase)).ToList();
-        if (matching.Count == 1 && await memories.ForgetAsync(owner, plugin, matching[0].Key, cancellationToken))
+
+        // The person asks for what a review took out before, too: the memory holds it no more, and where it was said it is still found.
+        async Task<IReadOnlyList<ReviewedMemory>> TidiedAsync() =>
+            tidies is null ? await memories.ForgetTidiedAsync(owner, plugin, text, cancellationToken) : [];
+
+        if (matching.Count == 1 && await (tidies is not null && await tidies(matching[0].Summary)
+                ? memories.TidyAsync(owner, plugin, matching[0].Key, cancellationToken)
+                : memories.ForgetAsync(owner, plugin, matching[0].Key, conversation is null ? null : new MemoryOrigin(conversation, source), cancellationToken)))
         {
             wrote?.Invoke(new MemoryChange(false, matching[0].Key, matching[0].Summary, source));
-            return ToolOutput.Card(
-                $"Forgotten: {matching[0].Summary}",
-                new MemoryCard { Action = MemoryCard.Forgotten, Key = matching[0].Key, Summary = matching[0].Summary },
-                MemoryCardJsonContext.Default.MemoryCard);
+            return Forgotten([new ReviewedMemory(matching[0].Summary, Key: matching[0].Key), .. await TidiedAsync()]);
         }
+
+        if (matching.Count == 0 && await TidiedAsync() is { Count: > 0 } gone)
+            return Forgotten(gone);
 
         if (standing.Count == 0)
             return "Nothing is saved, so there is nothing to forget.";
@@ -145,6 +155,13 @@ public sealed class MemoryTools(IMemoryStore memories, IMemoryFinder finder, Mem
                 ? $"Several saved lines hold \"{text}\". Call {names.Forget} with more of the one to remove, or its key:\n"
                 : $"No saved line holds \"{text}\". The {(nearest ? "nearest" : "newest")} saved lines:\n")
             + string.Join("\n", among.Take(ListedLines).Select(m => $"- {m.Summary} (key {m.Key})"));
+    }
+
+    private static ToolOutput Forgotten(IReadOnlyList<ReviewedMemory> lines)
+    {
+        var said = string.Join("; ", lines.Select(l => l.Text).Distinct(StringComparer.Ordinal));
+        return ToolOutput.Card(
+            $"Forgotten: {said}", new MemoryCard { Action = MemoryCard.Forgotten, Key = lines[0].Key, Summary = said }, MemoryCardJsonContext.Default.MemoryCard);
     }
 
     /// <summary>The most lines a forget that matched none or several lists.</summary>

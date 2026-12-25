@@ -81,6 +81,7 @@ internal static class HarnessEndpoints
         routes.MapPersonTurns();
         routes.MapReview();
         routes.MapMemory();
+        routes.MapPastConversations();
         routes.MapKnowledge();
         routes.MapPerson();
         routes.MapCommands();
@@ -275,7 +276,7 @@ internal static class HarnessEndpoints
         HarnessErrors.ProfileUnknown or HarnessErrors.QueueFull or HarnessErrors.CallClosed or HarnessErrors.PermissionReplied
             or HarnessErrors.NothingToResume or HarnessErrors.NothingToContinue or HarnessErrors.TurnRunning
             or HarnessErrors.ConfirmationHandled or HarnessErrors.InputUnknown or HarnessErrors.NothingToTell or HarnessErrors.ModelAway or HarnessErrors.Conflict or HarnessErrors.StorageFull
-            or HarnessErrors.MemoryOff => StatusCodes.Status409Conflict,
+            or HarnessErrors.MemoryOff or HarnessErrors.PastConversationsOff => StatusCodes.Status409Conflict,
         HarnessErrors.PromptUnavailable => StatusCodes.Status500InternalServerError,
         HarnessErrors.BackendUnavailable => StatusCodes.Status503ServiceUnavailable,
         _ => StatusCodes.Status400BadRequest,

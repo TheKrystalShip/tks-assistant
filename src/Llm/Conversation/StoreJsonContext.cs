@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
+using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 
 namespace TheKrystalShip.Llm.Conversation;
@@ -39,6 +40,7 @@ internal sealed class CamelCaseEnumConverter<TEnum>() : JsonStringEnumConverter<
 [JsonSerializable(typeof(MonitorRecord))]
 [JsonSerializable(typeof(MemoryPayload))]
 [JsonSerializable(typeof(MemoryReviewPayload))]
+[JsonSerializable(typeof(List<MemoryOrigin>))]
 [JsonSerializable(typeof(PersonFactPayload))]
 [JsonSerializable(typeof(BranchPayload))]
 [JsonSerializable(typeof(RewoundPayload))]

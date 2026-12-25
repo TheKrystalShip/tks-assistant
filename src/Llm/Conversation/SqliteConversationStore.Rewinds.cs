@@ -101,8 +101,9 @@ public sealed partial class SqliteConversationStore
             if (!ShowsTurn(plugin, conversationId, throughRecordId))
                 return RewindOutcome.NotATurn;
 
-            Insert(plugin, conversationId, KindRewound, _clock.GetUtcNow(),
-                JsonSerializer.Serialize(new RewoundPayload(throughRecordId), StoreJsonContext.Default.RewoundPayload));
+            InsertIndexed(plugin, conversationId, KindRewound, _clock.GetUtcNow(),
+                JsonSerializer.Serialize(new RewoundPayload(throughRecordId), StoreJsonContext.Default.RewoundPayload),
+                (index, connection, transaction, _) => index.Rewound(connection, transaction, plugin, conversationId, throughRecordId));
             return RewindOutcome.Rewound;
         }
     }

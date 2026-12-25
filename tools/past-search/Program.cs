@@ -130,7 +130,7 @@ async Task StartAsync(string starter, bool picks, (string Way, double Threshold,
     foreach (var (id, text) in set.Questions.Select(q => (q.Id, q.Text)).Concat(set.Ordinary.Select(o => (o.Id, o.Text))))
         rows.Add(await turn.TurnAsync(id, text, found?[id] ?? []));
     embedder.Save();
-    var name = beside is null ? $"start-{starter}-{(picks ? "picks" : "ten")}" : $"start-{starter}-{beside.Value.Way}";
+    var name = (beside is null ? $"start-{starter}-{(picks ? "picks" : "ten")}" : $"start-{starter}-{beside.Value.Way}") + (Server.Seed is { } seed ? $"-seed{seed}" : "");
     var run = new Run(name, beside is null ? $"The 12B's own turn, the past in {starter}, {(picks ? "way C's picks" : "way A's best ten")} shown"
         : $"The 12B's own turn, {(starter == Starters.Hint ? "lines naming the" : "the")} best three of {beside.Value.Way} over {Tally.S(beside.Value.Threshold, "0.000")}{(beside.Value.Gate > 0 ? $", past a gate of {Tally.S(beside.Value.Gate)}," : "")} beside the message"
             + (starter == Starters.Harness ? "" : ", and a tool of its own"), rows);

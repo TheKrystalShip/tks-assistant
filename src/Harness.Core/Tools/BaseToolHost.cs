@@ -47,6 +47,7 @@ internal sealed class BaseToolHost : IToolDispatcher
     private readonly WriteKnowledgeTool _writeKnowledge;
     private readonly bool _mayManageKnowledge;
     private readonly KeepTool? _keep;
+    private readonly Past.PastTurns? _past;
     private readonly KnowledgeReader _knowledge;
     private readonly SubagentBook? _subagents;
     private readonly SubagentScope? _subagentScope;
@@ -61,6 +62,7 @@ internal sealed class BaseToolHost : IToolDispatcher
     /// <param name="profile">The profile the turn runs under, whose person fields <c>update_profile</c> writes.</param>
     /// <param name="mayManageKnowledge">Whether the person manages the agent's knowledge, which <c>write_knowledge</c> needs.</param>
     /// <param name="keep">Keeps papers in the person's memory; null where nothing keeps them.</param>
+    /// <param name="past">The person's past conversations, for <c>search_conversations</c>; null where none are searched.</param>
     /// <param name="openPrivate">Asks the host to open a private memory entry for <c>recall</c>; null where the host opens none.</param>
     public BaseToolHost(
         string plugin,
@@ -90,9 +92,11 @@ internal sealed class BaseToolHost : IToolDispatcher
         TimeZoneInfo? zone = null,
         Func<string, MemoryRecord, CancellationToken, Task<MemoryOpening?>>? openPrivate = null,
         bool mayManageKnowledge = false,
-        KeepTool? keep = null)
+        KeepTool? keep = null,
+        Past.PastTurns? past = null)
     {
         _keep = keep;
+        _past = past;
         _writeKnowledge = new WriteKnowledgeTool(
             new KnowledgeBook(memories, plugin, () => (clock ?? TimeProvider.System).GetUtcNow(), person.Knowledge), mayManageKnowledge,
             ConversationKeys.Of(subject, conversationId));
@@ -110,7 +114,7 @@ internal sealed class BaseToolHost : IToolDispatcher
         _subject = subject;
         _conversationId = conversationId;
         _remember = new RememberTools(
-            subject, new MemoryTools(memories, person.Search, memoryOptions, plugin, clock), MemoryNames, memorySource,
+            subject, new MemoryTools(memories, person.Search, memoryOptions, plugin, clock, ConversationKeys.Of(subject, conversationId)), MemoryNames, memorySource,
             // A key shaped like a note's is the person's own entry when their memory holds it.
             async (key, cancel) => await memories.GetAsync(subject, plugin, key, cancel) is null
                 && await memories.GetAsync(MemoryOwners.Knowledge, plugin, key, cancel) is not null);
@@ -128,7 +132,7 @@ internal sealed class BaseToolHost : IToolDispatcher
 
     /// <summary>Whether the harness runs the tool itself rather than sending the call to the plugin.</summary>
     public static bool Handles(Tool tool) =>
-        tool.Name is BaseTools.Remember or BaseTools.Forget or BaseTools.Recall or BaseTools.WebFetch
+        tool.Name is BaseTools.Remember or BaseTools.Forget or BaseTools.Recall or BaseTools.SearchConversations or BaseTools.WebFetch
             or BaseTools.WebSearch or BaseTools.Question or BaseTools.ToolSearch
             or BaseTools.GenerateImage or BaseTools.ViewImage or WriteKnowledgeTool.Name or KeepTool.Name
         || SubagentTools.Handles(tool)
@@ -177,6 +181,8 @@ internal sealed class BaseToolHost : IToolDispatcher
             case BaseTools.Recall:
                 return await _recall.RecallAsync(call, cancellationToken);
 
+            case BaseTools.SearchConversations:
+                return _past is null ? ToolOutput.Failure("This assistant searches no past conversations.") : await _past.RunAsync(call, cancellationToken);
 
             case BaseTools.WebFetch:
                 return await FetchAsync(call.GetString("url"), cancellationToken);

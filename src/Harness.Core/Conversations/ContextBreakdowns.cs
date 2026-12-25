@@ -30,7 +30,8 @@ internal sealed class ContextBreakdowns(
     ILlmContextWindow window,
     ILlmImageInput images,
     ILlmTokenCounter counter,
-    IOptions<ContextOptions> options)
+    IOptions<ContextOptions> options,
+    Past.PastIndex past)
 {
     public async Task<Answer<ContextBreakdown>> ReadAsync(
         string plugin, string subject, string conversationId, CancellationToken cancellationToken)
@@ -77,7 +78,7 @@ internal sealed class ContextBreakdowns(
                 UserPrompt = "",
                 SystemPrompt = registered.Prompt.SystemPrompt,
                 Preamble = preamble,
-                Tools = registered.Prompt.Tools,
+                Tools = past.Of(plugin, subject, registered.Prompt.Tools),
                 PromptFamily = registered.Family,
             },
             cancellationToken);

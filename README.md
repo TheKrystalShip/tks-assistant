@@ -743,5 +743,8 @@ development tools and nothing of the host's; of the host it reaches the model se
 person's words and is judged by what is left behind and what the reply says. The cases stand in five levels, from a single command to a
 longer piece of work, and `--check` proves them with no model: each fails untouched and passes with a solution.
 
+`tools/forget-wish/forget_wish.py` measures how often the model tells whether a person asked for something to be forgotten, over a set
+labelled by hand; its `README.md` says how to run it.
+
 `tools/summary-check/run.sh` measures what the summary of a long conversation forgets: ten invented conversations are folded, and the live
 model is asked for what stood only in the folded part. Its [README](tools/summary-check/README.md) says how it is run and judged.

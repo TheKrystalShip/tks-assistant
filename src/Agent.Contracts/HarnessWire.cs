@@ -376,6 +376,9 @@ public static class HarnessRoutes
     /// <summary><c>PUT</c> writes one memory of a person; <c>DELETE</c> forgets it.</summary>
     public static string Memory(string subject, string key) => $"{Memories(subject)}/{Uri.EscapeDataString(key)}";
 
+    /// <summary><c>GET</c> answers how the search of the person's past conversations stands, <c>PUT</c> switches it (<see cref="Agent.Contracts.PastConversations"/>).</summary>
+    public static string PastConversations(string subject) => $"/people/{Uri.EscapeDataString(subject)}/past-conversations";
+
     /// <summary><c>POST</c> answers the day a reading of the memory <paramref name="key"/> proposed (<see cref="MemoryProposalAnswer"/>).</summary>
     public static string MemoryProposal(string subject, string key) => $"{Memory(subject, key)}/proposal";
 
@@ -481,6 +484,9 @@ public static class HarnessErrors
 
     /// <summary>The agent's definition turns the person's memory off, so nothing new is written to it.</summary>
     public const string MemoryOff = "memory-off";
+
+    /// <summary>The harness searches no past conversations here, so their search cannot be switched.</summary>
+    public const string PastConversationsOff = "past-conversations-off";
 
     /// <summary>The conversation, turn record, memory or command named in the route does not exist for this plugin and person.</summary>
     public const string NotFound = "not-found";
@@ -705,6 +711,7 @@ public static class FrameTypes
     public const string Question = "question";
     public const string MemoryOpen = "memory.open";
     public const string MemoryUsed = "memory.used";
+    public const string PastFound = "past.found";
 
     // The turn frames of a person's event stream (GET /people/{subject}/events).
     public const string TurnStarted = "turn.started";
@@ -1058,6 +1065,13 @@ public sealed record TurnFinalFrame : HarnessFrame
     /// or its step limit ended it, and the reply says why) or <c>empty</c> (the model wrote nothing).
     /// </summary>
     public string Outcome { get; set; } = "ok";
+
+    /// <summary>
+    /// The turns of past conversations the reply drew on, at most three and one for a conversation, the best first; a surface
+    /// shows a card for each under the answer. The harness finds them by what the reply repeats, so the model never writes a
+    /// link. Empty when the reply drew on none.
+    /// </summary>
+    public IReadOnlyList<PastTurn> Past { get; set; } = [];
 }
 
 /// <summary>

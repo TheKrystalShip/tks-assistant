@@ -100,7 +100,7 @@ public sealed class ImageTests
     public void The_picture_tools_are_offered_after_question_only_with_a_daemon_socket_configured()
     {
         Catalog(new ImageOptions { SocketPath = "/run/tks-vision/vision.sock" }).For(Profiles.Kgsm()).Select(t => t.Name)
-            .Should().Equal("remember", "forget", "recall", "webfetch", "question", "read", "grep", "glob", "todowrite", "monitor", "subagent", "generate_image", "view_image");
+            .Should().Equal("remember", "forget", "recall", "search_conversations", "webfetch", "question", "read", "grep", "glob", "todowrite", "monitor", "subagent", "generate_image", "view_image");
         Catalog(new ImageOptions()).For(Profiles.Kgsm()).Select(t => t.Name)
             .Should().NotContain(["generate_image", "view_image"], "no socket is no daemon");
         Catalog(new ImageOptions { SocketPath = "/run/x.sock", Enabled = false }).For(Profiles.Kgsm()).Select(t => t.Name)

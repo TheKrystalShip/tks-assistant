@@ -46,7 +46,7 @@ internal sealed class InMemoryMemoryStore : IMemoryStore, IMemoryFinder
         return Task.FromResult(true);
     }
 
-    public Task<bool> ForgetAsync(string person, string agent, string key, CancellationToken cancellationToken = default) =>
+    public Task<bool> ForgetAsync(string person, string agent, string key, MemoryOrigin? asked = null, CancellationToken cancellationToken = default) =>
         Task.FromResult(!string.IsNullOrEmpty(person) && !string.IsNullOrEmpty(agent) && !string.IsNullOrEmpty(key) && Held(person, agent).Remove(key));
 
     /// <summary>Entries whose summary or body holds any word of the text, as the start of a word, case aside, whoever asks.</summary>

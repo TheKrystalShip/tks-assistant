@@ -140,7 +140,7 @@ internal sealed partial class Starting(Server server, TestSet set, PastIndex ind
         var found = (await index.SearchAsync(arguments.Query, caller, 20, Day(arguments.From), Day(arguments.To))).Found;
         if (picks && found.Count > 0)
         {
-            var picked = await Reading.PickAsync(server, set, id, text, found, 64);
+            var picked = await Reading.PickAsync(server, set, id, text, [.. found.Take(Listed)], 64);
             row = row with { Seconds = Math.Round(row.Seconds + picked.Seconds, 4), Read = row.Read + picked.Read, Held = row.Held + picked.Held, Written = row.Written + picked.Written, ReadSeconds = row.ReadSeconds + picked.ReadSeconds, WriteSeconds = row.WriteSeconds + picked.WriteSeconds };
             found = picked.Found;
         }

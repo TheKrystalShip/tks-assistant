@@ -153,6 +153,8 @@ internal sealed class HarnessFixture : IAsyncDisposable
             // The runner's passes happen when a test asks for one.
             ["Harness:KnowledgeReadInterval"] = "00:00:00",
             ["Harness:MemoryReadInterval"] = "00:00:00",
+            ["Harness:PastConversations:IndexInterval"] = "00:00:00",
+            ["Harness:PastConversations:Gate"] = "0.70",
             ["Conversation:DatabasePath"] = Path.Combine(Root, "state.db"),
             ["Llm:Model"] = model,
 

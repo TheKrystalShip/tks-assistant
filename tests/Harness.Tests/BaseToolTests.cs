@@ -53,7 +53,7 @@ public class BaseToolTests
     public void Web_search_is_offered_after_fetch_only_with_a_usable_provider()
     {
         Catalog(search: s => s.Providers = [new SearchProviderOptions { Kind = SearchProviderKind.Tavily, ApiKey = "k" }]).For(Profiles.Kgsm()).Select(t => t.Name)
-            .Should().Equal("remember", "forget", "recall", "webfetch", "web_search", "question", "read", "grep", "glob", "todowrite", "monitor", "subagent");
+            .Should().Equal("remember", "forget", "recall", "search_conversations", "webfetch", "web_search", "question", "read", "grep", "glob", "todowrite", "monitor", "subagent");
         Catalog().For(Profiles.Kgsm()).Select(t => t.Name).Should().NotContain("web_search");
         Catalog(search: s => s.Providers = [new SearchProviderOptions { Kind = SearchProviderKind.Tavily, ApiKey = "k", MaxCallsPerDay = 0 }]).For(Profiles.Kgsm()).Select(t => t.Name)
             .Should().NotContain("web_search");
@@ -73,7 +73,7 @@ public class BaseToolTests
         };
 
         Catalog().For(profile).Select(t => t.Name)
-            .Should().Equal("remember", "forget", "recall", "webfetch", "read", "grep", "glob", "monitor", "subagent");
+            .Should().Equal("remember", "forget", "recall", "search_conversations", "webfetch", "read", "grep", "glob", "monitor", "subagent");
     }
 
     [Fact]
@@ -98,7 +98,7 @@ public class BaseToolTests
     public void The_memory_tools_and_fetch_are_always_offered_in_a_fixed_order()
     {
         Catalog().For(Profiles.Kgsm()).Select(t => t.Name).Should().Equal(
-            "remember", "forget", "recall", "webfetch", "question", "read", "grep", "glob", "todowrite", "monitor", "subagent");
+            "remember", "forget", "recall", "search_conversations", "webfetch", "question", "read", "grep", "glob", "todowrite", "monitor", "subagent");
     }
 
     [Fact]
@@ -110,7 +110,7 @@ public class BaseToolTests
         };
 
         Catalog().For(profile).Select(t => t.Name).Should().Equal(
-            "remember", "forget", "recall", "webfetch", "question", "read", "grep", "glob", "todowrite", "monitor", "subagent", "tool_search", "skill");
+            "remember", "forget", "recall", "search_conversations", "webfetch", "question", "read", "grep", "glob", "todowrite", "monitor", "subagent", "tool_search", "skill");
     }
 
     [Fact]
@@ -168,7 +168,7 @@ public class BaseToolTests
     [Fact]
     public void A_plugin_may_not_take_a_base_tools_name()
     {
-        foreach (var name in new[] { "remember", "forget", "recall", "webfetch", "web_search", "question", "read", "grep", "glob", "todowrite", "tool_search", "skill" })
+        foreach (var name in new[] { "remember", "forget", "recall", "search_conversations", "webfetch", "web_search", "question", "read", "grep", "glob", "todowrite", "tool_search", "skill" })
             BaseTools.ReservedNames.Should().Contain(name);
     }
 
@@ -177,7 +177,7 @@ public class BaseToolTests
     {
         string[] runs =
         [
-            BaseTools.Remember, BaseTools.Forget, BaseTools.Recall, BaseTools.WebFetch, BaseTools.WebSearch,
+            BaseTools.Remember, BaseTools.Forget, BaseTools.Recall, BaseTools.SearchConversations, BaseTools.WebFetch, BaseTools.WebSearch,
             BaseTools.Question, BaseTools.Read, BaseTools.Write, BaseTools.Edit, BaseTools.Grep, BaseTools.Glob, BaseTools.TodoWrite, BaseTools.ToolSearch, BaseTools.ToolCall, BaseTools.GenerateImage, BaseTools.ViewImage,
             Subagents.SubagentTools.Name, Knowledge.WriteKnowledgeTool.Name, Person.KeepTool.Name,
             Monitors.MonitorTool.Name, BaseTools.Shell,
@@ -316,7 +316,7 @@ public class BaseToolTests
         await stream.ReadToEndAsync();
 
         fx.Scheduler.Requests.Single().Tools!.Select(t => t.Name).Should().Equal(
-            "remember", "forget", "recall", "webfetch", "question", "read", "grep", "glob", "todowrite", "monitor", "subagent", "tool_search", "skill",
+            "remember", "forget", "recall", "search_conversations", "webfetch", "question", "read", "grep", "glob", "todowrite", "monitor", "subagent", "tool_search", "skill",
             "get_status", "restore_backup", "list_backups", "set_motd");
     }
 

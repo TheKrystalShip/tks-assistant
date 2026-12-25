@@ -70,6 +70,21 @@ public interface IBackendScheduler
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Runs a short request that belongs to no conversation in a slot nobody talks in, so that neither the slot of
+    /// <paramref name="family"/>, whose turn asks for it, nor a conversation that goes on loses what is cached for it: an
+    /// unassigned slot first, otherwise one whose family has not used it for <paramref name="quiet"/>, which gives it up. It
+    /// answers null, and the caller goes on without, when there is no such slot, when a request comes for the slot, when the
+    /// answer takes longer than <paramref name="within"/>, when the request fails, and while the backend is away.
+    /// </summary>
+    Task<LlmResponse?> ChatAsideAsync(
+        string? family,
+        IReadOnlyList<LlmMessage> messages,
+        LlmRequestOptions? options,
+        TimeSpan quiet,
+        TimeSpan within,
+        CancellationToken cancellationToken = default) => Task.FromResult<LlmResponse?>(null);
+
+    /// <summary>
     /// Asks the backend whether it restarted since the last look and, when it did, warms every known
     /// family again before returning. A harness calls this on a timer so a restart is noticed while no
     /// one is talking.

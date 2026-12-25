@@ -232,7 +232,7 @@ internal sealed class KnowledgeBook(IMemoryStore memories, string plugin, Func<D
         }
 
         foreach (var draft in drafts)
-            await memories.ForgetAsync(Owner, plugin, draft.Key, cancellationToken);
+            await memories.ForgetAsync(Owner, plugin, draft.Key, null, cancellationToken);
         return Answer<KnowledgeDocumentRow>.Of(row!);
     }
 
@@ -245,7 +245,7 @@ internal sealed class KnowledgeBook(IMemoryStore memories, string plugin, Func<D
     public async Task DiscardAsync(string id, CancellationToken cancellationToken)
     {
         foreach (var draft in await DraftsOfAsync(id, cancellationToken))
-            await memories.ForgetAsync(Owner, plugin, draft.Key, cancellationToken);
+            await memories.ForgetAsync(Owner, plugin, draft.Key, null, cancellationToken);
     }
 
     /// <summary>The wire form of a section.</summary>
