@@ -38,6 +38,9 @@ public sealed class ConversationCompactor : IConversationCompactor
     /// <summary>Below this, compaction isn't worth a model round-trip — there's nothing to fold.</summary>
     private const int MinMessagesToCompact = 2;
 
+    // The least of a conversation a summarizer request is given, however small the window.
+    private const int MinInputChars = 512;
+
     // The instruction and tags around the conversation in a summarizer request, beside its system prompt: the
     // longest instruction, an update of a checkpoint in the earlier format, with room for the tags.
     private static readonly int InstructionChars = Instruction(update: true, legacy: true).Length + 200;
@@ -186,19 +189,41 @@ public sealed class ConversationCompactor : IConversationCompactor
         var inputChars = InputChars(family, window);
         foreach (var chunk in Chunk(fold, inputChars))
         {
-            var request = new List<LlmMessage>
+            var written = await FoldAsync(family, running, chunk, inputChars, window, cancellationToken);
+            if (written.IsFailure && !cancellationToken.IsCancellationRequested)
             {
-                LlmMessage.System(SummarizerPrompt),
-                LlmMessage.User(BuildInput(running, chunk, inputChars)),
-            };
+                _logger.LogWarning("A summary request failed and is tried once more on a shorter input: {Reason}", written.Error);
+                written = await FoldShorterAsync(family, running, chunk, inputChars, window, cancellationToken);
+            }
 
-            var written = await AskAsync(family, request, window, cancellationToken);
             if (written.IsFailure)
                 return (null, written.Error);
             running = written.Value!;
         }
 
         return (new WrittenSummary(replay.Summary, fold[0].Id, fold[^1].Id, foldedMessages, running), null);
+    }
+
+    /// <summary>The summary <paramref name="running"/> with the turns of <paramref name="chunk"/> merged into it.</summary>
+    private Task<Result<string>> FoldAsync(
+        string family, string running, List<ConversationEntry> chunk, int inputChars, int window, CancellationToken cancellationToken) =>
+        AskAsync(
+            family, [LlmMessage.System(SummarizerPrompt), LlmMessage.User(BuildInput(running, chunk, inputChars))], window, cancellationToken);
+
+    /// <summary>The same turns in requests that each carry at most half of what the one that failed carried.</summary>
+    private async Task<Result<string>> FoldShorterAsync(
+        string family, string running, List<ConversationEntry> chunk, int inputChars, int window, CancellationToken cancellationToken)
+    {
+        var half = Math.Max(MinInputChars, chunk.Sum(entry => Render(entry, inputChars).Length) / 2);
+        foreach (var part in Chunk(chunk, half))
+        {
+            var written = await FoldAsync(family, running, part, half, window, cancellationToken);
+            if (written.IsFailure)
+                return written;
+            running = written.Value!;
+        }
+
+        return Result.Success(running);
     }
 
     /// <summary>One summarizer request, sent once more with OpenCode's nudge when the reply leaves the template out.</summary>
@@ -269,7 +294,7 @@ public sealed class ConversationCompactor : IConversationCompactor
     {
         var tokens = window - (int)(window * _options.ReserveFraction) - (2 * SummaryTokens(window))
             - _calibration.Tokens(family, SummarizerPrompt.Length + InstructionChars);
-        return Math.Max(512, (int)(tokens * _calibration.CharsPerToken(family)));
+        return Math.Max(MinInputChars, (int)(tokens * _calibration.CharsPerToken(family)));
     }
 
     /// <summary>The longest summary a request may write: a share of the window.</summary>
