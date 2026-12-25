@@ -978,7 +978,9 @@ A person can have the assistant open in more than one place at once, and each sh
 change: which conversations exist, what they are called, which switches they stand at, what is waiting
 on a decision. This stream is how they find out without asking each other.
 
-`Accept: text/event-stream`, the caller's credential, and the stream stays open. It is **person-scoped**:
+`Accept: text/event-stream`, the caller's credential, and the stream stays open until the client leaves, or the front or the
+harness behind it stops. It then ends cleanly, and the client opens another from the last `id` it has, as after a stream that
+broke. It is **person-scoped**:
 it carries the caller's own events with the caller's agent and nothing else. Every event has a `seq` and an `id` equal to it,
 ascending within the person's log. `GET /events?after=<seq>` (or `Last-Event-ID`) replays the events
 after `seq`; a position from a log that no longer holds it, because it is older than the bound or newer

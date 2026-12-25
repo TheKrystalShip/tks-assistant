@@ -486,7 +486,7 @@ the order here:
 |---|---|---|
 | `remember` | always | saves one line of free text about the turn's person to their memory (§10), `text` at most `Memory:MaxSummaryLength` characters (and an optional `quote`, which the memory review requires, §10), dated with the day it was saved, as an entry every turn reads. A line equal to one saved changes nothing and says it is already saved. Nothing is dropped to make room. A line records the turn's agent. Class `write` |
 | `forget` | always | removes the entry whose line holds `text`, or whose key `text` is; words that no line holds answer the few lines nearest them (else the newest), and words several lines hold answer those, each with its key |
-| `recall` | always | searches every entry of the turn's person and agent (§10), those the block shows and those it does not, by the words of `query` and, where the host embeds, by its meaning (over the model's floor, below), and answers the best matches, those that hold before those expired, each as `- key <key>: <summary> (saved <day>[; holds until <day> \| ; EXPIRED <day>])` over the words around the match or, when only the summary matches, over the first 240 characters of the text, with a line under them saying that the entry goes on and which key reads the rest when there is more; an entry with no text says that it has none and names its files; a `query` that is an entry's key reads that entry whole instead, its pictures attached for the rest of the turn when the model reads pictures (otherwise the result says how many it holds), its body from line `offset` (1 when not given) for as many lines as `Harness:RecallShare` of the window takes (8% by default, at 3.5 characters a token), ending with where to read on. A private entry (§10, Private entries) is listed by its summary alone, its heading
+| `recall` | always | searches every entry of the turn's person and agent (§10), those the block shows and those it does not, by the words of `query` and, where the host embeds, by its meaning (over the model's floor, below), and answers the best matches, those that hold before those expired, each as `- key <key>: <summary> (saved <day>[; holds until <day> \| ; EXPIRED <day>])` over its text when that has at most 240 characters, else over the words around the match or, when only the summary matches, over the first 240 characters; when the entry holds more than what is shown, a line under it says that it goes on and which key reads the rest; an entry with no text says that it has none and names its files; a `query` that is an entry's key reads that entry whole instead, its pictures attached for the rest of the turn when the model reads pictures (otherwise the result says how many it holds), its body from line `offset` (1 when not given) for as many lines as `Harness:RecallShare` of the window takes (8% by default, at 3.5 characters a token), ending with where to read on. A private entry (§10, Private entries) is listed by its summary alone, its heading
 saying `private, opening it asks the person`; read by its key it is opened only by the host's answer (§10), or the result
 says it stays closed and why. Either closes with the line that where an entry disagrees with `<person>`, `<person>` is right; a search that finds nothing says to answer from `<person>`, `<memory>` or another tool when one holds it. A word of one character is left out of a search while a longer one stands. Class `read` |
 | `webfetch` | always | fetches one http or https page as text: never a private, loopback or link-local address (checked after name resolution, on every redirect), text content types only, a byte cap, a deadline (`Harness:Fetch*`); a long page is cut to the result's limit like any result, up to 100,000 characters of it held whole for `read` and `grep`, and one with no text says so; the page is returned in a `fetched_page` element; in a conversation that has read a memory entry whole it asks the person first (§6.2) |
@@ -1585,7 +1585,10 @@ the turns by `createdAt`, has no `recordId` and no `turn`, and each change is an
 `GET /people/{subject}/events` is a Server-Sent Events stream of the conversation-level changes of one
 person under the calling agent, so the several surfaces of one person stay in step. It is written like a
 turn's stream (§5), with the same `id:`/`seq`, `heartbeat` and `log.gap` rules, from the events after
-`?after=<seq>` (or `Last-Event-ID`), and it has no terminal frame: it stays open until the reader leaves.
+`?after=<seq>` (or `Last-Event-ID`), and it has no terminal frame: it stays open until the reader leaves or the harness
+stops. A harness that stops ends the response cleanly at once, with every event there is written, and the reader opens
+another from the last `seq` it has, as after a stream that broke. A turn's stream is not ended: a stopping harness waits for
+the turns whose streams are read, up to its host's shutdown timeout.
 
 A reader is a surface of the person unless it sends `watch=1`, which says it only watches: the front keeps one such
 reader open for every person it has signed in, to learn what they would be told of. A person is **followed** while a
@@ -1615,8 +1618,9 @@ turn nobody follows, and a reply nobody follows is not read aloud.
 
 An event names what changed and carries no content beyond what a reader needs to decide what to read
 again. Each person's log is kept in memory and bounded (`Harness:MaxPersonEvents`), and an idle one is
-dropped after `Harness:LogRetention`. A reader whose position is older than the log holds, or newer than
-anything in it because the harness restarted, is told with `log.gap { firstSeq }` and replayed what is
+dropped after `Harness:LogRetention`. Its `seq` goes up by one from the time the log was begun, in milliseconds since 1970, so
+a position from the log of a harness that has restarted is older than every number of the new one. A reader whose position
+is older than the log holds, or newer than anything in it, is told once with `log.gap { firstSeq }` and replayed what is
 held; it re-reads the conversation list. Nothing is promised for a reader that is not connected, so the
 stream is an optimisation and a surface without it is correct, only slower to notice.
 

@@ -12,6 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Assistant.Front.Harness;
@@ -96,9 +97,11 @@ internal sealed class InProcessHarness : IAsyncDisposable
 {
     private readonly WebApplication _app;
 
-    public InProcessHarness()
+    /// <param name="root">Where another harness kept its things, whose restart this one is; null starts anew.</param>
+    /// <param name="clock">What the harness reads the time from; null is the machine's clock.</param>
+    public InProcessHarness(string? root = null, TimeProvider? clock = null)
     {
-        Root = Path.Combine(Path.GetTempPath(), "e2e-harness-" + Guid.NewGuid().ToString("N"));
+        Root = root ?? Path.Combine(Path.GetTempPath(), "e2e-harness-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(Root, "prompts"));
         File.WriteAllText(Path.Combine(Root, "prompts", "base.generic.md"), "BASE-DEFAULT");
         File.WriteAllText(Path.Combine(Root, "prompts", "base.gemma4-12b.md"), "BASE-GEMMA");
@@ -128,6 +131,11 @@ internal sealed class InProcessHarness : IAsyncDisposable
             builder.Services.AddSingleton<ILlmContextWindow>(new WideWindow());
             builder.Services.RemoveAll<ILlmImageInput>();
             builder.Services.AddSingleton<ILlmImageInput>(new NoImages());
+            if (clock is not null)
+            {
+                builder.Services.RemoveAll<TimeProvider>();
+                builder.Services.AddSingleton(clock);
+            }
         });
         _app.StartAsync().GetAwaiter().GetResult();
 
@@ -142,8 +150,25 @@ internal sealed class InProcessHarness : IAsyncDisposable
     public ScriptedModel Model { get; } = new();
 
     /// <summary>The front's client of this harness: its requests go to the harness's server in process.</summary>
-    public HarnessClient Client() =>
-        new(new HttpClient(_app.GetTestServer().CreateHandler()) { BaseAddress = new Uri("http://localhost") });
+    public HarnessClient Client() => new(new HttpClient(Handler()) { BaseAddress = new Uri("http://localhost") });
+
+    /// <summary>What answers a request as this harness.</summary>
+    public HttpMessageHandler Handler() => _app.GetTestServer().CreateHandler();
+
+    /// <summary>Tells every reader of the person's events that a conversation started, as the harness does.</summary>
+    public async Task StartConversationAsync(string agent, string subject, string id)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, HarnessRoutes.Conversations(subject))
+        {
+            Content = JsonContent.Create(new StartConversationRequest { ConversationId = id }, AgentContractsJsonContext.Default.StartConversationRequest),
+        };
+        request.Headers.Add(HarnessClient.AgentHeader, agent);
+        using var client = _app.GetTestClient();
+        (await client.SendAsync(request)).EnsureSuccessStatusCode();
+    }
+
+    /// <summary>Stops the harness as its host does, and leaves what it kept for the one that follows.</summary>
+    public Task StopAsync() => _app.StopAsync();
 
     public async ValueTask DisposeAsync()
     {
@@ -159,8 +184,57 @@ internal sealed class InProcessHarness : IAsyncDisposable
     }
 }
 
+/// <summary>The address of a harness that is restarted: answered by the one that runs, refused while none does.</summary>
+internal sealed class RestartedHarness : HttpMessageHandler
+{
+    private volatile HttpMessageInvoker? _running;
+
+    public void Runs(InProcessHarness? harness) => _running = harness is null ? null : new HttpMessageInvoker(harness.Handler());
+
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+        _running is { } running ? running.SendAsync(request, cancellationToken) : throw new HttpRequestException("Connection refused");
+}
+
 public class EndToEndTests
 {
+    [Fact]
+    public async Task A_sites_events_go_on_over_a_restart_of_the_harness_and_what_happened_meanwhile_is_told()
+    {
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero));
+        await using var first = new InProcessHarness(clock: clock);
+        var address = new RestartedHarness();
+        address.Runs(first);
+        await using var fx = new FrontFixture(
+            null,
+            builder =>
+            {
+                builder.Services.RemoveAll<HarnessClient>();
+                builder.Services.AddSingleton(new HarnessClient(new HttpClient(address) { BaseAddress = new Uri("http://localhost") }));
+            });
+        var site = fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience));
+
+        await using var before = await SiteStream.OpenAsync(site);
+        await first.StartConversationAsync("galley", "una", "before");
+        var last = (await before.NextAsync())!;
+        last.Data.Should().Contain("\"before\"");
+
+        address.Runs(null);
+        await first.StopAsync();
+        (await before.NextAsync()).Should().BeNull("a site whose stream has nothing behind it is told, and comes back");
+
+        // More happens in the new harness than the old one had numbered, before the site is back.
+        clock.Advance(TimeSpan.FromSeconds(1));
+        await using var second = new InProcessHarness(first.Root, clock);
+        address.Runs(second);
+        foreach (var id in new[] { "one", "two", "three" })
+            await second.StartConversationAsync("galley", "una", id);
+
+        await using var after = await SiteStream.OpenAsync(site, last.Id);
+        (await after.NextAsync())!.Event.Should().Be(FrameTypes.LogGap);
+        foreach (var id in new[] { "one", "two", "three" })
+            (await after.NextAsync())!.Data.Should().Contain($"\"{id}\"");
+    }
+
     [Fact]
     public async Task A_turn_is_relayed_from_a_sites_token_through_the_front_to_the_harness_and_back()
     {

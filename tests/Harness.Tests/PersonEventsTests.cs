@@ -51,8 +51,7 @@ public class PersonEventsTests
         {
             var started = (await surface.UntilAsync(FrameTypes.ConversationStarted)).Found;
             started.Str("conversationId").Should().Be("c1");
-            started.Seq.Should().Be(1);
-            started.Id.Should().Be(1);
+            started.Id.Should().Be(started.Seq);
         }
     }
 
@@ -82,7 +81,8 @@ public class PersonEventsTests
         await StartConversationAsync(fx, "b");
         await StartConversationAsync(fx, "c");
 
-        await using var late = await FollowAsync(fx, after: 1);
+        await using var first = await FollowAsync(fx);
+        await using var late = await FollowAsync(fx, after: (await first.NextAsync())!.Seq);
 
         (await late.NextAsync())!.Str("conversationId").Should().Be("b");
         (await late.NextAsync())!.Str("conversationId").Should().Be("c");
@@ -98,8 +98,45 @@ public class PersonEventsTests
 
         var first = (await stale.NextAsync())!;
         first.Type.Should().Be(FrameTypes.LogGap);
-        first.Long("firstSeq").Should().Be(1);
-        (await stale.NextAsync())!.Str("conversationId").Should().Be("a");
+        var held = (await stale.NextAsync())!;
+        held.Str("conversationId").Should().Be("a");
+        first.Long("firstSeq").Should().Be(held.Seq);
+    }
+
+    [Fact]
+    public async Task A_position_from_before_a_restart_is_told_so_however_much_has_happened_since()
+    {
+        long last;
+        await using (var before = new HarnessFixture())
+        {
+            await StartConversationAsync(before, "old");
+            await using var reader = await FollowAsync(before);
+            last = (await reader.NextAsync())!.Seq;
+        }
+
+        await using var fx = new HarnessFixture();
+        fx.Clock.Advance(TimeSpan.FromSeconds(2));
+        foreach (var id in new[] { "a", "b", "c" })
+            await StartConversationAsync(fx, id);
+
+        await using var back = await FollowAsync(fx, after: last);
+
+        (await back.NextAsync())!.Type.Should().Be(FrameTypes.LogGap);
+        foreach (var id in new[] { "a", "b", "c" })
+            (await back.NextAsync())!.Str("conversationId").Should().Be(id);
+    }
+
+    [Fact]
+    public async Task A_reader_is_told_of_a_gap_once()
+    {
+        await using var fx = new HarnessFixture(new Dictionary<string, string?> { ["Harness:Heartbeat"] = "00:00:00.020" });
+
+        await using var stale = await FollowAsync(fx, after: long.MaxValue - 1);
+
+        var frames = new List<string>();
+        while (frames.Count < 4)
+            frames.Add((await stale.NextAsync())!.Type);
+        frames.Should().Equal(FrameTypes.LogGap, FrameTypes.Heartbeat, FrameTypes.Heartbeat, FrameTypes.Heartbeat);
     }
 
     [Fact]
@@ -111,8 +148,10 @@ public class PersonEventsTests
 
         await using var stream = await FollowAsync(fx);
 
-        (await stream.NextAsync())!.Long("firstSeq").Should().Be(3);
-        (await stream.NextAsync())!.Str("conversationId").Should().Be("c");
+        var gap = (await stream.NextAsync())!;
+        var oldest = (await stream.NextAsync())!;
+        gap.Long("firstSeq").Should().Be(oldest.Seq);
+        oldest.Str("conversationId").Should().Be("c");
         (await stream.NextAsync())!.Str("conversationId").Should().Be("d");
     }
 

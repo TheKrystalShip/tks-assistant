@@ -1,7 +1,11 @@
+using System.IO.Pipelines;
+using System.Text;
+
 using Microsoft.Extensions.DependencyInjection;
 
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Assistant.Front.Presence;
+using TheKrystalShip.Assistant.Front.Relay;
 using TheKrystalShip.Testing;
 
 namespace TheKrystalShip.Assistant.Front.Tests;
@@ -50,6 +54,38 @@ public class WatcherTests
             () => fx.Harness.Calls.Count(c => c.PathOnly == "/people/una/notices") > before, "the front reads the person's notices");
         fx.Harness.Calls.Last(c => c.PathOnly == "/people/una/notices").Agent.Should().Be("galley");
     }
+
+    [Fact]
+    public async Task A_followed_stream_that_ends_is_opened_again_from_where_it_was_and_what_is_owed_is_read()
+    {
+        await using var fx = new FrontFixture();
+        var streams = new Queue<Pipe>([new Pipe(), new Pipe()]);
+        var opened = new Queue<Pipe>(streams);
+        fx.Harness.Answer("GET", "/people/una/events", _ => new HttpResponseMessage { Content = new StreamContent(opened.Dequeue().Reader.AsStream()) });
+        await fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience)).GetAsync("/conversations");
+        await Eventually.Holds(() => Owed(fx) == 1, "the front reads what is owed on following");
+
+        var first = streams.Dequeue().Writer;
+        await first.WriteAsync(Encoding.UTF8.GetBytes(SurfaceStream.Encode(
+            new NoticeDueEvent { Seq = 41, NoticeId = "r1", Kind = NoticeKinds.Ask, TurnId = "t1", ConversationId = "c1" })));
+        await Eventually.Holds(() => Owed(fx) == 2, "the front took the event");
+        var waits = fx.Clock.Waits.Count;
+        await first.CompleteAsync();
+
+        // A harness that ends its streams is soon back, so the wait before the first attempt is a moment.
+        await Eventually.Holds(() => fx.Clock.Waits.Count > waits, "the front waits before it opens the stream again");
+        var wait = fx.Clock.Waits[waits];
+        wait.Should().BeLessThan(TimeSpan.FromSeconds(1));
+        fx.Clock.Advance(wait);
+
+        await Eventually.Holds(() => Follows(fx).Count == 2, "the front follows the person again");
+        Follows(fx)[1].Path.Should().Contain("after=41");
+        await Eventually.Holds(() => Owed(fx) == 3, "what came due while nobody listened is read");
+    }
+
+    private static List<HarnessCall> Follows(FrontFixture fx) => [.. fx.Harness.Calls.Where(c => c.PathOnly == "/people/una/events")];
+
+    private static int Owed(FrontFixture fx) => fx.Harness.Calls.Count(c => c.PathOnly == "/people/una/notices");
 
     [Fact]
     public async Task The_people_followed_survive_a_restart()

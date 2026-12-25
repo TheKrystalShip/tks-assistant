@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Measures how an assistant should search what a person said to it in past conversations. A tool run by hand over the
+       invented set in set/, never packaged, shipped or tested; README.md says how. The engine is the package the harness takes. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RuntimeIdentifier>linux-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>TheKrystalShip.Assistant.PastSearch</RootNamespace>
+    <AssemblyName>past-search</AssemblyName>
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="TheKrystalShip.Embedding" Version="0.2.1" />
+  </ItemGroup>
+
+</Project>
