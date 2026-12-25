@@ -278,13 +278,6 @@ public sealed partial class MonitorBook
         await SettleAsync(plugin, subject, conversationId, messageId, failed: false, cancellationToken);
     }
 
-    /// <summary>Stops following the conversation's work: the conversation is gone.</summary>
-    internal async Task StopWorkAsync(string plugin, string subject, string conversationId, CancellationToken cancellationToken)
-    {
-        foreach (var m in (await WorksAsync(plugin, subject, conversationId, cancellationToken)).Where(m => m.EndedAt is null))
-            await StopAsync(plugin, subject, m.Id, StoppedByThePerson, cancellationToken);
-    }
-
     private async Task<IReadOnlyList<MonitorRecord>> WorksAsync(string plugin, string subject, string conversationId, CancellationToken cancellationToken) =>
         [.. (await _store.ListAsync(plugin, subject, cancellationToken)).Where(m => m.Source == MonitorSources.Work && m.ConversationId == conversationId)];
 

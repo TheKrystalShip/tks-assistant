@@ -568,6 +568,69 @@ public class McpMonitorTests
         stopped.Checks.Should().Be(1, "a stopped monitor is not polled");
     }
 
+    [Theory]
+    [InlineData("""{"description":"Two left","watch":"recipe_count()","until":"holds 2","repeat":false}""")]
+    [InlineData("""{"description":"Restart reminder","watch":"in 1m","prompt":"Remind me to restart it.","repeat":false}""")]
+    public async Task What_a_deleted_conversation_watched_for_ends_with_it(string monitor)
+    {
+        await using var world = World();
+        await MonitorAsync(world, await world.ReadyAsync(), monitor);
+
+        await DeleteAsync(world);
+        world.Recipes.Delete("ramen");
+        world.Harness.Clock.Advance(TimeSpan.FromMinutes(2));
+        await PassAsync(world);
+
+        (await TheMonitorAsync(world)).EndedBecause.Should().Be(MonitorBook.StoppedByThePerson);
+        await StaysDeletedAsync(world);
+    }
+
+    [Fact]
+    public async Task A_wake_that_waits_goes_with_its_deleted_conversation()
+    {
+        await using var world = World();
+        await MonitorAsync(world, await world.ReadyAsync(), """{"description":"Restart reminder","watch":"in 1m","repeat":false}""");
+        world.Harness.Clock.Advance(TimeSpan.FromMinutes(2));
+        await PassAsync(world);
+
+        await DeleteAsync(world);
+
+        await StaysDeletedAsync(world);
+    }
+
+    [Fact]
+    public async Task A_turn_that_runs_ends_with_its_deleted_conversation()
+    {
+        await using var world = World();
+        var hash = await world.ReadyAsync();
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        world.Harness.Scheduler.Enqueue(Steps.Hang(cancelled));
+        await using var stream = await world.Harness.OpenTurnAsync(hash, agent: "sample");
+        await world.Harness.Scheduler.WaitForRequestsAsync(1);
+
+        await DeleteAsync(world);
+
+        cancelled.Task.IsCompleted.Should().BeTrue("nobody reads its answer");
+        await StaysDeletedAsync(world);
+    }
+
+    private static async Task DeleteAsync(McpWorld world)
+    {
+        using var client = world.Client();
+        (await client.DeleteAsync(HarnessRoutes.Conversation(Una, "c1"))).StatusCode.Should().Be(HttpStatusCode.NoContent);
+    }
+
+    // Nothing waits for the conversation, so nothing asks the model again, and it is not back in the person's list.
+    private static async Task StaysDeletedAsync(McpWorld world)
+    {
+        var asked = world.Harness.Scheduler.Requests.Count;
+        await StartWorkAsync(world);
+        await world.Harness.Services.GetRequiredService<TurnManager>().TurnsIdleAsync();
+        world.Harness.Scheduler.Requests.Count.Should().Be(asked);
+        using var client = world.Client();
+        (await client.GetFromJsonAsync(HarnessRoutes.Conversations(Una), AgentContractsJsonContext.Default.ConversationList))!.Conversations.Should().BeEmpty();
+    }
+
     [Fact]
     public async Task The_person_lists_and_stops_a_monitor_and_their_surfaces_follow_it_as_it_runs()
     {

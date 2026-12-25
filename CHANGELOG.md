@@ -3,6 +3,15 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 20.0.5, Harness.Native 15.1.3, Llm 39.0.0: a forgotten entry leaves what stood beside earlier messages
+
+- **A forgotten entry, or one made private, is no longer read from beside earlier messages** of a conversation. It left the memory and the results of `recall`, and the model went on reading it on every later turn where the harness had put it beside a message. This holds for the message that asks for it to be forgotten too, once its turn ends.
+- **Breaking, Llm:** `IConversationStore.RedactResultsAsync` is `RewriteShownAsync`, which rewrites what stood beside a message as well as the calls.
+
+## TheKrystalShip.Harness 20.0.4, Harness.Native 15.1.2: a deleted conversation stays deleted
+
+- **Deleting a conversation ends everything it has going**, also where nothing is erased: its monitors and reminders, the wakes and messages that wait, the turn that runs, its sub-agents and its memory review. Only the work it followed ended before, so a monitor went on, and its next wake brought the conversation back into the list.
+
 ## TheKrystalShip.Harness 20.0.3, Harness.Native 15.1.1, Assistant.Front 4.5.1: a stop takes a moment, and a page hears on after it
 
 - **The harness and the front stop at once** when only the streams of people's events are open. They waited 30 seconds for streams that have no end, in which no site got an answer. A running turn is still waited for.
