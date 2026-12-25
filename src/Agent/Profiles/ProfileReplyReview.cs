@@ -34,8 +34,8 @@ public static class ProfileReplyReview
     /// <param name="observed">Told of every fault and what was done about it, for the host's log and record.</param>
     /// <param name="deferredLook">Whether the host holds replies to the deferred-look check.</param>
     /// <param name="watching">
-    /// Whether a monitor stands in the turn's conversation, for a harness that offers monitors; with it the unbacked
-    /// follow-up check is asked.
+    /// Whether something will bring the assistant back to the turn's conversation, for a harness that offers monitors: one that
+    /// stands, or work that reports when it ends. With it the unbacked follow-up check is asked.
     /// </param>
     /// <param name="on">Whether a check is asked, by its name; null asks every one.</param>
     public static Func<string, ReplyReview> Create(

@@ -165,7 +165,7 @@ public class LlmAgent : ILlmAgent
         var summaryFailed = false;
         // The turn's hooks: the todo gate, then the host's.
         var hooks = new HookRunner(
-            turn.TodoGate ? [new TodoHook(_options.TodoStopNote, _options.TodoStopNudges), .. turn.Hooks] : turn.Hooks, _clock, _logger);
+            turn.TodoGate ? [new TodoHook(_options.TodoStopNote, _options.TodoStopNudges, turn.ReportsToCome), .. turn.Hooks] : turn.Hooks, _clock, _logger);
         log.Hooks = hooks;
         // The replies the model stopped on when a hook sent it on. They stay the start of the reply, as Hermes keeps
         // each as a message the person sees, and what the model writes after follows them.

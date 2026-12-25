@@ -314,6 +314,14 @@ internal sealed class SubagentBook
         [.. (await AtWorkAsync(plugin, parentKey, await UnfinishedAsync(plugin, cancellationToken), cancellationToken)).Select(s => s.Description)];
 
     /// <summary>
+    /// Whether a sub-agent will bring the assistant back to the conversation: one still works, or the report of one that has
+    /// ended waits to be told. One that ends between the two reads has put its report there first.
+    /// </summary>
+    internal async Task<bool> WillReportAsync(string plugin, string parentKey, CancellationToken cancellationToken) =>
+        (await AtWorkAsync(plugin, parentKey, await UnfinishedAsync(plugin, cancellationToken), cancellationToken)).Count > 0
+        || _turns.HoldsReport(plugin, parentKey);
+
+    /// <summary>
     /// Each wait of reports in the inboxes, with whether another sub-agent of the conversation still works: the agent
     /// <paramref name="plugin"/>'s, or every agent's for null. <paramref name="unfinished"/> is the agent's conversations with a
     /// turn left unfinished, read here when null.

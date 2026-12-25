@@ -336,7 +336,9 @@ its step cap still hold.
 - **Unread results**: a page of web results the model was pointed at and did not read, when the reply says the
   answer was not found. The reply is sent back to call the next page.
 - **An unbacked follow-up** (`unbacked-follow-up`), while the turn is offered `monitor`: a promise to come back to the
-  person later while no monitor stands in the conversation. The reply is sent back to make the monitor.
+  person later while nothing will bring the assistant back to the conversation: no monitor stands, no work is followed, no
+  command runs in the background, and no sub-agent works or has a report that waits (§5.10). The reply is sent back to make
+  the monitor.
 - **A deferred look**, asked of every reply of a profile with tools while the host keeps the check on
   (`Harness:DeferredLookCheck`, on by default; it reads the reply's words, so an offer that is the right answer is sent
   back too, and a host turns it off to leave such replies as written): a promise or an offer to look something
@@ -1117,8 +1119,8 @@ permission `monitor`, its pattern the source (`clock`, `poll`, `event`), with `a
 - **The reminder** of every turn lists the person's standing monitors with their ids, the conversation's first and the others marked; `stop` takes any of them.
 - **A host** runs the monitors in a driver of its own; an app runs a round in `clock.tick` and takes the polls due
   from `work` (`docs/native-interface.md`).
-- The reply check `unbacked-follow-up` sends back a reply that promises to come back later while no monitor stands and
-  no work is followed in the conversation.
+- The reply check `unbacked-follow-up` (§3.1) sends back a reply that promises to come back later while neither a monitor nor
+  anything else will wake the conversation.
 - **The person's routes**: `GET /people/{subject}/monitors` answers `{ monitors }`, every standing monitor of theirs
   under the agent, soonest first, then those that ended in the last day, latest first; `GET
   /people/{subject}/conversations/{id}/monitors` a conversation's, ended ones included; `DELETE
@@ -1449,7 +1451,9 @@ the turn.
   blank line (streamed as a `text.delta`) and what the model writes next; it is the whole reply should the turn
   then reach its step limit (recorded as `capHit`, with no closing request).
   1. **The todo list**: an item `pending` or `in_progress` sends the model back with `LlmAgent:TodoStopNote`,
-     listing them, at most `LlmAgent:TodoStopNudges` (2) times a turn.
+     listing them, at most `LlmAgent:TodoStopNudges` (2) times a turn. It stands down while a sub-agent of the conversation
+     works or its report waits (§5.10): the open items are for the turn that tells the reports, which is held to them once
+     nothing more is to come. A command in the background does not stand it down, since a server may run for good.
   2. **The reply review** (§3.1).
 - **A reply that fails review** is sent back, at most twice a turn (§3.1).
 - **Nothing written after tool results.** A step that ends the turn with no text, right after tool
