@@ -26,13 +26,16 @@ work=$(mktemp -d)
 key=$(head -c 24 /dev/urandom | base64 | tr -d '/+=')
 (umask 077; printf '%s' "$key" >"$work/key")
 
-# The key comes in on the first line, so it is on no command line. Then a line comes every five seconds, and the server ends when
-# one says so or when none has come for twenty: Windows does not tell the far side that its input has ended.
+# The key comes in on the first line, so it is on no command line. The server ends when the process that serves this connection
+# does: only the first line of the input arrives there, and its end never does.
 read -r -d '' script <<'PS'
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-$in = New-Object IO.StreamReader ([Console]::OpenStandardInput())
-$env:LLAMA_API_KEY = $in.ReadLine()
+$env:LLAMA_API_KEY = [Console]::In.ReadLine()
+$at = Get-CimInstance Win32_Process -Filter "ProcessId=$PID"
+while ($at -and $at.Name -notlike 'sshd*') { $at = Get-CimInstance Win32_Process -Filter "ProcessId=$($at.ParentProcessId)" }
+if (-not $at) { 'elsewhere: this is no ssh connection'; exit 3 }
+$connection = Get-Process -Id $at.ProcessId
 Set-Location '@DIR@'
 $left = [int](nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits)
 if ($left -lt @FREE@) { "elsewhere: only $left MiB of the card are free, @FREE@ are needed"; exit 3 }
@@ -53,7 +56,7 @@ $log = Join-Path $env:TEMP 'tks-suite-model-server.log'
 $server = Start-Process 'llama.cpp\llama-server.exe' $flags -WindowStyle Hidden -PassThru -RedirectStandardError $log -RedirectStandardOutput "$log.out"
 try {
     "started $($server.Id)"
-    do { $line = $in.ReadLineAsync() } while ($line.Wait(20000) -and $line.Result -eq 'on' -and -not $server.HasExited)
+    while (-not $connection.HasExited -and -not $server.HasExited) { Start-Sleep 1 }
 }
 finally { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
 [Environment]::Exit(0)
@@ -68,15 +71,11 @@ ssh -o ConnectTimeout=8 -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAl
 link=$!
 exec 7>"$work/in"
 printf '%s\n' "$key" >&7
-(while sleep 5; do echo on; done) >&7 2>/dev/null 9>&- &
-beat=$!
 
 # shellcheck disable=SC2329
 finish() {
     trap '' HUP INT TERM PIPE
-    kill "$beat" 2>/dev/null
-    kill -0 "$link" 2>/dev/null && echo off >&7
-    # After a dropped connection the far side hears nothing, and waits its twenty seconds.
+    kill "$link" 2>/dev/null
     local ended=0
     for _ in $(seq 1 12); do
         sleep 2
@@ -84,7 +83,6 @@ finish() {
             'powershell -NoProfile -Command "if (Get-Process llama-server -ErrorAction SilentlyContinue) { exit 1 }"' \
             </dev/null >/dev/null 2>&1 && { ended=1; break; }
     done
-    kill "$link" 2>/dev/null
     if ((ended)); then
         echo "elsewhere: the model server on $remote has ended" >&2
     else
