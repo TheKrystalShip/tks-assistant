@@ -361,6 +361,9 @@ public sealed record HistoryTool
 
     public bool IsError { get; set; }
 
+    /// <summary>Whether the call was refused on a rule and did not fail, as its <c>tool.failed</c> said.</summary>
+    public bool Refused { get; set; }
+
     public long DurationMs { get; set; }
 
     /// <summary>The change the call made, with how it ended once it has; absent on a call that made none.</summary>

@@ -7268,6 +7268,10 @@
           "isError": {
             "type": "boolean"
           },
+          "refused": {
+            "type": "boolean",
+            "description": "Whether the call was refused on a rule and did not fail, as its \u0060tool.failed\u0060 said."
+          },
           "durationMs": {
             "type": "integer",
             "format": "int64"
@@ -12532,6 +12536,10 @@
               }
             },
             "description": "One time a hook of a recorded turn had something to say."
+          },
+          "refused": {
+            "type": "boolean",
+            "description": "Whether the call was refused on a rule and did not fail: the person may not do it, or the harness sent it back before it ran. string? ToolFailedFrame.Outcome, when it is there, is why."
           },
           "callId": {
             "type": "string"
