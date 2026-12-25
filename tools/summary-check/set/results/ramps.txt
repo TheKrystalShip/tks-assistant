@@ -1,0 +1,117 @@
+<fetched_page url="https://www.gosivia.example/rampes" title="Ramps">
+Ramps for the car
+A slope over 25 degrees is too steep for an old dog.
+
+Ramp | Length cm | Width cm | Carries kg | Weighs kg | Surface | Folds | Slope at a boot of 60 cm | Price
+Roca 421 | 183 | 37 | 110 | 7.3 | smooth | in two | 19 degrees | 116
+Neu 424 | 183 | 46 | 110 | 3.5 | sand paper | slides | 19 degrees | 115
+Marina 779 | 200 | 35 | 75 | 4.7 | carpet | in two | 18 degrees | 66
+Alba 378 | 150 | 38 | 40 | 7.6 | smooth | in two | 24 degrees | 73
+Roca 715 | 120 | 48 | 75 | 5.0 | smooth | in two | 30 degrees | 114
+Dama 339 | 120 | 40 | 60 | 8.9 | smooth | slides | 30 degrees | 112
+Alba 658 | 150 | 49 | 40 | 6.2 | sand paper | slides | 24 degrees | 134
+Roca 310 | 160 | 38 | 75 | 8.3 | smooth | in two | 22 degrees | 88
+Pinya 641 | 160 | 46 | 40 | 4.1 | carpet | in two | 22 degrees | 135
+Onada 948 | 200 | 47 | 40 | 5.6 | carpet | in two | 18 degrees | 108
+Jonc 443 | 160 | 43 | 60 | 8.8 | smooth | in three | 22 degrees | 113
+Horta 373 | 120 | 40 | 40 | 8.4 | carpet | in two | 30 degrees | 111
+Dama 438 | 120 | 40 | 60 | 5.0 | rubber | in two | 30 degrees | 74
+Vela 763 | 160 | 35 | 110 | 9.0 | sand paper | in three | 22 degrees | 60
+Lluna 833 | 200 | 45 | 90 | 7.4 | smooth | in three | 18 degrees | 109
+Neu 394 | 160 | 46 | 90 | 7.0 | sand paper | in three | 22 degrees | 138
+Neu 849 | 183 | 47 | 75 | 6.3 | sand paper | in two | 19 degrees | 118
+Horta 568 | 120 | 41 | 90 | 5.0 | carpet | in two | 30 degrees | 133
+Brisa 745 | 183 | 42 | 75 | 7.2 | carpet | in two | 19 degrees | 63
+Pinya 966 | 120 | 37 | 75 | 7.1 | smooth | in three | 30 degrees | 64
+Taronja 464 | 120 | 37 | 110 | 3.2 | rubber | in two | 30 degrees | 72
+Onada 887 | 150 | 46 | 90 | 8.1 | rubber | slides | 24 degrees | 69
+Vela 613 | 200 | 44 | 90 | 4.5 | carpet | in two | 18 degrees | 59
+Neu 579 | 150 | 44 | 60 | 5.6 | rubber | in three | 24 degrees | 81
+Lluna 626 | 200 | 40 | 90 | 8.3 | rubber | slides | 18 degrees | 65
+Illa 826 | 183 | 38 | 90 | 8.1 | sand paper | slides | 19 degrees | 109
+Roca 607 | 120 | 46 | 110 | 8.7 | carpet | in two | 30 degrees | 98
+Horta 970 | 200 | 40 | 75 | 8.7 | sand paper | slides | 18 degrees | 83
+Taronja 493 | 160 | 37 | 75 | 7.5 | rubber | in two | 22 degrees | 107
+Taronja 821 | 200 | 48 | 75 | 7.1 | sand paper | in two | 18 degrees | 97
+Cala 728 | 160 | 37 | 75 | 4.7 | rubber | in three | 22 degrees | 101
+Dama 836 | 120 | 46 | 90 | 8.3 | smooth | in three | 30 degrees | 77
+Lluna 622 | 183 | 45 | 40 | 4.8 | rubber | slides | 19 degrees | 131
+Roca 650 | 200 | 42 | 40 | 4.4 | sand paper | slides | 18 degrees | 59
+Vela 391 | 120 | 45 | 40 | 8.4 | carpet | slides | 30 degrees | 119
+Horta 949 | 200 | 36 | 110 | 4.1 | sand paper | in two | 18 degrees | 117
+Gavina 644 | 183 | 38 | 90 | 8.5 | rubber | slides | 19 degrees | 83
+Taronja 710 | 160 | 38 | 90 | 6.8 | smooth | slides | 22 degrees | 103
+Roca 815 | 120 | 37 | 110 | 4.2 | smooth | in two | 30 degrees | 128
+Marina 868 | 120 | 49 | 60 | 3.9 | smooth | in three | 30 degrees | 86
+Gavina 641 | 183 | 35 | 40 | 5.6 | rubber | slides | 19 degrees | 62
+Taronja 422 | 160 | 44 | 75 | 8.5 | carpet | in three | 22 degrees | 114
+Pinya 468 | 183 | 48 | 60 | 4.6 | carpet | in three | 19 degrees | 100
+Xaloc 388 | 150 | 38 | 60 | 8.5 | smooth | in two | 24 degrees | 114
+Onada 919 | 150 | 49 | 110 | 7.4 | rubber | in three | 24 degrees | 138
+Illa 588 | 150 | 40 | 40 | 5.8 | sand paper | in two | 24 degrees | 83
+Lluna 741 | 160 | 44 | 40 | 3.3 | smooth | in two | 22 degrees | 124
+Roca 346 | 200 | 38 | 75 | 4.1 | sand paper | in three | 18 degrees | 116
+Faro 514 | 150 | 45 | 110 | 4.0 | carpet | slides | 24 degrees | 61
+Onada 660 | 183 | 47 | 75 | 7.6 | smooth | in three | 19 degrees | 71
+Neu 735 | 160 | 42 | 60 | 8.0 | sand paper | slides | 22 degrees | 137
+Gavina 412 | 120 | 45 | 110 | 3.1 | carpet | in two | 30 degrees | 129
+Pinya 532 | 150 | 35 | 90 | 6.1 | smooth | slides | 24 degrees | 101
+Lluna 400 | 150 | 43 | 75 | 6.1 | rubber | slides | 24 degrees | 86
+Onada 476 | 160 | 41 | 90 | 4.2 | sand paper | in three | 22 degrees | 81
+Jonc 456 | 160 | 35 | 40 | 4.3 | smooth | slides | 22 degrees | 138
+Cala 443 | 120 | 35 | 110 | 6.9 | sand paper | in two | 30 degrees | 63
+Taronja 371 | 150 | 35 | 75 | 5.3 | smooth | in two | 24 degrees | 134
+Horta 954 | 183 | 37 | 75 | 5.6 | smooth | in two | 19 degrees | 78
+Estel 337 | 200 | 46 | 110 | 5.4 | smooth | slides | 18 degrees | 80
+Onada 445 | 200 | 46 | 60 | 6.5 | smooth | in three | 18 degrees | 87
+Alba 563 | 150 | 40 | 90 | 8.9 | carpet | slides | 24 degrees | 88
+Onada 581 | 150 | 40 | 90 | 3.8 | rubber | in two | 24 degrees | 124
+Lluna 574 | 150 | 44 | 110 | 7.0 | smooth | in three | 24 degrees | 67
+Xaloc 549 | 183 | 47 | 90 | 3.3 | sand paper | in two | 19 degrees | 113
+Brisa 341 | 160 | 44 | 40 | 3.6 | carpet | slides | 22 degrees | 122
+Onada 494 | 200 | 35 | 75 | 7.6 | carpet | slides | 18 degrees | 111
+Jonc 331 | 160 | 36 | 90 | 9.0 | smooth | slides | 22 degrees | 65
+Vela 905 | 150 | 40 | 75 | 4.5 | sand paper | slides | 24 degrees | 109
+Vela 607 | 150 | 41 | 110 | 7.7 | smooth | in three | 24 degrees | 66
+Roca 333 | 200 | 42 | 75 | 6.0 | smooth | slides | 18 degrees | 107
+Gavina 638 | 150 | 44 | 90 | 6.8 | smooth | slides | 24 degrees | 59
+Pinya 900 | 200 | 37 | 40 | 7.0 | rubber | in three | 18 degrees | 134
+Cala 854 | 183 | 36 | 110 | 3.4 | carpet | in two | 19 degrees | 64
+Neu 340 | 160 | 46 | 75 | 3.6 | sand paper | slides | 22 degrees | 113
+Faro 742 | 183 | 47 | 60 | 6.6 | sand paper | slides | 19 degrees | 123
+Faro 581 | 160 | 36 | 40 | 4.5 | carpet | in three | 22 degrees | 90
+Cala 813 | 183 | 35 | 40 | 8.9 | carpet | in two | 19 degrees | 117
+Pinya 488 | 120 | 39 | 60 | 8.5 | carpet | slides | 30 degrees | 100
+Sorra 508 | 200 | 42 | 60 | 6.2 | rubber | in three | 18 degrees | 118
+Onada 726 | 183 | 38 | 60 | 3.4 | rubber | in three | 19 degrees | 94
+Taronja 512 | 183 | 44 | 110 | 4.8 | rubber | in three | 19 degrees | 70
+Alba 911 | 150 | 40 | 110 | 7.5 | rubber | in two | 24 degrees | 61
+Jonc 545 | 200 | 40 | 60 | 6.5 | sand paper | in two | 18 degrees | 138
+Lluna 536 | 150 | 49 | 75 | 6.1 | carpet | slides | 24 degrees | 70
+Dama 681 | 200 | 47 | 75 | 3.0 | sand paper | in three | 18 degrees | 119
+Horta 452 | 183 | 40 | 90 | 5.4 | smooth | in three | 19 degrees | 84
+Brisa 815 | 160 | 37 | 40 | 3.7 | sand paper | in two | 22 degrees | 72
+Sorra 343 | 183 | 44 | 90 | 7.7 | carpet | in two | 19 degrees | 80
+Lluna 822 | 120 | 35 | 60 | 6.8 | carpet | in three | 30 degrees | 65
+Horta 388 | 200 | 40 | 40 | 6.1 | rubber | in two | 18 degrees | 114
+Estel 870 | 150 | 40 | 40 | 8.4 | carpet | in two | 24 degrees | 87
+Xaloc 772 | 120 | 38 | 40 | 4.1 | smooth | in two | 30 degrees | 71
+Cala 611 | 120 | 47 | 90 | 3.7 | smooth | in three | 30 degrees | 97
+Vela 981 | 120 | 42 | 90 | 7.0 | sand paper | slides | 30 degrees | 117
+Jonc 839 | 160 | 37 | 40 | 7.7 | rubber | slides | 22 degrees | 135
+Taronja 410 | 120 | 41 | 75 | 7.2 | rubber | in two | 30 degrees | 116
+Neu 747 | 183 | 46 | 75 | 3.3 | sand paper | slides | 19 degrees | 124
+Gavina 324 | 200 | 46 | 60 | 6.4 | carpet | in two | 18 degrees | 134
+Marina 488 | 183 | 43 | 75 | 4.6 | sand paper | in three | 19 degrees | 114
+Brisa 359 | 160 | 42 | 40 | 7.7 | rubber | in three | 22 degrees | 99
+Illa 666 | 120 | 45 | 40 | 7.8 | rubber | in two | 30 degrees | 77
+Roca 583 | 200 | 37 | 75 | 4.7 | carpet | in three | 18 degrees | 79
+Marina 541 | 183 | 38 | 60 | 8.3 | smooth | slides | 19 degrees | 99
+Cala 472 | 160 | 47 | 60 | 4.0 | carpet | in two | 22 degrees | 96
+Roca 650 | 120 | 38 | 60 | 7.9 | rubber | slides | 30 degrees | 94
+Faro 897 | 150 | 40 | 60 | 3.5 | rubber | in two | 24 degrees | 119
+Taronja 783 | 150 | 44 | 110 | 7.8 | carpet | in two | 24 degrees | 97
+Illa 765 | 120 | 36 | 110 | 5.9 | smooth | slides | 30 degrees | 128
+Gavina 970 | 200 | 40 | 40 | 3.8 | rubber | slides | 18 degrees | 133
+Cala 945 | 160 | 40 | 75 | 7.5 | smooth | in two | 22 degrees | 137
+</fetched_page>

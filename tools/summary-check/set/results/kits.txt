@@ -1,0 +1,130 @@
+<fetched_page url="https://www.electronica.example/kits/infantil" title="First kits">
+First kits for soldering
+
+Kit | Age | Joints | Minutes | Battery | Needs besides | Price
+Badge Taronja | 13+ | 119 | 25 | USB | iron, cutter | 4.90
+Siren Neu | 9+ | 56 | 230 | CR2032 | iron | 24.90
+Torch Vela | 13+ | 24 | 205 | 2 x AA | iron | 40.90
+Dice Estel | 8+ | 75 | 140 | 2 x AA | iron, cutter, meter | 21.90
+Clock Dama | 12+ | 21 | 55 | CR2032 | iron, cutter, meter | 12.90
+Siren Dama | 8+ | 89 | 85 | 2 x AA | iron, cutter, meter | 8.90
+Robot Xaloc | 8+ | 23 | 50 | 9 V | iron | 3.90
+Torch Faro | 10+ | 6 | 150 | CR2032 | iron, cutter | 39.90
+Dice Faro | 13+ | 76 | 95 | 2 x AA | iron | 11.90
+Robot Sorra | 11+ | 57 | 120 | 9 V | iron | 41.90
+Badge Alba | 10+ | 95 | 150 | 2 x AA | iron | 22.90
+Dice Jonc | 12+ | 85 | 70 | 9 V | iron, cutter, meter | 40.90
+Dice Onada | 12+ | 111 | 115 | CR2032 | iron, cutter | 6.90
+Clock Jonc | 8+ | 13 | 210 | USB | iron, cutter, meter | 18.90
+Robot Gavina | 11+ | 44 | 25 | USB | iron | 25.90
+Clock Xaloc | 14+ | 96 | 40 | CR2032 | iron, cutter, meter | 20.90
+Dice Pinya | 12+ | 22 | 50 | 9 V | iron, cutter, meter | 18.90
+Radio Cala | 9+ | 38 | 115 | 9 V | iron, cutter | 8.90
+Metronome Horta | 10+ | 52 | 65 | CR2032 | iron, cutter | 31.90
+Robot Onada | 10+ | 88 | 135 | USB | iron, cutter | 18.90
+Metronome Alba | 14+ | 104 | 115 | 9 V | iron | 13.90
+Radio Onada | 13+ | 54 | 55 | 2 x AA | iron, cutter, meter | 33.90
+Siren Roca | 8+ | 90 | 150 | CR2032 | iron, cutter, meter | 24.90
+Torch Dama | 8+ | 67 | 75 | 9 V | iron, cutter | 7.90
+Torch Gavina | 8+ | 51 | 35 | 9 V | iron, cutter, meter | 25.90
+Dice Brisa | 10+ | 9 | 95 | 2 x AA | iron | 4.90
+Siren Roca | 11+ | 100 | 145 | USB | iron, cutter, meter | 11.90
+Torch Brisa | 9+ | 31 | 155 | USB | iron, cutter, meter | 5.90
+Dice Brisa | 9+ | 16 | 205 | USB | iron, cutter | 5.90
+Metronome Taronja | 11+ | 111 | 235 | CR2032 | iron, cutter | 20.90
+Badge Gavina | 10+ | 119 | 165 | USB | iron | 26.90
+Robot Dama | 10+ | 118 | 160 | 2 x AA | iron | 15.90
+Radio Onada | 11+ | 49 | 185 | CR2032 | iron | 26.90
+Metronome Xaloc | 10+ | 28 | 30 | 2 x AA | iron, cutter | 9.90
+Radio Jonc | 13+ | 94 | 125 | CR2032 | iron, cutter | 13.90
+Torch Faro | 10+ | 92 | 25 | CR2032 | iron, cutter, meter | 22.90
+Dice Onada | 12+ | 93 | 135 | 2 x AA | iron, cutter | 16.90
+Badge Brisa | 14+ | 119 | 140 | 9 V | iron | 29.90
+Radio Lluna | 9+ | 18 | 20 | 9 V | iron, cutter, meter | 15.90
+Metronome Horta | 13+ | 4 | 140 | CR2032 | iron, cutter | 12.90
+Badge Roca | 9+ | 79 | 235 | USB | iron, cutter, meter | 8.90
+Radio Dama | 11+ | 56 | 65 | 2 x AA | iron, cutter | 5.90
+Radio Dama | 9+ | 119 | 235 | USB | iron, cutter | 26.90
+Robot Dama | 11+ | 28 | 15 | 2 x AA | iron, cutter, meter | 39.90
+Dice Sorra | 8+ | 58 | 45 | 2 x AA | iron, cutter | 3.90
+Torch Xaloc | 10+ | 22 | 115 | USB | iron, cutter, meter | 37.90
+Radio Alba | 13+ | 116 | 60 | CR2032 | iron, cutter, meter | 36.90
+Siren Cala | 14+ | 50 | 50 | 9 V | iron | 37.90
+Torch Vela | 8+ | 67 | 195 | USB | iron, cutter | 18.90
+Torch Cala | 9+ | 48 | 125 | 9 V | iron, cutter, meter | 28.90
+Siren Dama | 11+ | 26 | 125 | 9 V | iron, cutter | 33.90
+Radio Marina | 12+ | 104 | 30 | 9 V | iron, cutter | 38.90
+Metronome Xaloc | 14+ | 54 | 230 | CR2032 | iron | 20.90
+Clock Pinya | 11+ | 26 | 185 | USB | iron, cutter | 7.90
+Robot Gavina | 9+ | 74 | 165 | 2 x AA | iron, cutter, meter | 16.90
+Siren Marina | 11+ | 39 | 35 | CR2032 | iron, cutter | 17.90
+Robot Vela | 9+ | 103 | 185 | 2 x AA | iron | 39.90
+Siren Xaloc | 13+ | 89 | 30 | 9 V | iron | 10.90
+Metronome Neu | 10+ | 117 | 100 | 2 x AA | iron | 24.90
+Robot Dama | 12+ | 67 | 225 | CR2032 | iron, cutter | 9.90
+Robot Sorra | 12+ | 49 | 65 | 2 x AA | iron, cutter | 12.90
+Robot Neu | 14+ | 19 | 85 | CR2032 | iron | 17.90
+Metronome Onada | 14+ | 37 | 230 | 9 V | iron | 40.90
+Clock Marina | 9+ | 42 | 70 | CR2032 | iron, cutter, meter | 5.90
+Clock Sorra | 12+ | 21 | 185 | USB | iron, cutter | 38.90
+Torch Gavina | 12+ | 115 | 220 | USB | iron, cutter, meter | 3.90
+Metronome Onada | 11+ | 105 | 215 | USB | iron | 8.90
+Badge Marina | 14+ | 107 | 60 | CR2032 | iron | 40.90
+Clock Neu | 11+ | 8 | 105 | CR2032 | iron, cutter, meter | 27.90
+Metronome Cala | 9+ | 10 | 45 | USB | iron, cutter | 30.90
+Torch Estel | 13+ | 83 | 215 | USB | iron, cutter, meter | 40.90
+Torch Vela | 13+ | 4 | 110 | USB | iron, cutter | 13.90
+Radio Illa | 11+ | 49 | 220 | 9 V | iron, cutter, meter | 24.90
+Clock Alba | 10+ | 54 | 200 | 9 V | iron | 13.90
+Dice Horta | 13+ | 118 | 215 | USB | iron | 14.90
+Torch Faro | 11+ | 104 | 170 | 2 x AA | iron, cutter, meter | 22.90
+Siren Roca | 8+ | 41 | 100 | 9 V | iron | 18.90
+Dice Onada | 13+ | 47 | 105 | 9 V | iron, cutter, meter | 38.90
+Metronome Neu | 12+ | 65 | 70 | 2 x AA | iron | 3.90
+Torch Xaloc | 9+ | 58 | 100 | USB | iron, cutter | 20.90
+Robot Marina | 12+ | 32 | 225 | USB | iron, cutter, meter | 34.90
+Badge Jonc | 13+ | 10 | 115 | CR2032 | iron, cutter | 19.90
+Metronome Gavina | 9+ | 14 | 60 | CR2032 | iron, cutter | 5.90
+Robot Sorra | 11+ | 111 | 225 | 2 x AA | iron, cutter | 29.90
+Robot Marina | 11+ | 96 | 20 | USB | iron, cutter | 15.90
+Metronome Alba | 9+ | 48 | 65 | 2 x AA | iron | 27.90
+Dice Cala | 14+ | 119 | 180 | CR2032 | iron | 26.90
+Robot Taronja | 10+ | 39 | 230 | 9 V | iron, cutter, meter | 6.90
+Badge Dama | 12+ | 16 | 35 | USB | iron | 19.90
+Torch Roca | 8+ | 58 | 85 | USB | iron, cutter, meter | 3.90
+Radio Roca | 13+ | 60 | 225 | 2 x AA | iron, cutter | 29.90
+Dice Taronja | 10+ | 61 | 40 | USB | iron | 38.90
+Dice Illa | 8+ | 80 | 150 | USB | iron, cutter, meter | 8.90
+Robot Dama | 11+ | 100 | 175 | USB | iron, cutter, meter | 9.90
+Radio Lluna | 10+ | 85 | 70 | CR2032 | iron, cutter | 18.90
+Badge Taronja | 8+ | 9 | 65 | 9 V | iron, cutter | 8.90
+Robot Xaloc | 14+ | 49 | 230 | CR2032 | iron | 10.90
+Dice Cala | 12+ | 115 | 90 | 2 x AA | iron, cutter | 34.90
+Siren Gavina | 11+ | 13 | 210 | 2 x AA | iron | 23.90
+Siren Sorra | 12+ | 110 | 40 | 9 V | iron, cutter, meter | 12.90
+Dice Estel | 10+ | 114 | 230 | 2 x AA | iron, cutter | 5.90
+Robot Taronja | 14+ | 43 | 155 | USB | iron, cutter, meter | 28.90
+Metronome Dama | 8+ | 40 | 195 | USB | iron | 19.90
+Robot Lluna | 10+ | 21 | 195 | 2 x AA | iron, cutter | 27.90
+Siren Neu | 8+ | 51 | 120 | CR2032 | iron, cutter, meter | 24.90
+Dice Lluna | 12+ | 61 | 90 | USB | iron, cutter | 3.90
+Metronome Brisa | 9+ | 101 | 140 | 2 x AA | iron | 35.90
+Clock Marina | 8+ | 18 | 205 | CR2032 | iron, cutter, meter | 40.90
+Torch Roca | 9+ | 70 | 55 | USB | iron | 3.90
+Dice Lluna | 9+ | 22 | 165 | 9 V | iron | 20.90
+Clock Marina | 8+ | 115 | 195 | 9 V | iron, cutter, meter | 7.90
+Dice Neu | 10+ | 15 | 170 | 2 x AA | iron, cutter | 31.90
+Metronome Estel | 10+ | 30 | 110 | USB | iron | 14.90
+Dice Horta | 8+ | 119 | 180 | 9 V | iron, cutter, meter | 26.90
+Clock Lluna | 12+ | 10 | 155 | USB | iron, cutter, meter | 4.90
+Torch Marina | 13+ | 32 | 85 | 2 x AA | iron | 6.90
+Radio Alba | 13+ | 61 | 215 | 2 x AA | iron, cutter | 27.90
+Badge Horta | 14+ | 6 | 195 | USB | iron, cutter | 27.90
+Clock Xaloc | 8+ | 48 | 210 | 9 V | iron, cutter | 9.90
+Robot Horta | 11+ | 43 | 190 | USB | iron, cutter, meter | 27.90
+Radio Vela | 10+ | 97 | 195 | 9 V | iron, cutter | 25.90
+Clock Faro | 10+ | 119 | 150 | 2 x AA | iron, cutter | 12.90
+Metronome Sorra | 8+ | 11 | 100 | 2 x AA | iron | 39.90
+Radio Lluna | 12+ | 115 | 65 | 2 x AA | iron, cutter | 32.90
+Siren Onada | 9+ | 57 | 155 | 9 V | iron, cutter | 5.90
+</fetched_page>

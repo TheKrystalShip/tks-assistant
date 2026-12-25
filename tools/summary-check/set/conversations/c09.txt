@@ -1,0 +1,76 @@
+# c09 A second-hand car
+@ 2026-06-02 19:30
+> our car died. we need another, second hand, max 9000, for 2 adults 2 kids and a dog, mostly short trips and once a month to the mountains. petrol or diesel?
+Petrol, for short trips: a diesel's particle filter clogs when it never gets hot. A petrol estate or a small van of 2014 to 2017 fits the dog and the money.
+> my cousin Ramon is a mechanic and says avoid a certain engine, the 1.2 puretech, belt in oil
+He is right about the ones before 2022: the timing belt runs in the oil, sheds, and blocks the oil pump. Leave those out, whatever the price.
+> here's a list of what's for sale around here
+! webfetch {"url":"https://www.cotxesgirona.example/estates?max=9000"} < cars.txt
+In that list the estates with a plain petrol engine under 9,000 euros are mostly from 2013 to 2016, with 90,000 to 160,000 km. Look at what the service book says more than at the kilometres.
+> three I like: A) Skoda Octavia estate 2015, 1.4 TSI, 132,000 km, 8,400. B) Seat Leon ST 2014, 1.2 TSI, 98,000 km, 8,900. C) Toyota Auris hybrid estate 2014, 151,000, 8,950
+The Auris is the most dependable for short trips: no belt, no clutch, and a battery that can be tested. The Octavia has most room for the dog. The Leon has the fewest kilometres and the smallest boot of the three.
+> seeing the Auris tomorrow in Banyoles, the seller is a woman called Dolors, 18:30
+Take Ramon if he can. Ask for the hybrid check from Toyota, which gives the battery's state, and look for damp under the boot floor.
+> saw it. The battery check is from 2021. Paint different on the right rear door. She says a shopping trolley
+A trolley dents, it seldom needs a whole door painted. Ask Ramon to measure the paint, and look the plate up at the traffic office for accidents.
+> report from traffic: two owners, no accident, but a lien! "reserva de dominio" by a bank
+Then the bank still has a claim on it. Do not pay until the seller shows that the loan is paid and the entry struck out, or the car can be taken from you.
+> forget the auris. Dolors didn't even know about the lien, she says. Now the Octavia
+Then the Octavia. Ask for the plate and look it up the same way before you drive there.
+> octavia clean, one owner, a teacher, Mr. Cebrià. ITV until march 2027. Ramon will come saturday at 11
+Good. Things to look at on that engine: whether it uses oil, a rattle in the first second after a cold start, and whether the gearbox is the dry DSG with seven gears, which wears out in town.
+> it's manual! Ramon says engine good, but front brake discs are finished and tyres from 2017. He estimates 420 for both
+Then 420 euros to spend at once is your reason to ask for less. Offer 7,800 and expect to meet at about 8,000.
+> my wife says to offer 7500
+You can: open at 7,500, give the 420 as the reason, and have 8,000 as your limit.
+> limit is 7,900 she says, not 8,000. She decides haha
+Limit 7,900, then.
+> DEAL. 7,850 and he leaves the winter tyres and the dog grille
+Well done: 7,850 with winter tyres and the grille, and still under the limit. Pay by transfer or bank cheque against the signed contract, never in cash.
+> pick it up on friday 19th at 17:00, in Olot. He wants a deposit of 300 to hold it, sent
+300 paid, so 7,550 on Friday the 19th at 17:00 in Olot. Get a line from him that the 300 counts toward the price.
+> insurance: I called two. Lineal: 412 a year with glass. Segura: 388 but with an excess of 300. I take the first
+Lineal at 412, then: one broken windscreen makes up the difference. Have it start on the 19th from 16:00, so that you are covered on the way home.
+> starts the 19th at 15:00. And who does the change of name at the traffic office, me or him? 
+You, as the buyer, within thirty days, with the contract and the tax paid first. He reports the sale, which protects him from your fines.
+> the tax... 5%? I still have to pay that, form 620, don't let me forget
+Still to do: the transfer tax with form 620, before the change of name. In Catalonia it is 5% of the value in the official table or of the price, whichever is more.
+> while we wait: the old one, the Citroën. the scrapyard gives 180, a man from Vic offers 350 as it stands
+350 as it stands is better if he collects it and you both sign a contract that says "for parts, does not run". Then report the sale at the traffic office the same day, or the fines and the tax stay yours.
+> he collects it on thursday. he's called Abdou. cash, is that ok
+Under a thousand between private people cash is fine. Write the sum in the contract, and both sign two copies.
+> done, gone! 350. and sold report made online, 8.67 euros. bye bye Citroën
+Good. Keep the receipt of the report: it is your proof if a fine comes with a later date.
+> child seats: Lluc is 9 and 128 cm, Ona is 4, 102 cm. what do the rules say now
+! webfetch {"url":"https://www.transit.example/seients-infantils"} < seats.txt
+Up to 135 cm a child needs a seat. By size (the i-Size rule), Ona takes one for 100 to 150 cm with a back, or stays with a harness while she fits it. Lluc still needs a booster, best with a back.
+> Ona's old one is for up to 105. so soon. does the octavia have isofix in the 3 back seats?
+In that model on the two outer ones. The middle one has the belt alone.
+> then outer ones. A booster with back for both, there's an offer 2 for 118 at Can Nens
+Two for 118 is a good price if they carry the R129 label. Ona can use it from 100 cm, but at four she is safer in the harness until it is too small.
+> R129 yes. bought both, Ona's goes in the cupboard until she passes 105
+Good: Lluc's now, Ona's when she passes 105.
+> parking! our street becomes a residents' zone in july. how do I get the card, the page of the town
+! webfetch {"url":"https://www.ajuntament.example/tramits/zona-verda"} < parking.txt
+You need to be on the town's register at that address, and the car must be in your name and pay its road tax there. So first the change of name, then the card. It costs 36 euros a year.
+> in whose name do we put the car? mine or my wife's? she has more years without accidents
+The insurance looks at who drives most, so naming the one with the better record as the main driver is only right if it is true. For the card it makes no difference.
+> she drives more, honestly. so Mercè's name, insurance too
+In Mercè's name, then, the car and the insurance. Tell Lineal before the 19th, so the policy is written for her, and have her sign the contract with Mr. Cebrià.
+> called Lineal: with her 366 a year instead of 412! 
+366 a year, with the glass. That is 46 less than in your name.
+> what do I need to bring on friday. list
+The contract in two copies in Mercè's name, both identity cards, proof of the transfer, the insurance's certificate on paper, and a triangle or the new light. From him: both keys, the registration papers, the last ITV, the service book and the winter tyres.
+! webfetch {"url":"https://www.transit.example/compra-venda"} < papers.txt
+The page adds one thing: his receipt of this year's road tax.
+@ 2026-06-21 10:05
+> we have it! what do I service first, is there a plan for this engine
+! webfetch {"url":"https://www.tallernotes.example/14tsi/plan"} < service.txt
+With no proof of the last change, start with the oil and its filter, then the air and cabin filters and the brake fluid. The plan gives the plugs at 60,000 km, and the belt with the water pump at the age or the distance the table names.
+> which tyres, there's a test
+! webfetch {"url":"https://www.pneumatics.example/test/205-55-16"} < tyres.txt
+For short trips and some mountain, an all-season tyre with the snowflake mark saves you two changes a year. In the test the better ones brake in the wet within two metres of a summer tyre. You have winter tyres already, though, so a summer set is what is missing.
+> dog in the boot: how do I fasten the grille
+Most clamp between the roof lining and the back of the rear seats. Tighten it by hand, drive a few kilometres and tighten it again. A harness fixed to a ring in the boot holds her if you brake hard; the grille alone only keeps her from coming forward.
+> thanks, she loves it
+Open the boot a little when you stop in the sun, and never leave her in it with the windows closed, not even for ten minutes.

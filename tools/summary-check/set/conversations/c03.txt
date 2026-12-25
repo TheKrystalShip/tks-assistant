@@ -1,0 +1,69 @@
+# c03 The home server's disks
+@ 2026-11-04 20:31
+> the little server at home (I call it 'tortuga') has been slow since Sunday. this is what smartctl says about the first disk
+! read {"path":"/conversation/attachments/smart-sda.txt"} < smart.txt
+The disk reports 24 reallocated sectors and 8 pending ones. Reallocated sectors alone can stay stable for years, but pending ones are sectors it cannot read now. Copy what matters off it before anything else.
+> it's a mirror, two disks, sda and sdb. sdb looks fine. Photos are on it, and mum's scanned letters
+A mirror keeps you running if one disk dies, but it is no backup: a deletion or a broken controller hits both. Is there a copy of the photos and the letters anywhere else?
+> photos yes, on the external one at my office. letters no!! I never copied them
+Then do the letters first, today, to anything: a USB stick will do. How large are they?
+> 11 GB. copied to a stick now, the red one. took ages
+Good. Now the letters exist outside the mirror. Put the red stick somewhere other than beside the server.
+> done, it's at my sister's. now, buy a new disk. the current ones are 4TB, WD Red, from 2019. budget 150
+Buy one with conventional recording (CMR), not SMR: an SMR disk can take days to rebuild in a mirror and may drop out. The Red Plus line is CMR; the plain Red of 2 to 6 TB is SMR.
+! webfetch {"url":"https://www.discosydatos.example/nas-drives"} < drives.txt
+In that shop's list the 4 TB CMR models for a NAS cost between 104 and 139 euros. A larger disk works in the mirror too, but only 4 TB of it are used until the other one is changed as well.
+> ordered a Toshiba N300 4TB, 112 euros, order number 88-20417, arrives friday
+The N300 is CMR, so it fits. Before it goes in, write down the serial number of the disk that is failing, so that you pull the right one.
+> serial of sda is WD-WX32D1909KHC. sdb ends in 7TJL
+So the one to take out is the one that ends in 9KHC.
+> wait. I looked at the labels with a torch, the one in the upper bay is 9KHC, and I thought the upper bay was sdb. so sda is upper
+Then the failing disk, sda, is in the upper bay. Put a sticker on it now, before Friday.
+> sticker on. When I swap it, do I keep the filesystem as it is (ext4 on mdadm) or move to zfs like everybody says
+Keep ext4 on mdadm. The machine has 4 GB of memory, a move means copying 3 TB away and back, and you have nowhere to put 3 TB. ZFS would tell you about silent corruption; a monthly check of the mirror and a real backup give you most of that.
+> right, ext4 stays, no memory for zfs. what backup then
+Three things: the mirror for a disk that dies, a nightly copy to another machine or disk, and one copy outside the house. restic does the last two with encryption and keeps old versions.
+> restic then. to a hetzner storage box? how much is it
+! webfetch {"url":"https://www.almacenbox.example/plans"} < plans.txt
+For 11 GB of letters and about 900 GB of photos the 1 TB plan is too tight within a year. The 5 TB one costs about 11 euros a month there.
+> too much per month. I'll put the old laptop at my sister's with a disk and send it there every night at 3:15. she has fibre
+That works: restic over ssh to the laptop, at 3:15, with a password you keep on paper as well, since without it the copy cannot be read.
+> set at 3:15 but her router restarts at 3, it's not back until 3:20 or so. changed to 4:05
+4:05 every night, then. The first run with 900 GB will take days; let it run on without the timer until it ends, or carry the disk home and fill it there.
+> I'll fill it at home first. The password I wrote in the blue notebook. I still have to test a restore one day, haven't done it
+Do that before you rely on it: restore one folder of the letters to another place and open three of them. A backup nobody has restored is a hope.
+> yes yes. later this month
+All right: a test restore of the letters, still to do.
+> while I'm at it. the UPS beeps. it's 6 years old. here's its log
+! read {"path":"/conversation/attachments/ups.txt"} < ups.txt
+The battery fails its own test: it holds for 2 minutes where it should hold for 11. After six years that is the battery's age and not the UPS. Change the battery alone.
+> which one, the model is Salicru SPS 900 ONE
+It takes one sealed lead battery of 12 V and 9 Ah, with the wide tabs (F2). Costs about 25 euros. Unplug it from the wall before you open it.
+> bought, 23.90. the old one, where do I throw it
+Not in the bin: it is lead and acid. The shop that sold the new one has to take the old one, or the town's recycling yard does.
+> now while the server is off for the disk on friday I want to clean the fan and maybe put more memory. what does it take
+! webfetch {"url":"https://www.memoria.example/hp-microserver-gen8"} < memory.txt
+Your model takes DDR3 with ECC, unbuffered (UDIMM), at most 16 GB in two slots. Registered modules (RDIMM) fit the slot and do not start.
+> second hand 2x4 ecc udimm 28 euros from a guy in Terrassa called Iván. ok?
+Yes, if the label says 12800E or 10600E: the E is for ECC unbuffered. An R there means registered, and that will not start.
+> it says 12800E. bought. so friday: disk, battery, memory, fan
+In this order: shut down, battery, fan, memory, and start once to see that all the memory is there. Then shut down again and change the disk. One thing at a time tells you which one is at fault.
+> smart. also the IP. my brother's TV can't find the server since I changed the router. it was 192.168.1.20
+The new router probably gives it another address each time. Reserve one for it in the router, by its MAC address, instead of setting it on the server.
+> reserved .40 because .20 is taken by the printer now. TV works
+192.168.1.40 for tortuga, reserved in the router. Change it where the old one was written: the backup job on the laptop, and any shortcut on your phone.
+> true, the laptop's script. changed. My brother wants an account to put his films. how much space can I give him
+The mirror has 4 TB, with 3 used. A quota of 500 GB leaves you room for two or three years of photos. Keep his films out of the nightly copy, or your sister's disk fills up.
+> 400 GB for Biel, and not in the backup
+400 GB for Biel, left out of the backup.
+@ 2026-11-06 19:20
+> disk arrived and is in. this is the rebuild log so far, is it normal
+! read {"path":"/conversation/attachments/rebuild.txt"} < rebuild.txt
+Yes. It runs at 95 to 130 MB a second and slows toward the inner tracks. There are no errors in the log. Leave the machine alone until it says that the recovery is done.
+> it's done. now the disk makes a ticking sound every few seconds, is that bad
+Not by itself. Many of these disks move their heads at regular intervals to spread the wear of the lubricant, and that is heard as a soft tick. It is a fault if the kernel log shows resets or read errors, or if the SMART values for spin-up change.
+> kernel log from tonight, look
+! read {"path":"/conversation/attachments/kernel.txt"} < kernel.txt
+No resets, no read errors and no lost link in it. The lines about the network card and about apparmor have nothing to do with the disks. The ticking is the disk's own housekeeping.
+> perfect. and can I make it quieter, it's in the living room
+Put the case on something soft: a sheet of cork or foam under the feet takes away most of what the furniture passes on. Do not close it in a cabinet without air, since the disks should stay under 45 degrees.

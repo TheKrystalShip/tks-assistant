@@ -1,0 +1,95 @@
+<fetched_page url="https://docs.fotohash.example/compare" title="Hashes compared">
+Hashes compared
+The first five are of the file's bytes, the others of what the picture looks like. Distance is in bits of 64.
+
+Way | Pictures | Of | Seconds | MB a second | Pairs found | Wrong pairs | Distance
+md5 | 5000 | the bytes | 189 | 2320 | 221 | 0 | -
+sha1 | 5000 | the bytes | 303 | 1354 | 709 | 0 | -
+sha256 | 1000 | the bytes | 500 | 1504 | 367 | 0 | -
+blake3 | 1000 | the bytes | 418 | 1929 | 337 | 0 | -
+xxh3 | 1000 | the bytes | 345 | 2627 | 6 | 0 | -
+aHash | 20000 | the bytes | 653 | 753 | 345 | 6 | 6
+dHash | 1000 | the bytes | 749 | 1691 | 303 | 74 | 11
+pHash | 5000 | a small copy | 329 | 2571 | 381 | 45 | 11
+wHash | 20000 | a small copy | 432 | 1709 | 239 | 33 | 2
+colour hash | 1000 | a small copy | 498 | 97 | 552 | 98 | 1
+md5 | 5000 | the bytes | 10 | 1772 | 182 | 0 | -
+sha1 | 1000 | the bytes | 481 | 1457 | 730 | 0 | -
+sha256 | 1000 | the bytes | 406 | 930 | 117 | 0 | -
+blake3 | 20000 | the bytes | 365 | 2566 | 335 | 0 | -
+xxh3 | 1000 | the bytes | 849 | 2037 | 274 | 0 | -
+aHash | 5000 | a small copy | 202 | 592 | 73 | 100 | 7
+dHash | 1000 | a small copy | 668 | 2041 | 643 | 104 | 0
+pHash | 5000 | the bytes | 741 | 1569 | 161 | 128 | 7
+wHash | 5000 | the bytes | 895 | 486 | 727 | 53 | 2
+colour hash | 1000 | the bytes | 758 | 1669 | 243 | 53 | 4
+md5 | 20000 | the bytes | 467 | 1718 | 327 | 0 | -
+sha1 | 5000 | the bytes | 82 | 1093 | 253 | 0 | -
+sha256 | 1000 | the bytes | 112 | 728 | 411 | 0 | -
+blake3 | 5000 | the bytes | 153 | 1337 | 156 | 0 | -
+xxh3 | 20000 | the bytes | 286 | 409 | 612 | 0 | -
+aHash | 20000 | the bytes | 148 | 1561 | 110 | 32 | 2
+dHash | 5000 | the bytes | 437 | 1185 | 445 | 59 | 6
+pHash | 5000 | a small copy | 804 | 3010 | 543 | 17 | 0
+wHash | 1000 | a small copy | 780 | 2036 | 204 | 129 | 2
+colour hash | 20000 | the bytes | 57 | 2038 | 352 | 113 | 5
+md5 | 20000 | the bytes | 551 | 1185 | 481 | 0 | -
+sha1 | 20000 | the bytes | 298 | 613 | 575 | 0 | -
+sha256 | 5000 | the bytes | 668 | 2246 | 631 | 0 | -
+blake3 | 20000 | the bytes | 143 | 2629 | 354 | 0 | -
+xxh3 | 5000 | the bytes | 189 | 2886 | 590 | 0 | -
+aHash | 1000 | a small copy | 598 | 1744 | 784 | 29 | 2
+dHash | 20000 | the bytes | 506 | 2873 | 275 | 114 | 1
+pHash | 20000 | a small copy | 109 | 2549 | 387 | 129 | 7
+wHash | 5000 | the bytes | 213 | 1570 | 711 | 116 | 2
+colour hash | 5000 | the bytes | 479 | 1917 | 155 | 132 | 0
+md5 | 1000 | the bytes | 855 | 412 | 573 | 0 | -
+sha1 | 20000 | the bytes | 531 | 160 | 550 | 0 | -
+sha256 | 5000 | the bytes | 153 | 1892 | 293 | 0 | -
+blake3 | 1000 | the bytes | 34 | 1500 | 608 | 0 | -
+xxh3 | 20000 | the bytes | 797 | 2543 | 332 | 0 | -
+aHash | 1000 | a small copy | 806 | 1367 | 794 | 98 | 0
+dHash | 20000 | a small copy | 177 | 1255 | 281 | 149 | 5
+pHash | 5000 | the bytes | 323 | 687 | 57 | 152 | 0
+wHash | 5000 | a small copy | 224 | 622 | 117 | 95 | 9
+colour hash | 20000 | a small copy | 762 | 1378 | 216 | 153 | 3
+md5 | 20000 | the bytes | 645 | 2046 | 77 | 0 | -
+sha1 | 1000 | the bytes | 83 | 1849 | 349 | 0 | -
+sha256 | 5000 | the bytes | 163 | 1042 | 410 | 0 | -
+blake3 | 1000 | the bytes | 296 | 152 | 78 | 0 | -
+xxh3 | 1000 | the bytes | 187 | 934 | 651 | 0 | -
+aHash | 1000 | the bytes | 837 | 3109 | 376 | 6 | 3
+dHash | 20000 | the bytes | 671 | 1980 | 465 | 26 | 9
+pHash | 20000 | the bytes | 24 | 139 | 577 | 42 | 3
+wHash | 1000 | the bytes | 714 | 2488 | 498 | 134 | 0
+colour hash | 5000 | the bytes | 140 | 459 | 255 | 79 | 9
+md5 | 1000 | the bytes | 754 | 1029 | 787 | 0 | -
+sha1 | 1000 | the bytes | 3 | 83 | 539 | 0 | -
+sha256 | 20000 | the bytes | 207 | 2510 | 518 | 0 | -
+blake3 | 20000 | the bytes | 161 | 91 | 98 | 0 | -
+xxh3 | 1000 | the bytes | 9 | 1017 | 26 | 0 | -
+aHash | 20000 | the bytes | 355 | 2725 | 684 | 34 | 5
+dHash | 20000 | a small copy | 760 | 1121 | 526 | 64 | 8
+pHash | 1000 | the bytes | 803 | 863 | 432 | 122 | 11
+wHash | 1000 | the bytes | 263 | 446 | 152 | 26 | 2
+colour hash | 20000 | a small copy | 261 | 1057 | 256 | 153 | 5
+md5 | 5000 | the bytes | 869 | 2084 | 67 | 0 | -
+sha1 | 5000 | the bytes | 711 | 1381 | 125 | 0 | -
+sha256 | 5000 | the bytes | 269 | 2593 | 366 | 0 | -
+blake3 | 1000 | the bytes | 653 | 1477 | 786 | 0 | -
+xxh3 | 5000 | the bytes | 835 | 143 | 345 | 0 | -
+aHash | 1000 | a small copy | 204 | 1189 | 371 | 60 | 8
+dHash | 5000 | the bytes | 226 | 520 | 586 | 121 | 7
+pHash | 20000 | a small copy | 734 | 1048 | 724 | 28 | 6
+wHash | 1000 | the bytes | 601 | 1079 | 774 | 79 | 5
+colour hash | 1000 | the bytes | 376 | 1858 | 465 | 157 | 6
+md5 | 5000 | the bytes | 410 | 2529 | 200 | 0 | -
+sha1 | 20000 | the bytes | 694 | 942 | 73 | 0 | -
+sha256 | 1000 | the bytes | 515 | 682 | 389 | 0 | -
+blake3 | 5000 | the bytes | 466 | 2485 | 508 | 0 | -
+xxh3 | 5000 | the bytes | 598 | 2015 | 253 | 0 | -
+aHash | 1000 | a small copy | 750 | 2644 | 87 | 31 | 2
+dHash | 20000 | a small copy | 558 | 1407 | 385 | 146 | 2
+pHash | 20000 | the bytes | 17 | 165 | 440 | 3 | 8
+wHash | 1000 | the bytes | 219 | 374 | 51 | 52 | 3
+</fetched_page>

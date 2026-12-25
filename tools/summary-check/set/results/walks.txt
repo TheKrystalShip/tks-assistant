@@ -1,0 +1,56 @@
+<fetched_page url="https://www.lisboanotes.example/walks/flat" title="Flat walks">
+Flat walks in Lisbon
+Every walk here climbs less than 20 metres in all.
+
+Walk 1. From the tile workshop to the arcades of the great square, 0.9 km, 14 minutes without stops. The paving is wooden boards. There is a bench every 340 metres and a toilet at the garden with the dragon tree. Best on a weekday. Tram 18 brings you back from the end; the last one leaves at 23:15.
+
+Walk 2. From the tile workshop to the ferry pier, 0.8 km, 12 minutes without stops. The paving is small cobbles. There is a bench every 360 metres and a toilet at the river station. Best before ten. Tram 15 brings you back from the end; the last one leaves at 23:35.
+
+Walk 3. From the garden with the dragon tree to the river station, 4.0 km, 64 minutes without stops. The paving is asphalt. There is a bench every 300 metres and a toilet at the river station. Best in the late afternoon. Tram 15 brings you back from the end; the last one leaves at 23:25.
+
+Walk 4. From the market hall to the fish wharf, 3.1 km, 49 minutes without stops. The paving is wooden boards. There is a bench every 260 metres and a toilet at the old customs house. Best before ten. Tram 28 brings you back from the end; the last one leaves at 21:55.
+
+Walk 5. From the ferry pier to the electricity museum, 1.8 km, 28 minutes without stops. The paving is small cobbles. There is a bench every 180 metres and a toilet at the chapel of the sailors. Best on a weekday. Tram 18 brings you back from the end; the last one leaves at 23:05.
+
+Walk 6. From the arcades of the great square to the electricity museum, 3.5 km, 56 minutes without stops. The paving is smooth. There is a bench every 240 metres and a toilet at the electricity museum. Best on a weekday. Tram 25 brings you back from the end; the last one leaves at 21:25.
+
+Walk 7. From the tile workshop to the chapel of the sailors, 2.7 km, 43 minutes without stops. The paving is asphalt. There is a bench every 200 metres and a toilet at the tile workshop. Best in the late afternoon. Tram 15 brings you back from the end; the last one leaves at 23:05.
+
+Walk 8. From the ferry pier to the fish wharf, 2.9 km, 46 minutes without stops. The paving is small cobbles. There is a bench every 140 metres and a toilet at the garden with the dragon tree. Best in the late afternoon. Tram 28 brings you back from the end; the last one leaves at 21:00.
+
+Walk 9. From the garden with the dragon tree to the electricity museum, 0.9 km, 14 minutes without stops. The paving is small cobbles. There is a bench every 220 metres and a toilet at the river station. Best in the late afternoon. Tram 15 brings you back from the end; the last one leaves at 23:35.
+
+Walk 10. From the arcades of the great square to the old customs house, 0.9 km, 14 minutes without stops. The paving is asphalt. There is a bench every 380 metres and a toilet at the fish wharf. Best before ten. Tram 15 brings you back from the end; the last one leaves at 22:35.
+
+Walk 11. From the chapel of the sailors to the fish wharf, 3.7 km, 59 minutes without stops. The paving is wooden boards. There is a bench every 200 metres and a toilet at the arcades of the great square. Best before ten. Tram 18 brings you back from the end; the last one leaves at 23:40.
+
+Walk 12. From the chapel of the sailors to the fish wharf, 2.4 km, 38 minutes without stops. The paving is smooth. There is a bench every 340 metres and a toilet at the market hall. Best before ten. Tram 28 brings you back from the end; the last one leaves at 22:50.
+
+Walk 13. From the garden with the dragon tree to the market hall, 3.4 km, 54 minutes without stops. The paving is smooth. There is a bench every 220 metres and a toilet at the chapel of the sailors. Best on a weekday. Tram 28 brings you back from the end; the last one leaves at 22:20.
+
+Walk 14. From the chapel of the sailors to the electricity museum, 1.1 km, 17 minutes without stops. The paving is wooden boards. There is a bench every 140 metres and a toilet at the river station. Best in the late afternoon. Tram 25 brings you back from the end; the last one leaves at 23:55.
+
+Walk 15. From the garden with the dragon tree to the fish wharf, 1.8 km, 28 minutes without stops. The paving is smooth. There is a bench every 280 metres and a toilet at the chapel of the sailors. Best before ten. Tram 18 brings you back from the end; the last one leaves at 23:35.
+
+Walk 16. From the ferry pier to the tile workshop, 0.8 km, 12 minutes without stops. The paving is wooden boards. There is a bench every 320 metres and a toilet at the river station. Best in the late afternoon. Tram 28 brings you back from the end; the last one leaves at 21:50.
+
+Walk 17. From the river station to the market hall, 3.6 km, 57 minutes without stops. The paving is asphalt. There is a bench every 120 metres and a toilet at the garden with the dragon tree. Best on a weekday. Tram 28 brings you back from the end; the last one leaves at 23:55.
+
+Walk 18. From the chapel of the sailors to the electricity museum, 1.9 km, 30 minutes without stops. The paving is wooden boards. There is a bench every 240 metres and a toilet at the arcades of the great square. Best in the late afternoon. Tram 15 brings you back from the end; the last one leaves at 22:30.
+
+Walk 19. From the river station to the ferry pier, 3.4 km, 54 minutes without stops. The paving is wooden boards. There is a bench every 280 metres and a toilet at the garden with the dragon tree. Best on a weekday. Tram 25 brings you back from the end; the last one leaves at 22:25.
+
+Walk 20. From the market hall to the garden with the dragon tree, 1.0 km, 16 minutes without stops. The paving is asphalt. There is a bench every 380 metres and a toilet at the chapel of the sailors. Best on a weekday. Tram 25 brings you back from the end; the last one leaves at 23:05.
+
+Walk 21. From the garden with the dragon tree to the fish wharf, 2.4 km, 38 minutes without stops. The paving is small cobbles. There is a bench every 300 metres and a toilet at the arcades of the great square. Best after rain, when the river smells of salt. Tram 15 brings you back from the end; the last one leaves at 22:45.
+
+Walk 22. From the ferry pier to the river station, 1.0 km, 16 minutes without stops. The paving is wooden boards. There is a bench every 140 metres and a toilet at the fish wharf. Best after rain, when the river smells of salt. Tram 15 brings you back from the end; the last one leaves at 22:05.
+
+Walk 23. From the tile workshop to the fish wharf, 3.1 km, 49 minutes without stops. The paving is small cobbles. There is a bench every 120 metres and a toilet at the market hall. Best after rain, when the river smells of salt. Tram 25 brings you back from the end; the last one leaves at 22:05.
+
+Walk 24. From the electricity museum to the market hall, 1.0 km, 16 minutes without stops. The paving is smooth. There is a bench every 180 metres and a toilet at the river station. Best in the late afternoon. Tram 18 brings you back from the end; the last one leaves at 23:20.
+
+Walk 25. From the ferry pier to the tile workshop, 1.1 km, 17 minutes without stops. The paving is smooth. There is a bench every 140 metres and a toilet at the old customs house. Best before ten. Tram 18 brings you back from the end; the last one leaves at 22:05.
+
+Walk 26. From the market hall to the fish wharf, 2.1 km, 33 minutes without stops. The paving is asphalt. There is a bench every 280 metres and a toilet at the electricity museum. Best in the late afternoon. Tram 28 brings you back from the end; the last one leaves at 23:25.
+</fetched_page>

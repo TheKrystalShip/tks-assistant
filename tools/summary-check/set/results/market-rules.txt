@@ -1,0 +1,101 @@
+RULES OF THE CHRISTMAS MARKET
+12 and 13 December. Your stall: 27.
+
+1. Every stall is set up by 9:30 and stays until 20:00 on both days.
+2. Open flames, gas bottles and candles are not allowed. Cooking is by electricity alone.
+3. Each stall has one socket of 2,300 watts. An adapter that shares it is taken away.
+4. Whoever prepares or serves food holds a certificate of food handling, or works under somebody who does and who is present.
+5. What holds one of the fourteen allergens is marked where the buyer sees it.
+6. Glass is not used. Cups and plates are of paper or are washed and used again.
+7. Cars leave the square by 9:15 and come back after 20:15.
+8. A stall sells what it named in its request and nothing else.
+9. Rubbish is taken to the containers behind the library, sorted.
+10. Music is the town's. A stall has none of its own.
+11. The deposit for the stall is 40 euros and is given back when the place is clean.
+12. In heavy wind the town may close the market; the stall's fee is then returned.
+
+Places
+Stall | Who | Row | Size m | Beside | Request no.
+1 | Football club | A | 3 x 3 | the plane tree | NX-3653
+2 | Football club | A | 2 x 2 | the plane tree | NX-5191
+3 | Potters | A | 3 x 3 | the library | NX-9980
+4 | Mountain club | A | 3 x 3 | the town hall | NX-6901
+5 | Potters | A | 3 x 2 | the library | NX-1124
+6 | Hospice friends | A | 2 x 2 | the plane tree | NX-5230
+7 | Scouts | A | 3 x 2 | the arcade | NX-6689
+8 | Theatre group | A | 3 x 2 | the town hall | NX-8357
+9 | Animal shelter | A | 2 x 2 | the fountain | NX-8178
+10 | Choir | A | 3 x 2 | the fountain | NX-1992
+11 | Hospice friends | A | 3 x 3 | the plane tree | NX-2763
+12 | Choir | B | 3 x 3 | the library | NX-1265
+13 | Animal shelter | B | 3 x 2 | the library | NX-4291
+14 | Bee keepers | B | 2 x 2 | the library | NX-3926
+15 | Theatre group | B | 3 x 2 | the library | NX-9114
+16 | Hospice friends | B | 3 x 3 | the library | NX-1169
+17 | Potters | B | 3 x 3 | the fountain | NX-8772
+18 | Mountain club | B | 3 x 3 | the plane tree | NX-2632
+19 | Mountain club | B | 3 x 2 | the plane tree | NX-8538
+20 | Animal shelter | B | 2 x 2 | the town hall | NX-7891
+21 | Mountain club | B | 2 x 2 | the plane tree | NX-7695
+22 | Mountain club | B | 3 x 2 | the arcade | NX-8685
+23 | Theatre group | B | 3 x 2 | the arcade | NX-9853
+24 | Scouts | C | 3 x 2 | the library | NX-6041
+25 | Mountain club | C | 3 x 3 | the plane tree | NX-8263
+26 | Football club | C | 3 x 3 | the town hall | NX-5824
+27 | School parents | C | 3 x 2 | the town hall | NX-8887
+28 | Choir | C | 3 x 3 | the library | NX-3924
+29 | Hospice friends | C | 3 x 2 | the library | NX-1184
+30 | Animal shelter | C | 3 x 3 | the arcade | NX-7902
+31 | Hospice friends | C | 3 x 3 | the plane tree | NX-9204
+32 | Library friends | C | 3 x 3 | the plane tree | NX-8168
+33 | Knitters | C | 3 x 2 | the library | NX-1275
+34 | Animal shelter | C | 3 x 3 | the town hall | NX-3289
+35 | Animal shelter | C | 3 x 2 | the library | NX-7322
+36 | Bee keepers | D | 3 x 2 | the library | NX-6400
+37 | Mountain club | D | 3 x 2 | the library | NX-9376
+38 | Theatre group | D | 3 x 2 | the library | NX-3041
+39 | Scouts | D | 2 x 2 | the library | NX-4530
+40 | Potters | D | 3 x 2 | the fountain | NX-7404
+41 | Mountain club | D | 3 x 2 | the fountain | NX-9671
+42 | Library friends | D | 2 x 2 | the town hall | NX-1050
+43 | Library friends | D | 3 x 2 | the fountain | NX-8932
+44 | Mountain club | D | 3 x 3 | the arcade | NX-6708
+45 | Library friends | D | 2 x 2 | the library | NX-9255
+46 | Theatre group | D | 2 x 2 | the arcade | NX-8131
+47 | Choir | D | 3 x 3 | the fountain | NX-1172
+48 | Theatre group | E | 3 x 3 | the plane tree | NX-3619
+49 | Theatre group | E | 3 x 2 | the arcade | NX-3533
+50 | Mountain club | E | 3 x 3 | the library | NX-7847
+51 | Football club | E | 3 x 2 | the fountain | NX-8513
+52 | Knitters | E | 3 x 2 | the fountain | NX-1753
+53 | Hospice friends | E | 3 x 2 | the plane tree | NX-2270
+54 | Theatre group | E | 2 x 2 | the arcade | NX-2065
+55 | Theatre group | E | 3 x 3 | the arcade | NX-8220
+56 | Bee keepers | E | 2 x 2 | the library | NX-4778
+57 | Hospice friends | E | 3 x 3 | the fountain | NX-8893
+58 | Mountain club | E | 2 x 2 | the arcade | NX-7274
+59 | Football club | E | 3 x 3 | the arcade | NX-2827
+60 | Choir | F | 3 x 3 | the fountain | NX-8727
+61 | Knitters | F | 3 x 3 | the fountain | NX-1151
+62 | Football club | F | 2 x 2 | the town hall | NX-5919
+63 | Library friends | F | 2 x 2 | the arcade | NX-9608
+64 | Library friends | F | 2 x 2 | the arcade | NX-1144
+65 | Choir | F | 2 x 2 | the library | NX-6333
+66 | Hospice friends | F | 2 x 2 | the plane tree | NX-7272
+67 | Library friends | F | 2 x 2 | the plane tree | NX-7743
+68 | Bee keepers | F | 3 x 3 | the plane tree | NX-2021
+69 | Knitters | F | 2 x 2 | the fountain | NX-1306
+70 | Library friends | F | 3 x 2 | the town hall | NX-1972
+71 | Mountain club | F | 2 x 2 | the library | NX-6419
+
+Hours of the square
+10:00 to 11:00 - the brass band, both days
+11:00 to 12:00 - the puppet play, Sunday
+12:00 to 13:00 - the choir sings on the steps, both days
+13:00 to 14:00 - free, Sunday
+14:00 to 15:00 - the choir sings on the steps, Sunday
+15:00 to 16:00 - the choir sings on the steps, both days
+16:00 to 17:00 - the brass band, Saturday
+17:00 to 18:00 - free, Sunday
+18:00 to 19:00 - the lighting of the tree, both days
+19:00 to 20:00 - the brass band, Saturday

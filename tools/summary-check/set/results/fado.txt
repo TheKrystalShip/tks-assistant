@@ -1,0 +1,83 @@
+<fetched_page url="https://www.lisboanotes.example/fado" title="Houses of fado">
+Houses of fado
+
+Tasca da Alba Velha, Madragoa. Dinner included, 36 euros a head. From 20:30. 40 seats. Kitchen until eleven. No bookings.
+
+Clube do Alba Nova, Madragoa. Free, a hat goes round, 54 euros a head. From 21:15. 78 seats. Nobody talks while they sing. Book by telephone.
+
+Clube do Brisa Velha, Alfama. Minimum spend, 36 euros a head. From 21:00. 80 seats. Two singers and two guitars. Book by telephone.
+
+Clube da Brisa Nova, Mouraria. Free, a hat goes round, 51 euros a head. From 21:00. 57 seats. Closed on Mondays. Book by telephone.
+
+Tasca do Cala Velha, Bairro Alto. Dinner included, 43 euros a head. From 21:00. 72 seats. Two singers and two guitars. Book two days before.
+
+Tasca da Cala Nova, Madragoa. Dinner included, 16 euros a head. From 21:00. 31 seats. Amateurs on Thursdays. Book by telephone.
+
+Tasca da Dama Velha, Madragoa. Dinner included, 19 euros a head. From 21:00. 38 seats. Two singers and two guitars. Book two days before.
+
+Adega da Dama Nova, Madragoa. Minimum spend, 59 euros a head. From 21:00. 18 seats. Amateurs on Thursdays. Book two days before.
+
+Adega do Estel Velha, Alfama. Minimum spend, 38 euros a head. From 20:30. 26 seats. Closed on Mondays. Book by telephone.
+
+Casa do Estel Nova, Madragoa. Dinner included, 64 euros a head. From 21:00. 60 seats. Nobody talks while they sing. Book two days before.
+
+Tasca da Faro Velha, Madragoa. Minimum spend, 20 euros a head. From 20:00. 45 seats. Amateurs on Thursdays. Book two days before.
+
+Casa do Faro Nova, Alfama. Minimum spend, 38 euros a head. From 21:00. 21 seats. Kitchen until eleven. No bookings.
+
+Tasca do Gavina Velha, Bairro Alto. Dinner included, 48 euros a head. From 21:15. 48 seats. Closed on Mondays. Book by telephone.
+
+Clube do Gavina Nova, Bairro Alto. Free, a hat goes round, 44 euros a head. From 20:00. 68 seats. Nobody talks while they sing. Book two days before.
+
+Adega do Horta Velha, Bairro Alto. Minimum spend, 40 euros a head. From 20:00. 60 seats. Nobody talks while they sing. No bookings.
+
+Adega da Horta Nova, Madragoa. Dinner included, 29 euros a head. From 21:00. 68 seats. Kitchen until eleven. No bookings.
+
+Casa da Illa Velha, Alfama. Minimum spend, 31 euros a head. From 21:00. 68 seats. Two singers and two guitars. Book by telephone.
+
+Clube do Illa Nova, Mouraria. Free, a hat goes round, 54 euros a head. From 21:00. 49 seats. Amateurs on Thursdays. Book by telephone.
+
+Clube da Jonc Velha, Bairro Alto. Free, a hat goes round, 43 euros a head. From 20:30. 20 seats. Nobody talks while they sing. Book two days before.
+
+Tasca da Jonc Nova, Madragoa. Minimum spend, 55 euros a head. From 21:15. 86 seats. Closed on Mondays. Book two days before.
+
+Tasca do Lluna Velha, Mouraria. Minimum spend, 50 euros a head. From 21:00. 46 seats. Closed on Mondays. Book two days before.
+
+Tasca da Lluna Nova, Mouraria. Dinner included, 68 euros a head. From 21:15. 22 seats. Kitchen until eleven. No bookings.
+
+Casa da Marina Velha, Alfama. Minimum spend, 67 euros a head. From 21:15. 18 seats. Nobody talks while they sing. Book two days before.
+
+Casa do Marina Nova, Madragoa. Minimum spend, 53 euros a head. From 21:15. 59 seats. Closed on Mondays. Book by telephone.
+
+Adega do Neu Velha, Alfama. Minimum spend, 51 euros a head. From 20:30. 79 seats. Amateurs on Thursdays. Book by telephone.
+
+Tasca do Neu Nova, Bairro Alto. Minimum spend, 55 euros a head. From 21:00. 87 seats. Nobody talks while they sing. Book two days before.
+
+Clube do Onada Velha, Mouraria. Dinner included, 66 euros a head. From 21:15. 20 seats. Closed on Mondays. Book by telephone.
+
+Casa do Onada Nova, Bairro Alto. Free, a hat goes round, 49 euros a head. From 21:15. 21 seats. Two singers and two guitars. Book two days before.
+
+Adega da Pinya Velha, Mouraria. Free, a hat goes round, 21 euros a head. From 21:15. 75 seats. Closed on Mondays. Book by telephone.
+
+Adega da Pinya Nova, Mouraria. Dinner included, 49 euros a head. From 21:00. 30 seats. Nobody talks while they sing. Book by telephone.
+
+Casa da Roca Velha, Madragoa. Dinner included, 38 euros a head. From 20:00. 72 seats. Nobody talks while they sing. Book by telephone.
+
+Clube da Roca Nova, Alfama. Dinner included, 52 euros a head. From 21:15. 43 seats. Closed on Mondays. Book two days before.
+
+Adega do Sorra Velha, Madragoa. Dinner included, 16 euros a head. From 21:00. 69 seats. Closed on Mondays. No bookings.
+
+Casa do Sorra Nova, Madragoa. Free, a hat goes round, 24 euros a head. From 21:00. 24 seats. Two singers and two guitars. Book by telephone.
+
+Clube da Taronja Velha, Mouraria. Free, a hat goes round, 63 euros a head. From 21:15. 32 seats. Closed on Mondays. Book two days before.
+
+Adega da Taronja Nova, Bairro Alto. Free, a hat goes round, 37 euros a head. From 21:00. 47 seats. Kitchen until eleven. Book by telephone.
+
+Clube do Vela Velha, Madragoa. Dinner included, 57 euros a head. From 21:15. 19 seats. Kitchen until eleven. Book by telephone.
+
+Casa do Vela Nova, Alfama. Minimum spend, 54 euros a head. From 20:30. 68 seats. Closed on Mondays. Book by telephone.
+
+Casa da Xaloc Velha, Madragoa. Dinner included, 62 euros a head. From 20:30. 31 seats. Two singers and two guitars. Book by telephone.
+
+Clube do Xaloc Nova, Alfama. Free, a hat goes round, 19 euros a head. From 20:30. 67 seats. Kitchen until eleven. Book by telephone.
+</fetched_page>

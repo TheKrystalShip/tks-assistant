@@ -1,0 +1,87 @@
+Nov  6 19:00:25 tortuga sshd[7670]: Accepted publickey for sam from 192.168.1.90 port 57670
+Nov  6 19:01:23 tortuga smbd[2799]: connection from 192.168.1.200
+Nov  6 19:02:39 tortuga EXT4-fs (md0): mounted filesystem with ordered data mode
+Nov  6 19:03:24 tortuga systemd[1]: Finished Rotate log files.
+Nov  6 19:04:45 tortuga systemd[1]: Finished Rotate log files.
+Nov  6 19:05:11 tortuga CRON[6830]: pam_unix(cron:session): session opened for user root(uid=0)
+Nov  6 19:06:30 tortuga sshd[6012]: Accepted publickey for sam from 192.168.1.96 port 56012
+Nov  6 19:07:38 tortuga systemd[1]: Starting Daily man-db regeneration...
+Nov  6 19:08:39 tortuga CRON[9268]: pam_unix(cron:session): session opened for user root(uid=0)
+Nov  6 19:09:49 tortuga smbd[6783]: connection from 192.168.1.121
+Nov  6 19:10:25 tortuga audit: type=1400 apparmor="ALLOWED" operation="open" profile="smbd"
+Nov  6 19:11:19 tortuga systemd[1]: Finished Rotate log files.
+Nov  6 19:12:40 tortuga EXT4-fs (md0): mounted filesystem with ordered data mode
+Nov  6 19:13:23 tortuga sshd[8760]: Accepted publickey for sam from 192.168.1.45 port 58760
+Nov  6 19:14:26 tortuga systemd[1]: Starting Daily man-db regeneration...
+Nov  6 19:15:41 tortuga systemd[1]: Starting Daily man-db regeneration...
+Nov  6 19:16:31 tortuga sshd[3310]: Accepted publickey for sam from 192.168.1.238 port 53310
+Nov  6 19:17:26 tortuga EXT4-fs (md0): mounted filesystem with ordered data mode
+Nov  6 19:18:41 tortuga systemd-timesyncd[5494]: Synchronized to time server 162.159.200.133:123
+Nov  6 19:19:15 tortuga audit: type=1400 apparmor="ALLOWED" operation="open" profile="smbd"
+Nov  6 19:20:23 tortuga e2scrub_all.service: Deactivated successfully.
+Nov  6 19:21:21 tortuga e2scrub_all.service: Deactivated successfully.
+Nov  6 19:22:48 tortuga CRON[1080]: pam_unix(cron:session): session opened for user root(uid=0)
+Nov  6 19:23:55 tortuga r8169 0000:02:00.0 eno1: Link is Up - 1Gbps/Full - flow control rx/tx
+Nov  6 19:24:26 tortuga r8169 0000:02:00.0 eno1: Link is Up - 1Gbps/Full - flow control rx/tx
+Nov  6 19:25:21 tortuga systemd[1]: Starting Daily man-db regeneration...
+Nov  6 19:26:49 tortuga systemd[1]: Starting Daily man-db regeneration...
+Nov  6 19:27:47 tortuga systemd[1]: Starting Daily man-db regeneration...
+Nov  6 19:28:26 tortuga smbd[5860]: connection from 192.168.1.55
+Nov  6 19:29:52 tortuga smbd[2254]: connection from 192.168.1.180
+Nov  6 19:30:35 tortuga CRON[9836]: pam_unix(cron:session): session opened for user root(uid=0)
+Nov  6 19:31:16 tortuga audit: type=1400 apparmor="ALLOWED" operation="open" profile="smbd"
+Nov  6 19:32:19 tortuga systemd-timesyncd[9650]: Synchronized to time server 162.159.200.127:123
+Nov  6 19:33:10 tortuga e2scrub_all.service: Deactivated successfully.
+Nov  6 19:34:27 tortuga EXT4-fs (md0): mounted filesystem with ordered data mode
+Nov  6 19:35:11 tortuga systemd[1]: Finished Rotate log files.
+Nov  6 19:36:11 tortuga EXT4-fs (md0): mounted filesystem with ordered data mode
+Nov  6 19:37:36 tortuga audit: type=1400 apparmor="ALLOWED" operation="open" profile="smbd"
+Nov  6 19:38:51 tortuga systemd-timesyncd[6845]: Synchronized to time server 162.159.200.178:123
+Nov  6 19:39:44 tortuga systemd[1]: Finished Rotate log files.
+Nov  6 19:40:39 tortuga CRON[7964]: pam_unix(cron:session): session opened for user root(uid=0)
+Nov  6 19:41:42 tortuga systemd[1]: Starting Daily man-db regeneration...
+Nov  6 19:42:24 tortuga EXT4-fs (md0): mounted filesystem with ordered data mode
+Nov  6 19:43:24 tortuga r8169 0000:02:00.0 eno1: Link is Up - 1Gbps/Full - flow control rx/tx
+Nov  6 19:44:58 tortuga sshd[3399]: Accepted publickey for sam from 192.168.1.226 port 53399
+Nov  6 19:45:53 tortuga systemd[1]: Finished Rotate log files.
+Nov  6 19:46:41 tortuga smbd[3002]: connection from 192.168.1.125
+Nov  6 19:47:10 tortuga audit: type=1400 apparmor="ALLOWED" operation="open" profile="smbd"
+Nov  6 19:48:51 tortuga EXT4-fs (md0): mounted filesystem with ordered data mode
+Nov  6 19:49:34 tortuga smbd[5083]: connection from 192.168.1.15
+Nov  6 19:50:12 tortuga smbd[7971]: connection from 192.168.1.204
+Nov  6 19:51:32 tortuga sshd[5228]: Accepted publickey for sam from 192.168.1.28 port 55228
+Nov  6 19:52:35 tortuga systemd-timesyncd[7848]: Synchronized to time server 162.159.200.133:123
+Nov  6 19:53:28 tortuga systemd[1]: Finished Rotate log files.
+Nov  6 19:54:53 tortuga smbd[6063]: connection from 192.168.1.62
+Nov  6 19:55:36 tortuga EXT4-fs (md0): mounted filesystem with ordered data mode
+Nov  6 19:56:55 tortuga sshd[6334]: Accepted publickey for sam from 192.168.1.175 port 56334
+Nov  6 19:57:41 tortuga systemd[1]: Finished Rotate log files.
+Nov  6 19:58:20 tortuga systemd[1]: Finished Rotate log files.
+Nov  6 19:59:53 tortuga smbd[4647]: connection from 192.168.1.159
+Nov  6 20:00:21 tortuga systemd[1]: Starting Daily man-db regeneration...
+Nov  6 20:01:19 tortuga e2scrub_all.service: Deactivated successfully.
+Nov  6 20:02:39 tortuga systemd-timesyncd[5512]: Synchronized to time server 162.159.200.87:123
+Nov  6 20:03:31 tortuga smbd[5789]: connection from 192.168.1.186
+Nov  6 20:04:28 tortuga EXT4-fs (md0): mounted filesystem with ordered data mode
+Nov  6 20:05:49 tortuga systemd[1]: Starting Daily man-db regeneration...
+Nov  6 20:06:24 tortuga systemd-timesyncd[8346]: Synchronized to time server 162.159.200.137:123
+Nov  6 20:07:34 tortuga CRON[7370]: pam_unix(cron:session): session opened for user root(uid=0)
+Nov  6 20:08:26 tortuga smbd[3587]: connection from 192.168.1.22
+Nov  6 20:09:57 tortuga systemd[1]: Starting Daily man-db regeneration...
+Nov  6 20:10:18 tortuga e2scrub_all.service: Deactivated successfully.
+Nov  6 20:11:10 tortuga EXT4-fs (md0): mounted filesystem with ordered data mode
+Nov  6 20:12:41 tortuga systemd[1]: Finished Rotate log files.
+Nov  6 20:13:28 tortuga e2scrub_all.service: Deactivated successfully.
+Nov  6 20:14:50 tortuga audit: type=1400 apparmor="ALLOWED" operation="open" profile="smbd"
+Nov  6 20:15:10 tortuga systemd[1]: Finished Rotate log files.
+Nov  6 20:16:37 tortuga EXT4-fs (md0): mounted filesystem with ordered data mode
+Nov  6 20:17:31 tortuga systemd-timesyncd[2274]: Synchronized to time server 162.159.200.103:123
+Nov  6 20:18:32 tortuga smbd[4153]: connection from 192.168.1.47
+Nov  6 20:19:17 tortuga e2scrub_all.service: Deactivated successfully.
+Nov  6 20:20:14 tortuga r8169 0000:02:00.0 eno1: Link is Up - 1Gbps/Full - flow control rx/tx
+Nov  6 20:21:54 tortuga e2scrub_all.service: Deactivated successfully.
+Nov  6 20:22:50 tortuga systemd-timesyncd[6192]: Synchronized to time server 162.159.200.139:123
+Nov  6 20:23:27 tortuga e2scrub_all.service: Deactivated successfully.
+Nov  6 20:24:36 tortuga audit: type=1400 apparmor="ALLOWED" operation="open" profile="smbd"
+Nov  6 20:25:38 tortuga systemd[1]: Starting Daily man-db regeneration...
+Nov  6 20:26:32 tortuga sshd[4293]: Accepted publickey for sam from 192.168.1.249 port 54293

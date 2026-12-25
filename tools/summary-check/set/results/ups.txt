@@ -1,0 +1,36 @@
+SPS 900 ONE  firmware 02.18  installed 2020-10-02
+self test  battery load  result
+2026-01-01 03:00  test  load 18 %  battery 94 %  held 11 min of 11  OK
+2026-01-04 03:00  test  load 19 %  battery 91 %  held 11 min of 11  OK
+2026-01-07 03:00  test  load 18 %  battery 92 %  held 11 min of 11  OK
+2026-01-10 03:00  test  load 23 %  battery 93 %  held 11 min of 11  OK
+2026-01-13 03:00  test  load 21 %  battery 92 %  held 11 min of 11  OK
+2026-01-16 03:00  test  load 20 %  battery 90 %  held 11 min of 11  OK
+2026-01-19 03:00  test  load 18 %  battery 92 %  held 11 min of 11  OK
+2026-01-22 03:00  test  load 25 %  battery 90 %  held 11 min of 11  OK
+2026-01-25 03:00  test  load 21 %  battery 91 %  held 11 min of 11  OK
+2026-01-28 03:00  test  load 22 %  battery 92 %  held 11 min of 11  OK
+2026-02-01 03:00  test  load 22 %  battery 88 %  held 10 min of 11  OK
+2026-02-04 03:00  test  load 18 %  battery 88 %  held 10 min of 11  OK
+2026-02-07 03:00  test  load 20 %  battery 85 %  held 10 min of 11  OK
+2026-02-10 03:00  test  load 25 %  battery 87 %  held 10 min of 11  OK
+2026-02-13 03:00  test  load 21 %  battery 83 %  held 10 min of 11  OK
+2026-02-16 03:00  test  load 25 %  battery 85 %  held 10 min of 11  OK
+2026-02-19 03:00  test  load 23 %  battery 88 %  held 10 min of 11  OK
+2026-02-22 03:00  test  load 19 %  battery 88 %  held 10 min of 11  OK
+2026-02-25 03:00  test  load 18 %  battery 88 %  held 10 min of 11  OK
+2026-02-28 03:00  test  load 20 %  battery 85 %  held 10 min of 11  OK
+2026-03-01 03:00  test  load 20 %  battery 77 %  held 9 min of 11  OK
+2026-03-04 03:00  test  load 20 %  battery 78 %  held 9 min of 11  OK
+2026-03-07 03:00  test  load 25 %  battery 81 %  held 9 min of 11  OK
+2026-03-10 03:00  test  load 19 %  battery 78 %  held 9 min of 11  OK
+2026-03-13 03:00  test  load 20 %  battery 77 %  held 9 min of 11  OK
+2026-03-16 03:00  test  load 22 %  battery 79 %  held 9 min of 11  OK
+2026-03-19 03:00  test  load 25 %  battery 76 %  held 9 min of 11  OK
+2026-03-22 03:00  test  load 25 %  battery 76 %  held 9 min of 11  OK
+2026-03-25 03:00  test  load 21 %  battery 79 %  held 9 min of 11  OK
+2026-03-28 03:00  test  load 24 %  battery 77 %  held 9 min of 11  OK
+2026-04-01 03:00  test  load 25 %  battery 74 %  held 8 min of 11  OK
+2026-04-04 03:00  test  load 24 %  battery 74 %  held 8 min of 11  OK
+2026-04-07 03:00  test  load 22 %  battery 73 %  held 8 min of 11  OK
+2026-04-10 03:00  test  load 22 %  battery 74 %  held 8 min of 11  OK

@@ -1,0 +1,67 @@
+<fetched_page url="https://www.discosydatos.example/nas-drives" title="Drives for a NAS">
+Drives for a NAS
+Prices in euros with VAT. How a drive records is as its maker states it.
+
+Model | Size | Records | rpm | Cache MB | Warranty y | TB a year | Price | Ships
+WD Red Plus | 4 TB | CMR | 5640 | 128 | 3 | 180 | 113 | a week
+Toshiba N300 | 3 TB | CMR | 7200 | 256 | 2 | 300 | 98 | 2 days
+Toshiba N300 | 4 TB | CMR | 5400 | 512 | 5 | 180 | 137 | 2 days
+WD Red | 12 TB | SMR | 5640 | 64 | 2 | 180 | 308 | a week
+Seagate IronWolf | 12 TB | CMR | 5640 | 64 | 2 | 300 | 308 | today
+Seagate IronWolf | 12 TB | CMR | 7200 | 512 | 2 | 300 | 332 | a week
+WD Red Plus | 2 TB | CMR | 5640 | 128 | 3 | 300 | 76 | today
+WD Red | 10 TB | SMR | 5640 | 512 | 5 | 180 | 320 | 2 days
+Toshiba N300 | 4 TB | CMR | 5400 | 64 | 2 | 180 | 132 | a week
+Seagate BarraCuda | 2 TB | SMR | 5640 | 128 | 3 | 180 | 76 | today
+Toshiba N300 | 12 TB | CMR | 7200 | 256 | 3 | 300 | 308 | 2 days
+WD Red | 8 TB | SMR | 7200 | 128 | 2 | 300 | 244 | 2 days
+WD Purple | 4 TB | CMR | 5400 | 256 | 5 | 300 | 136 | today
+WD Red | 2 TB | SMR | 5400 | 64 | 2 | 180 | 74 | 2 days
+Toshiba P300 | 4 TB | SMR | 5640 | 64 | 3 | 300 | 133 | today
+WD Purple | 6 TB | CMR | 7200 | 128 | 2 | 300 | 164 | 2 days
+WD Purple | 10 TB | CMR | 5400 | 128 | 2 | 180 | 260 | a week
+WD Red | 8 TB | SMR | 5400 | 64 | 3 | 300 | 236 | today
+Seagate IronWolf | 4 TB | CMR | 5400 | 512 | 5 | 180 | 132 | today
+Seagate Exos | 6 TB | CMR | 7200 | 64 | 2 | 300 | 164 | today
+WD Red Plus | 4 TB | CMR | 7200 | 64 | 3 | 180 | 125 | today
+WD Red Plus | 3 TB | CMR | 5400 | 64 | 2 | 300 | 95 | 2 days
+WD Purple | 4 TB | CMR | 7200 | 256 | 2 | 180 | 104 | a week
+Toshiba N300 | 4 TB | CMR | 5400 | 128 | 3 | 300 | 110 | today
+Seagate IronWolf | 12 TB | CMR | 7200 | 128 | 2 | 300 | 332 | today
+Toshiba P300 | 4 TB | SMR | 5640 | 512 | 5 | 300 | 106 | a week
+Seagate IronWolf | 4 TB | CMR | 5640 | 64 | 2 | 300 | 134 | 2 days
+Seagate IronWolf | 6 TB | CMR | 5640 | 128 | 2 | 300 | 176 | today
+Seagate IronWolf | 2 TB | CMR | 5400 | 512 | 2 | 180 | 80 | a week
+Toshiba N300 | 3 TB | CMR | 5400 | 256 | 3 | 300 | 98 | 2 days
+Seagate Exos | 2 TB | CMR | 5640 | 512 | 3 | 180 | 76 | 2 days
+WD Purple | 3 TB | CMR | 5640 | 128 | 5 | 180 | 98 | a week
+Toshiba N300 | 8 TB | CMR | 7200 | 64 | 5 | 300 | 244 | 2 days
+WD Red Plus | 4 TB | CMR | 5640 | 512 | 5 | 180 | 132 | a week
+WD Red Plus | 10 TB | CMR | 5640 | 64 | 2 | 180 | 320 | 2 days
+Toshiba P300 | 4 TB | SMR | 5400 | 64 | 5 | 180 | 115 | 2 days
+WD Red Plus | 4 TB | CMR | 7200 | 128 | 2 | 180 | 139 | 2 days
+Seagate Exos | 10 TB | CMR | 5400 | 256 | 5 | 180 | 270 | 2 days
+Toshiba N300 | 3 TB | CMR | 5400 | 256 | 3 | 180 | 110 | a week
+Seagate IronWolf | 8 TB | CMR | 5400 | 512 | 5 | 180 | 236 | 2 days
+Toshiba P300 | 3 TB | SMR | 5400 | 512 | 2 | 300 | 95 | today
+WD Red | 6 TB | SMR | 5400 | 256 | 2 | 300 | 182 | a week
+Toshiba N300 | 4 TB | CMR | 7200 | 256 | 2 | 300 | 130 | a week
+WD Red Plus | 12 TB | CMR | 5400 | 64 | 2 | 300 | 380 | 2 days
+Toshiba P300 | 3 TB | SMR | 5640 | 128 | 2 | 300 | 110 | a week
+Toshiba N300 | 10 TB | CMR | 5640 | 64 | 2 | 300 | 290 | today
+WD Purple | 12 TB | CMR | 5640 | 512 | 5 | 300 | 320 | 2 days
+WD Red Plus | 6 TB | CMR | 7200 | 256 | 5 | 180 | 164 | 2 days
+Seagate IronWolf | 3 TB | CMR | 5400 | 128 | 5 | 180 | 101 | 2 days
+Toshiba N300 | 12 TB | CMR | 5400 | 64 | 2 | 180 | 332 | today
+WD Red | 12 TB | SMR | 5400 | 256 | 2 | 180 | 308 | 2 days
+WD Red | 4 TB | SMR | 7200 | 512 | 3 | 180 | 136 | a week
+Toshiba N300 | 12 TB | CMR | 7200 | 64 | 3 | 300 | 332 | 2 days
+WD Red | 4 TB | SMR | 5640 | 512 | 5 | 300 | 132 | today
+Seagate BarraCuda | 2 TB | SMR | 5400 | 128 | 5 | 180 | 68 | today
+WD Red | 4 TB | SMR | 7200 | 64 | 5 | 180 | 123 | today
+WD Red | 4 TB | SMR | 5400 | 64 | 3 | 300 | 109 | a week
+Toshiba N300 | 8 TB | CMR | 7200 | 128 | 3 | 180 | 236 | today
+WD Purple | 12 TB | CMR | 5640 | 512 | 5 | 300 | 356 | a week
+Seagate Exos | 4 TB | CMR | 5640 | 64 | 3 | 180 | 139 | 2 days
+WD Red | 10 TB | SMR | 5400 | 64 | 3 | 300 | 320 | today
+</fetched_page>

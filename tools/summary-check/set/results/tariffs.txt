@@ -1,0 +1,106 @@
+<fetched_page url="https://www.compara-llum.example/tarifas" title="Electricity tariffs">
+Electricity tariffs compared
+Euros a kWh without tax; the power term in euros a kW and day. A flat of 74 m2 with 2,400 kWh a year.
+
+Company | Tariff | Peak | Flat hours | Off-peak | Power | Tied for | Green | A year
+Dama Energia | one price | 0.214 | 0.125 | 0.077 | 0.086 | no | no | 426
+Alba Energia | one price | 0.162 | 0.140 | 0.071 | 0.092 | 12 months | yes | 639
+Vela Energia | night | 0.221 | 0.110 | 0.110 | 0.122 | 12 months | no | 489
+Gavina Energia | night | 0.150 | 0.133 | 0.088 | 0.101 | 12 months | yes | 645
+Taronja Energia | one price | 0.237 | 0.133 | 0.098 | 0.130 | 12 months | yes | 445
+Brisa Energia | three periods | 0.217 | 0.169 | 0.113 | 0.132 | 12 months | no | 642
+Marina Energia | three periods | 0.177 | 0.123 | 0.083 | 0.136 | no | yes | 683
+Horta Energia | three periods | 0.186 | 0.126 | 0.116 | 0.121 | no | no | 438
+Horta Energia | one price | 0.221 | 0.134 | 0.073 | 0.135 | 12 months | yes | 665
+Neu Energia | weekend | 0.154 | 0.118 | 0.107 | 0.112 | 12 months | no | 595
+Horta Energia | three periods | 0.191 | 0.115 | 0.072 | 0.087 | no | no | 715
+Cala Energia | weekend | 0.178 | 0.170 | 0.096 | 0.138 | no | yes | 684
+Illa Energia | night | 0.151 | 0.136 | 0.093 | 0.137 | 12 months | yes | 669
+Dama Energia | night | 0.224 | 0.140 | 0.080 | 0.102 | no | yes | 716
+Lluna Energia | weekend | 0.142 | 0.166 | 0.114 | 0.130 | 12 months | yes | 439
+Horta Energia | indexed | 0.235 | 0.115 | 0.094 | 0.084 | no | yes | 653
+Taronja Energia | three periods | 0.167 | 0.162 | 0.091 | 0.093 | no | no | 614
+Marina Energia | weekend | 0.230 | 0.137 | 0.082 | 0.084 | no | yes | 711
+Horta Energia | one price | 0.147 | 0.148 | 0.081 | 0.134 | 12 months | yes | 673
+Horta Energia | night | 0.207 | 0.123 | 0.077 | 0.136 | 12 months | yes | 652
+Onada Energia | three periods | 0.149 | 0.150 | 0.088 | 0.105 | no | yes | 441
+Neu Energia | night | 0.220 | 0.117 | 0.080 | 0.112 | no | no | 503
+Illa Energia | weekend | 0.165 | 0.165 | 0.092 | 0.132 | no | yes | 686
+Alba Energia | one price | 0.233 | 0.161 | 0.078 | 0.109 | no | no | 440
+Faro Energia | weekend | 0.140 | 0.133 | 0.116 | 0.127 | 12 months | no | 694
+Roca Energia | three periods | 0.159 | 0.123 | 0.073 | 0.124 | no | no | 439
+Brisa Energia | indexed | 0.188 | 0.165 | 0.097 | 0.083 | no | yes | 445
+Xaloc Energia | one price | 0.208 | 0.124 | 0.076 | 0.133 | no | yes | 451
+Onada Energia | indexed | 0.197 | 0.129 | 0.083 | 0.120 | 12 months | yes | 545
+Neu Energia | three periods | 0.207 | 0.128 | 0.086 | 0.125 | no | yes | 644
+Xaloc Energia | indexed | 0.240 | 0.114 | 0.081 | 0.096 | 12 months | yes | 535
+Marina Energia | night | 0.156 | 0.160 | 0.105 | 0.117 | no | no | 463
+Estel Energia | night | 0.152 | 0.116 | 0.098 | 0.096 | no | no | 514
+Illa Energia | indexed | 0.189 | 0.164 | 0.112 | 0.086 | 12 months | no | 432
+Alba Energia | night | 0.217 | 0.148 | 0.083 | 0.124 | 12 months | yes | 467
+Cala Energia | three periods | 0.195 | 0.160 | 0.099 | 0.089 | no | yes | 567
+Marina Energia | one price | 0.230 | 0.123 | 0.082 | 0.086 | 12 months | yes | 531
+Faro Energia | three periods | 0.228 | 0.111 | 0.107 | 0.100 | 12 months | yes | 546
+Faro Energia | one price | 0.178 | 0.112 | 0.094 | 0.092 | 12 months | no | 566
+Horta Energia | three periods | 0.142 | 0.122 | 0.086 | 0.132 | 12 months | no | 670
+Neu Energia | indexed | 0.173 | 0.112 | 0.114 | 0.096 | 12 months | yes | 465
+Xaloc Energia | weekend | 0.175 | 0.157 | 0.092 | 0.139 | no | no | 705
+Gavina Energia | night | 0.144 | 0.136 | 0.096 | 0.128 | no | no | 630
+Cala Energia | night | 0.202 | 0.150 | 0.076 | 0.134 | 12 months | no | 577
+Neu Energia | night | 0.195 | 0.122 | 0.103 | 0.103 | no | no | 617
+Taronja Energia | one price | 0.170 | 0.123 | 0.109 | 0.116 | 12 months | no | 636
+Pinya Energia | three periods | 0.191 | 0.158 | 0.118 | 0.124 | no | no | 673
+Xaloc Energia | night | 0.149 | 0.167 | 0.082 | 0.099 | no | yes | 422
+Brisa Energia | three periods | 0.238 | 0.147 | 0.108 | 0.107 | no | no | 663
+Neu Energia | three periods | 0.155 | 0.151 | 0.115 | 0.132 | no | no | 522
+Faro Energia | indexed | 0.186 | 0.143 | 0.116 | 0.087 | no | no | 681
+Taronja Energia | indexed | 0.172 | 0.155 | 0.092 | 0.129 | 12 months | no | 491
+Roca Energia | weekend | 0.166 | 0.125 | 0.102 | 0.126 | 12 months | yes | 550
+Pinya Energia | one price | 0.211 | 0.124 | 0.087 | 0.134 | no | yes | 487
+Horta Energia | weekend | 0.209 | 0.152 | 0.073 | 0.104 | 12 months | no | 441
+Gavina Energia | weekend | 0.179 | 0.156 | 0.117 | 0.081 | 12 months | no | 413
+Marina Energia | night | 0.215 | 0.161 | 0.118 | 0.105 | no | no | 522
+Illa Energia | weekend | 0.189 | 0.133 | 0.103 | 0.128 | no | no | 475
+Xaloc Energia | indexed | 0.143 | 0.134 | 0.098 | 0.082 | 12 months | yes | 646
+Faro Energia | one price | 0.166 | 0.130 | 0.093 | 0.100 | 12 months | no | 625
+Illa Energia | one price | 0.187 | 0.155 | 0.073 | 0.137 | no | yes | 430
+Alba Energia | three periods | 0.160 | 0.111 | 0.078 | 0.088 | no | yes | 648
+Illa Energia | night | 0.157 | 0.146 | 0.107 | 0.087 | no | no | 465
+Vela Energia | one price | 0.233 | 0.145 | 0.115 | 0.103 | no | yes | 713
+Horta Energia | one price | 0.210 | 0.128 | 0.104 | 0.128 | no | no | 682
+Onada Energia | night | 0.147 | 0.149 | 0.071 | 0.105 | 12 months | yes | 631
+Marina Energia | weekend | 0.211 | 0.136 | 0.107 | 0.138 | 12 months | no | 648
+Onada Energia | indexed | 0.167 | 0.161 | 0.112 | 0.085 | 12 months | yes | 647
+Vela Energia | indexed | 0.207 | 0.130 | 0.095 | 0.100 | 12 months | yes | 591
+Illa Energia | night | 0.168 | 0.146 | 0.114 | 0.113 | no | yes | 533
+Onada Energia | weekend | 0.196 | 0.124 | 0.094 | 0.123 | 12 months | yes | 457
+Jonc Energia | three periods | 0.180 | 0.125 | 0.103 | 0.102 | 12 months | no | 691
+Lluna Energia | night | 0.210 | 0.126 | 0.083 | 0.087 | no | no | 471
+Taronja Energia | three periods | 0.159 | 0.154 | 0.084 | 0.115 | 12 months | yes | 509
+Jonc Energia | three periods | 0.176 | 0.128 | 0.105 | 0.088 | no | yes | 693
+Jonc Energia | three periods | 0.204 | 0.155 | 0.075 | 0.081 | 12 months | no | 655
+Pinya Energia | night | 0.158 | 0.113 | 0.117 | 0.109 | no | no | 661
+Cala Energia | indexed | 0.203 | 0.113 | 0.077 | 0.114 | 12 months | yes | 537
+Dama Energia | indexed | 0.216 | 0.146 | 0.110 | 0.094 | 12 months | no | 636
+Jonc Energia | indexed | 0.239 | 0.128 | 0.101 | 0.117 | no | yes | 518
+Illa Energia | one price | 0.156 | 0.120 | 0.074 | 0.080 | 12 months | no | 559
+Brisa Energia | three periods | 0.169 | 0.127 | 0.113 | 0.084 | no | no | 711
+Gavina Energia | weekend | 0.151 | 0.123 | 0.077 | 0.096 | no | yes | 440
+Faro Energia | night | 0.200 | 0.159 | 0.116 | 0.106 | 12 months | no | 616
+Illa Energia | indexed | 0.194 | 0.136 | 0.100 | 0.133 | 12 months | no | 423
+Cala Energia | three periods | 0.236 | 0.160 | 0.099 | 0.137 | 12 months | yes | 499
+Roca Energia | indexed | 0.205 | 0.165 | 0.079 | 0.115 | 12 months | yes | 650
+Marina Energia | weekend | 0.173 | 0.150 | 0.113 | 0.100 | 12 months | no | 615
+Taronja Energia | one price | 0.185 | 0.129 | 0.086 | 0.138 | 12 months | yes | 687
+Pinya Energia | weekend | 0.145 | 0.141 | 0.101 | 0.110 | 12 months | yes | 514
+Illa Energia | indexed | 0.153 | 0.127 | 0.114 | 0.109 | no | yes | 491
+Jonc Energia | indexed | 0.141 | 0.134 | 0.081 | 0.130 | no | no | 470
+Estel Energia | weekend | 0.233 | 0.128 | 0.105 | 0.105 | 12 months | no | 534
+Pinya Energia | indexed | 0.154 | 0.121 | 0.100 | 0.125 | no | yes | 551
+Onada Energia | night | 0.233 | 0.140 | 0.111 | 0.097 | 12 months | no | 486
+Pinya Energia | indexed | 0.188 | 0.130 | 0.108 | 0.103 | 12 months | yes | 532
+Vela Energia | weekend | 0.163 | 0.157 | 0.072 | 0.125 | 12 months | no | 487
+Roca Energia | one price | 0.153 | 0.168 | 0.087 | 0.086 | 12 months | yes | 679
+Pinya Energia | one price | 0.212 | 0.135 | 0.103 | 0.089 | 12 months | no | 583
+Xaloc Energia | weekend | 0.205 | 0.161 | 0.113 | 0.132 | 12 months | no | 659
+</fetched_page>

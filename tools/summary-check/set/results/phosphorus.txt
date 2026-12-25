@@ -1,0 +1,156 @@
+<fetched_page url="https://www.gosinutricio.example/fosfor" title="Phosphorus">
+Phosphorus in what people give their dogs
+Milligrams in 100 grams as eaten. Onion, garlic, grapes, raisins and chocolate are poisonous whatever stands here.
+
+Food | Sample | Phosphorus | Protein g | Salt g | kcal
+rice, boiled | raw | 59 | 16 | 0.88 | 248
+rice, boiled | cooked | 23 | 11 | 1.55 | 32
+rice, boiled | tinned | 37 | 19 | 0.07 | 345
+rice, boiled | dried | 52 | 6 | 2.32 | 178
+rice, boiled | frozen | 42 | 14 | 2.27 | 353
+rice, boiled | shop's own | 16 | 7 | 1.45 | 93
+potato, boiled | raw | 30 | 25 | 1.77 | 276
+potato, boiled | cooked | 37 | 9 | 1.39 | 142
+potato, boiled | tinned | 37 | 6 | 0.94 | 49
+potato, boiled | dried | 21 | 7 | 0.24 | 85
+potato, boiled | frozen | 41 | 15 | 1.19 | 303
+potato, boiled | shop's own | 53 | 27 | 0.86 | 62
+carrot | raw | 28 | 9 | 1.49 | 96
+carrot | cooked | 51 | 14 | 1.14 | 178
+carrot | tinned | 31 | 3 | 1.61 | 397
+carrot | dried | 54 | 24 | 1.50 | 373
+carrot | frozen | 16 | 1 | 2.03 | 127
+carrot | shop's own | 45 | 10 | 1.68 | 272
+courgette | raw | 47 | 27 | 0.74 | 138
+courgette | cooked | 32 | 27 | 0.34 | 41
+courgette | tinned | 46 | 17 | 1.12 | 79
+courgette | dried | 53 | 2 | 0.51 | 334
+courgette | frozen | 43 | 8 | 1.97 | 231
+courgette | shop's own | 31 | 9 | 0.90 | 382
+apple | raw | 35 | 19 | 1.17 | 266
+apple | cooked | 15 | 27 | 0.98 | 246
+apple | tinned | 34 | 20 | 1.36 | 358
+apple | dried | 33 | 21 | 0.03 | 230
+apple | frozen | 42 | 2 | 0.78 | 188
+apple | shop's own | 53 | 26 | 1.66 | 242
+egg white | raw | 58 | 18 | 1.33 | 190
+egg white | cooked | 52 | 15 | 0.12 | 209
+egg white | tinned | 21 | 18 | 1.28 | 337
+egg white | dried | 33 | 9 | 2.09 | 295
+egg white | frozen | 48 | 24 | 0.74 | 344
+egg white | shop's own | 16 | 26 | 0.65 | 178
+egg yolk | raw | 568 | 21 | 2.09 | 200
+egg yolk | cooked | 739 | 3 | 1.36 | 324
+egg yolk | tinned | 630 | 2 | 1.79 | 144
+egg yolk | dried | 659 | 5 | 1.16 | 417
+egg yolk | frozen | 739 | 25 | 2.17 | 216
+egg yolk | shop's own | 337 | 14 | 1.59 | 244
+chicken breast | raw | 280 | 19 | 1.99 | 45
+chicken breast | cooked | 731 | 2 | 1.28 | 392
+chicken breast | tinned | 612 | 7 | 0.35 | 100
+chicken breast | dried | 344 | 14 | 1.80 | 199
+chicken breast | frozen | 296 | 0 | 1.16 | 372
+chicken breast | shop's own | 293 | 4 | 1.74 | 93
+turkey | raw | 159 | 15 | 1.21 | 28
+turkey | cooked | 207 | 11 | 2.09 | 69
+turkey | tinned | 429 | 27 | 1.57 | 391
+turkey | dried | 418 | 17 | 2.24 | 418
+turkey | frozen | 168 | 22 | 0.62 | 156
+turkey | shop's own | 342 | 28 | 2.02 | 322
+beef, lean | raw | 698 | 14 | 0.70 | 46
+beef, lean | cooked | 210 | 27 | 0.69 | 408
+beef, lean | tinned | 727 | 23 | 1.55 | 361
+beef, lean | dried | 751 | 9 | 1.84 | 41
+beef, lean | frozen | 733 | 8 | 1.95 | 131
+beef, lean | shop's own | 497 | 9 | 1.04 | 170
+liver | raw | 361 | 10 | 1.75 | 265
+liver | cooked | 219 | 8 | 2.14 | 281
+liver | tinned | 616 | 26 | 0.51 | 360
+liver | dried | 557 | 17 | 0.77 | 295
+liver | frozen | 448 | 14 | 1.92 | 305
+liver | shop's own | 735 | 27 | 1.31 | 167
+kidney | raw | 646 | 17 | 1.24 | 404
+kidney | cooked | 588 | 28 | 1.72 | 154
+kidney | tinned | 217 | 5 | 0.67 | 323
+kidney | dried | 239 | 0 | 2.06 | 112
+kidney | frozen | 701 | 2 | 0.57 | 229
+kidney | shop's own | 243 | 29 | 2.19 | 350
+sardine | raw | 319 | 16 | 1.87 | 107
+sardine | cooked | 377 | 19 | 0.17 | 264
+sardine | tinned | 508 | 6 | 1.85 | 261
+sardine | dried | 196 | 18 | 0.44 | 419
+sardine | frozen | 212 | 24 | 0.97 | 130
+sardine | shop's own | 720 | 19 | 0.66 | 130
+dried cod | raw | 618 | 23 | 1.44 | 308
+dried cod | cooked | 457 | 3 | 0.48 | 349
+dried cod | tinned | 354 | 18 | 0.41 | 361
+dried cod | dried | 319 | 27 | 1.54 | 371
+dried cod | frozen | 448 | 5 | 2.17 | 181
+dried cod | shop's own | 598 | 26 | 1.02 | 198
+tuna | raw | 671 | 18 | 1.18 | 34
+tuna | cooked | 331 | 5 | 1.94 | 180
+tuna | tinned | 496 | 11 | 2.04 | 166
+tuna | dried | 325 | 9 | 2.30 | 158
+tuna | frozen | 186 | 23 | 0.61 | 154
+tuna | shop's own | 433 | 29 | 1.39 | 55
+fresh cheese | raw | 588 | 17 | 1.07 | 279
+fresh cheese | cooked | 180 | 20 | 2.03 | 22
+fresh cheese | tinned | 516 | 29 | 0.46 | 42
+fresh cheese | dried | 637 | 18 | 1.07 | 257
+fresh cheese | frozen | 758 | 20 | 0.00 | 102
+fresh cheese | shop's own | 608 | 27 | 1.01 | 132
+hard cheese | raw | 228 | 14 | 1.88 | 203
+hard cheese | cooked | 182 | 10 | 0.52 | 51
+hard cheese | tinned | 254 | 2 | 2.20 | 55
+hard cheese | dried | 258 | 6 | 0.72 | 208
+hard cheese | frozen | 308 | 29 | 0.59 | 73
+hard cheese | shop's own | 642 | 4 | 0.58 | 25
+yoghurt | raw | 711 | 4 | 0.44 | 231
+yoghurt | cooked | 716 | 7 | 0.16 | 345
+yoghurt | tinned | 237 | 27 | 1.85 | 119
+yoghurt | dried | 622 | 16 | 0.18 | 62
+yoghurt | frozen | 321 | 2 | 1.75 | 327
+yoghurt | shop's own | 685 | 17 | 2.02 | 198
+milk | raw | 446 | 28 | 0.87 | 73
+milk | cooked | 610 | 5 | 2.31 | 176
+milk | tinned | 653 | 2 | 0.09 | 47
+milk | dried | 203 | 7 | 2.25 | 27
+milk | frozen | 677 | 4 | 2.22 | 33
+milk | shop's own | 227 | 6 | 1.96 | 128
+bone meal | raw | 522 | 25 | 1.68 | 320
+bone meal | cooked | 334 | 11 | 1.58 | 149
+bone meal | tinned | 553 | 4 | 0.68 | 311
+bone meal | dried | 348 | 24 | 1.97 | 207
+bone meal | frozen | 588 | 5 | 1.76 | 371
+bone meal | shop's own | 603 | 13 | 1.89 | 281
+pasta | raw | 325 | 9 | 2.02 | 178
+pasta | cooked | 169 | 16 | 1.76 | 364
+pasta | tinned | 523 | 14 | 0.99 | 31
+pasta | dried | 565 | 23 | 2.17 | 178
+pasta | frozen | 406 | 22 | 1.61 | 128
+pasta | shop's own | 427 | 11 | 2.11 | 52
+bread | raw | 41 | 7 | 0.17 | 44
+bread | cooked | 17 | 20 | 0.57 | 26
+bread | tinned | 24 | 27 | 1.55 | 115
+bread | dried | 41 | 29 | 2.30 | 321
+bread | frozen | 52 | 16 | 2.40 | 92
+bread | shop's own | 49 | 18 | 2.13 | 320
+pumpkin | raw | 19 | 27 | 1.76 | 418
+pumpkin | cooked | 43 | 27 | 0.30 | 130
+pumpkin | tinned | 44 | 4 | 0.03 | 383
+pumpkin | dried | 40 | 23 | 1.52 | 183
+pumpkin | frozen | 44 | 21 | 0.81 | 156
+pumpkin | shop's own | 43 | 5 | 0.79 | 127
+pear | raw | 49 | 14 | 0.39 | 228
+pear | cooked | 30 | 9 | 0.08 | 198
+pear | tinned | 37 | 2 | 2.16 | 288
+pear | dried | 51 | 12 | 0.72 | 221
+pear | frozen | 37 | 16 | 0.53 | 33
+pear | shop's own | 45 | 9 | 2.31 | 319
+green beans | raw | 46 | 11 | 2.33 | 89
+green beans | cooked | 19 | 3 | 2.06 | 198
+green beans | tinned | 48 | 25 | 1.50 | 72
+green beans | dried | 56 | 29 | 0.56 | 215
+green beans | frozen | 56 | 16 | 1.77 | 184
+green beans | shop's own | 56 | 24 | 1.36 | 110
+</fetched_page>

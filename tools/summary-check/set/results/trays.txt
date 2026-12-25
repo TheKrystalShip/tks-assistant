@@ -1,0 +1,71 @@
+<fetched_page url="https://www.banysgirones.example/trays" title="Shower trays">
+Shower trays
+Prices in euros with VAT, collected at the shop. Delivery in the province 35 euros. A tray returned in its box within 30 days is refunded.
+
+Line | Size cm | Colour | Edge | Material | Price | Delivery
+Lisa | 70 x 100 | white | with a lip | resin | 139.00 | in stock
+Pedra | 70 x 100 | sand | extra-flat | resin | 312.00 | 3 weeks
+Pinya | 90 x 90 | black | extra-flat | ceramic | 298.00 | 1 week
+Sorra | 80 x 80 | grey | with a lip | acrylic | 225.00 | in stock
+Taronja | 90 x 90 | white | extra-flat | acrylic | 188.90 | in stock
+Sorra | 70 x 90 | white | with a lip | resin | 209.90 | in stock
+Pinya | 70 x 120 | black | with a lip | ceramic | 207.90 | 2 weeks
+Roca | 70 x 90 | white | extra-flat | ceramic | 219.50 | in stock
+Illa | 70 x 120 | grey | extra-flat | resin | 165.90 | in stock
+Neu | 70 x 90 | sand | extra-flat | resin | 152.90 | in stock
+Gavina | 70 x 100 | white | extra-flat | acrylic | 249.50 | in stock
+Vela | 80 x 120 | grey | extra-flat | acrylic | 170.50 | 2 weeks
+Alba | 80 x 80 | white | with a lip | resin | 173.00 | in stock
+Pinya | 90 x 90 | black | with a lip | ceramic | 291.00 | to order
+Sorra | 70 x 100 | grey | extra-flat | ceramic | 246.00 | to order
+Onada | 70 x 100 | white | extra-flat | ceramic | 225.00 | 1 week
+Faro | 80 x 80 | white | with a lip | resin | 202.50 | 2 weeks
+Alba | 90 x 90 | sand | extra-flat | acrylic | 166.00 | in stock
+Gavina | 80 x 100 | grey | with a lip | ceramic | 242.50 | to order
+Estel | 80 x 100 | black | with a lip | acrylic | 194.90 | 1 week
+Jonc | 70 x 100 | grey | with a lip | resin | 289.00 | to order
+Roca | 80 x 100 | white | extra-flat | resin | 174.00 | in stock
+Sorra | 70 x 120 | grey | extra-flat | acrylic | 255.90 | to order
+Jonc | 80 x 100 | grey | with a lip | resin | 206.50 | in stock
+Illa | 70 x 100 | grey | with a lip | resin | 216.50 | to order
+Horta | 70 x 90 | white | with a lip | acrylic | 242.90 | 1 week
+Cala | 70 x 120 | grey | extra-flat | acrylic | 281.90 | 1 week
+Vela | 70 x 90 | white | extra-flat | acrylic | 227.00 | in stock
+Xaloc | 80 x 120 | white | extra-flat | resin | 227.50 | 1 week
+Cala | 70 x 90 | black | extra-flat | ceramic | 159.90 | 1 week
+Lluna | 70 x 120 | white | extra-flat | resin | 254.00 | to order
+Vela | 70 x 90 | black | extra-flat | ceramic | 151.90 | in stock
+Cala | 70 x 90 | white | extra-flat | acrylic | 232.50 | to order
+Pinya | 80 x 80 | white | with a lip | acrylic | 301.00 | to order
+Alba | 70 x 100 | white | extra-flat | ceramic | 272.50 | in stock
+Marina | 70 x 120 | grey | with a lip | ceramic | 191.50 | to order
+Roca | 70 x 100 | sand | extra-flat | ceramic | 212.00 | to order
+Gavina | 70 x 100 | black | with a lip | ceramic | 229.00 | 1 week
+Estel | 80 x 80 | sand | with a lip | ceramic | 164.50 | 1 week
+Dama | 80 x 80 | black | extra-flat | resin | 253.50 | to order
+Lluna | 80 x 120 | black | extra-flat | resin | 156.50 | in stock
+Illa | 80 x 100 | sand | extra-flat | ceramic | 292.00 | 1 week
+Neu | 80 x 80 | grey | with a lip | acrylic | 208.00 | in stock
+Dama | 80 x 80 | white | extra-flat | resin | 198.00 | to order
+Illa | 70 x 100 | white | extra-flat | ceramic | 157.00 | 1 week
+Illa | 90 x 90 | sand | with a lip | acrylic | 205.00 | to order
+Neu | 70 x 100 | black | extra-flat | resin | 149.50 | 2 weeks
+Pinya | 70 x 120 | grey | with a lip | ceramic | 179.00 | 1 week
+Neu | 70 x 90 | sand | extra-flat | acrylic | 152.50 | in stock
+Brisa | 80 x 80 | sand | extra-flat | acrylic | 272.00 | 1 week
+Cala | 80 x 80 | white | with a lip | ceramic | 233.90 | 1 week
+Roca | 70 x 100 | black | extra-flat | ceramic | 170.00 | to order
+Sorra | 80 x 100 | sand | with a lip | ceramic | 279.90 | 2 weeks
+Jonc | 80 x 120 | black | with a lip | acrylic | 184.90 | 2 weeks
+Vela | 80 x 80 | grey | extra-flat | ceramic | 177.90 | in stock
+Xaloc | 80 x 80 | white | with a lip | ceramic | 250.90 | in stock
+Roca | 70 x 90 | grey | with a lip | ceramic | 265.50 | to order
+Illa | 70 x 100 | black | extra-flat | resin | 234.50 | to order
+Sorra | 70 x 120 | white | with a lip | acrylic | 155.50 | 1 week
+Alba | 70 x 90 | grey | with a lip | resin | 151.90 | 2 weeks
+Lluna | 80 x 120 | sand | with a lip | ceramic | 275.00 | to order
+Vela | 70 x 90 | sand | with a lip | ceramic | 283.50 | in stock
+Neu | 80 x 120 | black | with a lip | ceramic | 200.90 | 1 week
+Sorra | 70 x 100 | grey | with a lip | ceramic | 236.00 | 2 weeks
+Xaloc | 70 x 120 | grey | with a lip | resin | 172.00 | 1 week
+</fetched_page>

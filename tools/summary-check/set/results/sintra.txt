@@ -1,0 +1,117 @@
+<fetched_page url="https://www.comboios.example/rossio-sintra" title="Rossio to Sintra">
+Rossio to Sintra
+A train every 20 minutes or so, 40 minutes on the way. A single ticket is 2.45 euros on a rechargeable card that costs 0.50.
+
+Leaves Rossio | Arrives Sintra | Train | Runs
+06:01 | 06:41 | 18361 | daily
+06:21 | 07:01 | 18381 | daily
+06:41 | 07:21 | 18401 | not on Sunday
+07:01 | 07:41 | 18421 | daily
+07:21 | 08:01 | 18441 | daily
+07:41 | 08:21 | 18461 | not on Sunday
+08:01 | 08:41 | 18481 | daily
+08:21 | 09:01 | 18501 | daily
+08:41 | 09:21 | 18521 | not on Sunday
+09:01 | 09:41 | 18541 | daily
+09:21 | 10:01 | 18561 | daily
+09:41 | 10:21 | 18581 | not on Sunday
+10:01 | 10:41 | 18601 | daily
+10:21 | 11:01 | 18621 | daily
+10:41 | 11:21 | 18641 | not on Sunday
+11:01 | 11:41 | 18661 | daily
+11:21 | 12:01 | 18681 | daily
+11:41 | 12:21 | 18701 | not on Sunday
+12:01 | 12:41 | 18721 | daily
+12:21 | 13:01 | 18741 | daily
+12:41 | 13:21 | 18761 | not on Sunday
+13:01 | 13:41 | 18781 | daily
+13:21 | 14:01 | 18801 | daily
+13:41 | 14:21 | 18821 | not on Sunday
+14:01 | 14:41 | 18841 | daily
+14:21 | 15:01 | 18861 | daily
+14:41 | 15:21 | 18881 | not on Sunday
+15:01 | 15:41 | 18901 | daily
+15:21 | 16:01 | 18921 | daily
+15:41 | 16:21 | 18941 | not on Sunday
+16:01 | 16:41 | 18961 | daily
+16:21 | 17:01 | 18981 | daily
+16:41 | 17:21 | 19001 | not on Sunday
+17:01 | 17:41 | 19021 | daily
+17:21 | 18:01 | 19041 | daily
+17:41 | 18:21 | 19061 | not on Sunday
+18:01 | 18:41 | 19081 | daily
+18:21 | 19:01 | 19101 | daily
+18:41 | 19:21 | 19121 | not on Sunday
+19:01 | 19:41 | 19141 | daily
+19:21 | 20:01 | 19161 | daily
+19:41 | 20:21 | 19181 | not on Sunday
+20:01 | 20:41 | 19201 | daily
+20:21 | 21:01 | 19221 | daily
+20:41 | 21:21 | 19241 | not on Sunday
+21:01 | 21:41 | 19261 | daily
+21:21 | 22:01 | 19281 | daily
+21:41 | 22:21 | 19301 | not on Sunday
+22:01 | 22:41 | 19321 | daily
+22:21 | 23:01 | 19341 | daily
+22:41 | 23:21 | 19361 | not on Sunday
+23:01 | 23:41 | 19381 | daily
+23:21 | 24:01 | 19401 | daily
+23:41 | 24:21 | 19421 | not on Sunday
+
+Back
+Leaves Sintra | Arrives Rossio | Train | Runs
+06:01 | 06:41 | 18362 | daily
+06:21 | 07:01 | 18382 | daily
+06:41 | 07:21 | 18402 | not on Sunday
+07:01 | 07:41 | 18422 | daily
+07:21 | 08:01 | 18442 | daily
+07:41 | 08:21 | 18462 | not on Sunday
+08:01 | 08:41 | 18482 | daily
+08:21 | 09:01 | 18502 | daily
+08:41 | 09:21 | 18522 | not on Sunday
+09:01 | 09:41 | 18542 | daily
+09:21 | 10:01 | 18562 | daily
+09:41 | 10:21 | 18582 | not on Sunday
+10:01 | 10:41 | 18602 | daily
+10:21 | 11:01 | 18622 | daily
+10:41 | 11:21 | 18642 | not on Sunday
+11:01 | 11:41 | 18662 | daily
+11:21 | 12:01 | 18682 | daily
+11:41 | 12:21 | 18702 | not on Sunday
+12:01 | 12:41 | 18722 | daily
+12:21 | 13:01 | 18742 | daily
+12:41 | 13:21 | 18762 | not on Sunday
+13:01 | 13:41 | 18782 | daily
+13:21 | 14:01 | 18802 | daily
+13:41 | 14:21 | 18822 | not on Sunday
+14:01 | 14:41 | 18842 | daily
+14:21 | 15:01 | 18862 | daily
+14:41 | 15:21 | 18882 | not on Sunday
+15:01 | 15:41 | 18902 | daily
+15:21 | 16:01 | 18922 | daily
+15:41 | 16:21 | 18942 | not on Sunday
+16:01 | 16:41 | 18962 | daily
+16:21 | 17:01 | 18982 | daily
+16:41 | 17:21 | 19002 | not on Sunday
+17:01 | 17:41 | 19022 | daily
+17:21 | 18:01 | 19042 | daily
+17:41 | 18:21 | 19062 | not on Sunday
+18:01 | 18:41 | 19082 | daily
+18:21 | 19:01 | 19102 | daily
+18:41 | 19:21 | 19122 | not on Sunday
+19:01 | 19:41 | 19142 | daily
+19:21 | 20:01 | 19162 | daily
+19:41 | 20:21 | 19182 | not on Sunday
+20:01 | 20:41 | 19202 | daily
+20:21 | 21:01 | 19222 | daily
+20:41 | 21:21 | 19242 | not on Sunday
+21:01 | 21:41 | 19262 | daily
+21:21 | 22:01 | 19282 | daily
+21:41 | 22:21 | 19302 | not on Sunday
+22:01 | 22:41 | 19322 | daily
+22:21 | 23:01 | 19342 | daily
+22:41 | 23:21 | 19362 | not on Sunday
+23:01 | 23:41 | 19382 | daily
+23:21 | 24:01 | 19402 | daily
+23:41 | 24:21 | 19422 | not on Sunday
+</fetched_page>

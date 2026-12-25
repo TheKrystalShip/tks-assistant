@@ -1,0 +1,94 @@
+<fetched_page url="https://www.reglament-bt.example/banys" title="Rooms with a bath">
+Electricity in rooms with a bath or a shower
+
+1. In zone 0, inside the tray, only 12 volts are allowed.
+2. In zone 1, over the tray up to 2.25 metres, a fitting has at least IPX4 and is fixed.
+3. In zone 2, up to 60 centimetres from the tray and over the basin, a fitting has at least IPX4.
+4. Outside the zones the rules of any room hold.
+5. A socket stands at least 60 centimetres from the edge of the tray.
+6. Every circuit of the room is behind a differential switch of 30 milliamperes.
+7. Metal pipes are joined to earth where they come into the room.
+8. A switch stands outside or is worked by a cord.
+
+What the figures of an IP class mean
+Class | Dust | Water | Where | Example
+IP00 | none | none | zone 2 | spot
+IP01 | none | drops | outside | mirror lamp
+IP02 | none | drops at 15 degrees | outside | strip
+IP03 | none | spray | zone 2 | mirror lamp
+IP04 | none | splashes | outside | wall lamp
+IP05 | none | jets | zone 2 | mirror lamp
+IP06 | none | strong jets | outside | strip
+IP07 | none | a bath | outside | spot
+IP10 | a hand | none | outside | mirror lamp
+IP11 | a hand | drops | zone 1 | strip
+IP12 | a hand | drops at 15 degrees | dry rooms | spot
+IP13 | a hand | spray | zone 2 | wall lamp
+IP14 | a hand | splashes | outside | strip
+IP15 | a hand | jets | dry rooms | strip
+IP16 | a hand | strong jets | dry rooms | spot
+IP17 | a hand | a bath | dry rooms | spot
+IP20 | a finger | none | outside | mirror lamp
+IP21 | a finger | drops | zone 1 | mirror lamp
+IP22 | a finger | drops at 15 degrees | dry rooms | ceiling lamp
+IP23 | a finger | spray | outside | wall lamp
+IP24 | a finger | splashes | zone 1 | strip
+IP25 | a finger | jets | outside | strip
+IP26 | a finger | strong jets | dry rooms | wall lamp
+IP27 | a finger | a bath | zone 2 | ceiling lamp
+IP30 | a tool | none | zone 2 | strip
+IP31 | a tool | drops | outside | wall lamp
+IP32 | a tool | drops at 15 degrees | dry rooms | spot
+IP33 | a tool | spray | zone 2 | strip
+IP34 | a tool | splashes | zone 2 | mirror lamp
+IP35 | a tool | jets | outside | wall lamp
+IP36 | a tool | strong jets | outside | ceiling lamp
+IP37 | a tool | a bath | zone 2 | mirror lamp
+IP40 | a wire | none | zone 2 | wall lamp
+IP41 | a wire | drops | zone 1 | spot
+IP42 | a wire | drops at 15 degrees | dry rooms | strip
+IP43 | a wire | spray | dry rooms | spot
+IP44 | a wire | splashes | dry rooms | wall lamp
+IP45 | a wire | jets | dry rooms | strip
+IP46 | a wire | strong jets | zone 1 | mirror lamp
+IP47 | a wire | a bath | zone 2 | wall lamp
+IP50 | some dust | none | outside | ceiling lamp
+IP51 | some dust | drops | outside | strip
+IP52 | some dust | drops at 15 degrees | zone 2 | ceiling lamp
+IP53 | some dust | spray | zone 1 | spot
+IP54 | some dust | splashes | dry rooms | strip
+IP55 | some dust | jets | zone 2 | mirror lamp
+IP56 | some dust | strong jets | dry rooms | strip
+IP57 | some dust | a bath | outside | spot
+IP60 | no dust | none | dry rooms | ceiling lamp
+IP61 | no dust | drops | zone 2 | mirror lamp
+IP62 | no dust | drops at 15 degrees | outside | wall lamp
+IP63 | no dust | spray | dry rooms | ceiling lamp
+IP64 | no dust | splashes | dry rooms | wall lamp
+IP65 | no dust | jets | zone 1 | spot
+IP66 | no dust | strong jets | zone 1 | mirror lamp
+IP67 | no dust | a bath | zone 1 | spot
+
+Lamps looked at this year
+Lamp | Class | Watts | Zone | Kept its class
+Faro 720 | IP44 | 12 | 3 | no
+Faro 697 | IP44 | 22 | 2 | yes
+Neu 844 | IP23 | 22 | 3 | yes
+Dama 976 | IP20 | 26 | 1 | no
+Roca 413 | IP44 | 12 | 3 | no
+Xaloc 539 | IP20 | 28 | 2 | yes
+Alba 613 | IP23 | 25 | 2 | no
+Sorra 414 | IP65 | 5 | 2 | yes
+Onada 567 | IP44 | 13 | 3 | yes
+Alba 578 | IP20 | 10 | 3 | yes
+Taronja 596 | IP23 | 12 | 2 | yes
+Estel 812 | IP20 | 16 | 2 | yes
+Gavina 564 | IP23 | 17 | 3 | no
+Lluna 713 | IP20 | 25 | 3 | no
+Onada 752 | IP23 | 20 | 2 | yes
+Pinya 752 | IP65 | 25 | 1 | yes
+Roca 439 | IP65 | 12 | 2 | no
+Taronja 517 | IP44 | 13 | 2 | no
+Illa 693 | IP65 | 17 | 3 | yes
+Faro 558 | IP23 | 17 | 1 | yes
+</fetched_page>

@@ -1,0 +1,77 @@
+<fetched_page url="https://www.lisboanotes.example/airport" title="From the airport">
+From the airport into Lisbon
+
+The metro is red line to Alameda and then green; a ticket is 1.85 euros. A taxi for up to four is 13 to 20 euros, with a supplement for cases and at night. Cars called by telephone wait on the departures' floor.
+
+To | Metro min | Change at | On foot m | Taxi min | Taxi euros | Bus | Last
+Estrela north | 42 | Alameda | 500 | 15 | 14-23 | 744 | 23:55
+Estrela south | 46 | Saldanha | 1150 | 10 | 12-24 | 744 | 23:00
+Estrela square | 28 | Sao Sebastiao | 350 | 26 | 15-21 | 783 | 23:25
+Estrela garden | 43 | Sao Sebastiao | 900 | 19 | 14-25 | 722 | 22:25
+Estrela church | 43 | Sao Sebastiao | 850 | 21 | 13-24 | 705 | 22:45
+Estrela market | 25 | Sao Sebastiao | 850 | 27 | 16-25 | 783 | 23:15
+Estrela tram stop | 38 | Sao Sebastiao | 650 | 31 | 15-24 | 783 | 23:55
+Graca north | 37 | Alameda | 550 | 25 | 12-25 | 722 | 22:25
+Graca south | 55 | Saldanha | 1000 | 27 | 13-23 | 728 | 22:45
+Graca square | 40 | Saldanha | 950 | 34 | 17-19 | 783 | 22:25
+Graca garden | 24 | Sao Sebastiao | 1350 | 14 | 14-20 | 705 | 22:55
+Graca church | 42 | Saldanha | 1000 | 19 | 14-24 | 744 | 23:00
+Graca market | 53 | Sao Sebastiao | 350 | 14 | 14-19 | 728 | 23:05
+Graca tram stop | 24 | Saldanha | 1150 | 22 | 16-24 | 728 | 22:45
+Bairro Alto north | 31 | Saldanha | 700 | 10 | 17-25 | 705 | 23:35
+Bairro Alto south | 52 | Alameda | 200 | 17 | 13-25 | 783 | 22:35
+Bairro Alto square | 30 | Saldanha | 950 | 18 | 12-21 | 722 | 23:50
+Bairro Alto garden | 51 | Sao Sebastiao | 550 | 25 | 14-23 | 783 | 23:35
+Bairro Alto church | 43 | Alameda | 1300 | 20 | 16-19 | 728 | 22:25
+Bairro Alto market | 56 | Sao Sebastiao | 1250 | 26 | 17-19 | 705 | 23:55
+Bairro Alto tram stop | 40 | Alameda | 1350 | 34 | 16-19 | 783 | 23:30
+Alfama north | 38 | Sao Sebastiao | 900 | 19 | 12-21 | 783 | 22:35
+Alfama south | 51 | Sao Sebastiao | 550 | 23 | 14-22 | 705 | 23:55
+Alfama square | 38 | Alameda | 500 | 27 | 14-22 | 705 | 22:35
+Alfama garden | 26 | Alameda | 750 | 23 | 15-19 | 783 | 22:30
+Alfama church | 24 | Sao Sebastiao | 450 | 14 | 15-20 | 705 | 23:15
+Alfama market | 38 | Saldanha | 1100 | 14 | 12-20 | 705 | 22:35
+Alfama tram stop | 52 | Alameda | 1250 | 12 | 15-22 | 722 | 22:40
+Belem north | 21 | Alameda | 450 | 22 | 14-24 | 728 | 23:30
+Belem south | 55 | Sao Sebastiao | 1300 | 27 | 14-24 | 728 | 23:25
+Belem square | 34 | Sao Sebastiao | 850 | 22 | 15-25 | 744 | 23:25
+Belem garden | 36 | Sao Sebastiao | 150 | 17 | 15-22 | 728 | 22:10
+Belem church | 31 | Alameda | 1300 | 24 | 12-25 | 722 | 22:20
+Belem market | 51 | Sao Sebastiao | 750 | 32 | 16-25 | 728 | 23:40
+Belem tram stop | 33 | Saldanha | 1000 | 28 | 13-22 | 705 | 23:30
+Campo de Ourique north | 34 | Saldanha | 500 | 23 | 13-23 | 722 | 23:10
+Campo de Ourique south | 25 | Sao Sebastiao | 750 | 10 | 14-20 | 783 | 22:40
+Campo de Ourique square | 41 | Alameda | 350 | 30 | 16-21 | 783 | 23:25
+Campo de Ourique garden | 59 | Sao Sebastiao | 400 | 32 | 17-23 | 783 | 22:10
+Campo de Ourique church | 41 | Saldanha | 500 | 19 | 17-25 | 705 | 23:00
+Campo de Ourique market | 21 | Saldanha | 900 | 11 | 13-19 | 728 | 23:10
+Campo de Ourique tram stop | 28 | Sao Sebastiao | 1250 | 27 | 14-22 | 722 | 23:35
+Baixa north | 54 | Alameda | 200 | 26 | 15-19 | 783 | 22:35
+Baixa south | 57 | Saldanha | 500 | 17 | 14-24 | 728 | 22:30
+Baixa square | 24 | Sao Sebastiao | 1000 | 12 | 14-20 | 744 | 23:25
+Baixa garden | 55 | Alameda | 300 | 28 | 12-23 | 744 | 22:45
+Baixa church | 28 | Saldanha | 700 | 25 | 17-24 | 728 | 23:35
+Baixa market | 30 | Sao Sebastiao | 450 | 13 | 17-25 | 705 | 22:00
+Baixa tram stop | 53 | Saldanha | 800 | 19 | 15-19 | 728 | 23:55
+Lapa north | 44 | Saldanha | 1350 | 18 | 12-23 | 705 | 22:35
+Lapa south | 59 | Alameda | 150 | 29 | 15-19 | 728 | 22:00
+Lapa square | 31 | Sao Sebastiao | 250 | 24 | 13-24 | 744 | 23:00
+Lapa garden | 23 | Saldanha | 200 | 31 | 12-25 | 722 | 23:55
+Lapa church | 20 | Alameda | 200 | 21 | 16-20 | 705 | 23:40
+Lapa market | 51 | Sao Sebastiao | 1050 | 15 | 12-19 | 728 | 23:35
+Lapa tram stop | 22 | Saldanha | 750 | 14 | 17-24 | 722 | 22:25
+Arroios north | 33 | Sao Sebastiao | 1050 | 28 | 13-20 | 783 | 22:05
+Arroios south | 53 | Saldanha | 950 | 33 | 13-25 | 783 | 22:55
+Arroios square | 23 | Saldanha | 1150 | 18 | 12-23 | 783 | 22:55
+Arroios garden | 32 | Sao Sebastiao | 1150 | 30 | 16-19 | 744 | 23:50
+Arroios church | 51 | Sao Sebastiao | 600 | 10 | 16-24 | 783 | 23:10
+Arroios market | 38 | Sao Sebastiao | 800 | 20 | 13-24 | 722 | 23:25
+Arroios tram stop | 41 | Saldanha | 500 | 30 | 16-25 | 722 | 22:35
+Parque north | 40 | Saldanha | 600 | 19 | 17-25 | 705 | 22:05
+Parque south | 55 | Saldanha | 850 | 30 | 16-25 | 744 | 23:05
+Parque square | 37 | Saldanha | 1150 | 15 | 13-21 | 722 | 22:15
+Parque garden | 24 | Saldanha | 1050 | 27 | 14-20 | 744 | 22:50
+Parque church | 52 | Saldanha | 1300 | 14 | 15-23 | 728 | 22:00
+Parque market | 33 | Sao Sebastiao | 500 | 24 | 17-23 | 744 | 22:15
+Parque tram stop | 31 | Alameda | 1050 | 26 | 16-21 | 728 | 23:10
+</fetched_page>

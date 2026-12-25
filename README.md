@@ -730,3 +730,6 @@ sends a message and shows the answer, then stops what it started and checks that
 development tools and nothing of the host's; of the host it reaches the model server alone. Each case sets up a folder, asks in a
 person's words and is judged by what is left behind and what the reply says. The cases stand in five levels, from a single command to a
 longer piece of work, and `--check` proves them with no model: each fails untouched and passes with a solution.
+
+`tools/summary-check/run.sh` measures what the summary of a long conversation forgets: ten invented conversations are folded, and the live
+model is asked for what stood only in the folded part. Its [README](tools/summary-check/README.md) says how it is run and judged.
