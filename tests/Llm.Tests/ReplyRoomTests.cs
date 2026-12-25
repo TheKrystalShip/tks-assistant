@@ -316,4 +316,41 @@ public sealed class ReplyRoomTests
 
         messages.Should().Equal(before);
     }
+
+    // A small model loads a skill again before it calls a tool of it: the answer lists the tools once more, as long as the skill.
+    [Theory]
+    [MemberData(nameof(Windows))]
+    public async Task ASkillAskedForAgain_StaysByItsTools_AndTheyGiveWayToWhatTheCallRead(int window)
+    {
+        var tools = "\n<skill_tools>\n<tool name=\"list_month\">\n" + Text(window, 0.09, 't') + "</tool>\n</skill_tools>";
+        const string Repeat = "Skill 'calendar' is already loaded above; its instructions are earlier in this conversation.";
+        var messages = new List<LlmMessage> { LlmMessage.System(Text(window, 0.8, 's')), LlmMessage.User("What is on this month?") };
+        messages.AddRange(Loaded(window, "calendar", 0.1, "call_1"));
+        messages.AddRange([LlmMessage.AssistantToolCalls([Load("calendar", "call_2")]), LlmMessage.Tool(SkillTool, Repeat + tools, "call_2")]);
+
+        await FitAsync(window, messages, 1);
+
+        Outputs(messages).Should().Equal("[Skill 'calendar' is loaded again below]", "Skill 'calendar' is loaded: act on the request with its tools." + tools);
+
+        messages.AddRange(TestTurns.Round("list_month", Text(window, 0.1, 'm'), "call_3"));
+        await FitAsync(window, messages, 1);
+
+        Outputs(messages).Should().Equal("[Skill 'calendar' is loaded again below]", Gone("calendar"), Text(window, 0.1, 'm'));
+    }
+
+    [Theory]
+    [MemberData(nameof(Windows))]
+    public async Task AnAnswerToASecondLoad_ThatTheModelHasGoneOnFrom_KeepsItsFirstLine(int window)
+    {
+        const string Repeat = "Skill 'calendar' is already loaded above; its instructions are earlier in this conversation.";
+        var messages = new List<LlmMessage> { LlmMessage.System(Text(window, 0.72, 's')), LlmMessage.User("What is on this month?") };
+        messages.AddRange(Loaded(window, "calendar", 0.1, "call_1"));
+        messages.AddRange([LlmMessage.AssistantToolCalls([Load("calendar", "call_2")]),
+            LlmMessage.Tool(SkillTool, Repeat + "\n<skill_tools>\n<tool name=\"list_month\">\n" + Text(window, 0.09, 't') + "</tool>\n</skill_tools>", "call_2")]);
+        messages.AddRange(TestTurns.Round("list_month", Text(window, 0.1, 'm'), "call_3"));
+
+        await FitAsync(window, messages, 1);
+
+        Outputs(messages).Should().Equal(SkillBody(window, "calendar", 0.1), Repeat, Text(window, 0.1, 'm'));
+    }
 }

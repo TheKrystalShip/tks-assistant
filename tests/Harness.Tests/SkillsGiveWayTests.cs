@@ -45,7 +45,7 @@ public class SkillsGiveWayTests
         AllowedTools = tools,
     };
 
-    private static async Task<(HarnessFixture Harness, string Hash, int Most)> PhoneAsync(string share = "0", string tail = "0.9")
+    private static async Task<(HarnessFixture Harness, string Hash, int Most)> PhoneAsync(string share = "0", string tail = "0.9", string description = "Reads the calendar.")
     {
         var window = new SetWindow();
         var fx = new HarnessFixture(
@@ -58,7 +58,7 @@ public class SkillsGiveWayTests
             configure: b => b.Services.Replace(ServiceDescriptor.Singleton<ILlmContextWindow>(window)));
         var hash = await fx.RegisterAsync(Profiles.Kgsm(
             Profiles.Tool("get_status"),
-            Deferred("list_month", ToolClasses.Read), Deferred("move_event", ToolClasses.Write), Deferred("set_flashlight", ToolClasses.Write)) with
+            Deferred("list_month", ToolClasses.Read) with { Description = description }, Deferred("move_event", ToolClasses.Write), Deferred("set_flashlight", ToolClasses.Write)) with
         {
             Skills = [Skill("secretary", Secretary, "list_month", "move_event"), Skill("system", System, "set_flashlight")],
         });
@@ -114,6 +114,27 @@ public class SkillsGiveWayTests
         Read(requests[2].Messages)[0].Should().Be("[Skill 'secretary' is no longer loaded; if you need its instructions again, load it with skill, name \"secretary\"]");
         Read(requests[2].Messages)[1].Should().Contain(System).And.EndWith("</skill_tools>", "a skill is read whole");
         Read(requests[3].Messages)[2].Should().Be(month);
+    }
+
+    // What Gemma 4 E2B does on a phone: it loads the skill again, reads its tools in the answer and calls one of them.
+    [Fact]
+    public async Task A_skill_loaded_twice_stays_by_its_tools_and_then_makes_room_for_the_month()
+    {
+        var (fx, hash, most) = await PhoneAsync(description: new string('d', 2_400));
+        await using var harness = fx;
+        fx.Scheduler.Enqueue(
+            Steps.Call(Load("secretary")), Steps.Call(Load("secretary")), Steps.Call(Bridge("list_month", "December")), Steps.Say("One dentist."));
+        var month = string.Concat(Enumerable.Repeat("- Monday 14 December 2026, 10:00: Dentist, Carrer Major 3, Girona\n", 100));
+
+        await SpeakAsync(fx, hash, "What's on my calendar for this month?", month);
+
+        ShouldAllFit(fx, most);
+        var requests = fx.Scheduler.Requests.ToArray();
+        Read(requests[1].Messages).Single().Should().Contain(Secretary).And.Contain("<tool name=\"list_month\">");
+        Read(requests[2].Messages)[0].Should().Be("[Skill 'secretary' is loaded again below]");
+        Read(requests[2].Messages)[1].Should().StartWith("Skill 'secretary' is loaded: act on the request with its tools.")
+            .And.Contain("<tool name=\"list_month\">").And.EndWith("</skill_tools>");
+        Read(requests[3].Messages)[^1].Should().Be(month);
     }
 
     [Fact]

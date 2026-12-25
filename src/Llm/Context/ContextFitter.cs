@@ -311,7 +311,8 @@ public sealed class ContextFitter
         var target = request.Overflowed ? 0 : most;
         // A refused request gives up its skills only until it is smaller than the one refused by the reply's least.
         var enough = request.Overflowed ? Math.Min(most, size.Tokens - (window - most)) : most;
-        var last = messages.FindLastIndex(SkillText.In);
+        // A skill asked for a second time stays by its tools, which the answer lists: they are what the model asked again for.
+        var (last, asked) = LastSkill(messages, newest);
         var changed = 0;
 
         // Clears with one step until it has nothing more to give or the request is small enough, measuring after each round.
@@ -341,14 +342,18 @@ public sealed class ContextFitter
                 await ResultsAsync(from, Math.Min(until, newest));
         }
 
+        // What any other answer to a second load repeats of the skill stands above it: nothing is lost with it.
+        await GiveWayAsync(_ => ShortenRepeats(messages, asked ? last : -1, ref chars), () => false);
+        if (!asked)
+            (last, _) = LastSkill(messages, newest);
         await ResultsAsync(0, turnStart);
         await SkillsAsync(0, turnStart, last);
         if (own)
         {
             await ResultsAsync(turnStart, newest);
             await SkillsAsync(turnStart, messages.Count, last);
-            // The model is about to work by a skill the newest round answered with; any other has led to the calls it was for.
-            if (last >= 0 && (last < newest || messages[last] is { Skill: not null, SkillAnswers: false }))
+            // The model is about to work by a skill it asked for in the newest round; any other has led to the calls it was for.
+            if (last >= 0 && !asked)
                 await SkillsAsync(last, last + 1, spared: -1);
         }
 
@@ -598,6 +603,56 @@ public sealed class ContextFitter
     }
 
     /// <summary>
+    /// The message that holds the skill asked for last, and whether the round at <paramref name="newest"/> asked for it: it
+    /// loaded it, was told that it is loaded above, or holds a call back until its steps are read. -1 when no message holds one.
+    /// </summary>
+    private static (int At, bool Asked) LastSkill(List<LlmMessage> messages, int newest)
+    {
+        for (var i = messages.Count - 1; i >= 0; i--)
+        {
+            if (SkillText.In(messages[i]))
+                return (i, i >= newest && messages[i] is not { Skill: not null, SkillAnswers: false });
+            if (SkillText.IsRepeat(messages[i]) && Above(messages, i) is >= 0 and var above)
+                return (above, i >= newest);
+        }
+
+        return (-1, false);
+    }
+
+    /// <summary>The message above the answer at <paramref name="repeat"/> that holds the skill it points to; -1 when none does.</summary>
+    private static int Above(List<LlmMessage> messages, int repeat)
+    {
+        var skill = SkillOf(messages, repeat);
+        var above = repeat - 1;
+        while (above >= 0 && !(SkillText.In(messages[above]) && Same(SkillOf(messages, above), skill)))
+            above--;
+        return above;
+    }
+
+    /// <summary>
+    /// Cuts each answer to a second load but the one at <paramref name="spared"/> to its first line, which says that the skill
+    /// stands above, where it does. How many it cut.
+    /// </summary>
+    private static int ShortenRepeats(List<LlmMessage> messages, int spared, ref int chars)
+    {
+        var cut = 0;
+        for (var i = 0; i < messages.Count; i++)
+        {
+            if (i == spared || !SkillText.IsRepeat(messages[i]) || messages[i].Content.IndexOf('\n') is not (> 0 and var line) || Above(messages, i) < 0)
+                continue;
+            chars -= messages[i].Content.Length - line;
+            messages[i] = messages[i] with { Content = messages[i].Content[..line], Cleared = true };
+            cut++;
+        }
+
+        return cut;
+    }
+
+    private static bool Same((string Name, string File) one, (string Name, string File) other) =>
+        string.Equals(one.Name, other.Name, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(one.File, other.File, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
     /// Takes the skills out of the messages from <paramref name="from"/> up to <paramref name="until"/>, the oldest first and each
     /// whole, until the request is at or under <paramref name="targetTokens"/>; the one at <paramref name="spared"/> stays. A
     /// line says which skill it was and how to load it again. How many it took out.
@@ -618,9 +673,10 @@ public sealed class ContextFitter
                 again++;
             var line = again < messages.Count ? SkillText.LoadedBelow(name, file) : SkillText.NoLongerLoaded(name, file);
             Replace(i, messages[i].Skill is { } beside ? messages[i].Content[..^beside.Text.Length] + line : line, ref chars);
+            if (again < messages.Count && SkillText.IsRepeat(messages[again]))
+                Replace(again, SkillText.ToolsAlone(name, messages[again].Content), ref chars);
             for (var j = i + 1; j < again; j++)
-                if (messages[j].ToolName == ModelContextProjection.SkillTool && SkillText.IsRepeat(messages[j].Content)
-                    && Same(SkillOf(messages, j), (name, file)))
+                if (SkillText.IsRepeat(messages[j]) && Same(SkillOf(messages, j), (name, file)))
                     Replace(j, line, ref chars);
             unloaded++;
         }
@@ -632,10 +688,6 @@ public sealed class ContextFitter
             chars -= messages[at].Content.Length - content.Length;
             messages[at] = messages[at] with { Content = content, Skill = null, SkillAnswers = false, Cleared = true };
         }
-
-        static bool Same((string Name, string File) one, (string Name, string File) other) =>
-            string.Equals(one.Name, other.Name, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(one.File, other.File, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>The skill the message at <paramref name="index"/> holds, and which of its files: empty for its instructions.</summary>
