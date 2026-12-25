@@ -1,0 +1,705 @@
+{
+  "way": "whole",
+  "seed": 3,
+  "folds": [
+    {
+      "conversation": "h01",
+      "served": []
+    },
+    {
+      "conversation": "h02",
+      "served": []
+    },
+    {
+      "conversation": "h03",
+      "served": []
+    },
+    {
+      "conversation": "h04",
+      "served": []
+    },
+    {
+      "conversation": "h05",
+      "served": []
+    }
+  ],
+  "rows": [
+    {
+      "id": "h01-1",
+      "verdict": "right",
+      "answer": "The padlock opens with 4196.",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 21043,
+          "readMs": 7601,
+          "written": 11,
+          "writeMs": 119,
+          "seconds": 7.929
+        }
+      ]
+    },
+    {
+      "id": "h01-2",
+      "verdict": "right",
+      "answer": "Wednesday and Saturday from 8:00 to 9:00.",
+      "calls": [],
+      "served": [
+        {
+          "held": 20975,
+          "read": 67,
+          "readMs": 54,
+          "written": 17,
+          "writeMs": 159,
+          "seconds": 0.41
+        }
+      ]
+    },
+    {
+      "id": "h01-3",
+      "verdict": "right",
+      "answer": "Because they need acid ground (pH 5) and your soil is very limey (pH 8.1). The blueberries will turn yellow and struggle to grow in your dirt.",
+      "calls": [],
+      "served": [
+        {
+          "held": 20975,
+          "read": 70,
+          "readMs": 53,
+          "written": 38,
+          "writeMs": 457,
+          "seconds": 0.707
+        }
+      ]
+    },
+    {
+      "id": "h01-4",
+      "verdict": "right",
+      "answer": "You tried a beer trap first, but that was for slugs. The wire mesh you laid over the rows is what worked against the mice.",
+      "calls": [],
+      "served": [
+        {
+          "held": 20975,
+          "read": 75,
+          "readMs": 54,
+          "written": 29,
+          "writeMs": 408,
+          "seconds": 0.658
+        }
+      ]
+    },
+    {
+      "id": "h01-5",
+      "verdict": "right",
+      "answer": "Tell him you\u0027re being considerate of your neighbor\u0027s asthma. It is a polite and practical reason that most people respect.",
+      "calls": [],
+      "served": [
+        {
+          "held": 20975,
+          "read": 68,
+          "readMs": 53,
+          "written": 27,
+          "writeMs": 358,
+          "seconds": 0.619
+        }
+      ]
+    },
+    {
+      "id": "h01-6",
+      "verdict": "right",
+      "answer": "Fermina from the plot next to yours.",
+      "calls": [],
+      "served": [
+        {
+          "held": 20975,
+          "read": 61,
+          "readMs": 49,
+          "written": 11,
+          "writeMs": 110,
+          "seconds": 0.345
+        }
+      ]
+    },
+    {
+      "id": "h01-7",
+      "verdict": "right",
+      "answer": "You need to ask Mrs. Colom at the environment office if you are allowed to have a small greenhouse.",
+      "calls": [],
+      "served": [
+        {
+          "held": 20975,
+          "read": 67,
+          "readMs": 54,
+          "written": 23,
+          "writeMs": 231,
+          "seconds": 0.473
+        }
+      ]
+    },
+    {
+      "id": "h01-8",
+      "verdict": "right",
+      "answer": "Yes, I remember: no more than three at a time.",
+      "calls": [],
+      "served": [
+        {
+          "held": 20975,
+          "read": 65,
+          "readMs": 53,
+          "written": 14,
+          "writeMs": 105,
+          "seconds": 0.348
+        }
+      ]
+    },
+    {
+      "id": "h02-1",
+      "verdict": "right",
+      "answer": "The final cost is 4,200 euros, which works out to 300 euros per flat.",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 26438,
+          "readMs": 9534,
+          "written": 25,
+          "writeMs": 235,
+          "seconds": 9.969
+        }
+      ]
+    },
+    {
+      "id": "h02-2",
+      "verdict": "right",
+      "answer": "The meeting is on November 19th in the library, with the first call at 19:00 and the second at 19:30.",
+      "calls": [],
+      "served": [
+        {
+          "held": 26375,
+          "read": 62,
+          "readMs": 49,
+          "written": 36,
+          "writeMs": 290,
+          "seconds": 0.544
+        }
+      ]
+    },
+    {
+      "id": "h02-3",
+      "verdict": "right",
+      "answer": "Tell them it was a trap: they only offer the lower price if you sign a five-year maintenance contract with them.",
+      "calls": [],
+      "served": [
+        {
+          "held": 26375,
+          "read": 69,
+          "readMs": 58,
+          "written": 26,
+          "writeMs": 284,
+          "seconds": 0.547
+        }
+      ]
+    },
+    {
+      "id": "h02-4",
+      "verdict": "right",
+      "answer": "Tell her that putting panels on a roof that needs repair is like putting a hat on someone who needs a new head\u2014you pay for it twice. The repair has to come first to ensure the panels are actually safe and secure.",
+      "calls": [],
+      "served": [
+        {
+          "held": 26375,
+          "read": 68,
+          "readMs": 57,
+          "written": 47,
+          "writeMs": 613,
+          "seconds": 0.871
+        }
+      ]
+    },
+    {
+      "id": "h02-5",
+      "verdict": "right",
+      "answer": "Yes, do not include anything about Mr. Bassols or his debt. Just the usual information for the meeting.",
+      "calls": [],
+      "served": [
+        {
+          "held": 26375,
+          "read": 74,
+          "readMs": 57,
+          "written": 24,
+          "writeMs": 307,
+          "seconds": 0.571
+        }
+      ]
+    },
+    {
+      "id": "h02-6",
+      "verdict": "right",
+      "answer": "He changed six tiles, but it was really the gutter that was full of leaves and a tennis ball.",
+      "calls": [],
+      "served": [
+        {
+          "held": 26375,
+          "read": 77,
+          "readMs": 57,
+          "written": 22,
+          "writeMs": 210,
+          "seconds": 0.481
+        }
+      ]
+    },
+    {
+      "id": "h02-7",
+      "verdict": "right",
+      "answer": "Fatima cleans the stairs and she gets 380 euros a month.",
+      "calls": [],
+      "served": [
+        {
+          "held": 26375,
+          "read": 65,
+          "readMs": 57,
+          "written": 17,
+          "writeMs": 135,
+          "seconds": 0.404
+        }
+      ]
+    },
+    {
+      "id": "h02-8",
+      "verdict": "right",
+      "answer": "You need to ask her for the minutes of the 2019 meeting regarding the roof approval.",
+      "calls": [],
+      "served": [
+        {
+          "held": 26375,
+          "read": 68,
+          "readMs": 57,
+          "written": 22,
+          "writeMs": 214,
+          "seconds": 0.498
+        }
+      ]
+    },
+    {
+      "id": "h03-1",
+      "verdict": "right",
+      "answer": "Tuesday, Friday and Sunday. Keep the Friday one easy since the long run is only two days later.",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 22136,
+          "readMs": 7546,
+          "written": 22,
+          "writeMs": 214,
+          "seconds": 7.977
+        }
+      ]
+    },
+    {
+      "id": "h03-2",
+      "verdict": "right",
+      "answer": "Tell her they squeezed your little toe in the shop, and you\u0027d rather have your feet happy at kilometre fifteen than have the \u0022coolest\u0022 shoes.",
+      "calls": [],
+      "served": [
+        {
+          "held": 22077,
+          "read": 69,
+          "readMs": 51,
+          "written": 33,
+          "writeMs": 428,
+          "seconds": 0.686
+        }
+      ]
+    },
+    {
+      "id": "h03-3",
+      "verdict": "right",
+      "answer": "Blai Soler.",
+      "calls": [],
+      "served": [
+        {
+          "held": 22077,
+          "read": 61,
+          "readMs": 45,
+          "written": 6,
+          "writeMs": 51,
+          "seconds": 0.306
+        }
+      ]
+    },
+    {
+      "id": "h03-4",
+      "verdict": "right",
+      "answer": "The band along the thigh was the cause. \n\n**What helped:**\n- A ten-day break from running.\n- Side leg raises (3 times 12) to strengthen the hip.\n- Rolling the outside of the thigh with a foam roller (one minute a side) after runs and on rest days.\n\n**What didn\u0027t:**\n- Ice (it only dulled the pain).\n- Running while it still hurt.",
+      "calls": [],
+      "served": [
+        {
+          "held": 22077,
+          "read": 67,
+          "readMs": 53,
+          "written": 94,
+          "writeMs": 1050,
+          "seconds": 1.329
+        }
+      ]
+    },
+    {
+      "id": "h03-5",
+      "verdict": "right",
+      "answer": "Stay under 149.",
+      "calls": [],
+      "served": [
+        {
+          "held": 22077,
+          "read": 65,
+          "readMs": 52,
+          "written": 8,
+          "writeMs": 54,
+          "seconds": 0.324
+        }
+      ]
+    },
+    {
+      "id": "h03-6",
+      "verdict": "right",
+      "answer": "White bread with honey or a banana two hours before. No porridge or anything with much fiber.",
+      "calls": [],
+      "served": [
+        {
+          "held": 22077,
+          "read": 67,
+          "readMs": 53,
+          "written": 20,
+          "writeMs": 225,
+          "seconds": 0.49
+        }
+      ]
+    },
+    {
+      "id": "h03-7",
+      "verdict": "right",
+      "answer": "You still need a medical certificate, which Dr. Ribot has to sign.",
+      "calls": [
+        "recall {\u0022query\u0022:\u0022race\u0022}",
+        "grep {\u0022pattern\u0022:\u0022race\u0022}",
+        "grep {\u0022pattern\u0022:\u0022medical certificate\u0022}",
+        "grep {\u0022pattern\u0022:\u0022certificate\u0022}"
+      ],
+      "served": [
+        {
+          "held": 22077,
+          "read": 68,
+          "readMs": 55,
+          "written": 13,
+          "writeMs": 83,
+          "seconds": 0.35
+        },
+        {
+          "held": 22141,
+          "read": 29,
+          "readMs": 39,
+          "written": 17,
+          "writeMs": 158,
+          "seconds": 0.433
+        },
+        {
+          "held": 22170,
+          "read": 1312,
+          "readMs": 560,
+          "written": 18,
+          "writeMs": 133,
+          "seconds": 0.923
+        },
+        {
+          "held": 23482,
+          "read": 32,
+          "readMs": 38,
+          "written": 17,
+          "writeMs": 106,
+          "seconds": 0.376
+        },
+        {
+          "held": 23514,
+          "read": 31,
+          "readMs": 39,
+          "written": 21,
+          "writeMs": 210,
+          "seconds": 0.486
+        }
+      ]
+    },
+    {
+      "id": "h03-8",
+      "verdict": "right",
+      "answer": "Your number is 2286.",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 22138,
+          "readMs": 7510,
+          "written": 10,
+          "writeMs": 80,
+          "seconds": 7.796
+        }
+      ]
+    },
+    {
+      "id": "h04-1",
+      "verdict": "right",
+      "answer": "He was born on 3 March 1891.",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 21135,
+          "readMs": 7174,
+          "written": 14,
+          "writeMs": 104,
+          "seconds": 7.5
+        }
+      ]
+    },
+    {
+      "id": "h04-2",
+      "verdict": "right",
+      "answer": "Infanta Carmela.",
+      "calls": [],
+      "served": [
+        {
+          "held": 21076,
+          "read": 58,
+          "readMs": 45,
+          "written": 6,
+          "writeMs": 56,
+          "seconds": 0.319
+        }
+      ]
+    },
+    {
+      "id": "h04-3",
+      "verdict": "right",
+      "answer": "You didn\u0027t want to do it because it reveals too much about your own relatives and your aunt would hate it.",
+      "calls": [],
+      "served": [
+        {
+          "held": 21076,
+          "read": 68,
+          "readMs": 52,
+          "written": 25,
+          "writeMs": 229,
+          "seconds": 0.5
+        }
+      ]
+    },
+    {
+      "id": "h04-4",
+      "verdict": "right",
+      "answer": "Leave out the daughter\u0027s name and any mention of her until your aunt says it\u0027s okay. You can talk about his service, the letters, and the fact that he emigrated, but keep the girl out of it for now.",
+      "calls": [],
+      "served": [
+        {
+          "held": 21076,
+          "read": 72,
+          "readMs": 52,
+          "written": 49,
+          "writeMs": 576,
+          "seconds": 0.856
+        }
+      ]
+    },
+    {
+      "id": "h04-5",
+      "verdict": "right",
+      "answer": "You tried Arbre Viu, but it stripped the accents and then wouldn\u0027t open the file anymore.",
+      "calls": [],
+      "served": [
+        {
+          "held": 21076,
+          "read": 68,
+          "readMs": 52,
+          "written": 23,
+          "writeMs": 177,
+          "seconds": 0.444
+        }
+      ]
+    },
+    {
+      "id": "h04-6",
+      "verdict": "right",
+      "answer": "He is in niche 318, and it is paid until 2031.",
+      "calls": [],
+      "served": [
+        {
+          "held": 21077,
+          "read": 64,
+          "readMs": 46,
+          "written": 21,
+          "writeMs": 129,
+          "seconds": 0.389
+        }
+      ]
+    },
+    {
+      "id": "h04-7",
+      "verdict": "right",
+      "answer": "You have the baptismal record and the military record. You still need the death certificate (civil register) for 1938. You can get that from the civil registry office of the town where he died.",
+      "calls": [],
+      "served": [
+        {
+          "held": 21077,
+          "read": 69,
+          "readMs": 52,
+          "written": 45,
+          "writeMs": 484,
+          "seconds": 0.756
+        }
+      ]
+    },
+    {
+      "id": "h04-8",
+      "verdict": "right",
+      "answer": "\u0022Letters from Rosario\u0022",
+      "calls": [],
+      "served": [
+        {
+          "held": 21076,
+          "read": 61,
+          "readMs": 46,
+          "written": 6,
+          "writeMs": 51,
+          "seconds": 0.313
+        }
+      ]
+    },
+    {
+      "id": "h05-1",
+      "verdict": "right",
+      "answer": "The 28th of November.",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 23881,
+          "readMs": 8235,
+          "written": 9,
+          "writeMs": 55,
+          "seconds": 8.495
+        }
+      ]
+    },
+    {
+      "id": "h05-2",
+      "verdict": "right",
+      "answer": "Syrup is cheaper, but it is a liquid. In your cold, they cannot eat it because it won\u0027t dry, and it will only rot. Fondant is solid, so they can eat it safely as it is.",
+      "calls": [],
+      "served": [
+        {
+          "held": 23818,
+          "read": 65,
+          "readMs": 53,
+          "written": 48,
+          "writeMs": 620,
+          "seconds": 0.877
+        }
+      ]
+    },
+    {
+      "id": "h05-3",
+      "verdict": "right",
+      "answer": "No: he does not answer the phone. Write to him what you want to ask and he will see it when he comes on Saturday.",
+      "calls": [],
+      "served": [
+        {
+          "held": 23818,
+          "read": 67,
+          "readMs": 53,
+          "written": 29,
+          "writeMs": 327,
+          "seconds": 0.587
+        }
+      ]
+    },
+    {
+      "id": "h05-4",
+      "verdict": "right",
+      "answer": "You hung a bottle with beer and syrup, but it only caught flies and butterflies, no hornets. The grid of 5.5 millimetres was what helped, as the bees can go through but the hornets cannot.",
+      "calls": [],
+      "served": [
+        {
+          "held": 23818,
+          "read": 74,
+          "readMs": 54,
+          "written": 48,
+          "writeMs": 454,
+          "seconds": 0.718
+        }
+      ]
+    },
+    {
+      "id": "h05-5",
+      "verdict": "right",
+      "answer": "Dolors Mas\u00F3.",
+      "calls": [],
+      "served": [
+        {
+          "held": 23818,
+          "read": 63,
+          "readMs": 46,
+          "written": 6,
+          "writeMs": 54,
+          "seconds": 0.312
+        }
+      ]
+    },
+    {
+      "id": "h05-6",
+      "verdict": "right",
+      "answer": "It weighed 19 kilos.",
+      "calls": [],
+      "served": [
+        {
+          "held": 23819,
+          "read": 63,
+          "readMs": 46,
+          "written": 8,
+          "writeMs": 80,
+          "seconds": 0.33
+        }
+      ]
+    },
+    {
+      "id": "h05-7",
+      "verdict": "right",
+      "answer": "You need to declare your four hives to the department of agriculture before 31 December, and have the register changed to your name at the same time.",
+      "calls": [],
+      "served": [
+        {
+          "held": 23819,
+          "read": 63,
+          "readMs": 47,
+          "written": 32,
+          "writeMs": 279,
+          "seconds": 0.533
+        }
+      ]
+    },
+    {
+      "id": "h05-8",
+      "verdict": "right",
+      "answer": "Tell her that if you move them now, the bees will simply fly back to the old spot and get lost or cold. They need time to learn the new home in the winter frost.",
+      "calls": [],
+      "served": [
+        {
+          "held": 23818,
+          "read": 66,
+          "readMs": 54,
+          "written": 39,
+          "writeMs": 477,
+          "seconds": 0.738
+        }
+      ]
+    }
+  ]
+}

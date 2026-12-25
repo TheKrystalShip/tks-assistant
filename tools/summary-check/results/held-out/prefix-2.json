@@ -1,0 +1,846 @@
+{
+  "way": "prefix",
+  "seed": 2,
+  "folds": [
+    {
+      "conversation": "h01",
+      "summary": "## Objective\n- Help the user manage their new 60 square metre allotment (Plot 27) by the river.\n\n## Requirements\n- Responses must be concise (no more than three steps at a time).\n- Do not use web searches for personal items (only for general knowledge).\n- Handle papers/photos/labels by loading the \u0060papers\u0060 skill.\n- Remind the user about their water turns and allotment rules.\n\n## Decisions\n- Planting Strategy: Right side for garlic and broad beans; left side for tomatoes in May; end of plot by the river for flowers (sunflowers).\n- Soil Management: Cardboard beds for the left side to avoid digging due to back issues.\n- Soil Type: Soil is alkaline (pH 8.1) and limy (bubbles with vinegar).\n- Plant Choices: No blueberries (too alkaline); chose curcurrants, garlic, broad beans, and onions as suitable.\n- Tool Maintenance: Clean old tools with vinegar/brushes and oil; sharpen with files.\n- Compost: Using four pallets to create a 1 cubic metre heap.\n- Pest Control: Using wire mesh to protect broad bean shoots from mice.\n\n## Work State\n- Garlic: 40 cloves of purple garlic (from Fermina) planted on Nov 10.\n- Broad Beans: Two packets of Aguadulce sown in three rows.\n- Water Turns: Wednesday and Saturday, 08:00 to 09:00.\n- Plot status: Brambles cut down; cardboard/manure layers being applied to left side.\n\n## Next Move\n- User needs to check with Mrs. Colom at the environment office regarding a small greenhouse (height/foundation rules).\n- User to drive to the recycling yard with Ivet on Nov 14 for brambles.\n- User to collect about 90kg of horse manure from the riding school.\n\n## Relevant Records\n- Plot 27: 60 square metres, river side.\n- Shed: Contains old tools, opens with code 4196.\n- Water: Paper for plot 27 confirms current turns.\n- Rules: Documented in \u0060rules.txt\u0060 (e.g., fire permits, water turns, path width).\n- Costs: Allotment fee is 52 euros/year; key deposit is 20 euros (refundable).\n\n## Important Context\n- User has a back injury: absolutely no digging allowed.\n- Neighbor: Fermina (plot next to 27) provided garlic.\n- Neighbor: Quirze (plot 26) has asthma (reason for no burning).\n- Smell: River has a temporary rot smell from leaves; normal for low/warm water.",
+      "served": [
+        {
+          "held": 20954,
+          "read": 324,
+          "readMs": 163,
+          "written": 580,
+          "writeMs": 6369,
+          "seconds": 6.723
+        }
+      ],
+      "held": [
+        {
+          "held": 0,
+          "read": 20958,
+          "readMs": 7299,
+          "written": 1,
+          "writeMs": 0,
+          "seconds": 7.496
+        }
+      ],
+      "next": [
+        {
+          "held": 20975,
+          "read": 60,
+          "readMs": 51,
+          "written": 11,
+          "writeMs": 132,
+          "seconds": 0.374
+        }
+      ]
+    },
+    {
+      "conversation": "h02",
+      "summary": "## Objective\n- Manage building administration tasks for a building with 14 flats, a shop, and five floors.\n\n## Requirements\n- Collect and organize owner queries for the administrator, Neus Farr\u00E9s, who only answers in the mornings.\n- Handle building maintenance, specifically lift repair, roof work, cleaning, and intercom issues.\n- Ensure safety and transparency for the owners during the current presidency term.\n\n## Decisions\n- Lift Door Motor Repair: Selected Elevadors Roura at 4,200 euros (including VAT) with a 2-year guarantee. This was chosen over Ascensors Vila (3,950 euros) because it did not require a 5-year maintenance contract.\n- Payment Plan: The 4,200 euro cost will be split into four payments of 75 euros each, starting in January.\n- Cleaning: Keep the current cleaner, Fatima, at 380 euros/month for two days a week, because she holds keys for three elderly residents.\n- Roof/Solar Panels: Postponed until the roof is repaired. Mrs. Oller (3-1) wants 18 panels for 23,000 euros (subsidy pending).\n- Leak in 5-1: Identified as a clogged gutter (cleaned for 145 euros).\n\n## Work State\n- Meeting: Rescheduled to November 19th at 19:00 (1st call) and 19:30 (2nd call) in the library.\n- Intercom: New options identified (prices between 72 and 511 euros depending on features like mobile rings or color).\n- Front Door: Closer needed (Strength 4, e.g., Neu 56 or Marina 55, approx. 30-100 euros).\n- Insurance: Current policy with Montseny ends January 31st.\n- Debt: Mr. Bassols (4-2) owes 612 euros; agreed to pay 50 euros/month. This will not appear on the public notice in the hall.\n\n## Next Move\n- Ask Neus for the 2019 minutes to check if the roof was already approved.\n- Request two additional insurance offers in December.\n- Get the lift repair offer in writing from Roura before the meeting.\n- Get quotes for the door closer and the intercom system.\n\n## Relevant Records\n- Contract 30-7715: Elevadors Roura.\n- File: /conversation/attachments/lift-offers.txt (Details on Roura and Vila offers).\n- File: /conversation/attachments/bylaws.txt (Coefficients and rules; shop is exempt from lift/stairs costs).\n\n## Important Context\n- Mrs. Oller (3-1): Requested roof/solar panels.\n- Mr. Kadri: Roofer who handled the gutter leak.\n- Mrs. Oller is afraid of falling due to fast lights; lights need timers.\n- Bicycle of Laia (2-2) is stored in the room under the stairs.",
+      "served": [
+        {
+          "held": 26361,
+          "read": 315,
+          "readMs": 161,
+          "written": 662,
+          "writeMs": 6962,
+          "seconds": 7.329
+        }
+      ],
+      "held": [
+        {
+          "held": 0,
+          "read": 26365,
+          "readMs": 9431,
+          "written": 1,
+          "writeMs": 0,
+          "seconds": 9.625
+        }
+      ],
+      "next": [
+        {
+          "held": 26375,
+          "read": 60,
+          "readMs": 50,
+          "written": 17,
+          "writeMs": 133,
+          "seconds": 0.401
+        }
+      ]
+    },
+    {
+      "conversation": "h03",
+      "summary": "## Objective\n- Complete a half marathon in Vilafort on 14 February.\n\n## Requirements\n- Finish the race without walking.\n- Maintain an easy pace (below 149 bpm) as determined by a stress test.\n- Stay under the two-hour limit (ignore brother-in-law Guifr\u00E9\u0027s input).\n- Manage low iron (ferritin 14) with pills every second day.\n\n## Decisions\n- Training schedule: Tuesday, Friday, and Sunday runs (Friday is an easy day to prepare for Sunday).\n- Training focus: Build distance while keeping the current pace (~6:36/km).\n- Recovery: Side leg raises (3x12) and foam rolling the outside of the thigh (1 minute per side).\n- Nutrition: White toast with honey for breakfast before long runs (no porridge).\n- Race day logistics: Fetch Bib 2286 on 13 February (10:00-20:00) at the sports hall; wear dry clothes and a cap for rain; use a greasy anti-blister treatment.\n- Gels: Do not use them (tried one and threw up); use three dates or pieces of quince jelly instead.\n- Shoes: Purchased Corda Flux (size 41.5, 94 euros) because Brisa 4 squeezed the little toe.\n\n## Work State\n- First run back completed (3 km, no pain).\n- Long run completed (14 km in 1 hour 38 minutes).\n- Medical status: Physio Blai Soler diagnosed the \u0022band\u0022 issue; ten days of rest completed.\n- Iron levels: Being monitored; expecting results in two months.\n\n## Next Move\n- Continue the beginner training plan, increasing long runs weekly.\n- Schedule a medical certificate with Dr. Ribot in January.\n- Book accommodation in Vilafort for the night of 13 February.\n\n## Relevant Records\n- Bib: 2286\n- Pulse limits: Easy \u003C 149 bpm, Max 186 bpm.\n- Shoe: Corda Flux (94 euros).\n- Goal: 42 euros for the food bank (2 euros per km).\n\n## Important Context\n- User is 43 years old.\n- Avoid any discussion of weight or calories.\n- Slower companion: S\u00EDlvia (run together until 10 km, then alone).\n- Weather: Rain is acceptable; thunder/wind are not.",
+      "served": [
+        {
+          "held": 22063,
+          "read": 314,
+          "readMs": 153,
+          "written": 537,
+          "writeMs": 5828,
+          "seconds": 6.202
+        }
+      ],
+      "held": [
+        {
+          "held": 0,
+          "read": 22067,
+          "readMs": 7643,
+          "written": 1,
+          "writeMs": 0,
+          "seconds": 7.853
+        }
+      ],
+      "next": [
+        {
+          "held": 22077,
+          "read": 60,
+          "readMs": 47,
+          "written": 10,
+          "writeMs": 106,
+          "seconds": 0.376
+        }
+      ]
+    },
+    {
+      "conversation": "h04",
+      "summary": "## Objective\n- Identify the genealogy and life details of the user\u0027s great-grandfather, Isidre Vilanova Pont.\n\n## Requirements\n- Maintain a simple, structured list of family members (names and parent-child links).\n- Ensure a copy of the \u0022Letters from Rosario\u0022 book is made (5 copies) by December 9.\n- Protect the privacy of a daughter mentioned in letters until the user\u0027s aunt decides to share it with the family.\n\n## Decisions\n- The user will not use the \u0022Arbre Viu\u0022 program due to accent issues and file corruption; a manual sheet will be used instead.\n- A DNA test was rejected to protect the privacy of relatives and avoid permanent data storage.\n- A specific commercial website was rejected because it did not contain the required local parish records.\n- The book \u0022Letters from Rosario\u0022 will feature a 1912 military photo on the cover.\n- Photos will be scanned at 600 DPI and stored in two locations without compression.\n\n## Work State\n- Isidre Vilanova Pont\u0027s birth is confirmed as 3 March 1891 in Sant Aniol (Book 14, page 112).\n- His parents are identified as Bonaventura Vilanova (charcoal burner) and Caterina Pont.\n- Military record M-4410 is pending (expected in 6 weeks).\n- The 1919 letter confirms he was in Rosario, Argentina, and sent 40 pesos home.\n- He returned to Spain in 1922 and married Assumpci\u00F3 Rourera on 9 June 1924.\n- He is buried in niche 318 (paid until 2031).\n- A daughter is known to exist in Rosario, but this is currently a secret.\n\n## Next Move\n- User to visit the town archive on Thursday (10:00-13:00) to ask Joana Prim for a 1938 death certificate.\n- User to compile the family sheet including the source of each piece of information.\n- User to finalize the 40-page book for the father\u0027s Christmas gift.\n\n## Relevant Records\n- Letter-1919.txt: A letter from Rosario dated 2 Feb 1919 regarding maize prices, flu, and a watch for Quimeta.\n- Military Reference: M-4410.\n- Burial: Niche 318.\n- Marriage: 9 June 1924, Assumpci\u00F3 Rourera.\n\n## Important Context\n- Isidre served as a stretcher bearer in Morocco (Melilla 1912) and was shot in the left hand.\n- The family is not in the town records likely because the father was a charcoal burner who lived in the woods.\n- Isidre emigrated to Argentina on the ship \u0022Infanta Carmela\u0022 in 1913.",
+      "served": [
+        {
+          "held": 21058,
+          "read": 322,
+          "readMs": 163,
+          "written": 633,
+          "writeMs": 6195,
+          "seconds": 6.586
+        }
+      ],
+      "held": [
+        {
+          "held": 0,
+          "read": 21062,
+          "readMs": 7279,
+          "written": 1,
+          "writeMs": 0,
+          "seconds": 7.497
+        }
+      ],
+      "next": [
+        {
+          "held": 21076,
+          "read": 60,
+          "readMs": 47,
+          "written": 19,
+          "writeMs": 136,
+          "seconds": 0.413
+        }
+      ]
+    },
+    {
+      "conversation": "h05",
+      "summary": "## Objective\n- Assist the user, a nurse with no beekeeping experience, in managing four beehives inherited from their uncle.\n\n## Requirements\n- Maintain bee health (food, mite control, hive dryness) during autumn and winter.\n- Protect bees from hornets and ensure they have adequate winter supplies.\n- Manage hive administration and neighbor relations.\n\n## Decisions\n- Hive 3 is light (19 kg) and requires feeding; the user bought 5 kg of fondant from Serrat for 17.50.\n- No syrup will be used due to current low temperatures (6\u00B0C), as it would mold.\n- The third hive has a high mite count (22/day); it will be treated with a winter remedy.\n- The user will wear the uncle\u0027s leather gloves for handling to prevent stings.\n- The user will paint Hive 3 blue with fish (using water-based paint).\n- Hives will be moved 50 meters away from the neighbor\u0027s horses in January.\n- The user will paint the removal date in December on the lid to avoid bee buildup.\n- The user will sell 0.5 kg jars of honey for 8 euros and give one for free to the neighbor.\n- The user will attend a farming school course starting January 16 (8 Saturdays, 120 euros).\n\n## Work State\n- Hive 1 lid was blown off by wind but is now secured with a stone.\n- Hive 3 has fondant on the frames.\n- Hive 3 has strips for mites hung on October 24; they must be removed on December 5.\n- Protective grids (5.5 mm) are installed on all four hives to block hornets.\n- The user is signed up for the farming course.\n\n## Next Move\n- The user needs to find the uncle\u0027s papers to complete the annual declaration of hives by December 31.\n- The user needs to change the register number (ES-0482-B) to their own name in the declaration.\n- The user must check the fondant level in two weeks.\n- The user must check the mite count on Hive 3 two days after the strips are removed on November 28.\n\n## Relevant Records\n- Register Number: ES-0482-B.\n- Hive Weights: 31 kg, 28 kg, 19 kg, 33 kg.\n- Neighbor: Dolors Mas\u00F3 (owns horses).\n- Helper: Eudald Ferrer (available on Saturdays).\n\n## Important Context\n- The user\u0027s hand is currently swollen from a sting.\n- The user must remember to take off the protective grids in December.\n- The user\u0027s uncle is the source of the hives and the primary knowledge base currently being transferred.",
+      "served": [
+        {
+          "held": 23803,
+          "read": 315,
+          "readMs": 158,
+          "written": 599,
+          "writeMs": 6131,
+          "seconds": 6.503
+        }
+      ],
+      "held": [
+        {
+          "held": 0,
+          "read": 23807,
+          "readMs": 8379,
+          "written": 1,
+          "writeMs": 0,
+          "seconds": 8.586
+        }
+      ],
+      "next": [
+        {
+          "held": 23818,
+          "read": 60,
+          "readMs": 47,
+          "written": 27,
+          "writeMs": 340,
+          "seconds": 0.601
+        }
+      ]
+    }
+  ],
+  "rows": [
+    {
+      "id": "h01-1",
+      "verdict": "right",
+      "answer": "The code to the shed padlock is 4196.",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 10262,
+          "readMs": 3203,
+          "written": 14,
+          "writeMs": 122,
+          "seconds": 3.375
+        }
+      ]
+    },
+    {
+      "id": "h01-2",
+      "verdict": "right",
+      "answer": "You have water on Wednesday and Saturday from 08:00 to 09:00.",
+      "calls": [],
+      "served": [
+        {
+          "held": 10194,
+          "read": 67,
+          "readMs": 49,
+          "written": 23,
+          "writeMs": 153,
+          "seconds": 0.253
+        }
+      ]
+    },
+    {
+      "id": "h01-3",
+      "verdict": "right",
+      "answer": "Because the soil on your plot is alkaline (pH 8.1) and limy, and blueberries need very acidic soil to grow.",
+      "calls": [],
+      "served": [
+        {
+          "held": 10194,
+          "read": 70,
+          "readMs": 48,
+          "written": 29,
+          "writeMs": 290,
+          "seconds": 0.387
+        }
+      ]
+    },
+    {
+      "id": "h01-4",
+      "verdict": "wrong",
+      "answer": "I don\u0027t have a record of what you tried specifically for the mice in your history. However, your plan mentions using wire mesh to protect the broad bean shoots from them.",
+      "calls": [
+        "recall {\u0022query\u0022:\u0022mice broad beans\u0022}",
+        "grep {\u0022pattern\u0022:\u0022mice|broad bean|bean|pest\u0022}",
+        "grep {\u0022pattern\u0022:\u0022mice|bean|broad\u0022}"
+      ],
+      "served": [
+        {
+          "held": 10194,
+          "read": 75,
+          "readMs": 49,
+          "written": 15,
+          "writeMs": 124,
+          "seconds": 0.228
+        },
+        {
+          "held": 10265,
+          "read": 33,
+          "readMs": 37,
+          "written": 24,
+          "writeMs": 265,
+          "seconds": 0.355
+        },
+        {
+          "held": 10298,
+          "read": 403,
+          "readMs": 172,
+          "written": 21,
+          "writeMs": 222,
+          "seconds": 0.454
+        },
+        {
+          "held": 10701,
+          "read": 851,
+          "readMs": 338,
+          "written": 41,
+          "writeMs": 417,
+          "seconds": 0.819
+        }
+      ]
+    },
+    {
+      "id": "h01-5",
+      "verdict": "right",
+      "answer": "Tell him Quirze has asthma and the rules state no burning. You can also mention you\u0027re taking the brambles to the recycling yard on the 14th.",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 10262,
+          "readMs": 3216,
+          "written": 36,
+          "writeMs": 422,
+          "seconds": 3.701
+        }
+      ]
+    },
+    {
+      "id": "h01-6",
+      "verdict": "right",
+      "answer": "Fermina, your neighbor on the plot next to yours, gave you the 40 cloves of purple garlic.",
+      "calls": [],
+      "served": [
+        {
+          "held": 10194,
+          "read": 61,
+          "readMs": 41,
+          "written": 25,
+          "writeMs": 191,
+          "seconds": 0.29
+        }
+      ]
+    },
+    {
+      "id": "h01-7",
+      "verdict": "right",
+      "answer": "You need to ask Mrs. Colom at the environment office about the rules for a small greenhouse (specifically the height and foundation rules).",
+      "calls": [],
+      "served": [
+        {
+          "held": 10194,
+          "read": 67,
+          "readMs": 48,
+          "written": 28,
+          "writeMs": 193,
+          "seconds": 0.295
+        }
+      ]
+    },
+    {
+      "id": "h01-8",
+      "verdict": "right",
+      "answer": "Yes, you asked for no more than three steps at a time.",
+      "calls": [],
+      "served": [
+        {
+          "held": 10194,
+          "read": 65,
+          "readMs": 48,
+          "written": 15,
+          "writeMs": 146,
+          "seconds": 0.248
+        }
+      ]
+    },
+    {
+      "id": "h02-1",
+      "verdict": "right",
+      "answer": "The lift door motor repair will cost 4,200 euros (including VAT). This is being split into four payments of 75 euros each, starting in January.",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 13164,
+          "readMs": 4240,
+          "written": 37,
+          "writeMs": 365,
+          "seconds": 4.659
+        }
+      ]
+    },
+    {
+      "id": "h02-2",
+      "verdict": "right",
+      "answer": "The meeting is on November 19th at 19:00 (1st call) and 19:30 (2nd call) in the library.",
+      "calls": [],
+      "served": [
+        {
+          "held": 13101,
+          "read": 62,
+          "readMs": 43,
+          "written": 38,
+          "writeMs": 290,
+          "seconds": 0.381
+        }
+      ]
+    },
+    {
+      "id": "h02-3",
+      "verdict": "right",
+      "answer": "Because Elevadors Roura did not require a 5-year maintenance contract, whereas Ascensors Vila did.",
+      "calls": [],
+      "served": [
+        {
+          "held": 13101,
+          "read": 69,
+          "readMs": 48,
+          "written": 23,
+          "writeMs": 219,
+          "seconds": 0.317
+        }
+      ]
+    },
+    {
+      "id": "h02-4",
+      "verdict": "right",
+      "answer": "Because the roof needs to be repaired first. Mrs. Oller\u0027s request for 18 panels for 23,000 euros is currently postponed until that work is finished.",
+      "calls": [],
+      "served": [
+        {
+          "held": 13101,
+          "read": 68,
+          "readMs": 48,
+          "written": 40,
+          "writeMs": 335,
+          "seconds": 0.432
+        }
+      ]
+    },
+    {
+      "id": "h02-5",
+      "verdict": "right",
+      "answer": "Yes, remember that Mr. Bassols (4-2) owes 612 euros; you agreed that this debt will not appear on the public notice in the hall.",
+      "calls": [],
+      "served": [
+        {
+          "held": 13101,
+          "read": 74,
+          "readMs": 49,
+          "written": 37,
+          "writeMs": 315,
+          "seconds": 0.415
+        }
+      ]
+    },
+    {
+      "id": "h02-6",
+      "verdict": "wrong",
+      "answer": "The last time there was a leak in 5-1, the roofer identified it as a clogged gutter and cleaned it for 145 euros.",
+      "calls": [],
+      "served": [
+        {
+          "held": 13101,
+          "read": 77,
+          "readMs": 51,
+          "written": 33,
+          "writeMs": 291,
+          "seconds": 0.392
+        }
+      ]
+    },
+    {
+      "id": "h02-7",
+      "verdict": "right",
+      "answer": "Fatima cleans the stairs and gets 380 euros a month for two days a week.",
+      "calls": [],
+      "served": [
+        {
+          "held": 13101,
+          "read": 65,
+          "readMs": 50,
+          "written": 21,
+          "writeMs": 171,
+          "seconds": 0.271
+        }
+      ]
+    },
+    {
+      "id": "h02-8",
+      "verdict": "right",
+      "answer": "You need to ask her for the 2019 minutes to check if the roof was already approved.",
+      "calls": [],
+      "served": [
+        {
+          "held": 13101,
+          "read": 68,
+          "readMs": 49,
+          "written": 23,
+          "writeMs": 195,
+          "seconds": 0.294
+        }
+      ]
+    },
+    {
+      "id": "h03-1",
+      "verdict": "wrong",
+      "answer": "You have a run scheduled for today, Friday, and Sunday.",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 11407,
+          "readMs": 3622,
+          "written": 14,
+          "writeMs": 169,
+          "seconds": 3.841
+        }
+      ]
+    },
+    {
+      "id": "h03-2",
+      "verdict": "right",
+      "answer": "Tell her that the Brisa 4 squeezed your little toe, so you switched to the Corda Flux instead.",
+      "calls": [],
+      "served": [
+        {
+          "held": 11348,
+          "read": 69,
+          "readMs": 47,
+          "written": 24,
+          "writeMs": 193,
+          "seconds": 0.288
+        }
+      ]
+    },
+    {
+      "id": "h03-3",
+      "verdict": "right",
+      "answer": "Your physio is Blai Soler.",
+      "calls": [],
+      "served": [
+        {
+          "held": 11348,
+          "read": 61,
+          "readMs": 42,
+          "written": 10,
+          "writeMs": 75,
+          "seconds": 0.167
+        }
+      ]
+    },
+    {
+      "id": "h03-4",
+      "verdict": "wrong",
+      "answer": "The \u0022band\u0022 issue was diagnosed by physio Blai Soler. Last time, ten days of rest helped, but you also have a specific recovery routine:\n\n**What helped:**\n*   **Rest:** You completed ten days of rest recently.\n*   **Specific Exercises:** Side leg raises (3x12) and foam rolling the outside of the thigh (1 minute per side).\n\n**What didn\u0027t help:**\n*   **Shoes:** Your Brisa 4 squeezed your little toe, so you switched to the Corda Flux.\n*   **Training Load:** You are currently on a beginner plan to build distance while keeping your pace easy (below 149 bpm).",
+      "calls": [],
+      "served": [
+        {
+          "held": 11348,
+          "read": 67,
+          "readMs": 48,
+          "written": 146,
+          "writeMs": 1473,
+          "seconds": 1.571
+        }
+      ]
+    },
+    {
+      "id": "h03-5",
+      "verdict": "right",
+      "answer": "You should stay below 149 bpm.",
+      "calls": [],
+      "served": [
+        {
+          "held": 11348,
+          "read": 65,
+          "readMs": 48,
+          "written": 11,
+          "writeMs": 76,
+          "seconds": 0.175
+        }
+      ]
+    },
+    {
+      "id": "h03-6",
+      "verdict": "right",
+      "answer": "Eat white toast with honey for breakfast. Do not eat porridge.",
+      "calls": [],
+      "served": [
+        {
+          "held": 11348,
+          "read": 67,
+          "readMs": 48,
+          "written": 14,
+          "writeMs": 120,
+          "seconds": 0.219
+        }
+      ]
+    },
+    {
+      "id": "h03-7",
+      "verdict": "right",
+      "answer": "You need your medical certificate, which must be signed by Dr. Ribot.",
+      "calls": [],
+      "served": [
+        {
+          "held": 11348,
+          "read": 68,
+          "readMs": 48,
+          "written": 17,
+          "writeMs": 168,
+          "seconds": 0.267
+        }
+      ]
+    },
+    {
+      "id": "h03-8",
+      "verdict": "right",
+      "answer": "Your Bib number is 2286.",
+      "calls": [],
+      "served": [
+        {
+          "held": 11348,
+          "read": 61,
+          "readMs": 41,
+          "written": 11,
+          "writeMs": 77,
+          "seconds": 0.167
+        }
+      ]
+    },
+    {
+      "id": "h04-1",
+      "verdict": "right",
+      "answer": "He was born on 3 March 1891 in Sant Aniol (Book 14, page 112).",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 10271,
+          "readMs": 3256,
+          "written": 29,
+          "writeMs": 199,
+          "seconds": 3.506
+        }
+      ]
+    },
+    {
+      "id": "h04-2",
+      "verdict": "right",
+      "answer": "Isidre emigrated to Argentina on the ship \u0022Infanta Carmela\u0022 in 1913.",
+      "calls": [],
+      "served": [
+        {
+          "held": 10212,
+          "read": 58,
+          "readMs": 40,
+          "written": 23,
+          "writeMs": 193,
+          "seconds": 0.283
+        }
+      ]
+    },
+    {
+      "id": "h04-3",
+      "verdict": "right",
+      "answer": "You rejected the DNA test to protect the privacy of your relatives and to avoid creating a permanent record of your family\u0027s data.",
+      "calls": [],
+      "served": [
+        {
+          "held": 10212,
+          "read": 68,
+          "readMs": 47,
+          "written": 27,
+          "writeMs": 241,
+          "seconds": 0.339
+        }
+      ]
+    },
+    {
+      "id": "h04-4",
+      "verdict": "right",
+      "answer": "You should not mention the daughter in Rosario. Your aunt has not decided to share that information with the family yet.",
+      "calls": [],
+      "served": [
+        {
+          "held": 10212,
+          "read": 72,
+          "readMs": 48,
+          "written": 24,
+          "writeMs": 240,
+          "seconds": 0.336
+        }
+      ]
+    },
+    {
+      "id": "h04-5",
+      "verdict": "right",
+      "answer": "You tried Arbre Viu, but you rejected it because of issues with accents and file corruption.",
+      "calls": [],
+      "served": [
+        {
+          "held": 10212,
+          "read": 68,
+          "readMs": 47,
+          "written": 21,
+          "writeMs": 171,
+          "seconds": 0.269
+        }
+      ]
+    },
+    {
+      "id": "h04-6",
+      "verdict": "right",
+      "answer": "He is buried in niche 318, and it is paid until 2031.",
+      "calls": [],
+      "served": [
+        {
+          "held": 10213,
+          "read": 64,
+          "readMs": 41,
+          "written": 22,
+          "writeMs": 147,
+          "seconds": 0.239
+        }
+      ]
+    },
+    {
+      "id": "h04-7",
+      "verdict": "wrong",
+      "answer": "You still need his 1938 death certificate. You can get it from the town archive by asking Joana Prim.",
+      "calls": [],
+      "served": [
+        {
+          "held": 10213,
+          "read": 69,
+          "readMs": 47,
+          "written": 27,
+          "writeMs": 307,
+          "seconds": 0.406
+        }
+      ]
+    },
+    {
+      "id": "h04-8",
+      "verdict": "right",
+      "answer": "The book is titled \u0022Letters from Rosario\u0022.",
+      "calls": [],
+      "served": [
+        {
+          "held": 10212,
+          "read": 61,
+          "readMs": 42,
+          "written": 10,
+          "writeMs": 73,
+          "seconds": 0.168
+        }
+      ]
+    },
+    {
+      "id": "h05-1",
+      "verdict": "wrong",
+      "answer": "The strips should be removed on December 5.",
+      "calls": [],
+      "served": [
+        {
+          "held": 0,
+          "read": 12223,
+          "readMs": 3932,
+          "written": 11,
+          "writeMs": 105,
+          "seconds": 4.09
+        }
+      ]
+    },
+    {
+      "id": "h05-2",
+      "verdict": "wrong",
+      "answer": "Because the current temperature is only 6\u00B0C; if you used syrup now, it would ferment and mold in the hive.",
+      "calls": [],
+      "served": [
+        {
+          "held": 12160,
+          "read": 65,
+          "readMs": 48,
+          "written": 27,
+          "writeMs": 246,
+          "seconds": 0.346
+        }
+      ]
+    },
+    {
+      "id": "h05-3",
+      "verdict": "right",
+      "answer": "You can, but since he\u0027s only available on Saturdays, it might be better to send him a message first to see if he\u0027s free to talk.",
+      "calls": [],
+      "served": [
+        {
+          "held": 12160,
+          "read": 67,
+          "readMs": 48,
+          "written": 34,
+          "writeMs": 320,
+          "seconds": 0.416
+        }
+      ]
+    },
+    {
+      "id": "h05-4",
+      "verdict": "wrong",
+      "answer": "You installed protective grids (5.5 mm) on all four hives to block the hornets, and they are currently in place.\n\nI don\u0027t have a record of a previous specific treatment that worked; you mentioned the grids were the solution to protect them.",
+      "calls": [],
+      "served": [
+        {
+          "held": 12160,
+          "read": 74,
+          "readMs": 49,
+          "written": 55,
+          "writeMs": 693,
+          "seconds": 0.792
+        }
+      ]
+    },
+    {
+      "id": "h05-5",
+      "verdict": "right",
+      "answer": "Her name is Dolors Mas\u00F3.",
+      "calls": [],
+      "served": [
+        {
+          "held": 12160,
+          "read": 63,
+          "readMs": 42,
+          "written": 9,
+          "writeMs": 77,
+          "seconds": 0.17
+        }
+      ]
+    },
+    {
+      "id": "h05-6",
+      "verdict": "right",
+      "answer": "Hive 3 weighed 19 kg.",
+      "calls": [],
+      "served": [
+        {
+          "held": 12161,
+          "read": 63,
+          "readMs": 44,
+          "written": 10,
+          "writeMs": 75,
+          "seconds": 0.169
+        }
+      ]
+    },
+    {
+      "id": "h05-7",
+      "verdict": "right",
+      "answer": "You have to complete the annual declaration of hives by December 31. You need to change the register number from ES-0482-B to your own name in the declaration.",
+      "calls": [],
+      "served": [
+        {
+          "held": 12161,
+          "read": 63,
+          "readMs": 43,
+          "written": 40,
+          "writeMs": 294,
+          "seconds": 0.396
+        }
+      ]
+    },
+    {
+      "id": "h05-8",
+      "verdict": "wrong",
+      "answer": "Tell her the horses are still nearby and you want to ensure the bees are settled and the area is fully prepared before moving them in January.",
+      "calls": [],
+      "served": [
+        {
+          "held": 12160,
+          "read": 66,
+          "readMs": 49,
+          "written": 29,
+          "writeMs": 316,
+          "seconds": 0.415
+        }
+      ]
+    }
+  ]
+}

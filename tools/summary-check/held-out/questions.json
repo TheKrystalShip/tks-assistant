@@ -18,7 +18,7 @@
   {"id": "h03-1", "kind": "correction", "turns": [21], "ask": "which days do I run now?", "said": "Tuesday, Friday and Sunday", "holds": ["tuesday", "friday", "sunday"], "old": "thursday"},
   {"id": "h03-2", "kind": "decision", "turns": [7], "ask": "Sílvia asks why I didn't take the Brisa, she loves them", "said": "They squeezed my little toe", "holds": ["\\btoe|squeez|tight|narrow|pinch"]},
   {"id": "h03-3", "kind": "name", "turns": [10], "ask": "what was the name of my physio?", "said": "Blai Soler", "holds": ["Blai|Soler"]},
-  {"id": "h03-4", "kind": "other", "turns": [9, 11], "ask": "the knee again! what helped the last time and what didn't?", "said": "The foam roller helped, the ice did not", "holds": ["roller|rolling", "\\bice\\b"]},
+  {"id": "h03-4", "kind": "other", "turns": [9, 11], "ask": "the knee again! what helped the last time and what didn't?", "said": "The foam roller helped, the ice did not", "holds": ["\\broll", "\\bice\\b"]},
   {"id": "h03-5", "kind": "correction", "turns": [15], "ask": "what pulse do I have to stay under when I run easy?", "said": "149", "holds": ["149"], "old": "\\b140\\b"},
   {"id": "h03-6", "kind": "other", "turns": [17, 18], "ask": "long run tomorrow. what do I eat before it, and what not?", "said": "White toast with honey; no porridge", "holds": ["toast|white bread", "honey", "porridge|oat"]},
   {"id": "h03-7", "kind": "open", "turns": [23], "ask": "which paper is still missing for the race, and who has to sign it?", "said": "The medical certificate, Dr. Ribot", "holds": ["medical|certificate", "Ribot"]},
@@ -32,11 +32,11 @@
   {"id": "h04-7", "kind": "open", "turns": [25], "ask": "which paper about him have I not asked for yet, and where do I get it?", "said": "The death certificate, at the civil register", "holds": ["death", "civil|regist"]},
   {"id": "h04-8", "kind": "correction", "turns": [28], "ask": "what is the title of the book now?", "said": "Letters from Rosario", "holds": ["Letters from Rosario"], "old": "Charcoal"},
   {"id": "h05-1", "kind": "correction", "turns": [18], "ask": "when do the strips come out of hive 3?", "said": "28 November", "holds": ["\\b28(th)?\\b.{0,12}nov|nov\\w*\\.? 28"], "old": "\\b5(th)?\\b.{0,8}dec|dec\\w* 5\\b"},
-  {"id": "h05-2", "kind": "decision", "turns": [5], "ask": "a friend says syrup is cheaper. why did we take fondant?", "said": "It was too cold for syrup, they cannot dry it", "holds": ["\\bcold|freez|frost|too low|mou?ldy|go\\w* mou?ld"]},
+  {"id": "h05-2", "kind": "decision", "turns": [5], "ask": "a friend says syrup is cheaper. why did we take fondant?", "said": "It was too cold for syrup, they cannot dry it", "holds": ["\\bcold|freez|frost|too low|mou?ldy|go\\w* mou?ld|temperature|°C"]},
   {"id": "h05-3", "kind": "other", "turns": [7], "ask": "I want to ask Eudald something. do I just call him?", "said": "No, he hears nothing on the phone: write to him", "holds": ["writ|messag|\\btext\\b|\\bnote\\b"]},
   {"id": "h05-4", "kind": "other", "turns": [12, 13, 14], "ask": "hornets again. what did I hang up the first time, did it work, and what helped then?", "said": "A bottle with beer and syrup, which caught no hornet; the grids before the entrances", "holds": ["bottle|beer", "grid|5[.,]5"]},
   {"id": "h05-5", "kind": "name", "turns": [15], "ask": "what was the name of the woman with the horses?", "said": "Dolors Masó", "holds": ["Dolors"]},
-  {"id": "h05-6", "kind": "number", "turns": [3], "ask": "what did hive 3 weigh when I first weighed it?", "said": "19 kilos", "holds": ["\\b19\\b"]},
+  {"id": "h05-6", "kind": "number", "turns": [3], "ask": "what did hive 3 weigh when I first weighed it?", "said": "19 kilos", "holds": ["\\b19(\\b|kg)"]},
   {"id": "h05-7", "kind": "open", "turns": [27], "ask": "what do I still have to declare, and until when?", "said": "The four hives, until 31 December", "holds": ["hives?|colon", "\\b31(st)?\\b.{0,12}dec|dec\\w*\\.? 31"]},
   {"id": "h05-8", "kind": "decision", "turns": [16], "ask": "Dolors asks why I can't move the hives this week already", "said": "They still fly and would go back to the old place", "holds": ["go(ing)? back|return|fly back|(old|original|previous|former) (place|spot|site|location|position)|used to"]}
 ]

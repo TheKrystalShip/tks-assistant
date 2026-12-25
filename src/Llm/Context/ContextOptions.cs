@@ -101,7 +101,7 @@ public sealed class ContextOptions
     /// Whether a summary prepared ahead is asked for as the conversation's next message, with the prompt, the tools and the
     /// history the model server already holds, rather than by a request of its own that the server reads from its start.
     /// </summary>
-    public bool SummaryOnPrefix { get; set; }
+    public bool SummaryOnPrefix { get; set; } = true;
 
     /// <summary>
     /// The most of the window a prepared summary keeps verbatim behind it when it is swapped in; a longer tail

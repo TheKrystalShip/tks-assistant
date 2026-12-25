@@ -301,10 +301,11 @@ each request whether the request fits and, when it does not, what to drop.
   after the folded ones kept verbatim, when they fit `PreparedTailFraction` (two fifths) of the window
   and the conversation still replays the checkpoint the summary was written from; otherwise the summary
   is written afresh. OpenCode's background summary.
-- **Asked for in the conversation.** With `SummaryOnPrefix` the summary prepared ahead is the conversation's next
+- **Asked for in the conversation.** Unless `SummaryOnPrefix` is off, the summary prepared ahead is the conversation's next
   message, with the prompt, the tools and the history the model server holds and calls turned off, so the server reads only
   the instruction. It names the turns to fold by how the first kept message begins. The request of its own is used where
   another of the person's messages begins alike, where the conversation reasons, and where the answer is no summary.
+  What either way forgets is measured by [`tools/summary-check`](tools/summary-check/README.md).
 - **Still over.** A turn whose request stays over its budget with everything cleared and folded is logged once, with how
   many of the messages are its own, which are never folded.
 - **Visible.** The loop emits `AgentEventKind.Compacting` (`clearing`, `summarizing`) before a

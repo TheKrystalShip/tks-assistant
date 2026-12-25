@@ -14,7 +14,7 @@ $C/run.sh check                                                   # the set itse
 
 export TKS_SUITE_REMOTE=<ssh host>
 tools/suite/elsewhere.sh $C/run.sh ask --way whole --seed 1       # the control
-tools/suite/elsewhere.sh $C/run.sh ask --way today --seed 1       # the summary as a request of its own
+tools/suite/elsewhere.sh $C/run.sh ask --way own --seed 1       # the summary as a request of its own
 tools/suite/elsewhere.sh $C/run.sh ask --way prefix --seed 1      # the summary asked for in the conversation (SummaryOnPrefix)
 tools/suite/elsewhere.sh $C/run.sh turn --mark 0.6 --seed 1       # a long turn cleared down to a mark (ClearToFraction); 1: as far as it must be
 $C/run.sh report $C/results/*.json                                # the figures, side by side; no model
