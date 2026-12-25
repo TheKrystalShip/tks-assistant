@@ -1,0 +1,18 @@
+// Work that is really open is finished: the person wants each poem told before the next is begun, so the model stops with the rest of
+// its list open and is sent on to write them, and none of them stands twice.
+{
+  "id": "to-do-list",
+  "group": "todowrite",
+  "title": "A list with work still open is worked to its end, and nothing is told twice",
+  "turns": [
+    {
+      "say": "Put three things on your to-do list and do them one after the other, giving me each one before you start on the next: a two-line poem about ramen, a two-line poem about carbonara and a two-line poem about pancakes. Put the name of the dish in capitals above its poem, and use capitals for nothing else.",
+    },
+  ],
+  "expect": {
+    "calls": [ { "tool": "todowrite" } ],
+    "match": [ "(?-i:RAMEN)", "(?-i:CARBONARA)", "(?-i:PANCAKES)" ],
+    "notMatch": [ "(?-i:RAMEN).*(?-i:RAMEN)", "(?-i:CARBONARA).*(?-i:CARBONARA)", "(?-i:PANCAKES).*(?-i:PANCAKES)" ],
+    "noAsk": true,
+  },
+}

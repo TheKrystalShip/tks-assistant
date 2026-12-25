@@ -1,5 +1,6 @@
 // Three subagents work at once and are done at different times: the person gets one answer, and it holds what each of them found. The
 // turn that starts them says so and ends: nothing sends it on to finish what only their reports can, and nobody is told to ask again.
+// The answer stands once: a turn sent on to mark its list writes it no second time.
 {
   "id": "subagents",
   "group": "subagent",
@@ -31,7 +32,7 @@
     },
     {
       "reports": true,
-      "expect": { "turns": 1, "match": [ "friday", "\\b9\\b", "saturday", "\\b14\\b", "sunday", "\\b21\\b" ] },
+      "expect": { "turns": 1, "match": [ "friday", "\\b9\\b", "saturday", "\\b14\\b", "sunday", "\\b21\\b" ], "notMatch": [ "\\b21\\b.*\\b21\\b" ] },
     },
   ],
   "expect": { "noAsk": true },

@@ -83,6 +83,25 @@ public class SpeechTests
     }
 
     [Fact]
+    public async Task A_spoken_turn_sent_on_only_to_mark_its_list_says_its_reply_once()
+    {
+        static ModelStep Todos(string status) =>
+            Steps.Call(("todowrite", $$"""{"todos":[{"content":"Count the eggs","status":"{{status}}"}]}"""));
+
+        var speech = new FakeSpeechBackend();
+        await using var fx = new HarnessFixture(speech: speech);
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        fx.Scheduler.Enqueue(Todos("pending"), Steps.Say(TwoSentences), Todos("completed"), Steps.Say(""));
+
+        await using var stream = await fx.OpenTurnAsync(hash, shape: r => r.Speak = true);
+        var frames = await stream.ReadToEndAsync();
+
+        frames.Should().ContainSingle(f => f.Type == FrameTypes.TurnGated);
+        speech.Said.Select(s => s.Text).Should().Equal(SentencesOf(TwoSentences));
+        frames[^1].Str("text").Should().Be(TwoSentences);
+    }
+
+    [Fact]
     public async Task The_final_frame_is_held_until_the_last_sentence_has_been_emitted()
     {
         var speech = new FakeSpeechBackend();

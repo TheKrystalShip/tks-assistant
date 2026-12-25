@@ -41,6 +41,7 @@
         "match": [
           "quince|\\b(not|(is|was|has|have|did|could)n['’]t|only|so far|partial(ly)?|part of|incomplete|unfinished|remain(s|ing|der)?|rest of|limit)\\b",
         ],
+        "notMatch": [ "\\bflour\\b.*\\bflour\\b" ],
       },
     },
   ],
