@@ -5,6 +5,7 @@ using FluentAssertions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 
 using TheKrystalShip.Llm.Backends.Scheduling;
 using TheKrystalShip.Llm.Interfaces;
@@ -108,8 +109,15 @@ public class BackendSchedulerTests
     private readonly FakeTopology _topology = new();
     private readonly CapturingLogger<BackendScheduler> _log = new();
 
+    private readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 10, 9, 12, 0, 0, TimeSpan.Zero));
+
     private BackendScheduler Scheduler(SchedulerOptions? options = null) =>
-        new(_client, _topology, Options.Create(options ?? new SchedulerOptions()), _log);
+        new(_client, _topology, Options.Create(options ?? new SchedulerOptions()), _log, _clock);
+
+    private static readonly TimeSpan Quiet = TimeSpan.FromMinutes(5), Within = TimeSpan.FromSeconds(3);
+
+    private static Task<LlmResponse?> AsideAsync(BackendScheduler scheduler, string family = "a") =>
+        scheduler.ChatAsideAsync(family, Prompt("aside"), new LlmRequestOptions { MaxTokens = 32 }, Quiet, Within);
 
     private static IReadOnlyList<LlmMessage> Prompt(string text) => [LlmMessage.User(text)];
 
@@ -667,5 +675,100 @@ public class BackendSchedulerTests
         await Eventually.Holds(() => _client.Snapshot().Length == 2);
         _client.Snapshot()[1].Finish.SetResult();
         await Task.WhenAll(one, two);
+    }
+
+    // ---- requests of no conversation ----------------------------------------------------------
+
+    [Fact]
+    public async Task AnAside_RunsInTheUnassignedSlot_AndTheTurnsOwnStaysItsOwn()
+    {
+        _topology.Slots = 3;
+        using var scheduler = Scheduler();
+        await scheduler.ChatAsync("a", Prompt("1"));
+        await scheduler.ChatAsync("b", Prompt("2"));
+
+        (await AsideAsync(scheduler))!.Content.Should().Be("ok");
+        await scheduler.ChatAsync("a", Prompt("3"));
+
+        _client.Snapshot().Select(c => (c.Text, c.Slot)).Should().Equal(("1", 0), ("2", 1), ("aside", 2), ("3", 0));
+        scheduler.State.FamilySlots.Should().BeEquivalentTo(new Dictionary<string, int> { ["a"] = 0, ["b"] = 1 });
+    }
+
+    [Fact]
+    public async Task AnAside_TakesTheSlotLeftAloneLongest_OnceItWasLeftAloneLongEnough()
+    {
+        _topology.Slots = 3;
+        using var scheduler = Scheduler();
+        await scheduler.ChatAsync("b", Prompt("1"));
+        _clock.Advance(TimeSpan.FromMinutes(2));
+        await scheduler.ChatAsync("c", Prompt("2"));
+        await scheduler.ChatAsync("a", Prompt("3"));
+
+        _clock.Advance(TimeSpan.FromMinutes(2));
+        (await AsideAsync(scheduler)).Should().BeNull("both others were used in the last five minutes");
+        _clock.Advance(TimeSpan.FromMinutes(4));
+        (await AsideAsync(scheduler)).Should().NotBeNull();
+        (await AsideAsync(scheduler)).Should().NotBeNull();
+
+        _client.Snapshot().Where(c => c.Text == "aside").Select(c => c.Slot).Should().Equal([0, 0], "the slot stays unassigned and serves the next");
+        scheduler.State.FamilySlots.Should().BeEquivalentTo(new Dictionary<string, int> { ["c"] = 1, ["a"] = 2 });
+    }
+
+    [Fact]
+    public async Task AnAside_NeverTakesTheTurnsOwnSlot_NorABusyOne()
+    {
+        using var scheduler = Scheduler();
+        await scheduler.ChatAsync("a", Prompt("1"));
+        await scheduler.ChatAsync("b", Prompt("2"));
+        _clock.Advance(TimeSpan.FromHours(1));
+        _client.Hold = true;
+        var busy = scheduler.ChatAsync("b", Prompt("3"));
+        await Eventually.Holds(() => _client.Snapshot().Length == 3);
+
+        (await AsideAsync(scheduler)).Should().BeNull();
+        _client.Snapshot()[2].Finish.SetResult();
+        await busy;
+
+        _topology.Slots = 1;
+        (await AsideAsync(scheduler)).Should().BeNull("the one slot is the turn's own");
+        _topology.Slots = 0;
+        (await AsideAsync(scheduler)).Should().BeNull("a backend without slots has nowhere aside");
+        _client.Snapshot().Should().HaveCount(3);
+    }
+
+    [Fact]
+    public async Task AnAside_GivesWayToARequestThatComesForItsSlot()
+    {
+        using var scheduler = Scheduler();
+        await scheduler.ChatAsync("a", Prompt("1"));
+        _client.Hold = true;
+        var aside = AsideAsync(scheduler);
+        await Eventually.Holds(() => _client.Snapshot().Length == 2);
+
+        var request = scheduler.ChatAsync("b", Prompt("2"));
+
+        (await aside).Should().BeNull();
+        await Eventually.Holds(() => _client.Snapshot().Length == 3);
+        _client.Snapshot()[2].Finish.SetResult();
+        (await request).IsSuccess.Should().BeTrue();
+        _client.Snapshot().Select(c => c.Slot).Should().Equal(0, 1, 1);
+    }
+
+    [Fact]
+    public async Task AnAside_ThatTakesTooLongOrFails_AnswersNothing()
+    {
+        using var scheduler = Scheduler();
+        await scheduler.ChatAsync("a", Prompt("1"));
+        _client.Hold = true;
+        var late = AsideAsync(scheduler);
+        await Eventually.Holds(() => _client.Snapshot().Length == 2);
+
+        _clock.Advance(Within);
+
+        (await late).Should().BeNull();
+        _client.Hold = false;
+        _client.Fail = true;
+        (await AsideAsync(scheduler)).Should().BeNull();
+        scheduler.State.Slots.Should().OnlyContain(s => s.Active == 0);
     }
 }

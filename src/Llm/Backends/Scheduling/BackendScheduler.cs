@@ -27,6 +27,12 @@ namespace TheKrystalShip.Llm.Backends.Scheduling;
 /// and ignores families.
 /// </para>
 /// <para>
+/// <b>Asides.</b> A short request of the harness's own that belongs to no conversation runs in a slot nobody talks in
+/// (<see cref="ChatAsideAsync"/>), never in the slot of the turn that asks for it, whose cached conversation it would push
+/// out. The server keeps one prompt a slot, so a family that gives its slot up is read again on its next turn; the slot then
+/// stays unassigned and serves the asides that follow.
+/// </para>
+/// <para>
 /// <b>Restarts.</b> A restart empties every cache. The topology says when one happened (the server
 /// stopped answering and answers again, or its slot count or window changed), and the scheduler then
 /// sends every remembered warm-up again, least recently used family first.
@@ -253,6 +259,73 @@ public sealed class BackendScheduler : IBackendScheduler, IDisposable
         }
     }
 
+    public async Task<LlmResponse?> ChatAsideAsync(
+        string? family,
+        IReadOnlyList<LlmMessage> messages,
+        LlmRequestOptions? options,
+        TimeSpan quiet,
+        TimeSpan within,
+        CancellationToken cancellationToken = default)
+    {
+        using var present = _presence.TryEnter();
+        if (present is null)
+            return null;
+
+        using var late = new CancellationTokenSource(within, _clock);
+        using var stopped = CancellationTokenSource.CreateLinkedTokenSource(late.Token, cancellationToken);
+        Lane lane;
+        Lease lease;
+        lock (_gate)
+        {
+            SyncLayout();
+            if (LaneAside(Normalize(family), quiet) is not { } free)
+                return null;
+            lane = free;
+            if (lane.Family is { } gone)
+            {
+                _families[gone].Lane = null;
+                _warmedAt.Remove(gone);
+                lane.Family = null;
+                _logger.LogInformation(
+                    "Prompt family {Family} gave slot {Slot} to a request that belongs to no conversation, and is read again on its next turn", gone, lane.Slot);
+            }
+
+            lane.Aside = stopped;
+            lease = Take(lane);
+        }
+
+        using (lease)
+        {
+            try
+            {
+                var result = await _client.ChatAsync(messages, null, WithSlot(options, lease.Slot), stopped.Token).ConfigureAwait(false);
+                return result.IsFailure ? null : result.Value;
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                return null;
+            }
+            finally
+            {
+                lock (_gate)
+                    lane.Aside = null;
+            }
+        }
+    }
+
+    // A slot with nothing running or waiting that is not the family's own: one no family holds, else the one left alone longest
+    // when that is long enough. Under the gate.
+    private Lane? LaneAside(string family, TimeSpan quiet)
+    {
+        if (!_slotted)
+            return null;
+        // A family with no slot yet has nothing cached to lose, and takes for its turn the slot this one leaves unassigned.
+        var own = _families.TryGetValue(family, out var info) ? info.Lane : null;
+        var free = _lanes.Where(l => l != own && l.Active == 0 && l.Queue.Count == 0).ToList();
+        return free.FirstOrDefault(l => l.Family is null)
+            ?? free.Where(l => _clock.GetUtcNow() - l.LeftAt >= quiet).MinBy(l => l.LeftAt);
+    }
+
     public Task CheckBackendAsync(CancellationToken cancellationToken = default) =>
         CheckRestartAsync(force: true, awaitRewarm: true, cancellationToken);
 
@@ -407,6 +480,13 @@ public sealed class BackendScheduler : IBackendScheduler, IDisposable
         public int Capacity { get; set; } = 1;
         public int Active { get; set; }
         public string? Family { get; set; }
+
+        /// <summary>When a request last ended here, or was last admitted.</summary>
+        public DateTimeOffset LeftAt { get; set; } = DateTimeOffset.MinValue;
+
+        /// <summary>Stops the request of no conversation that runs here (<see cref="ChatAsideAsync"/>); null when none does.</summary>
+        public CancellationTokenSource? Aside { get; set; }
+
         public LinkedList<Waiter> Queue { get; } = new();
     }
 
@@ -518,7 +598,8 @@ public sealed class BackendScheduler : IBackendScheduler, IDisposable
             return held;
         }
 
-        var lane = _lanes.FirstOrDefault(l => l.Family is null);
+        // One where a request of no conversation runs is taken last: the newcomer would have to wait for it to stop.
+        var lane = _lanes.Where(l => l.Family is null).MinBy(l => l.Active);
         if (lane is null)
         {
             // The least recently used family loses its slot; a slot with nothing running or waiting is
@@ -555,6 +636,8 @@ public sealed class BackendScheduler : IBackendScheduler, IDisposable
             SyncLayout();
             var lane = Assign(family);
             DropStandby(lane);
+            // A request of no conversation gives way to one that has come for its slot.
+            _ = lane.Aside?.CancelAsync();
 
             if (lane.Active < lane.Capacity && lane.Queue.Count == 0)
                 return Task.FromResult(Take(lane));
@@ -596,6 +679,7 @@ public sealed class BackendScheduler : IBackendScheduler, IDisposable
     private Lease Take(Lane lane)
     {
         lane.Active++;
+        lane.LeftAt = _clock.GetUtcNow();
         return new Lease(this, lane);
     }
 
@@ -622,6 +706,7 @@ public sealed class BackendScheduler : IBackendScheduler, IDisposable
         lock (_gate)
         {
             lane.Active--;
+            lane.LeftAt = _clock.GetUtcNow();
             while (lane.Active < lane.Capacity && lane.Queue.First is { } node)
             {
                 lane.Queue.RemoveFirst();
