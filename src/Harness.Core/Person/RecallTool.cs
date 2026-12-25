@@ -370,9 +370,9 @@ internal sealed class RecallTool(
     internal const int ExcerptChars = 240;
 
     /// <summary>
-    /// What stands under a match's heading: the words around the match, at most <see cref="ExcerptChars"/> of them when
-    /// <paramref name="cut"/>; or, where those words are the title's, the start of the entry's text. When the entry holds more than that, a
-    /// line under it says so. Null for a private entry, which is matched by its title alone and says that it is private.
+    /// What stands under a match's heading: the entry's text when it has at most <see cref="ExcerptChars"/> characters; else the words around
+    /// the match, at most that many characters when <paramref name="cut"/>, or, where those words are the title's, the start of the text, and
+    /// a line that says that the entry goes on. Null for a private entry, which is matched by its title alone and says that it is private.
     /// </summary>
     /// <remarks>
     /// A heading with nothing under it is read as an entry that holds nothing, so an entry with no text says so. A part of a text is read as
@@ -396,6 +396,9 @@ internal sealed class RecallTool(
             (shown, cut) = (text, true);
         }
 
+        // A text that fits stands whole: the line would send the model for less than the line is long.
+        if (text.Length is > 0 and <= ExcerptChars)
+            shown = text;
         if (cut && shown.Length > ExcerptChars)
             shown = shown[..ExcerptChars] + "…";
         return shown.Contains(text, StringComparison.Ordinal)

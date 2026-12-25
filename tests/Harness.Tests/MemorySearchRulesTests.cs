@@ -136,13 +136,24 @@ public class MemorySearchRulesTests
     }
 
     [Fact]
+    public void A_text_of_at_most_an_excerpts_length_is_shown_whole()
+    {
+        var entry = new MemoryRecord("bike", "Bicycle", $"Tyre to change.\n{new string('x', 224)}", DateTimeOffset.UnixEpoch, null, "kgsm");
+        var text = entry.Body.Replace('\n', ' ');
+        text.Length.Should().Be(RecallTool.ExcerptChars);
+
+        RecallTool.Excerpt(new MemoryMatch(entry, "Tyre to…"), cut: true).Should().Be(text);
+        RecallTool.Excerpt(new MemoryMatch(entry with { Body = entry.Body + "y" }, "Tyre to…"), cut: true).Should().StartWith("Tyre to…\n  (cut here");
+    }
+
+    [Fact]
     public void A_passage_of_a_longer_entry_says_that_the_entry_goes_on_and_a_whole_text_says_nothing()
     {
-        var entry = new MemoryRecord("rules", "House rules", "Quiet after ten.\n\nThe pool opens at ten.", DateTimeOffset.UnixEpoch, null, "kgsm");
+        var entry = new MemoryRecord("rules", "House rules", $"Quiet after {new string('t', 240)}.\n\nThe pool opens at ten.", DateTimeOffset.UnixEpoch, null, "kgsm");
 
         RecallTool.Excerpt(new MemoryMatch(entry, "The pool opens at ten.")).Should()
             .Be("The pool opens at ten.\n  (cut here: the entry goes on. To read the rest, call the 'recall' tool with its key, rules.)");
-        RecallTool.Excerpt(new MemoryMatch(entry, entry.Body)).Should().Be("Quiet after ten. The pool opens at ten.");
+        RecallTool.Excerpt(new MemoryMatch(entry, entry.Body)).Should().Be(entry.Body.Replace("\n\n", " "));
     }
 
     [Fact]
