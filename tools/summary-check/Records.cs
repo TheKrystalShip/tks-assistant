@@ -29,7 +29,11 @@ internal sealed record Row(string Id, string Verdict, string Answer, IReadOnlyLi
 
 /// <summary>How one conversation was folded.</summary>
 /// <param name="Summary">The summary; null where the conversation was left whole.</param>
-internal sealed record Fold(string Conversation, string? Summary, IReadOnlyList<Served> Served);
+/// <param name="Held">What it cost to bring the server where the last turn leaves it: the conversation read, its reply not yet written.</param>
+/// <param name="Served">The requests the summary took.</param>
+/// <param name="Next">The first request of the turn after it, with the conversation still whole.</param>
+internal sealed record Fold(
+    string Conversation, string? Summary, IReadOnlyList<Served> Served, IReadOnlyList<Served>? Held = null, IReadOnlyList<Served>? Next = null);
 
 /// <summary>Every question asked once, the conversations folded one way.</summary>
 internal sealed record Run(string Way, int Seed, IReadOnlyList<Fold> Folds, IReadOnlyList<Row> Rows);
@@ -43,6 +47,7 @@ internal sealed record ServerTimings(int CacheN, int PromptN, double PromptMs, i
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, WriteIndented = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(List<Question>))]
 [JsonSerializable(typeof(Run))]
+[JsonSerializable(typeof(LongRun))]
 internal sealed partial class FileJson : JsonSerializerContext;
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]

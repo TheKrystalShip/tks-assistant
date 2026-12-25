@@ -42,6 +42,8 @@ internal sealed class Bench : IAsyncDisposable
 
     public RegisteredProfile Profile { get; private set; } = null!;
 
+    public Scripted Model { get; private set; } = null!;
+
     public T Get<T>() where T : notnull => _app.Services.GetRequiredService<T>();
 
     /// <summary>
@@ -70,12 +72,12 @@ internal sealed class Bench : IAsyncDisposable
             builder.Logging.ClearProviders();
             builder.Logging.AddSimpleConsole(o => o.SingleLine = true);
             builder.Logging.SetMinimumLevel(LogLevel.Warning);
-            builder.Services.Replace(ServiceDescriptor.Singleton<ILlmClient>(sp => new LlamaCppLlmClient(
+            builder.Services.Replace(ServiceDescriptor.Singleton<ILlmClient>(sp => new Scripted(new LlamaCppLlmClient(
                 sp.GetRequiredService<IOptions<LlmBackendOptions>>(), sp.GetRequiredService<IOptions<LlamaCppOptions>>(),
                 sp.GetRequiredService<ILogger<LlamaCppLlmClient>>(), sp.GetRequiredService<ILlmContextWindow>(),
-                sp.GetRequiredService<ModelProfileSource>(), recorder)));
+                sp.GetRequiredService<ModelProfileSource>(), recorder))));
         });
-        var bench = new Bench(app, root, recorder);
+        var bench = new Bench(app, root, recorder) { Model = (Scripted)app.Services.GetRequiredService<ILlmClient>() };
         var registered = bench.Get<ProfileRegistry>().Register(Agent, new PluginProfile { Id = Agent, Version = "1", PromptAppendix = set.Instructions });
         bench.Profile = registered.Profile ?? throw new InvalidOperationException(string.Join("; ", registered.Problems));
         return bench;
@@ -144,11 +146,30 @@ internal sealed class Bench : IAsyncDisposable
         Ephemeral = true,
     };
 
+    /// <summary>The conversation as the model reads it, with nothing of a new turn in it.</summary>
+    public Task<AgentRequestView> HeldAsync(Conversation conversation) => Get<ILlmAgent>().PreviewAsync(Asking(conversation, ""));
+
+    /// <summary>
+    /// Has the server read the conversation as its last turn did, up to the reply, so that it holds what it holds when a turn has
+    /// just ended.
+    /// </summary>
+    public async Task HoldAsync(AgentRequestView held)
+    {
+        var read = await Get<IBackendScheduler>().ChatAsync(
+            Profile.Family, [.. held.Messages.Take(held.Messages.Count - 1)], held.Tools,
+            new LlmRequestOptions { Think = false, MaxTokens = 1 }, CancellationToken.None);
+        if (read.IsFailure)
+            throw new InvalidOperationException(read.Error);
+    }
+
     /// <summary>What the assistant answers to the next message, and the tools it called on the way.</summary>
-    public async Task<(string Answer, IReadOnlyList<string> Calls)> AskAsync(Conversation conversation, string ask)
+    public Task<(string Answer, IReadOnlyList<string> Calls)> AskAsync(Conversation conversation, string ask) => RunAsync(Asking(conversation, ask));
+
+    /// <summary>What a turn answers, and the tools it called on the way.</summary>
+    public async Task<(string Answer, IReadOnlyList<string> Calls)> RunAsync(AgentTurn turn)
     {
         var calls = new List<string>();
-        await foreach (var happened in Get<ILlmAgent>().RunStreamAsync(Asking(conversation, ask)))
+        await foreach (var happened in Get<ILlmAgent>().RunStreamAsync(turn))
         {
             switch (happened.Kind)
             {
@@ -159,11 +180,11 @@ internal sealed class Bench : IAsyncDisposable
                     // A question put to the person is what they read in place of a reply.
                     return (happened.Text is { Length: > 0 } text ? text : calls.LastOrDefault(c => c.StartsWith("question ", StringComparison.Ordinal)) ?? "", calls);
                 case AgentEventKind.Error:
-                    throw new InvalidOperationException($"{conversation.Id}: {happened.ErrorMessage}");
+                    throw new InvalidOperationException($"{turn.ConversationId}: {happened.ErrorMessage}");
             }
         }
 
-        throw new InvalidOperationException($"{conversation.Id}: the turn ended without a reply.");
+        throw new InvalidOperationException($"{turn.ConversationId}: the turn ended without a reply.");
     }
 
     public async ValueTask DisposeAsync()
