@@ -16,14 +16,14 @@ export TKS_SUITE_REMOTE=<ssh host>
 tools/suite/elsewhere.sh $C/run.sh ask --way whole --seed 1       # the control
 tools/suite/elsewhere.sh $C/run.sh ask --way own --seed 1       # the summary as a request of its own
 tools/suite/elsewhere.sh $C/run.sh ask --way prefix --seed 1      # the summary asked for in the conversation (SummaryOnPrefix)
-tools/suite/elsewhere.sh $C/run.sh ask --way words --seed 1       # a request of its own in the words of the one in the conversation
 tools/suite/elsewhere.sh $C/run.sh ask --way own --twice --seed 1 # the older half folded first, then all of it over that summary
 tools/suite/elsewhere.sh $C/run.sh turn --mark 0.6 --seed 1       # a long turn cleared down to a mark (ClearToFraction); 1: as far as it must be
 $C/run.sh report $C/results/*.json                                # the figures, side by side; no model
 ```
 
 `ask` writes `results/<way>-<seed>.json`: every summary, every answer, and what the server says each request cost. `--raw` keeps every request and answer whole beside it, in `results/raw/`, which stays out of
-the repository. `--only c03` runs one conversation. `--set $C/held-out --out $C/results/held-out` asks the held-out set, and `report --set $C/held-out` reads it. `elsewhere.sh` has the card of another computer, one run at a time.
+the repository. `--only c03` runs one conversation. `--set $C/held-out --out $C/results/held-out` asks the held-out set, and `report --set $C/held-out` reads it. `elsewhere.sh` has the card of another computer, one run at a time. The runs named `opencode` in `results/` are of a request of its own that carries OpenCode's
+template and rules, for comparison; the tool asks as the harness does and has no way for them.
 
 ## How an answer is judged
 

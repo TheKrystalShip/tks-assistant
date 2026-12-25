@@ -6,7 +6,7 @@
     "why": "It says today, Friday and Sunday, and the day it is asked on is a Tuesday."
   },
   {
-    "run": "own-1",
+    "run": "opencode-1",
     "id": "h02-8",
     "right": true,
     "why": "It asks for the vote of 2019 on the roof, which is what the minutes are wanted for."

@@ -106,7 +106,7 @@ public sealed class CompactionPolicyTests
         _requests.Single().Messages[1].Content.Should().NotContain("<conversation-checkpoint>")
             .And.Contain("You MUST summarize the conversation above into a structured summary")
             .And.Contain("## Objective").And.Contain("## Work State").And.Contain("## Relevant Records")
-            .And.Contain("Carry forward only user questions or requests that remain unanswered");
+            .And.Contain(ConversationCompactor.Template);
     }
 
     [Fact]
@@ -310,7 +310,8 @@ public sealed class CompactionPolicyTests
         request.Messages.Take(held.Messages.Count).Should().Equal(held.Messages);
         request.Messages.Should().HaveCount(held.Messages.Count + 1);
         request.Messages[^1].Role.Should().Be(LlmRole.User);
-        request.Messages[^1].Content.Should().Contain("begins \"question 4 about the server\"").And.Contain("call no tool");
+        request.Messages[^1].Content.Should().Contain("begins \"question 4 about the server\"").And.Contain("call no tool")
+            .And.Contain(ConversationCompactor.Template);
         request.Tools.Should().BeSameAs(held.Tools);
         request.Options!.ToolChoice.Should().Be("none");
 

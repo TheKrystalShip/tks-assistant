@@ -287,10 +287,10 @@ each request whether the request fits and, when it does not, what to drop.
   on the conversation's own family and slot. A verbatim tail of whole turns, at most `TailFraction` of
   the window (a fifth), stays behind the summary, so a tool call is never parted from its result. The
   turn in progress is never summarized.
-- **The summary** is OpenCode's: its template (Objective, Requirements, Decisions, Work State with
-  Completed, Active and Blocked, Next Move, Relevant Records, Important Context) and rules, its update
-  prompt when a previous summary is given, with its rewrite of a checkpoint in an earlier format, and
-  its nudge, sent once, when a reply leaves the template out. A request that fails is tried once more, its turns in
+- **The summary** has OpenCode's headings (Objective, Requirements, Decisions, Work State, Next Move, Relevant Records,
+  Important Context) under words that say by kind what to keep: names, numbers, decisions with their reasons and what was turned
+  down, corrections, what is open. A request of its own has OpenCode's update prompt when a previous summary is given, with its
+  rewrite of a checkpoint in an earlier format, and its nudge, sent once, when a reply leaves the headings out. A request that fails is tried once more, its turns in
   requests that each carry at most half as much. Relevant Records stands where OpenCode
   lists files. It replays behind a lead-in saying it is background, the latest user message is what to
   answer, and the tools are still available.

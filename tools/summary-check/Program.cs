@@ -12,8 +12,8 @@ const string Usage = """
     summary-check turn --mark <share> --seed <n> [options]       a long scripted turn, cleared down to a mark, and questions after it
     summary-check report <run.json>...                           the figures of runs, side by side
 
-    Ways: whole (nothing is folded: the control), own (the summary as a request of its own), prefix (asked for in the
-    conversation itself) and words (a request of its own in the words of prefix). A mark is a share of the budget; 1 clears no further than it must and keeps nothing.
+    Ways: whole (nothing is folded: the control), own (the summary as a request of its own) and prefix (asked for in the
+    conversation itself). A mark is a share of the budget; 1 clears no further than it must and keeps nothing.
     Options: --set <dir>, --out <dir>, --only <text> (conversations whose id holds it), --raw (keeps every request and answer in --out),
     --twice (folds the older half first, goes on, and folds again over that summary).
     """;
@@ -89,7 +89,6 @@ async Task<int> AskAsync(string way, int seed)
     var name = $"{named}-{seed}";
     var folder = Directory.CreateDirectory(options.GetValueOrDefault("out") ?? Path.Combine(AppContext.BaseDirectory, "../../../results")).FullName;
     await using var bench = Bench.Open(set, seed, options.ContainsKey("raw") ? Path.Combine(folder, "raw", name) : null);
-    bench.Model.OtherWords = way == "words";
     var folds = new List<Fold>();
     var rows = new List<Row>();
     foreach (var conversation in picked)
@@ -120,7 +119,7 @@ async Task<int> AskAsync(string way, int seed)
 // follows with the conversation still whole, and the summary takes the place of what it folds.
 static async Task<Fold> FoldAsync(Bench bench, Conversation conversation, string way)
 {
-    if (way is not ("own" or "prefix" or "words"))
+    if (way is not ("own" or "prefix"))
         throw new ArgumentException($"There is no way {way}.");
     var compactor = bench.Get<IConversationCompactor>();
     var tail = bench.TailTokens(conversation.Turns.Where(t => t.Kept));

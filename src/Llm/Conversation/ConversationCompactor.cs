@@ -27,9 +27,9 @@ namespace TheKrystalShip.Llm.Conversation;
 /// consecutive requests, each merging into the running summary.
 /// </para>
 /// <para>
-/// The summary is OpenCode's: its template (objective, requirements, decisions, work state, next move, the
-/// records to read again, important context) and rules, its update prompt when a previous summary is given,
-/// and its nudge when a reply leaves the template out. A summary is written ahead in the background
+/// The summary has OpenCode's headings (objective, requirements, decisions, work state, next move, the records to read again,
+/// important context) and says by kind what to keep (<see cref="Template"/>). The request of its own has OpenCode's update prompt
+/// when a previous summary is given, and its nudge when a reply leaves the headings out. A summary is written ahead in the background
 /// (<see cref="PrepareAsync"/>) and swapped in when compaction is due, as OpenCode's is.
 /// </para>
 /// </remarks>
@@ -283,33 +283,8 @@ public sealed class ConversationCompactor : IConversationCompactor
                 ? "Summarize all of it."
                 : $"Summarize everything before the user's message that begins \"{opening}\". Leave out that message and all that follows it: they are kept as they are.",
             update ? "It begins with an earlier summary. Carry over what still holds; what came later takes its place." : null,
-            TemplateThere,
+            Template,
         }.OfType<string>());
-
-    /// <summary>
-    /// What the summary keeps, by the kinds of thing a person comes back to, and the headings of <see cref="Template"/>. The
-    /// length it names is what the model server's cache can step back over beside the instruction.
-    /// </summary>
-    internal const string TemplateThere =
-        """
-        What the summary does not hold is lost, and the user will come back to details. Go through the conversation from its first message on and keep from every topic, the small ones too:
-        - names: each person, place, product and file, with who or what it is
-        - numbers: prices, sizes, times, dates, codes and limits, with what each is for
-        - decisions with their reasons, and what was turned down and why
-        - corrections: only the value that holds in the end
-        - what is still open, and who is to do, ask or decide it
-
-        Use these headings, each followed by bullets of one line. Several facts may share a line:
-        ## Objective
-        ## Requirements
-        ## Decisions
-        ## Work State
-        ## Next Move
-        ## Relevant Records
-        ## Important Context
-
-        Write up to 600 words and say nothing twice. Leave out your own instructions and the current time. Begin with ## Objective.
-        """;
 
     /// <summary>The summary <paramref name="running"/> with the turns of <paramref name="chunk"/> merged into it.</summary>
     private Task<Result<string>> FoldAsync(
@@ -459,65 +434,37 @@ public sealed class ConversationCompactor : IConversationCompactor
         || summary.Contains("## User messages", StringComparison.Ordinal);
 
     /// <summary>
-    /// OpenCode's template: the sections a summary has. <b>Relevant Records</b> stands where OpenCode lists the
-    /// files to open again: a plugin's work is about the records of its product.
+    /// What a summary keeps, by the kinds of thing a person comes back to, and the headings it has, which are OpenCode's. Both ways of
+    /// asking carry it. The length it names is what the model server's cache can step back over beside <see cref="InstructionThere"/>.
     /// </summary>
     internal const string Template =
         """
-        You MUST use this format for your response (you may omit sections that aren't applicable). Do not include the <template> tags in your response.
-        <template>
+        What the summary does not hold is lost, and the user will come back to details. Go through the conversation from its first message on and keep from every topic, the small ones too:
+        - names: each person, place, product and file, with who or what it is
+        - numbers: prices, sizes, times, dates, codes and limits, with what each is for
+        - decisions with their reasons, and what was turned down and why
+        - corrections: only the value that holds in the end
+        - what is still open, and who is to do, ask or decide it
+
+        Use these headings, each followed by bullets of one line. Several facts may share a line:
         ## Objective
-        - [one or two brief sentences describing what the user is trying to accomplish]
-
         ## Requirements
-        - [constraints, preferences, requirements, and scope boundaries stated by the user, or "(none)"]
-
         ## Decisions
-        - [decisions already made and why, or "(none)"]
-
         ## Work State
-        Break the objective into smaller goals and report which are completed, which are being worked on, and which are blocked.
-        ### Completed
-        - [goals that have been completed; otherwise "(none)"]
-
-        ### Active
-        - [goals currently being worked on; otherwise "(none)"]
-
-        ### Blocked
-        - [anything blocking progress, and why; otherwise "(none)"]
-
         ## Next Move
-        1. [ordered list of next actions, or "(none)"]
-
         ## Relevant Records
-        List the records (named items, documents, files and the like) that another agent would need to read again to continue this work, by their exact names. Include at most 15, most important first. Do not list every record that was read or changed. If none, write "(none)".
-        - `[record]`: [brief reason it matters]
-
         ## Important Context
-        - [facts the next agent cannot continue without and cannot easily find on its own; or "(none)"]
-        </template>
+
+        Write up to 600 words and say nothing twice. Leave out your own instructions and the current time. Begin with ## Objective.
         """;
 
-    /// <summary>OpenCode's rules for a summary; the workflow states are those of a product's actions.</summary>
-    internal const string Rules =
-        """
-        Rules:
-        - Keep each section concise. Use terse, single-line bullets, not prose paragraphs or nested lists.
-        - Prefer short references over detailed restatement. It is fine to leave out information the next agent can recover from the records listed above.
-        - Preserve exact names, ids, figures, error strings, URLs, and identifiers.
-        - Carry forward only user questions or requests that remain unanswered or require further action. Do not repeat ones that newer history has answered or resolved. Preserve exact wording when carrying one forward.
-        - Preserve consequential workflow state, including whether actions were asked, allowed, rejected, running, done, or undone.
-        - Do not mention the summary process or that context was compacted.
-        """;
-
-    /// <summary>The instruction after the conversation: OpenCode's prompt for a first summary or for an update.</summary>
+    /// <summary>The instruction after the conversation in a request of its own: OpenCode's prompt for a first summary or for an update, around <see cref="Template"/>.</summary>
     internal static string Instruction(bool update, bool legacy)
     {
         string[] shared =
         [
             "Summarize only what the user and the assistant said and did. Leave out instructions and setup the assistant was given rather than told by the user: the product's instructions, the base prompt, and live context such as the time. The next agent receives current versions of all of these separately.",
             Template,
-            Rules,
             "Do not continue the task or call tools.",
             "Return only the structured summary in the requested format. Do not include a preamble, explanation, or other commentary.",
         ];
