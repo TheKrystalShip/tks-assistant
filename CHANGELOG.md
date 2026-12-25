@@ -3,6 +3,36 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 20.0.5, Harness.Native 15.1.3, Llm 39.0.0: a forgotten entry leaves what stood beside earlier messages
+
+- **A forgotten entry, or one made private, is no longer read from beside earlier messages** of a conversation. It left the memory and the results of `recall`, and the model went on reading it on every later turn where the harness had put it beside a message. This holds for the message that asks for it to be forgotten too, once its turn ends.
+- **Breaking, Llm:** `IConversationStore.RedactResultsAsync` is `RewriteShownAsync`, which rewrites what stood beside a message as well as the calls.
+
+## TheKrystalShip.Harness 20.0.4, Harness.Native 15.1.2: a deleted conversation stays deleted
+
+- **Deleting a conversation ends everything it has going**, also where nothing is erased: its monitors and reminders, the wakes and messages that wait, the turn that runs, its sub-agents and its memory review. Only the work it followed ended before, so a monitor went on, and its next wake brought the conversation back into the list.
+
+## TheKrystalShip.Harness 20.0.3, Harness.Native 15.1.1, Assistant.Front 4.5.1: a stop takes a moment, and a page hears on after it
+
+- **The harness and the front stop at once** when only the streams of people's events are open. They waited 30 seconds for streams that have no end, in which no site got an answer. A running turn is still waited for.
+- **A page hears of events again after the harness was restarted.** The front kept the page's stream open with nothing behind it, and the page heard nothing until it was opened anew.
+- **A position from before a restart is answered with one `log.gap`.** The numbers of a person's events go on from the time their log began, where they began at 1 again and a reader could miss events without being told.
+
+## TheKrystalShip.Llm 38.1.0, Harness.Native 15.1.0: a warm-up reads what the app has let go
+
+- **`describe` may say `open`**, whether a conversation is open in the engine. Where a host says `false`, `conversations.warm` has the conversation read again; it was skipped for one the engine had been
+  sent before its model was let go, and the person's next message then waited for all of it. A host that does not say `open` is taken to hold what it was sent, as before.
+
+## TheKrystalShip.Harness 20.0.2, Harness.Native 15.0.1: a saved entry shown in part says that it goes on
+
+- **An excerpt of a longer entry says that the entry goes on**, also where the words found stand inside its text, and an entry of at most 240 characters is shown whole. The assistant reads the
+  rest instead of saying that it is not there: of 36 questions whose answer stood outside the excerpt it answers 35, and 24 before.
+
+## TheKrystalShip.Harness 20.0.1: an agent is there as soon as the front is
+
+- **After a start, an agent is available as soon as the front answers**, and no longer half a minute later: a definition nobody answered for is read again after a second, then twice as long
+  each time, up to `Assistant:DefinitionRetry`.
+
 ## TheKrystalShip.Harness 20.0.0, Harness.Native 15.0.0, Llm 38.0.0, Agent 12.5.0, Agent.Contracts 15.0.0, Assistant.Front 4.5.0: one answer when all are in
 
 - **The reports of several sub-agents are told in one answer.** They wait until no sub-agent of the conversation works any more, ten minutes at most, and start one turn together.

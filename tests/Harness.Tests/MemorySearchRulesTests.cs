@@ -123,6 +123,40 @@ public class MemorySearchRulesTests
     }
 
     [Fact]
+    public async Task An_entry_found_by_words_inside_a_long_text_says_that_it_goes_on()
+    {
+        await using var fx = new HarnessFixture();
+        await PutAsync(fx, "lease", "Papers of the agency", "Signed with Amparo Llorens. " + string.Join(' ', Enumerable.Range(1, 60).Select(i => $"clause{i}")));
+
+        var message = await MessageAsync(fx, "What did I agree with Amparo?");
+        var recalled = await RecallAsync(fx, "Amparo");
+
+        foreach (var shown in new[] { message, recalled })
+            shown.Should().MatchRegex(@"\)\n  Signed with Amparo Llorens\. clause1 [^\n]*…\n  \(cut here: the entry goes on\. To read the rest, call the 'recall' tool with its key, lease\.\)\n");
+    }
+
+    [Fact]
+    public void A_text_of_at_most_an_excerpts_length_is_shown_whole()
+    {
+        var entry = new MemoryRecord("bike", "Bicycle", $"Tyre to change.\n{new string('x', 224)}", DateTimeOffset.UnixEpoch, null, "kgsm");
+        var text = entry.Body.Replace('\n', ' ');
+        text.Length.Should().Be(RecallTool.ExcerptChars);
+
+        RecallTool.Excerpt(new MemoryMatch(entry, "Tyre to…"), cut: true).Should().Be(text);
+        RecallTool.Excerpt(new MemoryMatch(entry with { Body = entry.Body + "y" }, "Tyre to…"), cut: true).Should().StartWith("Tyre to…\n  (cut here");
+    }
+
+    [Fact]
+    public void A_passage_of_a_longer_entry_says_that_the_entry_goes_on_and_a_whole_text_says_nothing()
+    {
+        var entry = new MemoryRecord("rules", "House rules", $"Quiet after {new string('t', 240)}.\n\nThe pool opens at ten.", DateTimeOffset.UnixEpoch, null, "kgsm");
+
+        RecallTool.Excerpt(new MemoryMatch(entry, "The pool opens at ten.")).Should()
+            .Be("The pool opens at ten.\n  (cut here: the entry goes on. To read the rest, call the 'recall' tool with its key, rules.)");
+        RecallTool.Excerpt(new MemoryMatch(entry, entry.Body)).Should().Be(entry.Body.Replace("\n\n", " "));
+    }
+
+    [Fact]
     public async Task An_entry_with_no_text_says_that_it_has_none()
     {
         await using var fx = new HarnessFixture();

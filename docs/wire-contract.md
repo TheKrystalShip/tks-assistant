@@ -433,7 +433,7 @@ route of this contract is `404 not-found`, whoever asks.
 | `POST /conversations` | `{ conversationId? }` → `ConversationInfo`; `201` when created, `200` when the caller already had it. Without an id one is minted |
 | `GET /conversations/{id}` | → `{ id, think, entries: [..], branchedFrom?, branches: [..], subagent?, subagents: [..] }`, oldest first (§4.2) |
 | `POST /conversations/{id}/branches` | `{ conversationId?, throughRecordId? }` → `ConversationInfo` of the branch; `201` when created, `200` when the id already is that branch cut at the same turn. Without an id one is minted. `400` when `throughRecordId` is not a turn the conversation holds, or the id names another conversation; `404 not-found` for an unknown conversation |
-| `DELETE /conversations/{id}` | → `204`. Takes the conversation from the list, with what was told of it in the notifications. For an agent whose host erases what is deleted it is gone, with its files, its sub-agents and its monitors; for any other every turn stays recorded, and a later turn in it brings it back |
+| `DELETE /conversations/{id}` | → `204`. Ends what the conversation has going, its monitors included, and takes it from the list, with what was told of it in the notifications. For an agent whose host erases what is deleted it is gone, with its files, its sub-agents and its monitors; for any other every turn stays recorded, and a later turn in it brings it back |
 | `POST /conversations/{id}/turns/{recordId}/feedback` | `{ rating?: "up"\|"down", note? }` → `204`. No rating withdraws a verdict; a note is kept on `down` only. `404 not-found` when the turn is not in that conversation or one it inherits (§4.1) |
 | `GET /conversations/{id}/context` | → `{ countAvailable, lines: [{ key, tokens, count? }], tokens?, windowTokens, reserveTokens, freeTokens?, running, measured? }`. What is in the conversation's context window now, itemized. `lines` holds every key, in this order: `system-prompt`, `product-instructions`, `base-tools`, `product-tools` (the deferred ones included), `skills` (the catalog and the skills loaded), `memory`, `summary`, `messages`, `replies`, `tool-calls` (every tool round trip but a skill's, calls and results) and `images` (`count` is how many). Every line is counted by the model's own tokenizer over the prompt its chat template renders, template wrapping included, so the lines add up to `tokens`, the size of the request the model reads, which is what the context fitter decides from; the images are the backend's per-image cost. A backend that cannot count (`countAvailable` false) gives `lines` empty and no `tokens` or `freeTokens`. `running` says the figures are those of the request the conversation's running turn is working on, its tool results so far included; otherwise they are the request its next turn would open with, before that turn's own prompt. `reserveTokens` is the window's share kept for the reply, and `freeTokens` is the window less the reserve less `tokens`, never below 0. `measured` is the backend's own count of the latest request (`TurnUsage`), absent when it has counted none. `503 agent-unavailable` when the agent has served no definition yet |
 | `POST /conversations/{id}/compact` | `{}` → `{ compacted, messagesCompacted, summary }`. Summarises the conversation in place to free context, under the agent's current profile. A conversation with too little history is `compacted: false`; a model that fails is `503` and the history is untouched |
@@ -622,7 +622,7 @@ core profile (§5.1) is the one thing the agents share.
 - **The same thing shared again is not kept twice**: a write whose body and files match an entry's moves that entry
   to the top and answers it, under its own key.
 - **Forgetting erases.** What a forgotten key said leaves the harness's store with its files, and the assistant's
-  results that showed it read that it was forgotten; only that it was forgotten stays.
+  results that showed it read that it was forgotten; where it stood beside a message, it leaves. Only that it was forgotten stays.
 - **The hosted harness keeps no private entry.** A private entry's text and files are sealed by the person's device with
   a key only it holds, and a key the server held would protect nothing from the server, so a write with `private: true`
   is a `400` saying private entries are kept only where the device seals them. No entry this route lists is private, and
@@ -975,7 +975,9 @@ A person can have the assistant open in more than one place at once, and each sh
 change: which conversations exist, what they are called, which switches they stand at, what is waiting
 on a decision. This stream is how they find out without asking each other.
 
-`Accept: text/event-stream`, the caller's credential, and the stream stays open. It is **person-scoped**:
+`Accept: text/event-stream`, the caller's credential, and the stream stays open until the client leaves, or the front or the
+harness behind it stops. It then ends cleanly, and the client opens another from the last `id` it has, as after a stream that
+broke. It is **person-scoped**:
 it carries the caller's own events with the caller's agent and nothing else. Every event has a `seq` and an `id` equal to it,
 ascending within the person's log. `GET /events?after=<seq>` (or `Last-Event-ID`) replays the events
 after `seq`; a position from a log that no longer holds it, because it is older than the bound or newer

@@ -227,7 +227,7 @@ public class PrivateMemoryTests
         await PutAsync(fx, "pin", new MemoryWrite { Summary = "Bank card PIN.", Body = "PIN 4321", Always = false });
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         fx.Scheduler.Enqueue(Steps.Call(("recall", """{"query":"pin"}""")), Steps.Say("Noted."));
-        await using (var stream = await fx.OpenTurnAsync(hash))
+        await using (var stream = await fx.OpenTurnAsync(hash, prompt: "What is my PIN?"))
             await stream.ReadToEndAsync();
 
         (await PutAsync(fx, "pin", new MemoryWrite { Summary = "Bank card PIN.", Private = true, SealedBody = SealedText }))
@@ -237,6 +237,11 @@ public class PrivateMemoryTests
         var history = (await client.GetFromJsonAsync(HarnessRoutes.Conversation(Una, "c1"), AgentContractsJsonContext.Default.ConversationHistory))!;
         history.Entries.Single().Turn!.Tools.Single(t => t.Tool == "recall").Summary
             .Should().Be("A memory entry stood here; the person has since made it private.");
+        fx.Scheduler.Requests.First().Messages[^1].Content.Should().Contain("PIN 4321", "it stood beside the message too");
+        fx.Scheduler.Enqueue(Steps.Say("Welcome."));
+        await using (var stream = await fx.OpenTurnAsync(hash, messageId: "m-2", prompt: "Thanks a lot."))
+            await stream.ReadToEndAsync();
+        string.Join("\n", fx.Scheduler.Requests.Last().Messages.Select(m => m.Content)).Should().NotContain("4321");
         (await ListAsync(fx)).Memories.Single().Private.Should().BeTrue();
 
         // Written in clear again, it is opened: its sealed text gives way to the text written.

@@ -2258,73 +2258,72 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
         return connection;
     }
 
-    public Task<int> RedactResultsAsync(
-        string plugin, string conversationPrefix, string tool, string marker, string replacement,
+    public Task<int> RewriteShownAsync(
+        string plugin, string conversationPrefix, string marker, Func<string, string> reminders, Func<RecordedToolCall, RecordedToolCall> calls,
         CancellationToken cancellationToken = default) =>
-        Complete(cancellationToken, () => RedactResults(Required(plugin), conversationPrefix, tool, marker, replacement));
-
-    private int RedactResults(string plugin, string conversationPrefix, string tool, string marker, string replacement)
-    {
-        if (string.IsNullOrEmpty(conversationPrefix) || string.IsNullOrEmpty(marker))
-            return 0;
-
-        RecordedToolCall Redact(RecordedToolCall call) =>
-            call.Name.Name == tool && (call.Summary.Contains(marker, StringComparison.Ordinal)
-                                       || call.Read?.Contains(marker, StringComparison.Ordinal) == true)
-                ? call with { Summary = replacement, Read = null }
-                : call;
-
-        lock (_writeGate)
+        Complete(cancellationToken, () =>
         {
-            using var connection = Open();
-            var found = new List<(long Id, string Kind, string Payload)>();
-            using (var select = connection.CreateCommand())
+            if (string.IsNullOrEmpty(conversationPrefix) || string.IsNullOrEmpty(marker))
+                return 0;
+            lock (_writeGate)
             {
-                // The marker is looked for in the stored JSON first, so only the entries that can hold it are read.
-                select.CommandText =
-                    """
-                    SELECT id, kind, payload FROM conversation_entries
-                    WHERE plugin = $plugin AND substr(conversation_id, 1, length($prefix)) = $prefix
-                      AND kind IN ($turn, $result) AND instr(payload, $marker) > 0;
-                    """;
-                select.Parameters.AddWithValue("$plugin", plugin);
-                select.Parameters.AddWithValue("$prefix", conversationPrefix);
-                select.Parameters.AddWithValue("$turn", KindTurn);
-                select.Parameters.AddWithValue("$result", KindResult);
-                select.Parameters.AddWithValue("$marker", marker);
-                using var reader = select.ExecuteReader();
-                while (reader.Read())
-                    found.Add((reader.GetInt64(0), reader.GetString(1), reader.GetString(2)));
+                using var connection = Open();
+                return RewriteShown(connection, Required(plugin), conversationPrefix, marker, reminders, calls);
             }
+        });
 
-            var changed = 0;
-            foreach (var (id, kind, payload) in found)
-            {
-                string? rewritten = null;
-                if (kind == KindTurn
-                    && JsonSerializer.Deserialize(payload, StoreJsonContext.Default.ConversationTurnRecord) is { } turn)
-                {
-                    var tools = turn.Tools.Select(Redact).ToList();
-                    if (!tools.SequenceEqual(turn.Tools))
-                        rewritten = JsonSerializer.Serialize(turn with { Tools = tools }, StoreJsonContext.Default.ConversationTurnRecord);
-                }
-                else if (kind == KindResult
-                         && JsonSerializer.Deserialize(payload, StoreJsonContext.Default.TurnResult) is { } result
-                         && Redact(result.Call) is var call && !ReferenceEquals(call, result.Call))
-                {
-                    rewritten = JsonSerializer.Serialize(result with { Call = call }, StoreJsonContext.Default.TurnResult);
-                }
-
-                if (rewritten is null)
-                    continue;
-                using var update = connection.CreateCommand();
-                update.CommandText = "UPDATE conversation_entries SET payload = $payload WHERE id = $id;";
-                update.Parameters.AddWithValue("$payload", rewritten);
-                update.Parameters.AddWithValue("$id", id);
-                changed += update.ExecuteNonQuery();
-            }
-
-            return changed;
+    private static int RewriteShown(
+        SqliteConnection connection, string plugin, string conversationPrefix, string marker, Func<string, string> reminders,
+        Func<RecordedToolCall, RecordedToolCall> calls)
+    {
+        var found = new List<(long Id, string Kind, string Payload)>();
+        using (var select = connection.CreateCommand())
+        {
+            // The marker is looked for in the stored JSON first, so only the entries that can hold it are read.
+            select.CommandText =
+                """
+                SELECT id, kind, payload FROM conversation_entries
+                WHERE plugin = $plugin AND substr(conversation_id, 1, length($prefix)) = $prefix
+                  AND kind IN ($turn, $started, $result) AND instr(payload, $marker) > 0;
+                """;
+            select.Parameters.AddWithValue("$plugin", plugin);
+            select.Parameters.AddWithValue("$prefix", conversationPrefix);
+            select.Parameters.AddWithValue("$turn", KindTurn);
+            select.Parameters.AddWithValue("$started", KindStarted);
+            select.Parameters.AddWithValue("$result", KindResult);
+            select.Parameters.AddWithValue("$marker", marker);
+            using var reader = select.ExecuteReader();
+            while (reader.Read())
+                found.Add((reader.GetInt64(0), reader.GetString(1), reader.GetString(2)));
         }
+
+        var changed = 0;
+        foreach (var (id, kind, payload) in found)
+        {
+            string? rewritten = null;
+            if (kind == KindResult)
+            {
+                if (JsonSerializer.Deserialize(payload, StoreJsonContext.Default.TurnResult) is { } result
+                    && calls(result.Call) is var call && !ReferenceEquals(call, result.Call))
+                    rewritten = JsonSerializer.Serialize(result with { Call = call }, StoreJsonContext.Default.TurnResult);
+            }
+            else if (JsonSerializer.Deserialize(payload, StoreJsonContext.Default.ConversationTurnRecord) is { } turn)
+            {
+                var tools = turn.Tools.Select(calls).ToList();
+                var reminder = turn.Reminder is { } beside ? reminders(beside) : null;
+                if (reminder != turn.Reminder || !tools.SequenceEqual(turn.Tools))
+                    rewritten = JsonSerializer.Serialize(turn with { Tools = tools, Reminder = reminder }, StoreJsonContext.Default.ConversationTurnRecord);
+            }
+
+            if (rewritten is null)
+                continue;
+            using var update = connection.CreateCommand();
+            update.CommandText = "UPDATE conversation_entries SET payload = $payload WHERE id = $id;";
+            update.Parameters.AddWithValue("$payload", rewritten);
+            update.Parameters.AddWithValue("$id", id);
+            changed += update.ExecuteNonQuery();
+        }
+
+        return changed;
     }
 }

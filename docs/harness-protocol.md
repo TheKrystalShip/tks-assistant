@@ -226,7 +226,8 @@ read failed.
 nobody (§3.3) (`reference/assistant-mcp.md` is the contract of the server): the server's instructions, its tools with their annotations and settings, its skills, and the agent's
 settings (steps, permission defaults, person fields, the mount of its files). It reads it when it starts and again
 when the server's `ttlMs` runs out, at most `Assistant:DefinitionTtlCap` later, and retries a failed read after
-`Assistant:DefinitionRetry`; a failed read leaves the profile read before in force. A tool the server marks hidden
+`Assistant:DefinitionRetry`. While nobody answers the read at all, the header source or the server not yet listening, it
+retries after a second and then twice as long each time, up to that interval. A failed read leaves the profile read before in force. A tool the server marks hidden
 (an undo tool, a storage tool behind the agent's mount) is never offered to the model.
 
 The definition becomes a `PluginProfile`: the prompt appendix, the tools with full JSON Schemas and their classes
@@ -484,7 +485,7 @@ the order here:
 |---|---|---|
 | `remember` | always | saves one line of free text about the turn's person to their memory (§10), `text` at most `Memory:MaxSummaryLength` characters (and an optional `quote`, which the memory review requires, §10), dated with the day it was saved, as an entry every turn reads. A line equal to one saved changes nothing and says it is already saved. Nothing is dropped to make room. A line records the turn's agent. Class `write` |
 | `forget` | always | removes the entry whose line holds `text`, or whose key `text` is; words that no line holds answer the few lines nearest them (else the newest), and words several lines hold answer those, each with its key |
-| `recall` | always | searches every entry of the turn's person and agent (§10), those the block shows and those it does not, by the words of `query` and, where the host embeds, by its meaning (over the model's floor, below), and answers the best matches, those that hold before those expired, each as `- key <key>: <summary> (saved <day>[; holds until <day> \| ; EXPIRED <day>])` over the words around the match or, when only the summary matches, over the first 240 characters of the text, with a line under them saying that the entry goes on and which key reads the rest when there is more; an entry with no text says that it has none and names its files; a `query` that is an entry's key reads that entry whole instead, its pictures attached for the rest of the turn when the model reads pictures (otherwise the result says how many it holds), its body from line `offset` (1 when not given) for as many lines as `Harness:RecallShare` of the window takes (8% by default, at 3.5 characters a token), ending with where to read on. A private entry (§10, Private entries) is listed by its summary alone, its heading
+| `recall` | always | searches every entry of the turn's person and agent (§10), those the block shows and those it does not, by the words of `query` and, where the host embeds, by its meaning (over the model's floor, below), and answers the best matches, those that hold before those expired, each as `- key <key>: <summary> (saved <day>[; holds until <day> \| ; EXPIRED <day>])` over its text when that has at most 240 characters, else over the words around the match or, when only the summary matches, over the first 240 characters; when the entry holds more than what is shown, a line under it says that it goes on and which key reads the rest; an entry with no text says that it has none and names its files; a `query` that is an entry's key reads that entry whole instead, its pictures attached for the rest of the turn when the model reads pictures (otherwise the result says how many it holds), its body from line `offset` (1 when not given) for as many lines as `Harness:RecallShare` of the window takes (8% by default, at 3.5 characters a token), ending with where to read on. A private entry (§10, Private entries) is listed by its summary alone, its heading
 saying `private, opening it asks the person`; read by its key it is opened only by the host's answer (§10), or the result
 says it stays closed and why. Either closes with the line that where an entry disagrees with `<person>`, `<person>` is right; a search that finds nothing says to answer from `<person>`, `<memory>` or another tool when one holds it. A word of one character is left out of a search while a longer one stands. Class `read` |
 | `webfetch` | always | fetches one http or https page as text: never a private, loopback or link-local address (checked after name resolution, on every redirect), text content types only, a byte cap, a deadline (`Harness:Fetch*`); a long page is cut to the result's limit like any result, up to 100,000 characters of it held whole for `read` and `grep`, and one with no text says so; the page is returned in a `fetched_page` element; in a conversation that has read a memory entry whole it asks the person first (§6.2) |
@@ -1539,7 +1540,7 @@ that agent and person.
 | `GET /people/{subject}/conversations` | → `{ conversations: [ConversationInfo] }`, most recently active first |
 | `POST /people/{subject}/conversations` | `{ conversationId? }` → `ConversationInfo`; `201` when created, `200` when the person already had it. Without an id the harness mints one |
 | `GET /people/{subject}/conversations/{id}` | → `{ id, think, entries: [..] }`, oldest first. An id with no history is an empty list |
-| `DELETE /people/{subject}/conversations/{id}` | → `204`. For an agent with `EraseDeleted` the conversation is erased with its files, its sub-agents and its monitors, once what runs in it has stopped; the turns a fork of it holds stay out of the list until the last such fork goes. For any other it leaves the list, every turn stays recorded, and a later turn in it brings it back |
+| `DELETE /people/{subject}/conversations/{id}` | → `204`, once what the conversation has going has ended: its turn, the messages and wakes that wait, its sub-agents, commands, monitors and memory review. For an agent with `EraseDeleted` it is then erased with its files, its sub-agents and its monitors; the turns a fork of it holds stay out of the list until the last such fork goes. For any other it leaves the list, every turn stays recorded, and a later turn in it brings it back |
 | `POST .../conversations/{id}/branches` | `{ conversationId?, throughRecordId? }` → `ConversationInfo`; `201` when created, `200` when the id already is that branch cut at the same turn (§9.5). `400` when `throughRecordId` is not a turn the conversation holds, or the id names another conversation; `404 not-found` for an unknown conversation |
 | `POST .../conversations/{id}/turns/{recordId}/feedback` | `{ rating?: "up"\|"down", note? }` → `204`. No rating withdraws a verdict; a note is kept on `down` only. `404 not-found` when the turn is not in that person's conversation or one it inherits (§9.5) |
 | `GET .../conversations/{id}/context` | → `{ countAvailable, lines: [{ key, tokens, count? }], tokens?, windowTokens, reserveTokens, freeTokens?, running, measured? }`. What is in the conversation's context window now, itemized. `lines` holds every key, in this order: `system-prompt`, `product-instructions`, `base-tools`, `product-tools` (the deferred ones included), `skills` (the catalog and the skills loaded), `memory`, `summary`, `messages`, `replies`, `tool-calls` (every tool round trip but a skill's, calls and results) and `images` (`count` is how many). Every line is counted by the model's own tokenizer over the prompt its chat template renders, template wrapping included, so the lines add up to `tokens`, the size of the request the model reads, which is what the context fitter decides from; the images are the backend's per-image cost. A backend that cannot count (`countAvailable` false) gives `lines` empty and no `tokens` or `freeTokens`. `running` says the figures are those of the request the conversation's running turn is working on, its tool results so far included; otherwise they are the request its next turn would open with, before that turn's own prompt. `reserveTokens` is the window's share kept for the reply, and `freeTokens` is the window less the reserve less `tokens`, never below 0. `measured` is the backend's own count of the latest request (`TurnUsage`), absent when it has counted none. `503 agent-unavailable` when the agent has served no definition yet |
@@ -1567,7 +1568,10 @@ the turns by `createdAt`, has no `recordId` and no `turn`, and each change is an
 `GET /people/{subject}/events` is a Server-Sent Events stream of the conversation-level changes of one
 person under the calling agent, so the several surfaces of one person stay in step. It is written like a
 turn's stream (§5), with the same `id:`/`seq`, `heartbeat` and `log.gap` rules, from the events after
-`?after=<seq>` (or `Last-Event-ID`), and it has no terminal frame: it stays open until the reader leaves.
+`?after=<seq>` (or `Last-Event-ID`), and it has no terminal frame: it stays open until the reader leaves or the harness
+stops. A harness that stops ends the response cleanly at once, with every event there is written, and the reader opens
+another from the last `seq` it has, as after a stream that broke. A turn's stream is not ended: a stopping harness waits for
+the turns whose streams are read, up to its host's shutdown timeout.
 
 A reader is a surface of the person unless it sends `watch=1`, which says it only watches: the front keeps one such
 reader open for every person it has signed in, to learn what they would be told of. A person is **followed** while a
@@ -1597,8 +1601,9 @@ turn nobody follows, and a reply nobody follows is not read aloud.
 
 An event names what changed and carries no content beyond what a reader needs to decide what to read
 again. Each person's log is kept in memory and bounded (`Harness:MaxPersonEvents`), and an idle one is
-dropped after `Harness:LogRetention`. A reader whose position is older than the log holds, or newer than
-anything in it because the harness restarted, is told with `log.gap { firstSeq }` and replayed what is
+dropped after `Harness:LogRetention`. Its `seq` goes up by one from the time the log was begun, in milliseconds since 1970, so
+a position from the log of a harness that has restarted is older than every number of the new one. A reader whose position
+is older than the log holds, or newer than anything in it, is told once with `log.gap { firstSeq }` and replayed what is
 held; it re-reads the conversation list. Nothing is promised for a reader that is not connected, so the
 stream is an optimisation and a surface without it is correct, only slower to notice.
 
@@ -1886,7 +1891,8 @@ Rewriting a key keeps what it said before in the store's log. **Forgetting erase
 with leaves the log and the search index, its files are deleted, and the log keeps only that the key was forgotten,
 and when. Every `recall` result that showed the entry, in every conversation of the person's under the agent, reads
 "A memory entry stood here; the person has since had it forgotten." from then on, in the turn's record and in the
-result recorded as the call answered; a result names each entry it shows by `key <key>: `, which is how it is found. A
+result recorded as the call answered; where the entry stood beside a message, it leaves without a word, from a turn that is
+running as soon as that ends. Both name each entry they show by `key <key>: `, which is how it is found. A
 reminder of the entry not yet told is settled. A `remember`
 or `forget` that changed the memory finishes with `card: { kind: "memory", action, key, summary }` on its
 `tool.success` (`action` is `remembered` or `forgotten`), which the conversation's history keeps. `keep` finishes with the same card, its `action` `remembered` for a new
@@ -1932,7 +1938,7 @@ them, since a key the server held would protect nothing from the server.
   sealed. A private entry is never `always`, has no hash (the same thing sealed again is two entries) and waits on no
   reading (`read` is true, and `.../read` is a `400`). Its write erases every earlier text of its key from the store's
   log, as forgetting does, and every `recall` result that showed it in clear reads "A memory entry stood here; the person
-  has since made it private." from then on. A write without `private` opens the entry again: its sealed text and files
+  has since made it private." from then on; where it stood beside a message, it leaves. A write without `private` opens the entry again: its sealed text and files
   give way to what the write gives, and with no `attachments` it keeps no file. `sealedBody` or `sealedFiles` without
   `private` is a `400`.
 - **Listed**, a private entry has `private: true`, an empty `body`, and files whose bytes (`.../files/{fileId}`) are the

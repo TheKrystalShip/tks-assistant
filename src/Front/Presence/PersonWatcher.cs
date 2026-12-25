@@ -88,6 +88,9 @@ internal sealed class PersonWatcher(
     TimeProvider clock,
     ILogger<PersonWatcher> logger) : BackgroundService
 {
+    // A stream that ended is opened again after a moment, since a harness that restarts is back within a second or two; each attempt
+    // that fails doubles the wait.
+    private static readonly TimeSpan FirstBackoff = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan MaxBackoff = TimeSpan.FromSeconds(30);
 
     private readonly ConcurrentDictionary<(string Agent, string Subject), Watch> _watches = new();
@@ -185,13 +188,13 @@ internal sealed class PersonWatcher(
         var ct = linked.Token;
         var (agent, subject) = (watch.Entry.Agent, watch.Entry.Subject);
         long after = 0;
-        var delay = TimeSpan.FromSeconds(1);
+        var delay = FirstBackoff;
         while (!ct.IsCancellationRequested)
         {
             try
             {
                 await using var stream = await harness.FollowPersonAsync(agent, subject, after, watch: true, ct);
-                delay = TimeSpan.FromSeconds(1);
+                delay = FirstBackoff;
 
                 // Whatever the harness owes the person is told, however long the front was away from their stream.
                 await away.FollowingAsync(agent, subject, ct);

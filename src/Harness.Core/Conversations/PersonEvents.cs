@@ -19,8 +19,9 @@ namespace TheKrystalShip.Harness.Conversations;
 /// </para>
 /// <para>
 /// A log is scoped to a plugin and a subject, so a plugin follows only its own people. It is held in
-/// memory and bounded; a reader whose position is older than the log, or newer than it (the harness
-/// restarted), is told with a <c>log.gap</c> frame and replayed what is held.
+/// memory and bounded, and its numbers go on from the time it was begun, in milliseconds: a position from the log of a
+/// harness that has restarted is older than every number of the new one. A reader whose position is older than the log, or
+/// newer than it, is told with a <c>log.gap</c> frame and replayed what is held.
 /// </para>
 /// </remarks>
 internal sealed class PersonEvents(IOptions<HarnessOptions> options, TimeProvider clock)
@@ -73,25 +74,30 @@ internal sealed class PersonEvents(IOptions<HarnessOptions> options, TimeProvide
     /// <summary>One person's log.</summary>
     private sealed class PersonLog(int capacity, TimeProvider clock) : IFrameLog
     {
+        private readonly long _begun = clock.GetUtcNow().ToUnixTimeMilliseconds();
         private readonly Lock _gate = new();
         private readonly List<LoggedFrame> _frames = [];
 
         private TaskCompletionSource _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private long _nextSeq = 1;
+        private long _count;
         private int _readers;
         private int _surfaces;
         private DateTimeOffset _touched = clock.GetUtcNow();
 
         public long LastSeq
         {
-            get { lock (_gate) return _nextSeq - 1; }
+            get { lock (_gate) return _count == 0 ? 0 : Next - 1; }
         }
+
+        // The number the next event takes.
+        private long Next => _begun + _count;
 
         public void Publish(HarnessFrame frame)
         {
             lock (_gate)
             {
-                frame.Seq = _nextSeq++;
+                frame.Seq = Next;
+                _count++;
                 var json = JsonSerializer.Serialize(frame, frame.GetType(), AgentContractsJsonContext.Default);
                 _frames.Add(new LoggedFrame(frame.Seq, frame.Type, json));
                 while (_frames.Count > capacity)
@@ -108,10 +114,14 @@ internal sealed class PersonEvents(IOptions<HarnessOptions> options, TimeProvide
         {
             lock (_gate)
             {
-                var first = _frames.Count > 0 ? _frames[0].Seq : _nextSeq;
+                var first = _frames.Count > 0 ? _frames[0].Seq : Next;
+
+                // A reader with no position begins where the log did.
+                if (after <= 0)
+                    after = _begun - 1;
 
                 // A position past the newest frame is from a log that no longer exists: start over, and say so.
-                var stale = after >= _nextSeq;
+                var stale = after >= Next;
                 if (stale)
                     after = first - 1;
                 long? gap = stale || after + 1 < first ? first : null;
