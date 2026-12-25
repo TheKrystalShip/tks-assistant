@@ -1566,17 +1566,35 @@ public sealed partial class LocalHarness
     public async Task<PermissionList> ListApprovalsAsync(string plugin, string subject, CancellationToken cancellationToken)
     {
         var saved = await _approvals.ListAsync(plugin, subject, cancellationToken);
+        var rules = _registry.Given(plugin)?.Permissions ?? [];
         return new PermissionList
         {
-            Rules = _registry.Given(plugin)?.Permissions ?? [],
+            Rules = AsksOfTheShell(rules) ? [.. rules, Shell.ShellTool.AskRule] : rules,
+            Always = Shell.AlwaysAskBook.Listed(_options.Shell, saved),
             Approvals =
             [
-                .. saved.Select(a => new SavedApproval
+                .. saved.Where(a => !Shell.AlwaysAskBook.Holds(a)).Select(a => new SavedApproval
                 {
                     Id = a.Id, Permission = a.Permission, Pattern = a.Pattern, Title = a.Title, CreatedAt = a.CreatedAt,
                 }),
             ],
         };
+    }
+
+    /// <summary>
+    /// Whether a command that always asks does so for the person in the project's folder: <c>404</c> for a rule this host has not,
+    /// <c>400</c> for one that cannot be switched off.
+    /// </summary>
+    public async Task<HarnessError?> SetAlwaysAskAsync(string plugin, string subject, string rule, bool asks, CancellationToken cancellationToken)
+    {
+        var listed = Shell.AlwaysAskBook.Listed(_options.Shell, [])?.FirstOrDefault(r => r.Rule == rule);
+        if (listed is null)
+            return Error(HarnessErrors.NotFound, "There is no such rule here.");
+        if (listed.Folder is null)
+            return asks ? null : Error(HarnessErrors.BadRequest, $"\"{listed.Title}\" always asks: it cannot be switched off.");
+
+        await Shell.AlwaysAskBook.SetAsync(_approvals, plugin, subject, listed, asks, _turns.Now, cancellationToken);
+        return null;
     }
 
     /// <summary>Withdraws one of the person's saved approvals.</summary>
@@ -1697,10 +1715,15 @@ public sealed partial class LocalHarness
         if (profile.Mount is { Writable: true })
             offered = offered.Concat(new[] { (BaseTools.Write, BaseTools.WriteRuleTitle), (BaseTools.Edit, BaseTools.EditRuleTitle) }
                 .Where(f => !rules.Any(r => r.Permission == f.Item1 && r.Action != PermissionActions.Ask)));
-        if (_options.Shell is { Offered: true, Ask: true } && !rules.Any(r => r.Permission == BaseTools.Shell && r.Action != PermissionActions.Ask))
+        if (AsksOfTheShell(rules))
             offered = offered.Append((BaseTools.Shell, Shell.ShellTool.RuleTitle));
         return offered.DistinctBy(r => r.Permission, StringComparer.Ordinal).Append((ConversationRules.EveryAsk, ""));
     }
+
+    // Whether each command of this host's shell asks the person, unless the agent's own rules decide it.
+    private bool AsksOfTheShell(IReadOnlyList<PermissionRule> rules) =>
+        _options.Shell is { Offered: true, Ask: Shell.ShellAsk.Every }
+        && !rules.Any(r => r.Permission == BaseTools.Shell && r.Action != PermissionActions.Ask);
 
     // ---- checks -------------------------------------------------------------------------------
 

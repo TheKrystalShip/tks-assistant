@@ -41,6 +41,9 @@ internal sealed class FakeHeaderSource(AgentMcpHost<SampleProgram> server) : Htt
     /// <summary>Whether the source answers <c>503</c> to every question.</summary>
     public bool Down { get; set; }
 
+    /// <summary>Whether nobody listens at the source's address, as while the front has not started.</summary>
+    public bool Absent { get; set; }
+
     /// <summary>Until when the headers it answers hold; null asks for them again on every call.</summary>
     public DateTimeOffset? Until { get; set; }
 
@@ -94,6 +97,8 @@ internal sealed class FakeHeaderSource(AgentMcpHost<SampleProgram> server) : Htt
         {
             if (Gate is { } gate)
                 await gate(asked);
+            if (Absent)
+                throw new HttpRequestException(HttpRequestError.ConnectionError, "Connection refused");
             if (Down)
                 return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
 
@@ -203,14 +208,15 @@ internal sealed class McpWorld : IAsyncDisposable
     private readonly IReadOnlyDictionary<string, string?>? _settings;
 
     /// <param name="settings">Settings of the harness's beside the fixture's own, such as <c>Harness:Tools:Defaults:monitor</c>.</param>
+    /// <param name="sourceAbsent">Whether the harness starts before its header source: <see cref="FakeHeaderSource.Absent"/> from the first question on.</param>
     public McpWorld(
         Action<IServiceCollection>? serverServices = null, Action<IServiceCollection>? harnessServices = null,
-        IReadOnlyDictionary<string, string?>? settings = null)
+        IReadOnlyDictionary<string, string?>? settings = null, bool sourceAbsent = false)
     {
         _harnessServices = harnessServices;
         _settings = settings;
         Server = new AgentMcpHost<SampleProgram>("sample", "sample", Subject, [SampleActions.Edit], serverServices);
-        Source = new FakeHeaderSource(Server);
+        Source = new FakeHeaderSource(Server) { Absent = sourceAbsent };
         Tap = new WireTap();
         Harness = HarnessOver(null);
     }

@@ -80,6 +80,9 @@ public sealed record RecordedToolCall(
 {
     /// <summary>The skill loaded for the call, which <see cref="Read"/> ends with; null for most calls.</summary>
     public LoadedSkill? Skill { get; init; }
+
+    /// <summary>Whether the call was refused on a rule and did not fail (<see cref="ToolOutput.Refused"/>).</summary>
+    public bool Refused { get; init; }
 }
 
 /// <summary>

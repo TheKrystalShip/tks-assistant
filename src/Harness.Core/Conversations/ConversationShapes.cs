@@ -92,6 +92,7 @@ internal static class ConversationShapes
                 Outcome = call.Outcome,
                 Card = call.Card,
                 IsError = call.IsError,
+                Refused = call.Refused,
                 DurationMs = call.DurationMs,
                 Confirmation = ConfirmationOf(call.Pending),
                 Permission = PermissionOf(call.Permission),

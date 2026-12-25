@@ -34,6 +34,9 @@ internal sealed class AgentDefinitions(
     private readonly Dictionary<string, AgentInfo> _info = new(StringComparer.Ordinal);
     private readonly Dictionary<string, TimeSpan> _ttl = new(StringComparer.Ordinal);
 
+    // How many reads in a row found nobody to answer, by agent.
+    private readonly Dictionary<string, int> _unanswered = new(StringComparer.Ordinal);
+
     /// <summary>The agents, with where each one's definition stands.</summary>
     public IReadOnlyList<AgentInfo> All()
     {
@@ -41,11 +44,24 @@ internal sealed class AgentDefinitions(
             return [.. options.Value.Agents.OrderBy(a => a.Key, StringComparer.Ordinal).Select(a => InfoOf(a.Key, a.Value))];
     }
 
-    /// <summary>How long the agent's last definition may be trusted; the retry interval when the last read failed.</summary>
+    /// <summary>
+    /// How long the agent's last definition may be trusted. After a read that failed, how long until the next: the retry
+    /// interval, or, while nobody answers at all, a second, then twice as long each time up to that interval. The harness
+    /// starts before what it reads from (the front, whose header source it asks, and an agent's server of the same
+    /// machine), and an agent is unavailable to everyone until its first definition is read.
+    /// </summary>
     public TimeSpan NextRead(string agent)
     {
         lock (_gate)
-            return _ttl.TryGetValue(agent, out var ttl) ? ttl : options.Value.DefinitionRetry;
+        {
+            if (_ttl.TryGetValue(agent, out var ttl))
+                return ttl;
+            var retry = options.Value.DefinitionRetry;
+            if (_unanswered.GetValueOrDefault(agent) is not (> 0 and var times))
+                return retry;
+            var wait = TimeSpan.FromSeconds(Math.Pow(2, Math.Min(times - 1, 30)));
+            return wait < retry ? wait : retry;
+        }
     }
 
     /// <summary>
@@ -73,6 +89,7 @@ internal sealed class AgentDefinitions(
                     ReadAt = clock.GetUtcNow(),
                 };
                 _ttl[agent] = ttl;
+                _unanswered.Remove(agent);
             }
 
             logger.LogInformation("Read the definition of {Agent} as {Hash}", agent, registered.Value);
@@ -93,6 +110,10 @@ internal sealed class AgentDefinitions(
                         : ex.GetType().Name,
                 };
                 _ttl.Remove(agent);
+                if (Unanswered(configured, ex))
+                    _unanswered[agent] = _unanswered.GetValueOrDefault(agent) + 1;
+                else
+                    _unanswered.Remove(agent);
             }
 
             logger.LogWarning("Could not read the definition of {Agent}: {Reason}", agent, ex.Message);
@@ -101,6 +122,13 @@ internal sealed class AgentDefinitions(
         lock (_gate)
             return InfoOf(agent, configured);
     }
+
+    // Whether nobody answered the read: the header source or the server could not be reached, or did not answer in time. One
+    // that answered with an error is up, and will answer the same a second later. A program is started, not reached, and
+    // each try starts it again.
+    private static bool Unanswered(AgentOptions configured, Exception ex) =>
+        ex is AgentRefusedException { Unanswered: true }
+        || (!configured.IsProgram && ex is TimeoutException or HttpRequestException { StatusCode: null });
 
     private static readonly JsonElement EmptySchema = JsonDocument.Parse("""{"type":"object","properties":{}}""").RootElement.Clone();
 

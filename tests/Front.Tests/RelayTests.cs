@@ -483,6 +483,18 @@ public class RelayTests
     }
 
     [Fact]
+    public async Task Whether_a_push_asks_is_the_signed_in_person_s_to_set()
+    {
+        await using var fx = new FrontFixture();
+        var client = fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience));
+
+        await client.PutAsync("/permissions/always/push", Json("""{"asks":false}"""));
+
+        fx.Harness.Calls.Where(c => c.PathOnly.Contains("/always/")).Select(c => (c.Method, c.Path, c.Body, c.Agent)).Should().Equal(
+            ("PUT", "/people/una/permissions/always/push", """{"asks":false}""", "galley"));
+    }
+
+    [Fact]
     public async Task A_refusal_of_the_harness_is_answered_in_the_wire_contract_s_words()
     {
         await using var fx = new FrontFixture();

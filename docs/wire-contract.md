@@ -165,7 +165,8 @@ call from `tool`. `class` is the tool's class,
 `read`, `search`, `fetch`, `write` or `reversible`, which a client counts calls by.
 
 `text` is always present on `tool.success` and `tool.failed`: what the model was given. `tool.failed` means
-the call failed, was refused, or was not answered in time; `text` then says why. `outcome`, when present, is
+the call failed, was refused, or was not answered in time; `text` then says why, and `refused` is true on a call
+that was refused on a rule and did not fail. `outcome`, when present, is
 one line the tool wrote for a person on what came of the call (`212 lines`, `stopped since 14:02`, `5
 results`); the model never read it, and a client shows it beside the title, with `text` behind it.
 
@@ -463,7 +464,7 @@ A history entry is `{ kind, createdAt, startedAt?, recordId, conversationId?, tu
 - A `review` entry carries `review: { remembered: [ReviewedLine], forgotten: [ReviewedLine] }`, a `ReviewedLine` being `{ key, text, from? }`, `key` the memory's key
   and `from` the memory source `{ kind, at, recordId?, messageId?, title? }` (§5). `createdAt` is when the review ended. A review that wrote
   nothing leaves no entry. A surface draws one as an event line ("Remembered 3 things and forgot 1") that opens the lines with their sources.
-- A turn is `{ prompt, attachments, final?, think, thinking?, tools: [{ tool, arguments, title?, class?, summary, outcome?, card?, isError, durationMs, confirmation?, permission?, questions? }], usage?, outcome, unattended?, source?, silent?, memories, pastFound: [PastTurn], past: [PastTurn], steers: [{ text, messageId?, at, after, replyAt? }], gates: [{ gate, open, after, at }], resumes: [{ after, at }] }`, where `steers` lists the messages the person steered into the turn while it ran (§2), `after` being how many of `tools` had answered when each reached it and `replyAt`, on one taken while the reply was written, how many characters of `final` stood before it; `gates` the times a stop gate sent the reply back (`gate` is `todo`, `open` the todo items still open), and `resumes` the times the turn picked up after a restart.
+- A turn is `{ prompt, attachments, final?, think, thinking?, tools: [{ tool, arguments, title?, class?, summary, outcome?, card?, isError, refused, durationMs, confirmation?, permission?, questions? }], usage?, outcome, unattended?, source?, silent?, memories, pastFound: [PastTurn], past: [PastTurn], steers: [{ text, messageId?, at, after, replyAt? }], gates: [{ gate, open, after, at }], resumes: [{ after, at }] }`, where `steers` lists the messages the person steered into the turn while it ran (§2), `after` being how many of `tools` had answered when each reached it and `replyAt`, on one taken while the reply was written, how many characters of `final` stood before it; `gates` the times a stop gate sent the reply back (`gate` is `todo`, `open` the todo items still open), and `resumes` the times the turn picked up after a restart.
   `pastFound` is what the turn's `past.found` frame carried and `past` what its `turn.final` did (§5.3), as the conversations they name stand now.
   `attachments` is the files the message carried, `[{ id, kind, name, mimeType, size }]` in the order
   attached and empty when there were none; each reads back by its `id` (§2.2).
@@ -778,6 +779,7 @@ and the call waits, for as long as the turn lasts, until the person answers. The
 | `edits` | what the call would edit, `[{ path, before, after, startLine? }]` as a change carries them; a client draws the diff |
 | `notification` | whether a push notification's buttons may answer it; when it is `false` the notification offers Reject alone |
 | `reasked` | `true` when the ask is put again because what the person was shown changed since they answered it, so a surface says so |
+| `rule` | on a command that always asks, which rule it met: `push`, `download`, `delete`, `disk`, `publish` or `unclear`; `always` is then empty and `summary` is the whole command. A surface says that it always asks, and offers no Always allow |
 
 `POST /turns/{turnId}/permissions/{requestId}` takes `{ reply, message? }` and answers `204`. The front adds where the answer came
 from, which a caller does not send (`source`, below):
@@ -807,10 +809,11 @@ or `a notification` for a button of a push notification. Both are on the answer'
 a call the conversation's rules allowed and on an answer recorded before the fields. A surface draws a closed ask as "Allowed once · from
 Cinema · 8:20 PM".
 
-`GET /permissions` answers `{ rules, approvals }`: the agent's default rules, `[{ permission, pattern, action }]`
-with `action` `allow`, `ask` or `deny`, and the person's saved approvals, newest first,
+`GET /permissions` answers `{ rules, always?, approvals }`: the agent's default rules, `[{ permission, pattern, action }]`
+with `action` `allow`, `ask` or `deny`; on a host with a shell the commands that ask every time, `[{ rule, title, folder?, asks }]`; and the person's saved approvals, newest first,
 `[{ id, permission, pattern, title, createdAt }]`. `DELETE /permissions/{id}` removes one (`204`; `404` for one
-the person does not hold).
+the person does not hold). A rule with a `folder` may be switched off there: `PUT /permissions/always/{rule}` with `{ asks }` answers `204`, and `400` for a rule
+that always holds.
 
 `GET /conversations/{id}/rules` answers `{ rules }`, the conversation's own rules: each `{ permission, title, allowed,
 changedAt? }`, a permission the agent asks about by default under the title a person reads, then `*`, every ask of

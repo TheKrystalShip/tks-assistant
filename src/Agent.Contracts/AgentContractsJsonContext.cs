@@ -45,6 +45,7 @@ namespace TheKrystalShip.Agent.Contracts;
 [JsonSerializable(typeof(PermissionAskedFrame))]
 [JsonSerializable(typeof(PermissionRepliedFrame))]
 [JsonSerializable(typeof(PermissionList))]
+[JsonSerializable(typeof(AlwaysAskPost))]
 [JsonSerializable(typeof(PermissionOutcome))]
 [JsonSerializable(typeof(ToolAsk))]
 [JsonSerializable(typeof(ConversationStartedEvent))]

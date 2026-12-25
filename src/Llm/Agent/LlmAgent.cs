@@ -458,13 +458,13 @@ public class LlmAgent : ILlmAgent
                             calls[i].Name, calls[i].Arguments, outputs[i].Output, outputs[i].DurationMs, outputs[i].Data,
                             outputs[i].IsError, outputs[i].Pending, titles[i], prepared[i].Tool?.Kind, outputs[i].Outcome,
                             outputs[i].Question, id, read == output ? null : read, limit, outputs[i].Permission, iteration,
-                            prepared[i].Sent?.Arguments) { Skill = outputs[i].Skill });
+                            prepared[i].Sent?.Arguments) { Skill = outputs[i].Skill, Refused = outputs[i].Refused });
                         await log.ResultAsync(trajectory[^1]);
                         // Data also rides the live event untouched to the streaming surface.
                         yield return AgentEvent.ToolResult(
                             calls[i].Name, outputs[i].Output, calls[i].Id, outputs[i].Data, outputs[i].IsError,
                             outputs[i].DurationMs, outputs[i].Pending, outputs[i].Outcome, calls[i].Arguments,
-                            outputs[i].Permission?.Reply == ToolPermission.Here) with { StoppedBy = outputs[i].StoppedBy };
+                            outputs[i].Permission?.Reply == ToolPermission.Here) with { StoppedBy = outputs[i].StoppedBy, ToolRefused = outputs[i].Refused };
                     }
 
                     // A call that got no answer on a profile that interrupts (ToolOutput.Interrupts) ends the turn: the model

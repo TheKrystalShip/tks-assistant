@@ -118,6 +118,7 @@ internal static class RelayRoutes
 
         new("GET", "/permissions", "/people/{me}/permissions"),
         new("DELETE", "/permissions/{id}", "/people/{me}/permissions/{id}"),
+        new("PUT", "/permissions/always/{rule}", "/people/{me}/permissions/always/{rule}"),
 
         new("GET", "/memories", "/people/{me}/memories"),
         new("GET", "/memories/limits", "/memories/limits"),

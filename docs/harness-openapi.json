@@ -3921,6 +3921,67 @@
         }
       }
     },
+    "/people/{subject}/permissions/always/{rule}": {
+      "put": {
+        "tags": [
+          "permissions"
+        ],
+        "operationId": "setAlwaysAsk",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "rule",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlwaysAskPost"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/people/{subject}/conversations/{conversationId}/rules": {
       "get": {
         "tags": [
@@ -5724,6 +5785,38 @@
         },
         "description": "The answer to \u0060GET /agents\u0060."
       },
+      "AlwaysAsk": {
+        "type": "object",
+        "properties": {
+          "rule": {
+            "type": "string",
+            "description": "One of AlwaysAskRules."
+          },
+          "title": {
+            "type": "string",
+            "description": "How a person reads it: \u0060Push to a remote\u0060."
+          },
+          "folder": {
+            "type": "string",
+            "description": "The project\u0027s folder, on a rule the person may switch off there (AlwaysAskPost); absent on one that always holds.",
+            "nullable": true
+          },
+          "asks": {
+            "type": "boolean",
+            "description": "Whether it asks. False only on a rule the person switched off for string? AlwaysAsk.Folder."
+          }
+        },
+        "description": "One of AlwaysAskRules as the person\u0027s list of what the assistant asks about shows it."
+      },
+      "AlwaysAskPost": {
+        "type": "object",
+        "properties": {
+          "asks": {
+            "type": "boolean"
+          }
+        },
+        "description": "The body of \u0060PUT /people/{subject}/permissions/always/{rule}\u0060: whether a rule with an string? AlwaysAsk.Folder asks in it."
+      },
       "AskedQuestion": {
         "type": "object",
         "properties": {
@@ -7272,6 +7365,10 @@
           },
           "isError": {
             "type": "boolean"
+          },
+          "refused": {
+            "type": "boolean",
+            "description": "Whether the call was refused on a rule and did not fail, as its \u0060tool.failed\u0060 said."
           },
           "durationMs": {
             "type": "integer",
@@ -10429,6 +10526,11 @@
               "reasked": {
                 "type": "boolean",
                 "description": "True when the ask is put again because what the person was shown changed since they answered it."
+              },
+              "rule": {
+                "type": "string",
+                "description": "The rule a command met that always asks, one of AlwaysAskRules; absent on every other ask. No approval, rule or conversation setting answers such an ask, IReadOnlyList\u0026lt;string\u0026gt; PermissionRequest.Always is empty, and string? PermissionRequest.Summary is the command, whole.",
+                "nullable": true
               }
             },
             "description": "An ask put to the person, as every frame and record carries it."
@@ -10465,7 +10567,15 @@
             "items": {
               "$ref": "#/components/schemas/PermissionRule"
             },
-            "description": "The profile\u0027s default rules, as declared."
+            "description": "The profile\u0027s default rules, as declared, then the harness\u0027s own of its shell, on a host where each command asks."
+          },
+          "always": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AlwaysAsk"
+            },
+            "description": "The commands that ask every time, on a host with a shell that asks; absent elsewhere.",
+            "nullable": true
           },
           "approvals": {
             "type": "array",
@@ -10633,6 +10743,11 @@
           "reasked": {
             "type": "boolean",
             "description": "True when the ask is put again because what the person was shown changed since they answered it."
+          },
+          "rule": {
+            "type": "string",
+            "description": "The rule a command met that always asks, one of AlwaysAskRules; absent on every other ask. No approval, rule or conversation setting answers such an ask, IReadOnlyList\u0026lt;string\u0026gt; PermissionRequest.Always is empty, and string? PermissionRequest.Summary is the command, whole.",
+            "nullable": true
           }
         },
         "description": "An ask put to the person, as every frame and record carries it."
@@ -12199,6 +12314,11 @@
                     "reasked": {
                       "type": "boolean",
                       "description": "True when the ask is put again because what the person was shown changed since they answered it."
+                    },
+                    "rule": {
+                      "type": "string",
+                      "description": "The rule a command met that always asks, one of AlwaysAskRules; absent on every other ask. No approval, rule or conversation setting answers such an ask, IReadOnlyList\u0026lt;string\u0026gt; PermissionRequest.Always is empty, and string? PermissionRequest.Summary is the command, whole.",
+                      "nullable": true
                     }
                   },
                   "description": "An ask put to the person, as every frame and record carries it."
@@ -12571,6 +12691,10 @@
               }
             },
             "description": "One time a hook of a recorded turn had something to say."
+          },
+          "refused": {
+            "type": "boolean",
+            "description": "Whether the call was refused on a rule and did not fail: the person may not do it, or the harness sent it back before it ran. string? ToolFailedFrame.Outcome, when it is there, is why."
           },
           "callId": {
             "type": "string"

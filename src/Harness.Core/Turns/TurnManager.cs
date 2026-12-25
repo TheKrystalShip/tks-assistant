@@ -1693,6 +1693,7 @@ internal sealed class TurnManager : IDisposable
         },
         AgentEventKind.ToolResult when agentEvent.ToolIsError => new ToolFailedFrame
         {
+            Refused = agentEvent.ToolRefused,
             Hook = agentEvent.StoppedBy is { } hook ? ConversationShapes.HookOf(hook) : null,
             CallId = agentEvent.ToolCallId ?? "",
             Tool = agentEvent.ToolName?.Name ?? "",
