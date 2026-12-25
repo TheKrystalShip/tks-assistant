@@ -269,7 +269,9 @@ internal sealed class BaseToolHost : IToolDispatcher
         if (string.IsNullOrWhiteSpace(url))
             return ToolOutput.Failure("webfetch needs a url: the full address of the page.");
 
-        var fetched = await _fetcher.FetchAsync(url, cancellationToken);
+        var fetched = _search.RecordedPage(url, _conversationId) is { } recorded
+            ? Result.Success(_fetcher.Read(recorded.Url, recorded.Html))
+            : await _fetcher.FetchAsync(url, cancellationToken);
         if (fetched.IsFailure)
             return ToolOutput.Failure($"Could not fetch {url.Trim()}: {fetched.Error}.");
 
