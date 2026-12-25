@@ -33,11 +33,16 @@ Around a run, for any product:
 
 ```sh
 tools/suite/alone.sh <command>                          # with the live assistant stopped, and started again after
+TKS_SUITE_REMOTE=<ssh host> tools/suite/elsewhere.sh <command>   # on another computer's graphics card, with nothing stopped here
 tools/suite/rate.sh <suite folder> <times> <text>...    # how often of so many each case whose id or group holds a text passes
 ```
 
 The live assistant lends the graphics card while nobody uses it and may stop the model server under a run, so a whole run goes through
-`alone.sh`.
+`alone.sh`. A second run waits for the first.
+
+`elsewhere.sh` starts a model server on a Windows computer that answers ssh and holds the files `deploy/windows` puts there, reaches it through ssh alone,
+and ends it with the run. It has the live server's model, flags and slots, and starts nothing while somebody else fills that card. An embedding model
+named with `--embedding` is still the router's of this computer. Figures are compared between runs on the same card.
 
 The runner itself:
 

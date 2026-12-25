@@ -11,6 +11,11 @@ export SUDO_ASKPASS=${SUDO_ASKPASS:-$HOME/.local/bin/tks-askpass}
 model=tks-model-server
 lenders=(tks-assistant-front tks-assistant kgsm-assistant)
 
+# One run at a time has the card. A second one that found the services stopped would leave them so, and have the live assistant
+# started again under it when the first ends.
+exec 9>"${XDG_RUNTIME_DIR:-/tmp}/tks-suite-alone.lock"
+flock -n 9 || { echo "alone: another run has the card; waiting for it" >&2; flock 9; }
+
 child=""
 active=()
 for unit in "${lenders[@]}" "$model"; do
@@ -57,7 +62,7 @@ for _ in $(seq 1 60); do
 done
 
 # Waited for, since a shell hears a signal only between its commands.
-"$@" &
+"$@" 9>&- &
 child=$!
 wait "$child"
 code=$?
