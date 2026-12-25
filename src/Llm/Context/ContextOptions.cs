@@ -98,6 +98,12 @@ public sealed class ContextOptions
     public bool PrepareAhead { get; set; } = true;
 
     /// <summary>
+    /// Whether a summary prepared ahead is asked for as the conversation's next message, with the prompt, the tools and the
+    /// history the model server already holds, rather than by a request of its own that the server reads from its start.
+    /// </summary>
+    public bool SummaryOnPrefix { get; set; }
+
+    /// <summary>
     /// The most of the window a prepared summary keeps verbatim behind it when it is swapped in; a longer tail
     /// has the summary written afresh. OpenCode's <c>PRECOMPUTED_TAIL_SHARE</c>.
     /// </summary>

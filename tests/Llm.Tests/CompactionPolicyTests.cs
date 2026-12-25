@@ -289,4 +289,73 @@ public sealed class CompactionPolicyTests
         _requests.Should().HaveCount(2);
         result.Value!.Summary.Should().NotBe("## Objective\nPrepared.");
     }
+
+    // ---- a summary asked for in the conversation the model server holds
+
+    private async Task<AgentRequestView> HeldAsync() => new(
+        [LlmMessage.System("You are the assistant."), .. await ContextAsync()], TestTools.Permissive, 1, null);
+
+    [Fact]
+    public async Task ASummaryAskedForInTheConversation_AddsOneMessageToWhatTheServerHolds_AndNamesTheTurnsByTheFirstOneKept()
+    {
+        for (var i = 0; i < 6; i++)
+            await Turn($"question {i} about the server", new string((char)('a' + i), 900));
+        var held = await HeldAsync();
+        var compactor = Compactor();
+        _summaries.Enqueue("## Objective\nThere.");
+
+        (await compactor.PrepareAsync(TestTurns.Plugin, Conversation, Family, keepTailTokens: 700, held)).Value.Should().BeTrue();
+
+        var request = _requests.Should().ContainSingle().Subject;
+        request.Messages.Take(held.Messages.Count).Should().Equal(held.Messages);
+        request.Messages.Should().HaveCount(held.Messages.Count + 1);
+        request.Messages[^1].Role.Should().Be(LlmRole.User);
+        request.Messages[^1].Content.Should().Contain("begins \"question 4 about the server\"").And.Contain("call no tool");
+        request.Tools.Should().BeSameAs(held.Tools);
+        request.Options!.ToolChoice.Should().Be("none");
+
+        await compactor.CompactAsync(TestTurns.Plugin, Conversation, Family, keepTailTokens: 700);
+        _requests.Should().ContainSingle();
+        var context = await ContextAsync();
+        context[0].Content.Should().Contain("There.");
+        context.Where(m => m.Role == LlmRole.User).Select(m => m.Content).Should().Equal("question 4 about the server", "question 5 about the server");
+    }
+
+    [Fact]
+    public async Task WhereAnotherMessageBeginsAsTheFirstKeptOne_TheSummaryIsARequestOfItsOwn()
+    {
+        for (var i = 0; i < 6; i++)
+            await Turn("go on", new string((char)('a' + i), 900));
+
+        await Compactor().PrepareAsync(TestTurns.Plugin, Conversation, Family, keepTailTokens: 700, await HeldAsync());
+
+        _requests.Should().ContainSingle().Which.Messages[0].Content.Should().Be(ConversationCompactor.SummarizerPrompt);
+    }
+
+    [Fact]
+    public async Task AnAnswerThatGoesOnWithTheConversation_IsNoSummary_AndOneIsWrittenByARequestOfItsOwn()
+    {
+        for (var i = 0; i < 6; i++)
+            await Turn($"question {i}", new string((char)('a' + i), 900));
+        var compactor = Compactor();
+        _summaries.Enqueue("Of course! The server is running.");
+        _summaries.Enqueue("## Objective\nIts own.");
+
+        await compactor.PrepareAsync(TestTurns.Plugin, Conversation, Family, keepTailTokens: 700, await HeldAsync());
+        var result = await compactor.CompactAsync(TestTurns.Plugin, Conversation, Family, keepTailTokens: 700);
+
+        _requests.Should().HaveCount(2);
+        _requests[1].Messages[0].Content.Should().Be(ConversationCompactor.SummarizerPrompt);
+        result.Value!.Summary.Should().Be("## Objective\nIts own.");
+    }
+
+    [Fact]
+    public async Task ASharedConversationsMessage_IsNamedAsTheModelReadsIt()
+    {
+        var turn = TestTurns.Turn(Conversation, "stop it now please", "ok") with { UserDisplay = "Ann" };
+
+        ConversationCompactor.Opening([LlmMessage.User("Ann: stop it now please"), LlmMessage.User("Ben: stop it now please")], turn)
+            .Should().Be("Ann: stop it now please");
+        ConversationCompactor.Opening([LlmMessage.User("something else")], turn).Should().BeNull();
+    }
 }

@@ -107,10 +107,11 @@ public sealed class ConversationCompactor : IConversationCompactor
         string conversationId,
         string family,
         int keepTailTokens,
+        AgentRequestView? held = null,
         CancellationToken cancellationToken = default)
     {
         var replay = await _store.GetReplayAsync(plugin, conversationId, cancellationToken);
-        var (summary, error) = await WriteAsync(replay, family, keepTailTokens, cancellationToken);
+        var (summary, error) = await WriteAsync(replay, family, keepTailTokens, cancellationToken, held);
         if (error is not null)
             return Result.Failure<bool>(error);
         if (summary is null)
@@ -169,10 +170,10 @@ public sealed class ConversationCompactor : IConversationCompactor
     /// <summary>
     /// The summary of <paramref name="replay"/>'s front, as many whole turns kept behind it as fit in
     /// <paramref name="keepTailTokens"/>; no summary when there is too little to fold, and an error when a
-    /// request failed.
+    /// request failed. With <paramref name="held"/> it is asked for there first.
     /// </summary>
     private async Task<(WrittenSummary? Summary, string? Error)> WriteAsync(
-        ConversationReplay replay, string family, int keepTailTokens, CancellationToken cancellationToken)
+        ConversationReplay replay, string family, int keepTailTokens, CancellationToken cancellationToken, AgentRequestView? held = null)
     {
         var turns = replay.Turns;
         if (turns.Count == 0)
@@ -185,6 +186,10 @@ public sealed class ConversationCompactor : IConversationCompactor
             return (null, null);
 
         var window = await _window.GetAsync(cancellationToken);
+        if (held is not null
+            && await AskThereAsync(family, held, keep == 0 ? null : turns[^keep].Turn!, replay.Summary is not null, window, cancellationToken) is { } there)
+            return (new WrittenSummary(replay.Summary, fold[0].Id, fold[^1].Id, foldedMessages, there), null);
+
         var running = replay.Summary ?? "";
         var inputChars = InputChars(family, window);
         foreach (var chunk in Chunk(fold, inputChars))
@@ -203,6 +208,105 @@ public sealed class ConversationCompactor : IConversationCompactor
 
         return (new WrittenSummary(replay.Summary, fold[0].Id, fold[^1].Id, foldedMessages, running), null);
     }
+
+    /// <summary>
+    /// The summary asked for as the next message of the conversation the model server holds, tools offered and turned off as on
+    /// a turn's closing step; null when it cannot be asked there or what came back is no summary. A conversation that reasons is
+    /// not asked: the request would have to reason too, or be read from its start.
+    /// </summary>
+    private async Task<string?> AskThereAsync(
+        string family, AgentRequestView held, ConversationTurnRecord? firstKept, bool update, int window, CancellationToken cancellationToken)
+    {
+        if (held.Think)
+            return null;
+        string? opening = null;
+        if (firstKept is not null && (opening = Opening(held.Messages, firstKept)) is null)
+        {
+            _logger.LogDebug("The first message kept begins as another does, so the summary is written by a request of its own");
+            return null;
+        }
+
+        var response = await _scheduler.ChatAsync(
+            family, [.. held.Messages, LlmMessage.User(InstructionThere(opening, update))], held.Tools,
+            new LlmRequestOptions { Think = false, WithoutThinking = true, MaxTokens = SummaryTokens(window), ToolChoice = "none" },
+            cancellationToken);
+        var text = response.IsFailure ? "" : (response.Value!.Content ?? "").Trim();
+        if (text.StartsWith(TemplateHeading, StringComparison.Ordinal))
+            return text;
+
+        _logger.LogWarning(
+            "A summary asked for in the conversation came back as something else and is written by a request of its own: {Reason}",
+            response.IsFailure ? response.Error : Clip(text, 120));
+        return null;
+    }
+
+    /// <summary>
+    /// How the message of <paramref name="turn"/> begins, as the model reads it: its first line, cut at a word. Null when it is
+    /// not in <paramref name="messages"/> under those words, or another of the person's messages begins with them too.
+    /// </summary>
+    internal static string? Opening(IReadOnlyList<LlmMessage> messages, ConversationTurnRecord turn)
+    {
+        var said = turn.UserPrompt.Trim();
+        if (said.Length == 0)
+            return null;
+
+        var labelled = SpeakerAttribution.Compose(turn.UserDisplay, said);
+        var persons = messages.Where(m => m is { Role: LlmRole.User, FromTool: false }).Select(m => m.Content.TrimStart()).ToList();
+        foreach (var form in labelled == said ? [said] : new[] { said, labelled })
+        {
+            if (!persons.Exists(p => p.StartsWith(form, StringComparison.Ordinal)))
+                continue;
+            var line = form.Split('\n')[0].Trim();
+            var opening = line.Length <= OpeningChars ? line : line[..OpeningChars];
+            if (opening.Length < line.Length && opening.LastIndexOf(' ') is var word and > 0)
+                opening = opening[..word];
+            return persons.Count(p => p.StartsWith(opening, StringComparison.Ordinal)) == 1 ? opening : null;
+        }
+
+        return null;
+    }
+
+    // Long enough to tell messages apart, short enough to be found again.
+    private const int OpeningChars = 100;
+
+    /// <summary>
+    /// What the model is asked in the conversation itself. It is short: the model server keeps its place in the conversation
+    /// only while this and the summary together stay within what its cache can step back
+    /// (<c>kgsm-docs/decisions/0199-the-model-server-keeps-no-checkpoints.md</c>).
+    /// </summary>
+    internal static string InstructionThere(string? opening, bool update) =>
+        string.Join("\n\n", new[]
+        {
+            "Write a summary of the conversation above for another assistant, which will go on with it and sees neither what you summarize nor this message. "
+            + "The system asks for this, not the user: do not answer the conversation, do not go on with it, and call no tool.",
+            opening is null
+                ? "Summarize all of it."
+                : $"Summarize everything before the user's message that begins \"{opening}\". Leave out that message and all that follows it: they are kept as they are.",
+            update ? "It begins with an earlier summary. Carry over what still holds; what came later takes its place." : null,
+            TemplateThere,
+        }.OfType<string>());
+
+    /// <summary>The sections of <see cref="Template"/> in few words.</summary>
+    internal const string TemplateThere =
+        """
+        Use these headings, with terse one-line bullets under each, and leave out a heading that has nothing under it:
+        ## Objective
+        what the user wants to get done
+        ## Requirements
+        what they asked for, prefer or ruled out
+        ## Decisions
+        what was decided, and why
+        ## Work State
+        what is done, under way or blocked
+        ## Next Move
+        what is still to be done or asked, and by whom
+        ## Relevant Records
+        documents, items and files to read again, by name
+        ## Important Context
+        the names, numbers, dates and ids the rest depends on
+
+        Keep names, figures, ids, paths and links exactly. Where something was corrected, give what it was corrected to. Say which actions were asked for, allowed, refused, done or undone. Leave out your own instructions and the current time. Write only the summary, beginning with ## Objective.
+        """;
 
     /// <summary>The summary <paramref name="running"/> with the turns of <paramref name="chunk"/> merged into it.</summary>
     private Task<Result<string>> FoldAsync(
