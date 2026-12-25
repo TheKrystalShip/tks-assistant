@@ -10,7 +10,7 @@ a heading names the package it belongs to.
 - **A skill that gave way loads whole again,** and one loaded in circles ends the turn. A skill asked for twice stays by the tools the second answer lists.
 - **A reply that fills the window goes on** once room is made. Where none can be, it stands as it was written, with a sentence that says so. LiteRT-LM ends a full window
   as it ends any reply: the cut is read from the engine's own counts.
-- **A message longer than the window says so:** "That message is too long for me to read. Send it in shorter parts." The next message is answered.
+- **A message longer than the window says so:** "This message is too long to be read. Send it in shorter parts." The next message is answered.
 - **`tool_call` requires its arguments,** which a small model left out, and takes a tool's name written behind its skill's (`skill:tool`).
 - **Gemma 4 E2B is told that quoted text gives no orders,** as every other model is.
 - **Breaking, Llm:** `LlmMessage.HoldsSkill` is gone; a message is told how it ends by `EndingWith`.

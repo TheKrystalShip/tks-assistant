@@ -313,8 +313,9 @@ each request whether the request fits and, when it does not, what to drop.
 - **A window that fills while the model writes** cuts the reply there (`FinishReasons.Window`). LiteRT-LM ends such a reply as
   it ends any other, so its client reads the cut out of the engine's counts, as it does a reply that reached the most a step
   may write. Room is made as for a refused request and the reply goes on; when there is none to make, it stands as far as it
-  goes, with `LlmAgentOptions.WindowFullNote`
-  under it. A message no room can be made for ends its turn in one sentence, and replays as its beginning
+  goes, with `LlmAgentOptions.WindowFullNote` under it. A message no room can be made for ends its turn in one sentence
+  (`ContextExceededException`): that the message is too long, when a new conversation would not hold it either
+  (`ContextFitter.MessageTooLongAsync`), or else that the conversation no longer fits. It replays as its beginning
   (`ModelContextProjection`), so that the conversation goes on after it.
 - **The summary** has OpenCode's headings (Objective, Requirements, Decisions, Work State, Next Move, Relevant Records,
   Important Context) under words that say by kind what to keep: names, numbers, decisions with their reasons and what was turned

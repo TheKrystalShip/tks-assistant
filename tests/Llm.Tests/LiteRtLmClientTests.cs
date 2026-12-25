@@ -466,6 +466,10 @@ public sealed class LiteRtLmClientTests
     [InlineData("Status Code: 8. Message: Prefill input length exceeds available state entries (remaining capacity: 366).", null)]
     [InlineData("Status Code: 8. Message: Not enough space left in the context window for the input: 8034 tokens in the context + 356 input tokens >= 8192 max number of tokens.", 8390)]
     [InlineData("RESOURCE_EXHAUSTED: Input token ids are too long. Exceeding the maximum number of tokens allowed: 8350 >= 8192 [type.googleapis.com/odml.litert_lm.ContextLimitReached='']", null)]
+    [InlineData("INTERNAL: Chosen prefill work group size exceeds available state entries (12).", null)]
+    [InlineData("INTERNAL: Input sequence length (900) plus current step (7500) exceeds max sequence length (8192).", null)]
+    [InlineData("OUT_OF_RANGE: Maximum kv-cache size reached.", null)]
+    [InlineData("OUT_OF_RANGE: Max number of tokens reached, context window out of bounds", null)]
     public async Task AMessageThatNoLongerFits_IsARequestTooLargeForTheWindow(string words, int? promptTokens)
     {
         var client = Client(new ScriptedEngine(Answer.Failed(words), Answer.Failed(words)));

@@ -1455,8 +1455,9 @@ the turn.
   cut at its token limit does. When no room can be made, or a third step in a row fills the window, the turn ends as `capHit`
   with the reply as far as it goes and `LlmAgent:WindowFullNote` under it.
 - **A message the window has no room for.** A request the backend refuses twice ends the turn as `error`, with one sentence
-  for the person. Its message is replayed as its first 600 characters and a line saying how long it was, so the next message
-  is answered.
+  for the person: that the message is too long and is to be sent in parts, when a new conversation would not hold it either, or
+  that the conversation no longer fits. Its message is replayed as its first 600 characters and a line saying how long it was,
+  so the next message is answered.
 - **A step's length.** Each model step may write at most `Llm:Context:StepFraction` of the window (25 percent by default).
 - **A step that loops instead of answering.** gemma4 can fail after tool results by reopening an empty
   thought channel until the step's cap. llama-server's reasoning parser holds that output back, so the

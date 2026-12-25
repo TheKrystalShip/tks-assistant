@@ -506,6 +506,23 @@ public sealed class ContextFitter
             : new Size(Estimate(request.Family, chars, messages, perImage), false, 0);
     }
 
+    /// <summary>
+    /// Whether what the person sent does not fit where nothing was said before it either: the prompt, the tools and the running
+    /// turn's message leave no room to answer, and without the message they would.
+    /// </summary>
+    public async Task<bool> MessageTooLongAsync(ContextFitRequest request, CancellationToken cancellationToken = default)
+    {
+        var messages = request.Messages;
+        var most = Most(await _window.GetAsync(cancellationToken));
+        var perImage = TokenCalibration.Images(messages) > 0 ? (await _images.GetAsync(cancellationToken)).TokensPerImage : 0;
+        List<LlmMessage> opening = [.. messages.Take(Lead(messages, request.TurnStart))];
+        List<LlmMessage> withMessage = [.. opening, .. messages.Skip(request.TurnStart).TakeWhile(m => m.Role is LlmRole.User or LlmRole.System)];
+        return await TokensAsync(withMessage) > most && await TokensAsync(opening) <= most;
+
+        async Task<int> TokensAsync(List<LlmMessage> of) =>
+            (await MeasureAsync(request, of, TokenCalibration.Characters(of, request.Tools), perImage, cancellationToken)).Tokens;
+    }
+
     /// <summary>Tokens of characters at the learned ratio of the family.</summary>
     private Func<int, int> Calibrated(string family) => characters => _calibration.Tokens(family, characters);
 

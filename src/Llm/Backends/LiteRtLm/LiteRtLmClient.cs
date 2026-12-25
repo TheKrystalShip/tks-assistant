@@ -241,13 +241,14 @@ public sealed class LiteRtLmClient(
         if (chunk.Failure is { } failure)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (LiteRtLmRefusal.Filled(chunk.Message) && !string.IsNullOrWhiteSpace(answer.Text.ToString()))
+            var full = LiteRtLmRefusal.Read(chunk.Message);
+            if (full is not null && !string.IsNullOrWhiteSpace(answer.Text.ToString()))
             {
                 answer.Filled = true;
                 return null;
             }
 
-            throw LiteRtLmRefusal.Read(chunk.Message) as Exception ?? new LiteRtLmException(chunk.Message ?? $"The engine failed ({failure}).");
+            throw full as Exception ?? new LiteRtLmException(chunk.Message ?? $"The engine failed ({failure}).");
         }
 
         if (chunk.Done)
