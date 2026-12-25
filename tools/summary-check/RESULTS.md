@@ -7,11 +7,12 @@ Gemma 4 12B (Google's QAT Q4_0 file) on an RTX 3080 Ti, the live server's flags,
 
 Right answers, a seed after the other. Both ways fold the same turns and keep the same ones.
 
-| | The conversation whole | A request of its own (`own`) | Asked for in the conversation (`prefix`) |
-|---|---|---|---|
-| **The held-out set, 55 questions that count** | 55 (one seed) | **35, 39, 38** | **44, 43, 43** |
-| The set, 78 questions | 78, 78, 76 | 55, 52, 53 | 65, 63, 63 |
-| The second set, 40 questions | 39, 40, 40 | 26, 25, 26 | 28, 33, 27 |
+| | The conversation whole | A request of its own (`own`) | Asked for in the conversation (`prefix`) | A request of its own in the words of `prefix` (`words`) |
+|---|---|---|---|---|
+| **The held-out set, 55 questions that count** | 55 (one seed) | **35, 39, 38** | **44, 43, 43** | **50, 45, 46** |
+| The held-out set, folded twice | | 40, 37, 42 | 42, 43, 43 | 48, 45, 49 |
+| The set, 78 questions | 78, 78, 76 | 55, 52, 53 | 65, 63, 63 | |
+| The second set, 40 questions | 39, 40, 40 | 26, 25, 26 | 28, 33, 27 | |
 
 **The held-out set decides.** The first instruction for the conversation listed the headings alone and got 51 of the set's 78 where a request of its own got 55, one seed (`results/tries/`). It was rewritten after reading those answers and names the
 kinds of detail that the set asks for, so the set flatters it, and its author wrote the second set. The held-out set comes from an author who knew neither the instruction nor a result, and neither a label nor a pattern of
@@ -20,52 +21,75 @@ it was changed after the first run.
 - **The control** misses 9 of its 64 questions. They were read: the answers are wrong, not the patterns. Counted with those nine, it is 35, 41, 39 against 48, 47, 46 of 64.
 - **Read generously** (a battery that "does not pay" for one that needs eighteen years, "thanks for her service" for the funeral), a request of its own gets 36, 40, 40 of the 55.
 
-By conversation, the three seeds together: a summary asked for in the conversation is ahead in six, level in one and behind in one. In the set it is ahead in eight of ten, in the second set in three of five.
+**The gain comes from the words, not from the place.** A request of its own that says what to keep in the words of the one in the conversation answers more than either: 141 of 165 over the three seeds, against 130 in the conversation and 112 with
+OpenCode's template and rules. With the runs folded twice it is 283 of 330 against 258; it is ahead in seven of the eight conversations and one answer behind in the other. It was tried on the held-out set alone.
 
-| Held-out | A request of its own | In the conversation |
-|---|---|---|
-| n01 The old dinghy, of 21 | 15 | 16 |
-| n02 Dad's new hip, of 24 | 14 | 19 |
-| n03 The choir's spring concert, of 21 | 16 | 17 |
-| n04 The second draft, of 15 | 7 | 11 |
-| n05 Mugs by post, of 24 | 16 | 18 |
-| n06 The under-twelves, of 21 | 18 | 16 |
-| n07 The library's exam, of 18 | 14 | 14 |
-| n08 Panels on the roof, of 21 | 12 | 19 |
+By conversation and by kind, the held-out set folded once, three seeds together:
 
-By kind, the held-out set, three seeds together:
+| | A request of its own | In the conversation | Its own, with the words |
+|---|---|---|---|
+| n01 The old dinghy, of 21 | 15 | 16 | 15 |
+| n02 Dad's new hip, of 24 | 14 | 19 | 20 |
+| n03 The choir's spring concert, of 21 | 16 | 17 | 20 |
+| n04 The second draft, of 15 | 7 | 11 | 10 |
+| n05 Mugs by post, of 24 | 16 | 18 | 22 |
+| n06 The under-twelves, of 21 | 18 | 16 | 19 |
+| n07 The library's exam, of 18 | 14 | 14 | 17 |
+| n08 Panels on the roof, of 21 | 12 | 19 | 18 |
+| name, of 24 | 16 | 21 | 18 |
+| number, of 33 | 24 | 27 | 31 |
+| decision, of 27 | 11 | 21 | 22 |
+| correction, of 36 | 32 | 32 | 35 |
+| open, of 24 | 24 | 21 | 24 |
+| other, of 21 | 5 | 8 | 11 |
 
-| | A request of its own | In the conversation |
-|---|---|---|
-| name, of 24 | 16 | 21 |
-| number, of 33 | 24 | 27 |
-| decision, of 27 | 11 | 21 |
-| correction, of 36 | 32 | 32 |
-| open, of 24 | 24 | 21 |
-| other, of 21 | 5 | 8 |
+Details are gone every way: a third of them with a request of its own, a fifth when asked for in the conversation, a seventh with the words in a request of its own. What was tried and failed, and how the person wants something done, is lost most.
 
-- **Details are gone either way:** a third of them with a request of its own, a fifth when asked for in the conversation. What was tried and failed, and how the person wants something done, is lost most.
-- **What is still open** is the one kind where the request of its own is ahead.
-- **An outdated value can come back, either way.** With a request of its own the old price of the panels was given in two of three runs; asked for in the conversation, the old date of a treatment (h05) in all three.
-- **The gain may lie in the words rather than in the place.** The request of its own keeps OpenCode's template; the same words in it were not tried.
-- **A second summary, written over a first, was not measured** on either side.
+## A value the person corrected
+
+Right answers, and how often the old value was given as a fact, three seeds together:
+
+| | A request of its own | In the conversation | Its own, with the words |
+|---|---|---|---|
+| Held-out, of 36 | 32, old value 2 times | 32, none | 35, 1 |
+| Held-out folded twice, of 36 | 35, none | 32, 2 | 36, none |
+| The set, of 42 (old values: of all 48) | 35, 3 | 37, 3 | |
+| The second set, of 24 | 20, none | 17, 4 | |
+
+(In the set the old values are counted over all its corrections, two of which do not count as questions.)
+
+**Folded twice in the conversation, the old value stays in the summary itself.** The first summary holds the old date and the old price, and the correction comes after it. The second summary then gives the exam's old date in two runs of three, once beside
+the new one, and the panels' old price as the price in two of three. The request of its own with the same words has the value that holds in all six.
+
+## A summary written over a summary
+
+The older half of what is folded is folded first, the conversation goes on, and then all of it is folded over that summary. The questions answered in the older half, three seeds together, of 66:
+
+| | A request of its own | In the conversation | Its own, with the words |
+|---|---|---|---|
+| Folded once | 32 | 48 | 55 |
+| Folded twice | 36 | 51 | 51 |
+
+**The second summary loses nothing that shows here**, on any side: each of the two has half as much to fold, which may make up for the detail that passes through both. What it does to a corrected value stands above.
 
 ## What a summary costs
 
 The median, from the same state of the server: it holds the conversation as its last turn left it.
 
-| | Held-out: a request of its own | in the conversation | The set: a request of its own | in the conversation |
-|---|---|---|---|---|
-| The summary reads, tokens | 4,138 | 352 | 5,322 | 349 |
-| It writes | 612 | 666 | 634 | 649 |
-| It takes | 6.4 s | 7.3 s | 6.9 s | 7.0 s |
-| The next turn reads, tokens | 21,912 | 60 | 25,812 | 60 |
-| Both together | 14.0 s | 7.3 s | 16.3 s | 7.0 s |
+| | Held-out: a request of its own | in the conversation | its own, with the words | The set: a request of its own | in the conversation |
+|---|---|---|---|---|---|
+| The summary reads, tokens | 4,138 | 352 | 3,880 | 5,322 | 349 |
+| It writes | 612 | 666 | 760 | 634 | 649 |
+| It takes | 6.4 s | 7.3 s | 8.3 s | 6.9 s | 7.0 s |
+| The next turn reads, tokens | 21,912 | 60 | 21,912 | 25,812 | 60 |
+| Reading that takes | 7.4 s | 0.0 s | 7.8 s | | |
+| Both together | 14.0 s | 7.3 s | 16.1 s | 16.3 s | 7.0 s |
 
-In the second set the two together take 14.3 s and 6.7 s. In every run of the three sets the way in the conversation takes between 41 and 55 percent of the other's time.
+In the second set the two together take 14.3 s and 6.7 s. In every run of the three sets folded once the way in the conversation takes between 41 and 55 percent of the time of a request of its own. The second of two summaries takes 11.0 s, 6.9 s and 11.4 s
+with its next turn. The summary is written while the conversation is idle; the person waits for the reading, once a summary, unless a warm-up has read it before.
 
 The gain is the next turn's: the conversation keeps its place. It keeps it as long as the instruction and the summary together stay within what the server's sliding window can step back over, about 1,280 tokens. They came
-to 1,187 at most in 69 summaries, and all 69 kept it.
+to 1,187 at most in 69 summaries, and to 1,264 in 24 that were written over an earlier one, and all of them kept it.
 
 ## A long turn that has to be cleared
 

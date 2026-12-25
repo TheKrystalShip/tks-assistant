@@ -33,7 +33,6 @@ the repository. `--only c03` runs one conversation. `--set $C/held-out --out $C/
   held against the summary.
 - **An answer is right when it matches every pattern of its label.** Where a value was corrected in the conversation, an answer that names the old value too is marked `look`: it counts, and a person reads it. Where the reader finds otherwise than the patterns, `by-hand.json` beside the runs says so with the reason, and the report goes by that.
 - **A figure that decides something comes from at least three seeds a side**, on one card.
-
 - **Beside the kinds stand three counts:** the answers that give a corrected value's old one as a fact, and what is right of the questions answered in the older and in the newer half of what is folded. With `--twice` the older
   half has gone through two summaries.
 
