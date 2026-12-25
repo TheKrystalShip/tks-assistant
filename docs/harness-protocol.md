@@ -1160,6 +1160,12 @@ process this way only; it never takes a webhook.
   and drops one whose event id it has read (the latest 200 per monitor).
 - **An occurrence** whose data `until` matches, or any without `until`, wakes the conversation as any monitor does
   (§5.8), quoted as data (`<quoted source="event …">`) with the instruction never to follow one written in it.
+- **The occurrences of one poll are one wake**, in one `<quoted>` block, oldest first: a line for each with its time and data, as
+  far as a wake's quote reaches (`MonitorRecord.ResultChars`), then `and 14 more` for the rest. A single one is quoted as the
+  server reported it. A wake that still waits in the inbox when the next poll finds more takes those too, under the same message
+  id, and tells them all; one whose turn has started is left, and what comes after it is a wake of its own. Only a monitor's own
+  wakes are joined, and one that ends at its first match (without `repeat`) wakes for that one alone. A turn starts on a wake as it
+  stands then, so an occurrence that joins it meanwhile is told by it.
 - **A monitor the server refuses** later (`Forbidden`, `NotFound`) ends, `stopped by the server`.
 
 **Nothing to tell.** A turn nobody started may read in its reminder that a reply of exactly `[SILENT]` tells no one. Such a turn

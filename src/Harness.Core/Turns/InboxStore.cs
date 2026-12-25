@@ -184,23 +184,40 @@ internal sealed class InboxStore
         }
     }
 
+    /// <summary>Changes what a waiting input says; false when the inbox no longer holds it.</summary>
+    public bool Rewrite(string plugin, string id, string text, string request)
+    {
+        lock (_write)
+        {
+            using var connection = Open();
+            using var cmd = connection.CreateCommand();
+            cmd.CommandText = "UPDATE inbox_entries SET text = $text, request = $request WHERE plugin = $plugin AND id = $id;";
+            cmd.Parameters.AddWithValue("$text", text);
+            cmd.Parameters.AddWithValue("$request", request);
+            cmd.Parameters.AddWithValue("$plugin", plugin);
+            cmd.Parameters.AddWithValue("$id", id);
+            return cmd.ExecuteNonQuery() > 0;
+        }
+    }
+
     /// <summary>
-    /// Removes the inputs one turn starts on, all of them or, when the inbox no longer holds every one, none; answers whether it
-    /// did.
+    /// Removes the inputs one turn starts on, all of them or, when the inbox no longer holds every one as it was read, none;
+    /// answers whether it did.
     /// </summary>
-    public bool Take(string plugin, IReadOnlyList<string> ids)
+    public bool Take(string plugin, IReadOnlyList<InboxRow> rows)
     {
         lock (_write)
         {
             using var connection = Open();
             using var transaction = connection.BeginTransaction();
-            foreach (var id in ids)
+            foreach (var row in rows)
             {
                 using var cmd = connection.CreateCommand();
                 cmd.Transaction = transaction;
-                cmd.CommandText = "DELETE FROM inbox_entries WHERE plugin = $plugin AND id = $id;";
+                cmd.CommandText = "DELETE FROM inbox_entries WHERE plugin = $plugin AND id = $id AND text = $text;";
                 cmd.Parameters.AddWithValue("$plugin", plugin);
-                cmd.Parameters.AddWithValue("$id", id);
+                cmd.Parameters.AddWithValue("$id", row.Id);
+                cmd.Parameters.AddWithValue("$text", row.Text);
                 if (cmd.ExecuteNonQuery() == 0)
                     return false;
             }

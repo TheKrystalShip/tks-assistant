@@ -205,6 +205,7 @@ public sealed class LocalHarness
             is not { } profile)
             return Answer<Admittance>.Refused(HarnessErrors.ProfileUnknown);
 
+        var asked = request;
         // A queued input's turn is the input's message, as the inbox holds it, or the reports told together with it.
         InboxRow? queued = null;
         IReadOnlyList<InboxRow> taking = [];
@@ -258,7 +259,11 @@ public sealed class LocalHarness
                 };
         }
 
-        return await StartAsync(plugin, request, profile, queued is null, cancellationToken, queued?.Source, provisional, taking);
+        var started = await StartAsync(plugin, request, profile, queued is null, cancellationToken, queued?.Source, provisional, taking);
+        // What it was to start on changed as it started: a wake gained an occurrence, or one of several reports was cancelled.
+        return started.Refusal is { Error: HarnessErrors.InputUnknown } && asked.InputId is { } still && _turns.QueuedInput(plugin, still) is not null
+            ? await AdmitAsync(plugin, asked, steered, cancellationToken, provisional)
+            : started;
     }
 
     private async Task<Answer<Admittance>> StartAsync(

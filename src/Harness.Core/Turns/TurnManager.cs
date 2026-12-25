@@ -37,7 +37,7 @@ namespace TheKrystalShip.Harness.Turns;
 /// <param name="Created">Whether this request started the turn.</param>
 /// <param name="QueueFull">Whether the turn was refused because too many already wait on its conversation.</param>
 /// <param name="Busy">Whether a resume was refused because a turn already runs or waits on its conversation.</param>
-/// <param name="Gone">Whether the turn was refused because the inbox no longer holds every input it was to start on.</param>
+/// <param name="Gone">Whether the turn was refused because the inbox no longer holds every input it was to start on as it was read.</param>
 /// <summary>
 /// What taking a message came to: the turn it started, or, when its conversation's inbox holds it (<see cref="Held"/>),
 /// the turn that takes input there.
@@ -277,7 +277,7 @@ internal sealed class TurnManager : IDisposable
             if ((request.Resume || request.Continue) && lane.Count > 0)
                 return new Admission(null, false, false, Busy: true);
             var full = lane.Count > Math.Max(0, _options.MaxQueuedTurnsPerConversation);
-            if (full || taking is { Count: > 0 } && !_inbox.Take(plugin, [.. taking.Select(r => r.Id)]))
+            if (full || taking is { Count: > 0 } && !_inbox.Take(plugin, taking))
             {
                 if (lane.Count == 0)
                     _lanes.Remove(laneKey);
@@ -395,10 +395,13 @@ internal sealed class TurnManager : IDisposable
     /// <summary>
     /// Puts a monitor's wake in its conversation's inbox, queued, whether or not a turn runs there: the agent's turn runs
     /// unattended on it. <paramref name="text"/> is what the model reads, with what the monitor read quoted as data. The
-    /// message id names the wake, so one is held once.
+    /// message id names the wake, so one is held once, and says what the latest call gave it.
     /// </summary>
     internal void HoldMonitorWake(string plugin, string profileHash, MonitorRecord monitor, string messageId, string text)
     {
+        if (RewriteWake(plugin, monitor.Subject, monitor.ConversationId, messageId, text))
+            return;
+
         var key = ConversationKeys.Of(monitor.Subject, monitor.ConversationId);
         var request = new TurnRequest
         {
@@ -433,6 +436,27 @@ internal sealed class TurnManager : IDisposable
         }
 
         WorkChanged?.Invoke(plugin);
+    }
+
+    /// <summary>
+    /// Changes what a monitor's wake says while it waits in its conversation's inbox, so that it tells more; false when it no longer
+    /// waits. A turn that is starting on the wake as it was starts on it as it is.
+    /// </summary>
+    internal bool RewriteWake(string plugin, string subject, string conversationId, string messageId, string text)
+    {
+        var key = ConversationKeys.Of(subject, conversationId);
+        lock (_admit)
+        {
+            if (_inbox.Of(plugin, key).FirstOrDefault(r => r.MessageId == messageId) is not { } row
+                || JsonSerializer.Deserialize(row.Request, AgentContractsJsonContext.Default.TurnRequest) is not { } request
+                || !_inbox.Rewrite(
+                    plugin, row.Id, text, JsonSerializer.Serialize(request with { Prompt = text }, AgentContractsJsonContext.Default.TurnRequest)))
+                return false;
+            InboxChanged(plugin, subject, conversationId, key);
+        }
+
+        WorkChanged?.Invoke(plugin);
+        return true;
     }
 
     /// <summary>

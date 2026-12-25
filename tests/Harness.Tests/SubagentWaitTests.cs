@@ -7,6 +7,8 @@ using Microsoft.Extensions.Time.Testing;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Subagents;
 using TheKrystalShip.Harness.Turns;
+using TheKrystalShip.Llm.Conversation;
+using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 using TheKrystalShip.Testing;
 
@@ -459,6 +461,57 @@ public class SubagentWaitTests
     }
 
     [Fact]
+    public async Task A_report_cancelled_as_its_turn_starts_leaves_the_others_to_be_told()
+    {
+        Action? meanwhile = null;
+        await using var fx = new HarnessFixture(configure: builder =>
+        {
+            builder.Services.RemoveAll<IConversationStore>();
+            builder.Services.AddSingleton<IConversationStore>(services => StoreTap.Over(
+                services.GetRequiredService<SqliteConversationStore>(), method =>
+                {
+                    // Read between the inbox and the turn, to say who still works.
+                    if (method == nameof(IConversationStore.ListUnfinishedAsync))
+                        Interlocked.Exchange(ref meanwhile, null)?.Invoke();
+                }));
+        });
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        Hold(fx, hash, "a", InputSources.SubagentReport, attended: true);
+        Hold(fx, hash, "b", InputSources.SubagentReport, attended: true);
+        var work = (await DueAsync(fx)).Single();
+        var second = Harness(fx).InboxOf("kgsm", Una, "c1").Inputs[1].InputId;
+        meanwhile = () => Harness(fx).CancelInput("kgsm", Una, "c1", second).Should().BeTrue();
+
+        await using (var stream = await StartAsync(fx, hash, work))
+            (await stream.ReadToEndAsync())[0].Data.GetProperty("source").GetProperty("reports").GetArrayLength().Should().Be(1);
+
+        meanwhile.Should().BeNull();
+        Asked(fx).Should().Contain("<background-result a>").And.NotContain("<background-result b>");
+        Harness(fx).InboxOf("kgsm", Una, "c1").Inputs.Should().BeEmpty();
+    }
+
+    /// <summary>The store, saying the name of each call before it is made.</summary>
+    public class StoreTap : System.Reflection.DispatchProxy
+    {
+        private IConversationStore _store = null!;
+        private Action<string> _called = null!;
+
+        internal static IConversationStore Over(IConversationStore store, Action<string> called)
+        {
+            var proxy = Create<IConversationStore, StoreTap>();
+            ((StoreTap)(object)proxy)._store = store;
+            ((StoreTap)(object)proxy)._called = called;
+            return proxy;
+        }
+
+        protected override object? Invoke(System.Reflection.MethodInfo? method, object?[]? args)
+        {
+            _called(method!.Name);
+            return method.Invoke(_store, args);
+        }
+    }
+
+    [Fact]
     public async Task A_turn_that_cannot_take_every_input_takes_none()
     {
         await using var fx = new HarnessFixture();
@@ -469,7 +522,7 @@ public class SubagentWaitTests
         var rows = inbox.All("kgsm");
         inbox.Remove("kgsm", rows[1].Id);
 
-        inbox.Take("kgsm", [.. rows.Select(r => r.Id)]).Should().BeFalse();
+        inbox.Take("kgsm", rows).Should().BeFalse();
 
         inbox.All("kgsm").Should().ContainSingle().Which.Id.Should().Be(rows[0].Id);
     }
