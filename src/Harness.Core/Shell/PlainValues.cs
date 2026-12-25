@@ -27,7 +27,7 @@ internal static partial class PlainValues
     /// <summary>The words of a variable's name that say its value is a secret, though it may be as plain as "invoices".</summary>
     internal static IReadOnlySet<string> Secrets { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
-        "AUTH", "CRED", "CREDS", "DSN", "PW", "PIN", "OTP", "CODE", "PHRASE", "SALT", "PEPPER", "SEED", "MNEMONIC", "WEBHOOK", "COOKIE", "HMAC", "CIPHER", "SIGNING", "ENCRYPTION", "ANSWER",
+        "AUTH", "CRED", "CREDS", "DSN", "PW", "PIN", "OTP", "CODE", "PHRASE", "SALT", "PEPPER", "SEED", "MNEMONIC", "WEBHOOK", "COOKIE", "HMAC", "CIPHER", "SIGNING", "ENCRYPTION", "ANSWER", "JWT", "SESSION", "RCON",
     };
 
     /// <summary>
