@@ -44,9 +44,6 @@ public sealed partial class LocalHarness
             ? Answer<(int, int)>.Refused(HarnessErrors.BadRequest, "The person's subject is required.")
             : Answer<(int, int)>.Of(_pastRunner is null ? (0, 0) : await _pastRunner.IndexAsync(plugin, subject, limit, cancellationToken));
 
-    // What was erased is found no more at once, and is told as erased once its words have left the search's file too.
-    private Task WordsLeftAsync(CancellationToken cancellationToken) => _pastRunner?.SettledAsync().WaitAsync(cancellationToken) ?? Task.CompletedTask;
-
     /// <summary>
     /// The person's entries, or the one <paramref name="only"/> names, that a past conversation may still hold once they are forgotten
     /// (<see cref="PastIndex.MayHold"/>); none where past conversations are not searched.

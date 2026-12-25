@@ -2166,8 +2166,9 @@ too, with those shortly before that hold the words it lacks and the past turns t
 What another conversation was shown of a turn that left is cut from its record, in the results of `search_conversations` and beside its messages. What that
 conversation said itself leaves only with a forgotten or private entry: deleting a conversation is no wish to have its subject forgotten.
 
-What an act takes out is found by nobody from that moment. Its words are taken out of the index right after, a piece at a time, so that no other write
-waits for a long conversation; an erasure answers when they are gone.
+What an act takes out is found by nobody from the moment it answers. The words of many turns leave the index's file right after, a piece at a time, so
+that no other write waits for a long conversation: about a second for each hundred turns, also while somebody writes. What is still to leave is written
+down in the act itself, and a harness that was stopped in between goes on with it when it starts.
 
 A line the memory review takes out because it no longer holds leaves its turns where they are; when the person asked in that conversation for
 it to be forgotten, or may have, it counts as theirs (§10.2). They leave later when the person forgets the line that took its

@@ -693,7 +693,6 @@ public sealed partial class LocalHarness
         holdings.ErasePerson(plugin, subject);
         foreach (var id in going)
             _events.Publish(plugin, subject, new ConversationDeletedEvent { ConversationId = id });
-        await WordsLeftAsync(cancellationToken);
         _logger.LogInformation("Everything kept of a person under {Plugin} was erased", plugin);
         return await HoldingsAsync(plugin, subject, cancellationToken);
     }
@@ -735,7 +734,6 @@ public sealed partial class LocalHarness
             holdings.EraseConversations(plugin, subject, ids);
             foreach (var gone in ids)
                 _events.Publish(plugin, subject, new ConversationDeletedEvent { ConversationId = gone });
-            await WordsLeftAsync(cancellationToken);
             return null;
         }
 
