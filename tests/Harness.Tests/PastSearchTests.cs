@@ -395,6 +395,30 @@ public class PastSearchTests
     }
 
     [Fact]
+    public async Task A_card_names_no_turn_its_conversation_shows_no_more_and_says_nothing_while_the_search_is_off()
+    {
+        await using var fx = Harness();
+        var hash = await PastAsync(fx);
+        await SayAsync(fx, hash, "p3", "the painter is Marta Soler", "old-plumber", "Noted.");
+        await EmbedAsync(fx);
+        await SayAsync(fx, hash, "m1", "look", "now", "Marta Soler.", before: Search("""{"query":"painter Marta Soler"}"""));
+        async Task<PastTurn> CardAsync() => (await HistoryAsync(fx, "now")).Entries.Single().Turn!.Past.Should().ContainSingle().Subject;
+        var card = await CardAsync();
+        (card.RecordId, card.Said).Should().Be((await RecordAsync(fx, "old-plumber"), "the painter is Marta Soler"));
+
+        async Task SetAsync(bool on) =>
+            (await fx.Client().PutAsJsonAsync(HarnessRoutes.PastConversations(Una), new PastConversationsWrite { On = on }, Json.Default.PastConversationsWrite)).EnsureSuccessStatusCode();
+        await SetAsync(false);
+        (await CardAsync()).Should().Be(card with { Said = null }, "the search holds the words no longer, and the conversation still shows them");
+        await SetAsync(true);
+        (await CardAsync()).Should().Be(card);
+
+        var first = (await HistoryAsync(fx, "old-plumber")).Entries[0].RecordId;
+        await SayAsync(fx, hash, "p4", "never mind the painter", "old-plumber", "Fine.", shape: r => r.RewindThrough = first);
+        (await CardAsync()).Should().Be(card with { Said = null, RecordId = null });
+    }
+
+    [Fact]
     public async Task Off_a_harness_offers_no_tool_and_sends_the_same_request_but_for_it()
     {
         async Task<ModelRequest> RequestAsync(bool on)

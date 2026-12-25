@@ -343,7 +343,7 @@ internal sealed class PastIndex : ITurnIndex
 
     /// <summary>
     /// The past turns a turn was recorded with, as a surface shows them: their conversations as they stand now. One of a deleted conversation
-    /// is named as that; one that is not to be found any more, or was taken back, is left out.
+    /// is named as that; one its conversation shows no more names the conversation alone; one that is not to be found any more is left out.
     /// </summary>
     public IReadOnlyList<PastTurn> Shown(string plugin, string subject, IReadOnlyList<PastTurnRecord>? found)
     {
@@ -355,13 +355,15 @@ internal sealed class PastIndex : ITurnIndex
         {
             var held = SqliteConversationStore.TurnsNamed(connection, plugin, [past.RecordId]).SingleOrDefault();
             var deleted = SqliteConversationStore.IsDeleted(connection, plugin, past.ConversationId);
-            if (held is not null && (IsOut(connection, plugin, held.Id) || !deleted && !MayBeFound(connection, plugin, subject, held)))
+            if (held is not null && IsOut(connection, plugin, held.Id))
                 continue;
-            var said = held is null || deleted ? null : SaidIn(held.Turn) is { Length: > 0 } words ? words : held.Turn.Final?.Trim();
+            var takenBack = held is not null && SqliteConversationStore.IsTakenBack(connection, plugin, past.ConversationId, held.Id);
+            var said = held is null || deleted || takenBack || !Searched(connection, plugin, subject) ? null
+                : SaidIn(held.Turn) is { Length: > 0 } words ? words : held.Turn.Final?.Trim();
             shown.Add(new PastTurn
             {
                 ConversationId = ConversationKeys.IdOf(subject, past.ConversationId),
-                RecordId = past.RecordId,
+                RecordId = takenBack ? null : past.RecordId,
                 Title = held is null ? "" : NameOf(connection, plugin, past.ConversationId),
                 At = past.At,
                 Said = said is { Length: > 0 } ? ConversationTitle.Shorten(said) : null,

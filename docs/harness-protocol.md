@@ -2166,13 +2166,14 @@ called with the old line's words.
 A turn that opened a private entry, and one in which the assistant forgot an entry, never enter. A turn that left stays out, also when
 the switch goes off and on. The conversations themselves stay as they are, and nothing in a result says that anything is missing.
 
-**What the person is shown.** A `PastTurn` is `{ conversationId, recordId, title, at, said?, deleted? }`: `title` is what the
+**What the person is shown.** A `PastTurn` is `{ conversationId, recordId?, title, at, said?, deleted? }`: `title` is what the
 conversation is called and `at` when the turn began; `said` is the start of what the person wrote in it, on one line; `deleted` is
 true when the conversation was deleted since, and `title` is then empty when it was erased. A surface opens the conversation at the
-history entry `recordId`. `past.found` lists the turns that stand beside the message, and `turn.final`'s `past` the turns the
+history entry `recordId`. A turn the conversation shows no more, since the person took it back, has neither `recordId` nor `said`,
+and its conversation opens as it stands. While the person has the search switched off, no turn has `said`. `past.found` lists the turns that stand beside the message, and `turn.final`'s `past` the turns the
 reply drew on, whichever way they were found: the harness compares what the reply says with what each turn said and names at
 most three, one for a conversation, so the model writes no link. The history answers both as the conversations stand when it
-is read. A turn that was forgotten or taken back is in neither, from then on and in earlier answers too; a conversation whose first
+is read. A turn that was forgotten is in neither, from then on and in earlier answers too; a conversation whose first
 message was forgotten has an empty `title`.
 
 ## 11 · Commands

@@ -10262,8 +10262,9 @@
                 },
                 "recordId": {
                   "type": "integer",
-                  "description": "The turn\u0027s history entry (recordId), which the conversation is opened at.",
-                  "format": "int64"
+                  "description": "The turn\u0027s history entry (recordId), which the conversation is opened at; absent when the conversation shows the turn no more, since the person took it back or said it again, and is opened as it stands.",
+                  "format": "int64",
+                  "nullable": true
                 },
                 "title": {
                   "type": "string",
@@ -10276,7 +10277,7 @@
                 },
                 "said": {
                   "type": "string",
-                  "description": "The start of what the person wrote in the turn, on one line; of the reply when they wrote no words. Absent when the conversation was deleted.",
+                  "description": "The start of what the person wrote in the turn, on one line; of the reply when they wrote no words. Absent when the conversation was deleted or shows the turn no more, and while the person has the search switched off.",
                   "nullable": true
                 },
                 "deleted": {
@@ -10322,8 +10323,9 @@
           },
           "recordId": {
             "type": "integer",
-            "description": "The turn\u0027s history entry (recordId), which the conversation is opened at.",
-            "format": "int64"
+            "description": "The turn\u0027s history entry (recordId), which the conversation is opened at; absent when the conversation shows the turn no more, since the person took it back or said it again, and is opened as it stands.",
+            "format": "int64",
+            "nullable": true
           },
           "title": {
             "type": "string",
@@ -10336,7 +10338,7 @@
           },
           "said": {
             "type": "string",
-            "description": "The start of what the person wrote in the turn, on one line; of the reply when they wrote no words. Absent when the conversation was deleted.",
+            "description": "The start of what the person wrote in the turn, on one line; of the reply when they wrote no words. Absent when the conversation was deleted or shows the turn no more, and while the person has the search switched off.",
             "nullable": true
           },
           "deleted": {
@@ -13221,8 +13223,9 @@
                 },
                 "recordId": {
                   "type": "integer",
-                  "description": "The turn\u0027s history entry (recordId), which the conversation is opened at.",
-                  "format": "int64"
+                  "description": "The turn\u0027s history entry (recordId), which the conversation is opened at; absent when the conversation shows the turn no more, since the person took it back or said it again, and is opened as it stands.",
+                  "format": "int64",
+                  "nullable": true
                 },
                 "title": {
                   "type": "string",
@@ -13235,7 +13238,7 @@
                 },
                 "said": {
                   "type": "string",
-                  "description": "The start of what the person wrote in the turn, on one line; of the reply when they wrote no words. Absent when the conversation was deleted.",
+                  "description": "The start of what the person wrote in the turn, on one line; of the reply when they wrote no words. Absent when the conversation was deleted or shows the turn no more, and while the person has the search switched off.",
                   "nullable": true
                 },
                 "deleted": {
