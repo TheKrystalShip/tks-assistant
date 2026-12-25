@@ -560,8 +560,8 @@ public class PastIndexTests
         await SayAsync(fx, hash, "m2", $"where do I live, {Kitchen}?", conversation: "c2",
             steps: [Steps.Call(("recall", $$"""{"query":"{{key}}"}""")), Steps.Say("Girona.")]);
         await SayAsync(fx, hash, "m3", $"my {Secret} is ill", conversation: "c4");
-        await SayAsync(fx, hash, "m4", "hello", conversation: "c3");
-        var dropped = Steps.Call(("forget", $$"""{"text":"{{key}}","quote":"I moved to Barcelona"}"""));
+        await SayAsync(fx, hash, "m4", "we sold the flat", conversation: "c3");
+        var dropped = Steps.Call(("forget", $$"""{"text":"{{key}}","quote":"{{(byTheReview ? "sold the flat" : "I moved to Barcelona")}}"}"""));
         await SayAsync(fx, hash, "m5", "I moved to Barcelona", conversation: "c3", steps: byTheReview
             ? [Steps.Say("ok"), dropped, Steps.Call(("remember", """{"text":"Lives in Barcelona.","quote":"moved to Barcelona"}""")), Steps.Say("Done.")]
             : [Remember("Lives in Barcelona."), Steps.Say("Kept."), dropped, Steps.Say("Done.")]);
@@ -621,6 +621,10 @@ public class PastIndexTests
         (await EntryAsync(fx)).Summary.Should().Be("Lives in Barcelona.");
         await OldHomeIsGoneAsync(fx);
         Items(fx).Should().NotContain(i => i.Conversation == $"{Una}:c5", "it says what was forgotten");
+
+        // Asked for again there is nothing left to forget.
+        (await SayAsync(fx, hash, "m7", "Girona, forget it", conversation: "c5", steps: [Steps.Call(("forget", """{"text":"Girona"}""")), Steps.Say("Done.")]))
+            .Single(f => f.Type == "tool.success").Str("text").Should().StartWith("No saved line holds \"Girona\".");
     }
 
     [Fact]

@@ -61,20 +61,15 @@ internal sealed class PastTurns(
     /// <summary>The section of the reminder that quotes them; null when none answers the message.</summary>
     public string? Section => beside.Count == 0 ? null : PastQuotes.BesideMessage(beside.Select(t => PastSearch.ExcerptOf(t, scope.Zone)), scope.Person);
 
-    /// <summary>The turns as a surface shows them.</summary>
+    /// <summary>The turns as a surface shows them: one that was forgotten while the reply was written is not among them.</summary>
     public IReadOnlyList<Agent.Contracts.PastTurn> Shown(IReadOnlyList<PastTurnRecord> records) => search.Shown(scope.Plugin, scope.Subject, records);
 
-    /// <summary>
-    /// The turns <paramref name="reply"/> drew on, best first, one for a conversation (<see cref="PastCards"/>), of those that may still be
-    /// found: one that was forgotten or deleted while the reply was written is not named.
-    /// </summary>
+    /// <summary>The turns <paramref name="reply"/> drew on, best first, one for a conversation (<see cref="PastCards"/>).</summary>
     public IReadOnlyList<PastTurnRecord> DrawnOn(string reply)
     {
         List<SaidTurn> read;
         lock (_gate)
             read = [.. _shown.Values];
-        var standing = search.Standing(scope, [.. read.Select(t => t.Id)]);
-        read.RemoveAll(t => !standing.Contains(t.Id));
         return [.. PastCards.DrawnOn(reply, message, [.. read.Select(t => $"{t.Said}\n{t.Reply}")])
             .Select(i => read[i]).DistinctBy(t => t.ConversationId, StringComparer.Ordinal).Select(RecordOf)];
     }
