@@ -29,7 +29,10 @@ public sealed class AssistantOptions
     /// </summary>
     public TimeSpan ConnectTimeout { get; set; } = TimeSpan.FromSeconds(30);
 
-    /// <summary>How long after a definition could not be read the harness tries again.</summary>
+    /// <summary>
+    /// How long after a definition could not be read the harness tries again. While nobody answers at all it tries sooner: a
+    /// second after the first failure, then twice as long each time, up to this.
+    /// </summary>
     public TimeSpan DefinitionRetry { get; set; } = TimeSpan.FromSeconds(30);
 
     /// <summary>The longest a definition is trusted without being read again, whatever its server's <c>ttlMs</c> says.</summary>

@@ -226,7 +226,8 @@ read failed.
 nobody (§3.3) (`reference/assistant-mcp.md` is the contract of the server): the server's instructions, its tools with their annotations and settings, its skills, and the agent's
 settings (steps, permission defaults, person fields, the mount of its files). It reads it when it starts and again
 when the server's `ttlMs` runs out, at most `Assistant:DefinitionTtlCap` later, and retries a failed read after
-`Assistant:DefinitionRetry`; a failed read leaves the profile read before in force. A tool the server marks hidden
+`Assistant:DefinitionRetry`. While nobody answers the read at all, the header source or the server not yet listening, it
+retries after a second and then twice as long each time, up to that interval. A failed read leaves the profile read before in force. A tool the server marks hidden
 (an undo tool, a storage tool behind the agent's mount) is never offered to the model.
 
 The definition becomes a `PluginProfile`: the prompt appendix, the tools with full JSON Schemas and their classes

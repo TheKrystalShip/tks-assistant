@@ -12,9 +12,14 @@ using TheKrystalShip.Hosting;
 namespace TheKrystalShip.Harness.Assistant;
 
 /// <summary>A call the harness cannot make as the person, for the reason the agent's header source gave.</summary>
-internal sealed class AgentRefusedException(AgentRefusal refusal) : Exception(refusal.Text)
+/// <param name="refusal">What the source answered, or what stands for its answer when it gave none.</param>
+/// <param name="unanswered">Whether the source gave no answer at all: it could not be reached, or did not answer in time.</param>
+internal sealed class AgentRefusedException(AgentRefusal refusal, bool unanswered = false) : Exception(refusal.Text)
 {
     public AgentRefusal Refusal { get; } = refusal;
+
+    /// <summary>Whether the source gave no answer at all, as one that has not started yet gives none.</summary>
+    public bool Unanswered { get; } = unanswered;
 }
 
 /// <summary>
@@ -153,7 +158,7 @@ internal sealed class AgentHeaders(
         catch (HttpRequestException ex)
         {
             logger.LogWarning("Could not ask the header source of {Agent}: {Reason}", request.Agent, ex.Message);
-            throw Passing(configured, "it could not be reached");
+            throw Passing(configured, "it could not be reached", unanswered: true);
         }
         catch (JsonException)
         {
@@ -161,16 +166,18 @@ internal sealed class AgentHeaders(
         }
         catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            throw Passing(configured, "it did not answer in time");
+            throw Passing(configured, "it did not answer in time", unanswered: true);
         }
     }
 
-    private static AgentRefusedException Passing(AgentOptions configured, string why) => new(new AgentRefusal
-    {
-        Text = $"{configured.Name} could not be reached as the person ({why}), so nothing was done. Try again shortly.",
-        Notice = $"{configured.Name} cannot be reached now",
-        Lasting = false,
-    });
+    private static AgentRefusedException Passing(AgentOptions configured, string why, bool unanswered = false) => new(
+        new AgentRefusal
+        {
+            Text = $"{configured.Name} could not be reached as the person ({why}), so nothing was done. Try again shortly.",
+            Notice = $"{configured.Name} cannot be reached now",
+            Lasting = false,
+        },
+        unanswered);
 
     private sealed record Kept(IReadOnlyDictionary<string, string>? Headers, AgentRefusal? Refusal, DateTimeOffset Until);
 }
