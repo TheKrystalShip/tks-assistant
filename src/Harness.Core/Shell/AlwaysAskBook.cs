@@ -7,18 +7,24 @@ namespace TheKrystalShip.Harness.Shell;
 /// <summary>
 /// The commands that ask the person every time (<see cref="AlwaysAskRules"/>), as the person reads them, and the one exception
 /// they may make: a push from one project's folder. The exception is kept with the person's approvals under the agent, by a
-/// permission no tool asks under, so it is erased with them and nothing inside a project can grant it.
+/// permission no tool may ask under (<see cref="Owns"/>), so it is erased with them and nothing inside a project can grant it.
 /// </summary>
 internal static class AlwaysAskBook
 {
-    // The permission an exception is kept under. No tool has the name, so no ask is ever judged by it.
-    private const string Kept = "shell:push";
+    // The permission an exception is kept under.
+    private const string Kept = $"{ShellTool.Name}:push";
+
+    /// <summary>
+    /// Whether a permission is the shell's own, under which the person's answers decide for its commands: no other tool asks under it.
+    /// </summary>
+    public static bool Owns(string permission) =>
+        permission == ShellTool.Name || permission.StartsWith(ShellTool.Name + ":", StringComparison.Ordinal);
 
     private static readonly (string Rule, string Title)[] Titles =
     [
         (AlwaysAskRules.Push, "Push to a remote"),
         (AlwaysAskRules.Download, "Run what it downloads"),
-        (AlwaysAskRules.Delete, "Delete a system folder or a home"),
+        (AlwaysAskRules.Delete, "Delete a system folder, a home or the project"),
         (AlwaysAskRules.Disk, "Overwrite a disk"),
         (AlwaysAskRules.Publish, "Publish a package"),
         (AlwaysAskRules.Unclear, "Run a command that can't be checked"),

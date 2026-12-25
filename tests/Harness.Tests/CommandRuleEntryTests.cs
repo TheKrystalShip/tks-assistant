@@ -99,14 +99,15 @@ public class CommandRuleEntryTests
             "npm publish", "pnpm publish", "yarn publish", "bun publish", "npm run publish", "npm run-script publish", "yarn workspace x publish", "yarn workspaces publish", "pnpm recursive publish", "pnpm multi publish",
             "make publish", "gmake publish", "just publish", "task publish", "rake publish", "invoke publish", "inv publish", "nox publish", "tox publish", "poe publish", "mage publish", "composer publish",
             "lerna publish", "changeset publish", "semantic-release", "gradle publish", "gradlew publishAll", "mvn deploy", "mvnw release:perform", "cargo publish", "poetry publish", "uv publish", "flit publish",
-            "hatch publish", "pdm publish", "rye publish", "maturin publish", "deno publish", "jsr publish", "vsce publish", "ovsx publish", "dart pub publish", "flutter pub publish", "twine upload x", "cabal upload x",
+            "hatch publish", "pdm publish", "rye publish", "maturin publish", "deno publish", "deno task publish", "mise run publish", "mise r publish", "jsr publish", "vsce publish", "ovsx publish", "dart pub publish", "flutter pub publish", "twine upload x", "cabal upload x",
             "gem push x", "nuget push x", "helm push x", "docker push x", "podman push x", "buildah push x", "dotnet nuget push x", "mix hex.publish", "gh release create v1",
             "python3 publish.py", "./publish", "npx -c 'npm publish'", "npx --call 'npm publish'",
         });
         Each(Publish, new[]
         {
-            "-C", "--prefix", "--filter", "-w", "--workspace", "--cwd", "--dir", "--registry", "--directory", "--project", "--manifest-path", "--config", "--context", "-H", "--host",
+            "-C", "--prefix", "--filter", "-F", "-w", "--workspace", "--cwd", "--dir", "--registry", "--directory", "--project", "--config",
         }.Select(o => $"npm {o} x publish"));
+        Each(Publish, ["cargo --manifest-path x publish", "docker --context x push a/b", "docker -H x push a/b", "docker compose -p x push", "make -C x publish", "make -f x publish", "gh release -R a/b create v1"]);
         Each("", new[] { "--dry-run", "--dryrun", "--help", "-h" }.Select(o => $"npm publish {o}").Concat(["make --just-print publish", "make --recon publish"]));
     }
 
@@ -123,7 +124,7 @@ public class CommandRuleEntryTests
         Each("", new[]
         {
             "true", "false", ":", "test a", "[ a ]", "mkdir a", "cp a b", "mv a b", "ln a b", "touch a", "chmod a b", "chown a b", "sleep 1", "wait", "kill 1", "exit", "return", "break", "continue", "rmdir a", "unlink a",
-            "date", "hostname", "uname", "nproc", "uuidgen", "wc a", "ls",
+            "date", "hostname", "uname", "nproc", "uuidgen", "wc a",
         }.Select(p => $"d=$({p}); rm -rf \"$d\""));
         Each(Delete, new[] { "sort", "uniq", "head -1", "tail -1", "tac", "shuf", "grep e", "egrep e", "fgrep e", "rg e" }.Select(p => $"echo /etc | {p} | xargs rm -rf"));
     }
@@ -228,7 +229,7 @@ public class CommandRuleEntryTests
     [InlineData("rm -rf \"/$(basename x/etc)\"", Delete)]
     [InlineData("rm -rf \"$(realpath /usr/../etc)\"", Delete)]
     [InlineData("rm -rf \"$(readlink -f /etc)\"", Delete)]
-    [InlineData("rm -rf $(ls -d /*)", Unclear)]
+    [InlineData("rm -rf $(ls -d /*)", Delete)]
     [InlineData("rm -rf \"$(printf '/%s' etc)\"", Delete)]
     [InlineData("rm -rf \"$(printf '/%s/%s' usr lib)\"", Delete)]
     [InlineData("rm -rf \"$(printf '/%-3s' etc)\"", Delete)]

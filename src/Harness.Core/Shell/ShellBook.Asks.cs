@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Shell.Commands;
 using TheKrystalShip.Harness.Subagents;
@@ -14,26 +16,31 @@ internal sealed partial class ShellBook
     private const int MostDownloads = 200;
 
     /// <summary>
-    /// What the person is asked before <paramref name="command"/> runs, null for one that runs without asking; and the files it
-    /// downloads, which <see cref="KeepDownloads"/> takes once it may run.
+    /// What the person is asked before <paramref name="command"/> runs, null for one that runs without asking; and what it was
+    /// read to do, whose downloads <see cref="KeepDownloads"/> takes once it may run.
     /// </summary>
-    internal async Task<(PermissionAskPost? Ask, IReadOnlyList<string> Downloads)> AskForAsync(
+    internal async Task<(PermissionAskPost? Ask, CommandReading Reading)> AskForAsync(
         string command, SubagentScope scope, CancellationToken cancellationToken)
     {
         if (_options.Ask == ShellAsk.None)
-            return (null, []);
+            return (null, new CommandReading([], [], []));
 
-        var (found, downloads) = Read(command, scope);
-        return (AskFor(command, await StandingAsync(found, scope, cancellationToken)), downloads);
+        var reading = Read(command, scope);
+        return (AskFor(command, await StandingAsync(reading.Met, scope, cancellationToken)), reading);
     }
 
-    /// <summary>Keeps with the conversation what a command of it downloads, so that a later one that runs it is known.</summary>
-    internal void KeepDownloads(SubagentScope scope, IReadOnlyList<string> downloads)
+    /// <summary>
+    /// Keeps with the conversation what a command of it that may run downloads, so that a later one that runs it is known. A
+    /// download the person let run is none any more, until it is made again.
+    /// </summary>
+    internal void KeepDownloads(SubagentScope scope, CommandReading reading)
     {
-        if (downloads.Count == 0)
+        if (reading.Downloads.Count == 0 && reading.Ran.Count == 0)
             return;
         Directory.CreateDirectory(FolderOf(scope));
-        File.WriteAllLines(DownloadsOf(scope), DownloadedBy(scope).Concat(downloads.Where(d => !d.Contains('\n', StringComparison.Ordinal))).Distinct(StringComparer.Ordinal).TakeLast(MostDownloads));
+        File.WriteAllLines(
+            DownloadsOf(scope),
+            DownloadedBy(scope).Except(reading.Ran).Concat(reading.Downloads.Where(d => !d.Contains('\n', StringComparison.Ordinal))).Distinct(StringComparer.Ordinal).TakeLast(MostDownloads));
     }
 
     private string DownloadsOf(SubagentScope scope) => Path.Combine(FolderOf(scope), "downloads");
@@ -80,7 +87,16 @@ internal sealed partial class ShellBook
         {
             Downloaded = DownloadedBy(scope),
         };
-        return CommandRules.Of(command, place);
+        try
+        {
+            return CommandRules.Of(command, place);
+        }
+        catch (Exception ex)
+        {
+            // A fault of the reading's own is no reason to run what was not read, nor to run nothing.
+            _logger.LogError(ex, "A command could not be read for what always asks, so it asks");
+            return CommandReading.Unclear;
+        }
     }
 
     // The rules met that ask, the gravest first: not a push the person let go from the project's folder.
@@ -96,9 +112,12 @@ internal sealed partial class ShellBook
         return [.. (known.Count > 0 ? known : found).OrderBy(f => Array.IndexOf(Gravest, f.Rule)).DistinctBy(f => f.Title)];
     }
 
-    // Whether the folder is the project's or lies in it; a link on the way there may lead to another's.
+    // Whether the folder is the project's or lies in it. A link on the way there may lead to another's, and so may a folder that
+    // is not there before the command runs.
     private bool InProject(string? folder)
     {
+        if (!Directory.Exists(folder))
+            return false;
         for (; folder is not null && folder.StartsWith(_options.WorkingDirectory, StringComparison.Ordinal); folder = Path.GetDirectoryName(folder))
         {
             if (folder == _options.WorkingDirectory)

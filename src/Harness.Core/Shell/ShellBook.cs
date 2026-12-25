@@ -113,11 +113,11 @@ internal sealed partial class ShellBook : IDisposable
         if (args!.Timeout is <= 0)
             return Failed("timeout must be a number of seconds, 1 or more.");
 
-        var (ask, downloads) = await AskForAsync(command, scope, cancellationToken);
+        var (ask, reading) = await AskForAsync(command, scope, cancellationToken);
         if (ask is not null && await session.AskAsync(ask, cancellationToken) == PermissionReplies.Reject)
             return Failed("The person did not allow it, so nothing was run.");
         cancellationToken.ThrowIfCancellationRequested();
-        KeepDownloads(scope, downloads);
+        KeepDownloads(scope, reading);
 
         var timeout = args.Timeout is { } seconds && seconds < _options.MaxTimeout.TotalSeconds ? TimeSpan.FromSeconds(seconds) : _options.MaxTimeout;
         var background = args.Background == true;

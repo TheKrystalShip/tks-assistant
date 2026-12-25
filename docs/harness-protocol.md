@@ -1403,12 +1403,13 @@ recorded with `permission.reply` `here`, and its `tool.success` or `tool.failed`
 
 **Commands that always ask.** On a host with a shell, unless `Harness:Shell:Ask` is `none`, a command that meets one of the harness's own
 rules asks the person every time: no approval, no rule and no conversation setting answers it, and only a deny goes before it. The ask's `request` carries `rule`,
-one of `push`, `download`, `delete`, `disk`, `publish` and `unclear` (a command whose parts are only known when it runs), an
+one of `push`, `download`, `delete`, `disk`, `publish` and `unclear` (a command whose parts are only known when it runs, or that cannot be read to its end), an
 empty `always`, what it would do as its `title` ("Push to origin", "Delete /etc"), and the whole command as its `summary`. One that meets several has the gravest as its `rule` and says each in its
 `title`; `unclear` stands only alone. `always` in the list above holds each as
 `{ rule, title, folder?, asks }`, and is absent where nothing asks. `folder`, on `push` alone, is the project's folder, where the person may switch the rule off:
 `PUT /people/{subject}/permissions/always/push` with `{ "asks": false }` answers `204`, and from then on a push from that folder asks as any command does. Any other
-rule answers `400 bad-request` to that, and one this host has not `404`. The setting is the person's, under that agent.
+rule answers `400 bad-request` to that, and one this host has not `404`. The setting is the person's, under that agent. An ask of another tool under the
+permission `shell`, or one that begins `shell:`, is denied and reaches nobody.
 
 **Hidden values.** On a host with a shell, the harness's own keys, the environment variables `Harness:Shell:Secrets` names and the
 values in the `.env` files under `Harness:Shell:Directory` are replaced by a mark, `[secret STRIPE_KEY]`, where a command's output, or what `read` and

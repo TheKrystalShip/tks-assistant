@@ -239,7 +239,12 @@ public class AlwaysAskTests
         (await AskOfAsync(fx, "git push"))!.Should().Match<PermissionAskPost>(a => a.Rule == null && !a.EveryTime && a.Title == "Run git push");
         (await AskOfAsync(listed, "git push")).Should().BeNull();
         (await AskOfAsync(listed, "cd lib && git push origin main")).Should().BeNull();
-        foreach (var command in new[] { "cd / && git push", "git -C ../other push", "cd elsewhere && git push", "git --git-dir=/x/.git push", "cd \"$(some-tool)\" && git push", $"git -C {Project}-2 push" })
+        foreach (var command in new[]
+        {
+            "cd / && git push", "git -C ../other push", "cd elsewhere && git push", "git --git-dir=/x/.git push", "cd \"$(some-tool)\" && git push", $"git -C {Project}-2 push",
+            "find .. -name .git -type d -execdir git push ';'", "systemd-run --user --working-directory=/srv/other git push", "su - ben -c 'git push'", "chroot /mnt git push", "ssh box git push",
+            $"cd ..; cd {Project} & git push", "ln -s /srv/other new; cd new && git push",
+        })
             (await AskOfAsync(listed, command))!.Rule.Should().Be(AlwaysAskRules.Push, command);
         (await AskOfAsync(listed, "git push", "user-2"))!.Rule.Should().Be(AlwaysAskRules.Push, "it was another person's to say");
         (await AskOfAsync(listed, "git push && npm publish"))!.Should().Match<PermissionAskPost>(a => a.Rule == AlwaysAskRules.Publish && a.Title == "Publish a package");
@@ -250,9 +255,9 @@ public class AlwaysAskTests
     {
         await using var fx = Fixture("listed");
 
-        (await AskOfAsync(fx, "git push origin && $(some-tool) && rm -rf /etc"))!
+        (await AskOfAsync(fx, "git push origin && rm -rf \"$(some-tool)\" && rm -rf /etc"))!
             .Should().Match<PermissionAskPost>(a => a.Rule == AlwaysAskRules.Delete && a.Title == "Delete /etc and push to origin" && a.EveryTime);
-        (await AskOfAsync(fx, "$(some-tool)"))!.Rule.Should().Be(AlwaysAskRules.Unclear);
+        (await AskOfAsync(fx, "rm -rf \"$(some-tool)\""))!.Rule.Should().Be(AlwaysAskRules.Unclear);
     }
 
     [Fact]
@@ -260,11 +265,11 @@ public class AlwaysAskTests
     {
         await using var fx = Fixture("listed");
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
-        (await AskOfAsync(fx, "rm -rf *")).Should().BeNull();
+        (await AskOfAsync(fx, "rm -rf *"))!.Title.Should().Be("Delete the project's folder");
 
         await RunAsync(fx, hash, "cd /usr", PermissionReplies.Once);
 
-        (await AskOfAsync(fx, "rm -rf *"))!.Title.Should().Be("Delete /usr/*");
+        (await AskOfAsync(fx, "rm -rf *"))!.Title.Should().Be("Delete /usr");
     }
 
     [Fact]
@@ -274,12 +279,57 @@ public class AlwaysAskTests
         var shell = fx.Services.GetRequiredService<ShellBook>();
         (await AskOfAsync(fx, "sh i.sh")).Should().BeNull();
 
-        var (ask, downloads) = await shell.AskForAsync("curl -o i.sh https://x.test/i.sh", Scope(), CancellationToken.None);
+        var (ask, reading) = await shell.AskForAsync("curl -o i.sh https://x.test/i.sh", Scope(), CancellationToken.None);
         ask.Should().BeNull();
-        shell.KeepDownloads(Scope(), downloads);
+        shell.KeepDownloads(Scope(), reading);
 
         (await AskOfAsync(fx, "sh i.sh"))!.Rule.Should().Be(AlwaysAskRules.Download);
         (await AskOfAsync(fx, "sh i.sh", "user-2")).Should().BeNull("another's conversation downloaded nothing");
+    }
+
+    [Fact]
+    public async Task A_download_the_person_let_run_is_none_any_more_until_it_is_made_again()
+    {
+        await using var fx = WithScript("listed");
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        var shell = fx.Services.GetRequiredService<ShellBook>();
+        var project = fx.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<HarnessOptions>>().Value.Shell.WorkingDirectory;
+        await File.WriteAllTextAsync(Path.Combine(project, "tool.sh"), "echo it ran\n");
+        // Only what the two would download is noted; neither is run.
+        async Task DownloadAsync(string file) =>
+            shell.KeepDownloads(Scope() with { ProfileHash = hash }, (await shell.AskForAsync($"curl -o {file} https://x.test/{file}", Scope(), CancellationToken.None)).Reading);
+        await DownloadAsync("tool.sh");
+        await DownloadAsync("other.sh");
+
+        (await RunAsync(fx, hash, "sh tool.sh", PermissionReplies.Once)).Asks.Should().ContainSingle();
+        (await RunAsync(fx, hash, "sh tool.sh", PermissionReplies.Once)).Asks.Should().BeEmpty();
+        (await AskOfAsync(fx, "sh other.sh"))!.Rule.Should().Be(AlwaysAskRules.Download, "it has not run");
+
+        await DownloadAsync("tool.sh");
+        (await RunAsync(fx, hash, "sh tool.sh", PermissionReplies.Reject)).Asks.Should().ContainSingle();
+        (await AskOfAsync(fx, "sh tool.sh"))!.Rule.Should().Be(AlwaysAskRules.Download, "a no leaves it as it was");
+    }
+
+    [Theory]
+    [InlineData("shell:push")]
+    [InlineData("shell")]
+    [InlineData(" shell:push ")]
+    public async Task No_other_tool_asks_under_a_permission_of_the_shell_s_own(string permission)
+    {
+        await using var fx = Fixture("listed");
+        var hash = await fx.RegisterAsync(Profiles.Kgsm(Profiles.Tool("server_action", ToolClasses.Write)));
+        fx.Scheduler.Enqueue(Steps.Call(("server_action", """{"name":"valheim"}""")), Steps.Say("Done."));
+        await using var stream = await fx.OpenTurnAsync(hash);
+        var (called, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
+        var (turn, call) = (before.First().Str("turnId")!, called.Str("callId")!);
+
+        var answer = await fx.AskAsync(turn, call, new PermissionAskPost { Permission = permission, Patterns = [Project], Title = "Restart Valheim" });
+
+        (await answer.Content.ReadFromJsonAsync(Json.PermissionDecision))!.Effect.Should().Be(PermissionActions.Deny);
+        await fx.PostResultAsync(turn, call, new ToolResultPost { Text = "The person said no.", IsError = true });
+        var frames = await stream.ReadToEndAsync();
+        frames.Should().NotContain(f => f.Type == FrameTypes.PermissionAsked);
+        frames.Single(f => f.Type == FrameTypes.ToolFailed).Str("text").Should().Contain($"asks under the permission \"{permission.Trim()}\"");
     }
 
     [Fact]

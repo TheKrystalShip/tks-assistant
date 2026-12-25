@@ -34,6 +34,10 @@ internal static class PermissionRules
     public static string Corrected(string feedback) =>
         $"The person said no to this call, and wrote: {feedback}\nDo not make the same call again unless they ask for it.";
 
+    /// <summary>What the model reads when a tool that is not the shell asks under a permission of the shell's own.</summary>
+    public static string OfTheShell(string permission) =>
+        $"This tool asks under the permission \"{permission}\", which only the shell's commands use, so it was refused and nobody was asked.";
+
     /// <summary>What the model reads when a rule denied the call, OpenCode's words with the rules that matched.</summary>
     public static string Denied(IReadOnlyList<PermissionRule> rules)
     {

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace TheKrystalShip.Harness.Shell.Commands;
@@ -18,33 +19,50 @@ internal sealed class BashParser
     private readonly List<BashNode> _read = [];
     private int _at;
     private int _depth;
+    // Whether a document's last line was not found, so that all behind it was taken for its text.
+    private bool _unended;
 
-    private BashParser(string text, int depth)
+    // Whether the patterns that have parentheses are read, "!(a|b)": bash knows them once it is told to, and always in "[[ ]]".
+    private bool _patterns;
+
+    private BashParser(string text, int depth, bool patterns)
     {
         _text = text;
         _depth = depth;
+        _patterns = patterns || text.Contains("extglob", StringComparison.Ordinal);
     }
 
     /// <summary>
-    /// The commands of <paramref name="text"/>. Of one with a quote that never ends or a parenthesis where none can stand, as a
-    /// wrong quote leaves behind, the commands before that one: bash reads line by line, and runs nothing from there on.
+    /// The commands of <paramref name="text"/>. Where it cannot be read to its end, the commands before that point and
+    /// <see cref="BashUnread"/> for the rest: bash may read it differently, and run what stands there.
     /// </summary>
-    /// <exception cref="BashSyntaxException"><paramref name="text"/> cannot be read.</exception>
     public static BashNode Parse(string text)
     {
-        var parser = new BashParser(text.Replace("\r\n", "\n", StringComparison.Ordinal), 0);
-        BashNode all;
+        var parser = new BashParser(text.Replace("\r\n", "\n", StringComparison.Ordinal), 0, false);
         try
         {
-            all = parser.List();
+            var all = parser.List();
+            if (parser.Whole)
+                return all;
         }
-        catch (BashSyntaxException ex) when (ex.Stopped == parser)
+        catch (BashSyntaxException)
         {
-            return new BashSequence(parser._read);
+            // What was read before it is kept.
         }
 
-        return parser._at >= parser._text.Length || parser.Now == ')' ? all : throw parser.Fault($"unexpected {parser.Now}");
+        return new BashSequence([.. parser._read, new BashUnread()]);
     }
+
+    /// <summary>A text as bash reads it between <c>$'</c> and <c>'</c>, and as <c>printf</c> and <c>echo -e</c> do: <c>\n</c>, <c>\x41</c>.</summary>
+    public static string Unescaped(string text)
+    {
+        if (!text.Contains('\\', StringComparison.Ordinal))
+            return text;
+        var parser = new BashParser(text, 0, false);
+        return parser.Escapes('\0');
+    }
+
+    private bool Whole => AtEnd && !_unended;
 
     // ---- what runs ----------------------------------------------------------------------------
 
@@ -64,7 +82,11 @@ internal sealed class BashParser
             if (Now == '\n' || (Now == ';' && Next is not (';' or '&')))
                 Step();
             else if (Now == '&')
+            {
+                // It runs apart, so what it does to its own folder and variables is nothing to what follows.
+                commands[^1] = new BashGroup(commands[^1], true, []);
                 Step();
+            }
             else if (Now != ')' && !At(";;") && !At(";&") && !Ends.Contains(PeekWord()))
                 throw Fault($"unexpected {Now}");
         }
@@ -75,25 +97,27 @@ internal sealed class BashParser
 
     private BashNode AndOr()
     {
-        var left = Pipeline();
+        var first = Pipeline();
+        var then = new List<(bool Otherwise, BashNode Command)>();
         while (true)
         {
             Blank();
-            var and = At("&&");
-            if (!and && !At("||"))
-                return left;
+            var otherwise = At("||");
+            if (!otherwise && !At("&&"))
+                return then.Count == 0 ? first : new BashChain(first, then);
             _at += 2;
             Gap();
-            var right = Pipeline();
-            left = and ? new BashSequence([left, right]) : new BashOtherwise(left, right);
+            then.Add((otherwise, Pipeline()));
         }
     }
 
     private BashNode Pipeline()
     {
         Blank();
+        var apart = false;
         while (PeekWord() is "!" or "time" or "coproc" && PeekWord() is { } word)
         {
+            apart |= word == "coproc";
             // "time -p" times what follows as "time" does; the word alone is the command of that name.
             _at += word.Length;
             Blank();
@@ -101,6 +125,16 @@ internal sealed class BashParser
             {
                 _at += 2;
                 Blank();
+            }
+
+            // "coproc NAME { … }": a name stands only before a command that has a structure of its own.
+            else if (word == "coproc" && PeekWord() is { } name && name.All(c => char.IsAsciiLetterOrDigit(c) || c == '_'))
+            {
+                var before = _at;
+                _at += name.Length;
+                Blank();
+                if (AtEnd || !(Now == '(' || PeekWord() is "{" or "if" or "while" or "until" or "for" or "case" or "select" or "[["))
+                    _at = before;
             }
 
             if (AtEnd || Now is '\n' or ';' or '|' or ')')
@@ -112,7 +146,11 @@ internal sealed class BashParser
         {
             Blank();
             if (AtEnd || Now != '|' || Next == '|')
-                return stages is [var only] ? only : new BashPipeline(stages);
+            {
+                BashNode whole = stages is [var only] ? only : new BashPipeline(stages);
+                return apart ? new BashGroup(whole, true, []) : whole;
+            }
+
             Step();
             if (!AtEnd && Now == '&')
                 Step();
@@ -219,10 +257,7 @@ internal sealed class BashParser
             Gap();
             if (!AtEnd && Now == ';')
                 Step();
-            Gap();
-            Keyword("do");
-            var counted = List();
-            Keyword("done");
+            var counted = Body();
             return Redirected(redirects => new BashWhile(new BashTest([counts]), counted, redirects));
         }
 
@@ -240,11 +275,19 @@ internal sealed class BashParser
         Gap();
         if (!AtEnd && Now == ';')
             Step();
-        Gap();
-        Keyword("do");
-        var body = List();
-        Keyword("done");
+        var body = Body();
         return Redirected(redirects => new BashFor(name, words, body, redirects));
+    }
+
+    // What a "for" repeats, between "do" and "done" or in braces.
+    private BashNode Body()
+    {
+        Gap();
+        var braces = PeekWord() == "{";
+        Keyword(braces ? "{" : "do");
+        var body = List();
+        Keyword(braces ? "}" : "done");
+        return body;
     }
 
     private BashNode Case()
@@ -283,6 +326,8 @@ internal sealed class BashParser
     {
         _at += 2;
         var words = new List<BashWord>();
+        var patterns = _patterns;
+        _patterns = true;
         while (true)
         {
             Gap();
@@ -297,6 +342,7 @@ internal sealed class BashParser
         }
 
         _at += 2;
+        _patterns = patterns;
         return Redirected(redirects => new BashGroup(new BashTest(words), false, redirects));
     }
 
@@ -320,8 +366,7 @@ internal sealed class BashParser
             {
                 // "name () command" is a function; an open parenthesis anywhere else is a fault.
                 if (words is not [{ Bare: { } name }] || assignments.Count > 0)
-                    // Unless bash was told of the patterns that have one.
-                    throw _text.Contains("extglob", StringComparison.Ordinal) ? Fault("unexpected (") : Stops("unexpected (");
+                    throw Fault("unexpected (");
                 Step();
                 Blank();
                 Expect(')');
@@ -349,8 +394,15 @@ internal sealed class BashParser
         while (end < _text.Length && (char.IsAsciiLetterOrDigit(_text[end]) || _text[end] == '_'))
             end++;
         var name = _text[_at..end];
-        if (end < _text.Length && _text[end] == '[' && _text.IndexOf(']', end) is > 0 and var closes && first)
-            end = closes + 1;
+        var from = _at;
+        BashWord? index = null;
+        if (first && end < _text.Length && _text[end] == '[' && _text.IndexOf(']', end) > 0)
+        {
+            _at = end + 1;
+            index = Quoted(']');
+            (end, _at) = (_at, from);
+        }
+
         var adds = end + 1 < _text.Length && _text[end] == '+' && _text[end + 1] == '=';
         if (adds)
             end++;
@@ -364,13 +416,16 @@ internal sealed class BashParser
             for (Gap(); !AtEnd && Now != ')'; Gap())
                 items.Add(Word());
             Expect(')');
-            return new BashAssignment(name, null, items, adds);
+            // What stands right behind belongs to the word, a "#" too.
+            if (!Ended)
+                items.Add(Word());
+            return new BashAssignment(name, null, items, adds, index);
         }
 
         if (!first)
             return null;
         _at = end;
-        return new BashAssignment(name, Ended ? new BashWord([]) : Word(value: true), [], adds);
+        return new BashAssignment(name, Ended ? new BashWord([]) : Word(value: true), [], adds, index);
     }
 
     private List<BashRedirect> Redirects()
@@ -410,12 +465,13 @@ internal sealed class BashParser
         if (kind is not ("<<" or "<<-"))
             return new BashRedirect(stream + kind, Word());
 
+        // The line that ends the document is the word without its quotes. Nothing is put in the place of a variable in it.
         var start = _at;
-        Word();
-        var end = _text[start.._at];
+        var end = Word();
+        var written = _text[start.._at];
         var redirect = new BashRedirect(stream + "<<", null);
-        _documents.Add((redirect, end.Replace("'", "", StringComparison.Ordinal).Replace("\"", "", StringComparison.Ordinal).Replace("\\", "", StringComparison.Ordinal),
-            end.AsSpan().IndexOfAny('\'', '"', '\\') >= 0, kind == "<<-"));
+        _documents.Add((redirect, end.Parts.All(p => p is BashText) ? BashMarks.Written(string.Concat(end.Parts.OfType<BashText>().Select(p => p.Text))) : written,
+            written.AsSpan().IndexOfAny('\'', '"', '\\') >= 0, kind == "<<-"));
         return redirect;
     }
 
@@ -425,6 +481,7 @@ internal sealed class BashParser
         foreach (var (redirect, end, literal, tabs) in _documents)
         {
             var body = new StringBuilder();
+            var ended = false;
             while (_at < _text.Length)
             {
                 var stop = _text.IndexOf('\n', _at) is >= 0 and var found ? found : _text.Length;
@@ -432,15 +489,25 @@ internal sealed class BashParser
                 _at = Math.Min(stop + 1, _text.Length);
                 if (tabs)
                     line = line.TrimStart('\t');
-                if (line == end)
+                if (ended = line == end)
                     break;
                 body.Append(line).Append('\n');
             }
 
-            redirect.Body = literal ? new BashWord([new BashText(body.ToString(), true)]) : new BashParser(body.ToString(), _depth).Quoted('\0');
+            _unended |= !ended;
+            redirect.Body = literal ? new BashWord([new BashText(body.ToString(), true)]) : Within(body.ToString());
         }
 
         _documents.Clear();
+    }
+
+    // Text of its own within this one, in which only $, ` and \ act.
+    private BashWord Within(string text)
+    {
+        var parser = new BashParser(text, _depth, _patterns);
+        var word = parser.Quoted('\0');
+        _unended |= parser._unended;
+        return word;
     }
 
     // ---- words --------------------------------------------------------------------------------
@@ -456,10 +523,38 @@ internal sealed class BashParser
             text.Clear();
         }
 
-        while (!Ended || At("<(") || At(">("))
+        // The patterns that have parentheses, "!(a|b)", which stand open here.
+        var groups = new Stack<char>();
+        while (groups.Count > 0 || !Ended || At("<(") || At(">("))
         {
+            if (AtEnd)
+                throw Fault("a pattern does not end");
             var c = Now;
-            if (c is '<' or '>')
+            if (_patterns && c is '?' or '*' or '+' or '@' or '!' && Next == '(')
+            {
+                // As braces that are chosen from: "@(a|b)" is "a" and "b". What "!(a)" meets is all but one.
+                Deeper();
+                groups.Push(c);
+                if (c == '!')
+                    text.Append(BashMarks.Star);
+                text.Append(BashMarks.Open).Append(BashMarks.Group);
+                if (c is '?' or '*' or '!')
+                    text.Append(BashMarks.Comma);
+                _at += 2;
+            }
+            else if (groups.Count > 0 && c is '(' or '|' or ')')
+            {
+                if (c == '(')
+                    groups.Push(c);
+                var closed = c == ')' ? groups.Pop() : c;
+                text.Append(c == '|' ? BashMarks.Comma : closed == '(' ? c : BashMarks.Close);
+                if (closed is '*' or '+')
+                    text.Append(BashMarks.Star);
+                if (c == ')' && closed != '(')
+                    _depth--;
+                Step();
+            }
+            else if (c is '<' or '>' && Next == '(')
             {
                 Flush();
                 _at += 2;
@@ -467,7 +562,7 @@ internal sealed class BashParser
                 Expect(')');
                 parts.Add(new BashProcess(script, c == '<'));
             }
-            else if (c == '~' && parts.Count == 0 && (text.Length == 0 || (value && text[^1] == ':')))
+            else if (c == '~' && parts.Count == 0 && (text.Length == 0 || (value ? text[^1] == ':' : Names(text))))
             {
                 var end = _at + 1;
                 while (end < _text.Length && (char.IsAsciiLetterOrDigit(_text[end]) || _text[end] is '_' or '-' or '+' or '.'))
@@ -499,6 +594,19 @@ internal sealed class BashParser
         return parts.Count > 0 ? new BashWord(parts) : throw Fault(AtEnd ? "a word is missing" : $"unexpected {Now}");
     }
 
+    // Whether a word so far is "NAME=", or goes on behind a ":" in what such a name is given: bash puts a home in the place of the
+    // "~" there, whatever command the word is for.
+    private static bool Names(StringBuilder text)
+    {
+        var word = text.ToString();
+        var equals = word.IndexOf('=', StringComparison.Ordinal);
+        return equals > 0 && (equals == word.Length - 1 || word[^1] == ':')
+            && !char.IsAsciiDigit(word[0]) && word.AsSpan(0, equals).TrimEnd('+').IndexOfAnyExcept(NameCharacters) < 0;
+    }
+
+    private static readonly System.Buffers.SearchValues<char> NameCharacters =
+        System.Buffers.SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_");
+
     // What a character of its own meaning begins: an escape, a quote, or a value put in its place.
     private IEnumerable<BashPart> Special(bool quoted)
     {
@@ -515,7 +623,7 @@ internal sealed class BashParser
             case '\'':
                 var close = _text.IndexOf('\'', _at);
                 if (close < 0)
-                    throw Stops("a quote does not end");
+                    throw Fault("a quote does not end");
                 var literal = _text[_at..close];
                 _at = close + 1;
                 return [new BashText(literal, true)];
@@ -527,17 +635,39 @@ internal sealed class BashParser
                     end += _text[end] == '\\' ? 2 : 1;
                 if (end >= _text.Length)
                     throw Fault("a backquote does not end");
-                var script = _text[_at..end].Replace("\\`", "`", StringComparison.Ordinal).Replace("\\$", "$", StringComparison.Ordinal).Replace("\\\\", "\\", StringComparison.Ordinal);
+                var script = Backquoted(_text[_at..end], quoted);
                 _at = end + 1;
-                var nested = new BashParser(script, _depth + 1);
+                var nested = new BashParser(script, _depth + 1, _patterns);
                 var all = nested.List();
-                return nested.AtEnd ? [new BashSubstitution(all, quoted)] : throw Fault("a backquote's command cannot be read");
+                return nested.Whole ? [new BashSubstitution(all, quoted)] : throw Fault("a backquote's command cannot be read");
             default:
                 return [Dollar(quoted)];
         }
     }
 
+    // What stands between backquotes as the script it is: a backslash before one of these is only there for the backquotes.
+    private static string Backquoted(string text, bool quoted)
+    {
+        var script = new StringBuilder(text.Length);
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (text[i] == '\\' && i + 1 < text.Length && (text[i + 1] is '`' or '$' or '\\' || (quoted && text[i + 1] == '"')))
+                i++;
+            script.Append(text[i]);
+        }
+
+        return script.ToString();
+    }
+
     private BashPart Dollar(bool quoted)
+    {
+        Deeper();
+        var part = Valued(quoted);
+        _depth--;
+        return part;
+    }
+
+    private BashPart Valued(bool quoted)
     {
         if (AtEnd)
             return new BashText("$", quoted);
@@ -555,7 +685,7 @@ internal sealed class BashParser
         {
             var inside = _text[(_at + 1)..old];
             _at = old + 1;
-            return new BashArithmetic(new BashParser(inside, _depth).Quoted('\0'), quoted);
+            return new BashArithmetic(Within(inside), quoted);
         }
 
         if (Now == '{')
@@ -563,7 +693,7 @@ internal sealed class BashParser
         if (!quoted && Now == '\'')
         {
             Step();
-            return new BashText(AnsiQuoted(), true);
+            return AnsiQuoted();
         }
 
         // $"…" is text a program may show in another language; only one with nothing put in its place is known.
@@ -598,7 +728,6 @@ internal sealed class BashParser
 
     private BashVariable Braced(bool quoted)
     {
-        Deeper();
         Step();
         var prefix = !AtEnd && Now is '#' or '!' && Next != '}' ? Now.ToString() : "";
         _at += prefix.Length;
@@ -611,12 +740,12 @@ internal sealed class BashParser
         if (name.Length == 0)
             throw Fault("a variable's name is missing");
         var kind = new StringBuilder(prefix);
-        while (!AtEnd && Now is '[')
+        BashWord? index = null;
+        if (!AtEnd && Now is '[')
         {
-            // An array's part; which one it is does not matter, since the whole of an array is taken as unknown.
-            while (!AtEnd && Now != ']')
-                Step();
-            Expect(']');
+            // Which part of an array it is does not matter, but what is put in that place may run a command.
+            Step();
+            index = Quoted(']');
             kind.Append('[');
         }
 
@@ -631,14 +760,82 @@ internal sealed class BashParser
             }
         }
 
-        var operand = Quoted('}', quoted);
-        _depth--;
-        return new BashVariable(name, kind.ToString(), operand, quoted);
+        return new BashVariable(name, kind.ToString(), Operand(quoted, kind.ToString().TrimStart(':', '#', '!', '[') is "-" or "=" or "+" or "?"), quoted, index);
     }
 
-    // Text up to end, or to the end of all of it for '\0', in which only $, ` and \ act, as between double quotes. The braces of
-    // a variable take quotes too, where they do not stand between double quotes themselves.
-    private BashWord Quoted(char end, bool within = true)
+    // What stands in the braces of a variable behind its name, up to their end. Quotes and backslashes act there even between
+    // double quotes, so that a brace or a quote behind one ends nothing. They are part of a text that is put in the variable's
+    // place there (instead), and of no pattern.
+    private BashWord Operand(bool quoted, bool instead)
+    {
+        var parts = new List<BashPart>();
+        var text = new StringBuilder();
+        void Flush()
+        {
+            if (text.Length > 0)
+                parts.Add(new BashText(text.ToString(), true));
+            text.Clear();
+        }
+
+        while (true)
+        {
+            if (AtEnd)
+                throw Fault("a brace does not end");
+            var c = Now;
+            if (c == '}')
+            {
+                Step();
+                Flush();
+                return new BashWord(parts);
+            }
+
+            if (c == '\\')
+            {
+                Step();
+                if (AtEnd)
+                    throw Fault("a brace does not end");
+                if (quoted && instead && !(Now is '$' or '`' or '\\' or '"' or '}' or '\n'))
+                    text.Append(c);
+                if (Now != '\n')
+                    text.Append(Now);
+                Step();
+            }
+            else if (c == '\'' && quoted && instead)
+            {
+                Step();
+                var close = _text.IndexOf('\'', _at);
+                if (close < 0)
+                    throw Fault("a quote does not end");
+                Flush();
+                parts.AddRange([new BashText("'", true), .. Within(_text[_at..close]).Parts, new BashText("'", true)]);
+                _at = close + 1;
+            }
+            else if (c == '$' && Next == '\'')
+            {
+                Flush();
+                _at += 2;
+                parts.Add(AnsiQuoted());
+            }
+            else if (c == '~' && !quoted && instead && parts.Count == 0 && text.Length == 0 && Next is '/' or '}')
+            {
+                Step();
+                parts.Add(new BashTilde(""));
+            }
+            else if (c is '$' or '`' or '"' or '\'')
+            {
+                Flush();
+                parts.AddRange(Special(quoted: true));
+            }
+            else
+            {
+                text.Append(c);
+                Step();
+            }
+        }
+    }
+
+    // Text up to end, or to the end of all of it for '\0', in which only $, ` and \ act, as between double quotes.
+    private BashWord Quoted(char end)
     {
         var parts = new List<BashPart>();
         var text = new StringBuilder();
@@ -654,7 +851,7 @@ internal sealed class BashParser
             if (AtEnd)
             {
                 if (end != '\0')
-                    throw end == '"' ? Stops("a quote does not end") : Fault("a brace does not end");
+                    throw Fault($"{end} is missing");
                 Flush();
                 return new BashWord(parts);
             }
@@ -667,14 +864,14 @@ internal sealed class BashParser
                 return new BashWord(parts);
             }
 
-            if (c == '\\' && Next is '$' or '`' or '\\' or '\n' || (c == '\\' && Next == '"' && end != '\0') || (c == '\\' && Next == '}' && end == '}'))
+            if (c == '\\' && (Next is '$' or '`' or '\\' or '\n' || (Next == '"' && end == '"')))
             {
                 Step();
                 if (Now != '\n')
                     text.Append(Now);
                 Step();
             }
-            else if (c is '$' or '`' || (end == '}' && (c == '"' || (c == '\'' && !within))))
+            else if (c is '$' or '`')
             {
                 Flush();
                 parts.AddRange(Special(quoted: true));
@@ -687,10 +884,18 @@ internal sealed class BashParser
         }
     }
 
-    private string AnsiQuoted()
+    private BashText AnsiQuoted()
+    {
+        var text = Escapes('\'');
+        Expect('\'');
+        return new BashText(text, true);
+    }
+
+    // Text up to end, or to the end of all of it for '\0', with each escape as the character it stands for.
+    private string Escapes(char end)
     {
         var text = new StringBuilder();
-        while (!AtEnd && Now != '\'')
+        while (!AtEnd && (end == '\0' || Now != end))
         {
             if (Now != '\\' || Next == '\0')
             {
@@ -714,7 +919,8 @@ internal sealed class BashParser
             {
                 'x' => Digits(2, char.IsAsciiHexDigit) is { Length: > 0 } hex ? int.Parse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture) : null,
                 'u' => Digits(4, char.IsAsciiHexDigit) is { Length: > 0 } hex ? int.Parse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture) : null,
-                >= '0' and <= '7' => Convert.ToInt32(c + Digits(2, d => d is >= '0' and <= '7'), 8),
+                // "echo -e" takes three more digits behind a 0.
+                >= '0' and <= '7' => Convert.ToInt32(c + Digits(end == '\0' && c == '0' ? 3 : 2, d => d is >= '0' and <= '7'), 8),
                 _ => null,
             };
             text.Append(code is { } known ? ((char)known).ToString() : c switch
@@ -728,7 +934,6 @@ internal sealed class BashParser
             });
         }
 
-        Expect('\'');
         return text.ToString();
     }
 
@@ -750,7 +955,7 @@ internal sealed class BashParser
                     return null;
                 var inside = _text[(_at + opening)..i];
                 _at = i + 2;
-                return new BashParser(inside, _depth).Quoted('\0');
+                return Within(inside);
             }
         }
 
@@ -761,7 +966,8 @@ internal sealed class BashParser
 
     private void Deeper()
     {
-        if (++_depth > MostNested)
+        // The second holds where the stack is a small one, whatever a level of this takes of it.
+        if (++_depth > MostNested || !RuntimeHelpers.TryEnsureSufficientExecutionStack())
             throw Fault("nested too deeply");
     }
 
@@ -836,6 +1042,4 @@ internal sealed class BashParser
     }
 
     private BashSyntaxException Fault(string what) => new($"{what} (at {_at})");
-
-    private BashSyntaxException Stops(string what) => new($"{what} (at {_at})", this);
 }

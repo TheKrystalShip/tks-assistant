@@ -167,7 +167,7 @@ public static class AlwaysAskRules
     /// <summary>A push to a remote. The one the person may switch off, for one project (<see cref="AlwaysAsk.Folder"/>).</summary>
     public const string Push = "push";
 
-    /// <summary>Running what the same command downloaded.</summary>
+    /// <summary>Running what this command or an earlier one of the conversation downloaded.</summary>
     public const string Download = "download";
 
     /// <summary>Deleting a system folder, a home or the project's whole folder.</summary>
@@ -179,7 +179,10 @@ public static class AlwaysAskRules
     /// <summary>Publishing a package, or the project's own <c>publish</c>.</summary>
     public const string Publish = "publish";
 
-    /// <summary>A command whose parts are only known when it runs, where they could be any of the others.</summary>
+    /// <summary>
+    /// A command whose parts are only known when it runs, where they could be any of the others, or one that cannot be read to
+    /// its end.
+    /// </summary>
     public const string Unclear = "unclear";
 }
 
