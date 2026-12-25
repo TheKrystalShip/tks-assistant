@@ -113,6 +113,9 @@ public sealed record AgentEvent(
     int Count = 0,
     TurnOutcome Outcome = TurnOutcome.Ok)
 {
+    /// <summary>On <see cref="AgentEventKind.ToolResult"/>, whether the call was refused on a rule and did not fail.</summary>
+    public bool ToolRefused { get; init; }
+
     /// <summary>On <see cref="AgentEventKind.Interrupted"/>, the hook that broke and stopped the turn; null for any other cause.</summary>
     public Hooks.HookFault? Hook { get; init; }
 

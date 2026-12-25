@@ -1020,6 +1020,12 @@ public sealed record ToolFailedFrame : HarnessFrame
     /// <summary>The hook that stopped the call, which never ran; absent on any other failure.</summary>
     public HistoryHook? Hook { get; set; }
 
+    /// <summary>
+    /// Whether the call was refused on a rule and did not fail: the person may not do it, or the harness sent it back before it
+    /// ran. <see cref="Outcome"/>, when it is there, is why.
+    /// </summary>
+    public bool Refused { get; set; }
+
     public string CallId { get; set; } = "";
     public string Tool { get; set; } = "";
     public string Text { get; set; } = "";

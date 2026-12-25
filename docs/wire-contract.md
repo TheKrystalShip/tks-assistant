@@ -164,7 +164,8 @@ call from `tool`. `class` is the tool's class,
 `read`, `search`, `fetch`, `write` or `reversible`, which a client counts calls by.
 
 `text` is always present on `tool.success` and `tool.failed`: what the model was given. `tool.failed` means
-the call failed, was refused, or was not answered in time; `text` then says why. `outcome`, when present, is
+the call failed, was refused, or was not answered in time; `text` then says why, and `refused` is true on a call
+that was refused on a rule and did not fail. `outcome`, when present, is
 one line the tool wrote for a person on what came of the call (`212 lines`, `stopped since 14:02`, `5
 results`); the model never read it, and a client shows it beside the title, with `text` behind it.
 
@@ -460,7 +461,7 @@ A history entry is `{ kind, createdAt, startedAt?, recordId, conversationId?, tu
 - A `review` entry carries `review: { remembered: [ReviewedLine], forgotten: [ReviewedLine] }`, a `ReviewedLine` being `{ key, text, from? }`, `key` the memory's key
   and `from` the memory source `{ kind, at, recordId?, messageId?, title? }` (§5). `createdAt` is when the review ended. A review that wrote
   nothing leaves no entry. A surface draws one as an event line ("Remembered 3 things and forgot 1") that opens the lines with their sources.
-- A turn is `{ prompt, attachments, final?, think, thinking?, tools: [{ tool, arguments, title?, class?, summary, outcome?, card?, isError, durationMs, confirmation?, permission?, questions? }], usage?, outcome, unattended?, source?, silent?, steers: [{ text, messageId?, at, after, replyAt? }], gates: [{ gate, open, after, at }], resumes: [{ after, at }] }`, where `steers` lists the messages the person steered into the turn while it ran (§2), `after` being how many of `tools` had answered when each reached it and `replyAt`, on one taken while the reply was written, how many characters of `final` stood before it; `gates` the times a stop gate sent the reply back (`gate` is `todo`, `open` the todo items still open), and `resumes` the times the turn picked up after a restart.
+- A turn is `{ prompt, attachments, final?, think, thinking?, tools: [{ tool, arguments, title?, class?, summary, outcome?, card?, isError, refused, durationMs, confirmation?, permission?, questions? }], usage?, outcome, unattended?, source?, silent?, steers: [{ text, messageId?, at, after, replyAt? }], gates: [{ gate, open, after, at }], resumes: [{ after, at }] }`, where `steers` lists the messages the person steered into the turn while it ran (§2), `after` being how many of `tools` had answered when each reached it and `replyAt`, on one taken while the reply was written, how many characters of `final` stood before it; `gates` the times a stop gate sent the reply back (`gate` is `todo`, `open` the todo items still open), and `resumes` the times the turn picked up after a restart.
   `attachments` is the files the message carried, `[{ id, kind, name, mimeType, size }]` in the order
   attached and empty when there were none; each reads back by its `id` (§2.2).
   A tool carries the field names of the live frames, with the tool's `result` as `card`. A tool that
