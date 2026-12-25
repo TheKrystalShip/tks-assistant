@@ -123,9 +123,10 @@ public class CommandDownloadTests
 
     // What reading a command keeps in memory grows with its length alone.
     [Theory]
-    [InlineData(12)]
-    [InlineData(400)]
-    public void A_chain_of_copies_stays_small(int copies)
+    [InlineData(12, "")]
+    [InlineData(400, "")]
+    [InlineData(5000, Unclear)]
+    public void A_chain_of_copies_stays_small(int copies, string rule)
     {
         var command = "curl -o a0 https://x.test/a; " + string.Join("; ", Enumerable.Range(0, copies).Select(i => $"cp a{i} a{i + 1}"));
 
@@ -134,7 +135,7 @@ public class CommandDownloadTests
 
         reading.Downloads.Should().HaveCountLessThanOrEqualTo((2 * copies) + 1);
         (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(64 * 1024 * 1024);
-        reading.Met.Should().BeEmpty();
+        string.Join(' ', reading.Met.Select(m => m.Rule)).Should().Be(rule);
     }
 
     [Theory]

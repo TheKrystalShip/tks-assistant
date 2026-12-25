@@ -115,6 +115,7 @@ public class CommandWayTests
     [InlineData("false || rm -rf ~", Delete)]
     [InlineData("a && b || rm -rf ~", Delete)]
     [InlineData("exit 0; rm -rf ~", "")]
+    [InlineData("D=/tmp/x; a || { D=~; exit 1; }; rm -rf \"$D\"", "")]
     [InlineData("(exit 1); rm -rf ~", Delete)]
     [InlineData("trap 'rm -rf ~' EXIT; exit 0", Delete)]
     [InlineData("exit; :\nrm -rf ~ | cat", "")]
