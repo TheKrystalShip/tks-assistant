@@ -5,96 +5,75 @@ Gemma 4 12B (Google's QAT Q4_0 file) on an RTX 3080 Ti, the live server's flags,
 
 ## What a summary forgets
 
-Right answers, a seed after the other. Every way folds the same turns and keeps the same ones. A request of its own (`own`) and one asked for in the conversation (`prefix`) say what to keep in the same words. A request of its own with OpenCode's template
-and rules (`opencode`) stands beside them.
+Right answers, a seed after the other. Both sides fold the same turns, keep the same ones, and ask in a request of its own. They differ in the words that say what to keep: the harness's (`own`), and OpenCode's template and rules (`opencode`, `words/opencode.txt`).
 
-| | The conversation whole | Its own, OpenCode's words (`opencode`) | Asked for in the conversation (`prefix`) | A request of its own (`own`) |
-|---|---|---|---|---|
-| **The held-out set, 55 questions that count** | 55 (one seed) | **35, 39, 38** | **44, 43, 43** | **50, 45, 46** |
-| The held-out set, folded twice | | 40, 37, 42 | 42, 43, 43 | 48, 45, 49 |
-| The set, 78 questions | 78, 78, 76 | 55, 52, 53 | 65, 63, 63 | |
-| The second set, 40 questions | 39, 40, 40 | 26, 25, 26 | 28, 33, 27 | |
+| | The conversation whole | OpenCode's words | The harness's words |
+|---|---|---|---|
+| **The held-out set, 55 questions that count** | 55 (one seed) | **35, 39, 38** | **50, 45, 46** |
+| The held-out set, folded twice | | 40, 37, 42 | 48, 45, 49 |
+| The set, 78 questions | 78, 78, 76 | 55, 52, 53 | not run |
+| The second set, 40 questions | 39, 40, 40 | 26, 25, 26 | not run |
 
-**The held-out set decides.** The first instruction for the conversation listed the headings alone and got 51 of the set's 78 where OpenCode's words got 55, one seed (`results/tries/`). It was rewritten after reading those answers and names the
-kinds of detail that the set asks for, so the set flatters it, and its author wrote the second set. The held-out set comes from an author who knew neither the instruction nor a result, and neither a label nor a pattern of
-it was changed after the first run.
+**The held-out set decides.** The words were rewritten once after reading the answers of the set, and name the kinds of detail that it asks for, so the set would flatter them, and their author wrote the second set. The held-out set comes from an author who knew
+neither the words nor a result, and neither a label nor a pattern of it was changed after the first run.
 
-- **The control** misses 9 of its 64 questions. They were read: the answers are wrong, not the patterns. Counted with those nine, it is 35, 41, 39 with OpenCode's words against 48, 47, 46 in the conversation, of 64.
-- **Read generously** (a battery that "does not pay" for one that needs eighteen years, "thanks for her service" for the funeral), OpenCode's words get 36, 40, 40 of the 55.
-
-**The words make the gain, not the place.** The request of its own answers most: 141 of 165 over the three seeds, against 130 in the conversation and 112 with OpenCode's words. With the runs folded twice it is 283 of 330 against 258 in the conversation; it is
-ahead in seven of the eight conversations and one answer behind in the other. It ran on the held-out set alone.
+- **The control** misses 9 of its 64 questions. They were read: the answers are wrong, not the patterns.
+- **A third side was tried and given up:** the summary asked for in the conversation itself. `kgsm-docs/decisions/0216-a-conversation-makes-room-once-for-many-steps.md` has its figures and names the commit that holds its code and its runs.
 
 By conversation and by kind, the held-out set folded once, three seeds together:
 
-| | Its own, OpenCode's words | In the conversation | A request of its own |
-|---|---|---|---|
-| n01 The old dinghy, of 21 | 15 | 16 | 15 |
-| n02 Dad's new hip, of 24 | 14 | 19 | 20 |
-| n03 The choir's spring concert, of 21 | 16 | 17 | 20 |
-| n04 The second draft, of 15 | 7 | 11 | 10 |
-| n05 Mugs by post, of 24 | 16 | 18 | 22 |
-| n06 The under-twelves, of 21 | 18 | 16 | 19 |
-| n07 The library's exam, of 18 | 14 | 14 | 17 |
-| n08 Panels on the roof, of 21 | 12 | 19 | 18 |
-| name, of 24 | 16 | 21 | 18 |
-| number, of 33 | 24 | 27 | 31 |
-| decision, of 27 | 11 | 21 | 22 |
-| correction, of 36 | 32 | 32 | 35 |
-| open, of 24 | 24 | 21 | 24 |
-| other, of 21 | 5 | 8 | 11 |
+| | OpenCode's words | The harness's words |
+|---|---|---|
+| n01 The old dinghy, of 21 | 15 | 15 |
+| n02 Dad's new hip, of 24 | 14 | 20 |
+| n03 The choir's spring concert, of 21 | 16 | 20 |
+| n04 The second draft, of 15 | 7 | 10 |
+| n05 Mugs by post, of 24 | 16 | 22 |
+| n06 The under-twelves, of 21 | 18 | 19 |
+| n07 The library's exam, of 18 | 14 | 17 |
+| n08 Panels on the roof, of 21 | 12 | 18 |
+| name, of 24 | 16 | 18 |
+| number, of 33 | 24 | 31 |
+| decision, of 27 | 11 | 22 |
+| correction, of 36 | 32 | 35 |
+| open, of 24 | 24 | 24 |
+| other, of 21 | 5 | 11 |
 
-Details are gone every way: a third of them with OpenCode's words, a fifth when asked for in the conversation, a seventh with a request of its own.
-
-**What was tried and did not work is lost most.** Ten questions of the held-out and the second set ask for it ("Noelia swears by flashcards. should I give it a go?", after 400 cards of which 30 stuck). OpenCode's words answer none of 30, in the conversation 4 of 30, a
-request of its own 5 of the 15 it was asked. How the person wants a thing done is mostly kept: of five such questions in the second set, 13 of 15 in the conversation and 11 of 15 with OpenCode's words.
-
-## A value the person corrected
-
-Right answers, and how often the old value was given as a fact, three seeds together:
-
-| | Its own, OpenCode's words | In the conversation | A request of its own |
-|---|---|---|---|
-| Held-out, of 36 | 32, old value 2 times | 32, none | 35, 1 |
-| Held-out folded twice, of 36 | 35, none | 32, 2 | 36, none |
-| The set, of 42 (old values: of all 48) | 35, 3 | 37, 3 | |
-| The second set, of 24 | 20, none | 17, 4 | |
-
-(In the set the old values are counted over all its corrections, two of which do not count as questions.)
-
-**Folded twice in the conversation, the old value stays in the summary itself.** The first summary holds the old date and the old price, and the correction comes after it. The second summary then gives the exam's old date in two runs of three, once beside
-the new one, and the panels' old price as the price in two of three. A request of its own with the same words has the value that holds in all six.
-
-## A summary written over a summary
-
-The older half of what is folded is folded first, the conversation goes on, and then all of it is folded over that summary. The questions answered in the older half, three seeds together, of 66:
-
-| | Its own, OpenCode's words | In the conversation | A request of its own |
-|---|---|---|---|
-| Folded once | 32 | 48 | 55 |
-| Folded twice | 36 | 51 | 51 |
-
-**The second summary loses nothing that shows here**, on any side: each of the two has half as much to fold, which may make up for the detail that passes through both. What it does to a corrected value stands above.
+- **Details are gone either way:** a third of them with OpenCode's words, a seventh with the harness's.
+- **What was tried and did not work is lost most.** Five of these questions ask for it ("Noelia swears by flashcards. should I give it a go?", after 400 cards of which 30 stuck): 0 of 15 with OpenCode's words, 5 of 15 with the harness's. How the person wants a
+  thing done is mostly kept, 11 of 15 in the second set with OpenCode's words.
+- **A value the person corrected** comes back as the old one now and then: once in 36 answers folded once, never in 36 folded twice, and twice and never with OpenCode's words.
+- **A summary written over a summary** loses no more of the oldest part. The older half of what is folded is folded first, the conversation goes on, and then all of it is folded over that summary. Of the 66 answers that lie in the older half, 51 are right, against 55 folded
+  once (36 against 32 with OpenCode's words). Each of the two has half as much to fold, which may make up for the detail that passes through both.
+- **What an assistant has done, and what it was refused, is not in these sets.** OpenCode's rules name it and the harness's words do not.
 
 ## What a summary costs
 
 The median, from the same state of the server: it holds the conversation as its last turn left it.
 
-| | Held-out: its own, OpenCode's words | in the conversation | a request of its own | The set: its own, OpenCode's words | in the conversation |
-|---|---|---|---|---|---|
-| The summary reads, tokens | 4,138 | 352 | 3,880 | 5,322 | 349 |
-| It writes | 612 | 666 | 760 | 634 | 649 |
-| It takes | 6.4 s | 7.3 s | 8.3 s | 6.9 s | 7.0 s |
-| The next turn reads, tokens | 21,912 | 60 | 21,912 | 25,812 | 60 |
-| Reading that takes | 7.4 s | 0.0 s | 7.8 s | | |
-| Both together | 14.0 s | 7.3 s | 16.1 s | 16.3 s | 7.0 s |
+| Held-out | OpenCode's words | The harness's words | Folded twice: OpenCode's | the harness's |
+|---|---|---|---|---|
+| The summary reads, tokens | 4,138 | 3,880 | 2,082 | 1,980 |
+| It writes | 612 | 760 | 702 | 828 |
+| It takes | 6.4 s | 8.3 s | 6.2 s | 6.9 s |
+| The next turn reads, tokens | 21,912 | 21,912 | 14,340 | 14,512 |
+| Both together | 14.0 s | 16.1 s | 11.0 s | 11.4 s |
 
-In the second set the two together take 14.3 s and 6.7 s. In every run of the three sets folded once the way in the conversation takes between 41 and 55 percent of the time OpenCode's words take. The second of two summaries takes 11.0 s, 6.9 s and 11.4 s
-with its next turn. The summary is written while the conversation is idle; the person waits for the reading, once a summary, unless a warm-up has read it before.
+The summary is written while the conversation is idle, and takes the conversation's place on the server. The person waits for the reading.
 
-The gain is the next turn's: the conversation keeps its place. It keeps it as long as the instruction and the summary together stay within what the server's sliding window can step back over, about 1,280 tokens. They came
-to 1,187 at most in 69 summaries, and to 1,264 in 24 that were written over an earlier one, and all of them kept it.
+**How long the next message waits**, tried once through the harness's own turns and not with this tool: two conversations of the set near their budget (25 and 27 thousand tokens), five short messages in each, one seed. Seconds from sending to the first word, for the
+second message to the fifth:
 
+| The next message comes | `Llm:Scheduler:WarmConversations` off, as by default | on |
+|---|---|---|
+| 25 s after the reply | 9.4, 11.9, 9.7, 9.2 and 9.9, 10.0, 10.4, 10.3 | 2.7, 0.8, 0.7, 0.9 and 5.6, 0.7, 0.7, 0.8 |
+| 4 s after it (one conversation) | 12.2, 22.0, 22.0, 22.4 | 12.0, 21.8, 20.9, 21.2 |
+
+- **The warm-up reads the conversation again as soon as the summary stands.** It needs no more than the setting. The two slower ones among those with it (2.7 and 5.6 s) came while it was still reading: a memory review had run before it.
+- **It does not help a person who answers at once.** The message comes before the warm-up, waits for the summary to end, and reads the conversation itself: 12 s. The 21 to 22 s are with a memory review in between, whose steps and the turn's take the place from each other.
+- **What it costs the card:** 8.5 to 9.4 s after each turn near the budget, beside the 7 to 8 s of the summary; the next message would have to read the same, if one comes. Far from the budget (7 thousand tokens) it reads 11 to 38 tokens, 0.04 s.
+- **The wait comes with every message near the budget, not once.** A summary is written ahead after every turn that ends within a fifth of the window of its budget. In these conversations it was each time the same one: the same 4,037 or 4,369 tokens read, and as many
+  written.
 ## A long turn that has to be cleared
 
 Sixty pages, each fetched by a request of its own, then eight questions about them. A mark of 1 clears as far as it must and keeps nothing.
