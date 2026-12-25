@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -31,6 +32,7 @@ internal sealed class FrontRelay(
     Notices notices,
     PresenceBook presence,
     FrontEventHub hub,
+    IHostApplicationLifetime lifetime,
     TimeProvider clock,
     ILogger<FrontRelay> logger)
 {
@@ -554,6 +556,10 @@ internal sealed class FrontRelay(
         {
             using var follower = hub.Follow(caller.Agent, caller.Subject);
 
+            // A person's events have no end, so the stream ends with the first that goes: its reader, the harness's stream, or the
+            // front, whose server would wait for it. The reader opens another from the last id it saw. A turn's stream is waited for.
+            using var ending = CancellationTokenSource.CreateLinkedTokenSource(ct, lifetime.ApplicationStopping);
+
             // Each item is a block ready to write; null is a comment line. The harness's events and the front's own meet
             // here, so one writer owns the response.
             var merged = Channel.CreateUnbounded<string?>();
@@ -561,7 +567,7 @@ internal sealed class FrontRelay(
             {
                 try
                 {
-                    await foreach (var frame in stream.ReadAsync(ct))
+                    await foreach (var frame in stream.ReadAsync(ending.Token))
                     {
                         if (frame is HeartbeatFrame)
                             merged.Writer.TryWrite(null);
@@ -574,15 +580,15 @@ internal sealed class FrontRelay(
                 }
                 finally
                 {
-                    // The harness stream ending ends this one; the client reconnects from the last id it saw.
                     merged.Writer.TryComplete();
+                    await ending.CancelAsync();
                 }
             }, CancellationToken.None);
             var own = Task.Run(async () =>
             {
                 try
                 {
-                    await foreach (var block in follower.Blocks.ReadAllAsync(ct))
+                    await foreach (var block in follower.Blocks.ReadAllAsync(ending.Token))
                         merged.Writer.TryWrite(block);
                 }
                 catch (OperationCanceledException)
@@ -604,7 +610,7 @@ internal sealed class FrontRelay(
             }
             finally
             {
-                merged.Writer.TryComplete();
+                await ending.CancelAsync();
                 await Task.WhenAll(relay, own);
             }
         }
