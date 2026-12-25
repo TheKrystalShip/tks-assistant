@@ -8,6 +8,9 @@ public static class MemorySearchCallers
     /// <summary>The search beside a person's message: its content words, and its meaning.</summary>
     public const string Message = "message";
 
+    /// <summary>The second search beside a message too short to say what it is about, read with the person's message before it: its meaning alone.</summary>
+    public const string FollowUp = "follow-up";
+
     /// <summary><c>recall</c>: the query's words, and its meaning.</summary>
     public const string Recall = "recall";
 

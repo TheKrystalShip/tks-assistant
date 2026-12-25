@@ -19,9 +19,13 @@ namespace TheKrystalShip.Harness.Turns;
 /// </param>
 /// <param name="Knowledge">How the agent's knowledge is placed beside the message, as its definition registered last gives it; null: as an agent that gives none.</param>
 /// <param name="Memory">Whether the turn's profile has the person's memory; without it no saved entry is searched for the message.</param>
+/// <param name="Conversation">
+/// The turns the conversation replays before a message of the person's, oldest first, for a message that only makes sense after the one
+/// before it; null on a turn the person did not start.
+/// </param>
 public sealed record ReminderRequest(
     string Plugin, TurnRequest Request, TimeZoneInfo Zone, IReadOnlyDictionary<string, DateTimeOffset>? KnowledgeAbove = null,
-    ProfileKnowledge? Knowledge = null, bool Memory = true);
+    ProfileKnowledge? Knowledge = null, bool Memory = true, IReadOnlyList<ConversationTurnRecord>? Conversation = null);
 
 /// <summary>
 /// The text appended to the latest user message of a turn: what is true now, and the saved entries that bear on the
@@ -54,11 +58,32 @@ public sealed class TurnReminder(
         var found = await matches.ComposeAsync(
             turn.Request.Person.Subject, turn.Plugin, turn.Request.Prompt, options.Value.MemoryMatchLimit, turn.Zone,
             DateOnly.FromDateTime(now.DateTime), cancellationToken,
-            options.Value.KnowledgeMatchLimit, turn.KnowledgeAbove, turn.Knowledge, turn.Memory);
+            options.Value.KnowledgeMatchLimit, turn.KnowledgeAbove, turn.Knowledge, turn.Memory,
+            options.Value.MemoryFollowUps ? Before(turn.Conversation) : null);
         if (found.Section is { } section)
             text.Append(section).Append('\n');
 
         return new ComposedReminder(text.Append("</system-reminder>").ToString(), found.Used);
+    }
+
+    /// <summary>
+    /// The person's message a follow-up would follow: the last they wrote, one sent into a running turn included, with the reminders the
+    /// conversation replays. Null when there is none, and when something else told them something since (a monitor's wake, a
+    /// sub-agent's report): the follow-up may be about that. A wake that told nobody anything stands between nothing.
+    /// </summary>
+    internal static EarlierMessage? Before(IReadOnlyList<ConversationTurnRecord>? conversation)
+    {
+        for (var i = (conversation?.Count ?? 0) - 1; i >= 0; i--)
+        {
+            var turn = conversation![i];
+            var said = turn.Steers is { Count: > 0 } steers ? steers[^1].Text : turn.Source is null ? turn.UserPrompt : null;
+            if (!string.IsNullOrWhiteSpace(said))
+                return new EarlierMessage(said, [.. conversation.Select(t => t.Reminder).OfType<string>()]);
+            if (turn.Source is not null && !SilentReply.Is(turn.Final))
+                return null;
+        }
+
+        return null;
     }
 }
 

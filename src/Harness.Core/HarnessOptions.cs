@@ -84,6 +84,12 @@ public sealed class HarnessOptions
     public int MemoryMatchLimit { get; set; } = 3;
 
     /// <summary>
+    /// Whether a message of few words ("and the phone number?") is searched once more, read together with the person's message before it.
+    /// Off, it finds what its own words and meaning find.
+    /// </summary>
+    public bool MemoryFollowUps { get; set; } = true;
+
+    /// <summary>
     /// The deployment's own least cosine an entry's vector must reach with a request's to be found by meaning, beside the
     /// reminder and by <c>recall</c>, whatever the model. None uses the floor tks-embedding ships for the model, and a
     /// model it ships none for is searched by words alone.
