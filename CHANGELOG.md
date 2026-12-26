@@ -3,6 +3,12 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 22.1.1, TheKrystalShip.Llm 42.1.0: a relative path is the same file to a file tool and to a command
+
+- **`read`, `write`, `edit`, `grep` and `glob` take a relative path from the folder the conversation's next command starts in,** on a host with a shell. They
+  refused one and named the shell, and the model then wrote whole files anew through it.
+- `tools/shell-trial` tries another agent with cases of its own: `--agent` and `--cases`.
+
 ## tks-acp 0.1.1: a change is shown as one before it is allowed
 
 - **An ask about a file carries its change as the protocol's own diff,** a git patch, so a client draws it. It stood as text in the ask's description.

@@ -205,7 +205,9 @@ internal sealed class AgentToolDispatcher(
             if (!secrets.IsEmpty)
                 mounts = [.. mounts.Select(m => new SecretMount(m, secrets))];
 
-            var output = await FileTools.ExecuteAsync(call, mounts, cancellationToken, shell is null ? null : ShellTool.Elsewhere);
+            var output = await FileTools.ExecuteAsync(
+                call, mounts, cancellationToken, shell is null ? null : ShellTool.Elsewhere,
+                shell is null || shellScope is null ? null : shell.CurrentDirectory(shellScope));
             pending.Pictures = output.Images;
             post = new ToolResultPost
             {

@@ -5,6 +5,9 @@
 #   tools/shell-trial/run.sh [--bin <dir>] [--out <dir>] [--jobs <n>] [--repeat <n>] [--think] [case | level]...
 #   tools/shell-trial/run.sh --check         the cases themselves, with no model
 #
+# Another agent is tried the same way: --agent names its program, started with the argument /work, and --cases the folder of its
+# cases.py, with answers.py for --check. Both options come before --check.
+#
 # --jobs is how many containers share the cases, one for each slot of the model server (2). A case is named, or a level from 1 (one
 # command) to 5 (a longer piece of work); all of them without either. --think has the model reason before it acts, with twice the time.
 # --bin reuses a published harness (and publishes the sample agent beside it when it is not there). Each case's transcript is
@@ -13,7 +16,7 @@ set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"
-bin="" out="" jobs=2 repeat=1 think=false cases=()
+agent="" own="" bin="" out="" jobs=2 repeat=1 think=false cases=()
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --bin) bin="$2"; shift 2 ;;
@@ -21,9 +24,11 @@ while [[ $# -gt 0 ]]; do
         --jobs) jobs="$2"; shift 2 ;;
         --repeat) repeat="$2"; shift 2 ;;
         --think) think=true; shift ;;
+        --agent) agent="$(realpath "$2")"; shift 2 ;;
+        --cases) own="$(realpath "$2")"; shift 2 ;;
         --check)
             docker build -q -t tks-shell-trial "$here" >/dev/null
-            exec docker run --rm --init -e PYTHONDONTWRITEBYTECODE=1 -v "$here:/trial:ro" tks-shell-trial python3 /trial/selfcheck.py "${@:2}" ;;
+            exec docker run --rm --init -e PYTHONDONTWRITEBYTECODE=1 -v "$here:/trial:ro" ${own:+-v "$own:/cases:ro" -e TRIAL_CASES=/cases} tks-shell-trial python3 /trial/selfcheck.py "${@:2}" ;;
         *) cases+=("$1"); shift ;;
     esac
 done
@@ -47,7 +52,7 @@ workers=()
 bin="${bin:-$root/bin}"
 [[ -x "$bin/harness/tks-assistant" ]] ||
     dotnet publish "$repo/src/Harness/TheKrystalShip.Harness.csproj" -c Release -r linux-x64 -o "$bin/harness" -v q -nologo
-[[ -x "$bin/sample/agent-mcp-core-sample" ]] ||
+[[ -n "$agent" || -x "$bin/sample/agent-mcp-core-sample" ]] ||
     dotnet publish "$repo/tests/Agent.Mcp.Core.Sample/Agent.Mcp.Core.Sample.csproj" -c Release -r linux-x64 -o "$bin/sample" -v q -nologo
 docker build -q -t tks-shell-trial "$here" >/dev/null
 
@@ -59,11 +64,14 @@ forward=$!
 until [[ -S "$root/link/model.sock" ]]; do sleep 0.1; done
 chmod 755 "$root" "$root/link"; chmod 666 "$root/link/model.sock"
 
+program=/opt/trial/sample/agent-mcp-core-sample
+[[ -z "$agent" ]] || program=/opt/agent
 start() {
 docker run -d --name "$1" --init --memory 6g --pids-limit 1024 --cap-drop ALL --security-opt no-new-privileges \
     --env-file "$root/env" -e Llm__Endpoint=http://127.0.0.1:8081 -e Llm__Family="${Llm__Family:-gemma4}" -e Llm__Variant="${Llm__Variant:-12b}" \
-    -e Assistant__Agents__local__Name="This machine" -e Assistant__Agents__local__Command=/opt/trial/sample/agent-mcp-core-sample \
+    -e Assistant__Agents__local__Name="This machine" -e Assistant__Agents__local__Command="$program" ${agent:+-e Assistant__Agents__local__Arguments__0=/work} \
     -e Harness__Shell__Enabled=true -e Harness__Shell__Directory=/work -e Harness__Shell__ForegroundWait=00:00:20 -e PYTHONDONTWRITEBYTECODE=1 -e Llm__Think="$think" \
+    ${agent:+-v "$agent:$program:ro"} ${own:+-v "$own:/cases:ro" -e TRIAL_CASES=/cases} \
     -v "$root/link:/link:ro" -v "$bin:/opt/trial:ro" -v "$here:/trial:ro" -v "$out:/out" \
     tks-shell-trial bash -c '
         socat TCP-LISTEN:8081,bind=127.0.0.1,fork,reuseaddr UNIX-CONNECT:/link/model.sock &

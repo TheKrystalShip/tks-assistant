@@ -274,6 +274,22 @@ public class ShellTests
     }
 
     [Fact]
+    public async Task A_file_tool_takes_a_relative_path_from_the_folder_the_next_command_starts_in()
+    {
+        await using var fx = Fixture();
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        await TurnAsync(fx, hash, Args("echo heron"));
+        var printed = Directory.EnumerateFiles(fx.Root, "*", SearchOption.AllDirectories)
+            .First(f => Path.GetFileName(f) != "directory" && f.Contains("/shell/") && File.ReadAllText(f).Contains("heron"));
+        await TurnAsync(fx, hash, Args($"cd '{Path.GetDirectoryName(printed)}'"));
+
+        fx.Scheduler.Enqueue(Steps.Call(("read", $$"""{"path":"{{Path.GetFileName(printed)}}"}""")), Steps.Say("Done."));
+        await using var stream = await fx.OpenTurnAsync(hash, messageId: "relative");
+
+        Success(await stream.ReadToEndAsync()).Str("text").Should().Contain("heron");
+    }
+
+    [Fact]
     public async Task A_folder_that_is_a_link_is_no_change_of_folder()
     {
         var target = Directory.CreateTempSubdirectory().FullName;

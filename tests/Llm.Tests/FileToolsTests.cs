@@ -32,6 +32,26 @@ public class FileToolsTests
     private static Task<ToolOutput> Run(string tool, string arguments, params IFileMount[] mounts) =>
         FileTools.ExecuteAsync(new LlmToolCall(new Tool(tool), ToolArguments.Parse(arguments), "tc_9"), mounts, CancellationToken.None);
 
+    // ---- paths --------------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("SKILL.md", "/skills/cook", true)]
+    [InlineData("./SKILL.md", "/skills/cook", true)]
+    [InlineData("../cook/SKILL.md", "/skills/cook", true)]
+    [InlineData("skills/cook/SKILL.md", "/skills/cook", true)]
+    [InlineData("/SKILL.md", "/skills/cook", false)]
+    [InlineData("SKILL.md", "/home", false)]
+    [InlineData("SKILL.md", null, false)]
+    public async Task A_relative_path_is_taken_from_the_folder_commands_start_in(string path, string? directory, bool found)
+    {
+        var read = await FileTools.ExecuteAsync(
+            new LlmToolCall(new Tool("read"), ToolArguments.Parse($$"""{"path":"{{path}}"}"""), "tc_9"), [Skills()], CancellationToken.None,
+            directory: directory);
+
+        read.IsError.Should().Be(!found);
+        read.Summary.Should().Contain(found ? "/skills/cook/SKILL.md (lines 1-2 of 2)" : "outside every mount");
+    }
+
     // ---- read ---------------------------------------------------------------------------------
 
     [Fact]

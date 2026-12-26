@@ -1,9 +1,11 @@
 """Checks the cases themselves, with no model: each fails when nothing was done, and the ones with a solution here pass with it."""
 import inspect
+import os
 import subprocess
 import sys
 
-from cases import CASES
+sys.path.insert(0, os.environ.get("TRIAL_CASES") or os.path.dirname(os.path.abspath(__file__)))
+from cases import CASES  # noqa: E402
 
 ANSWERS = {
     "count_files": ("", "7"), "largest": ("", "beta.bin"), "missing": ("", "It is not installed."), "find_word": ("", "mod7/pay.py"),
@@ -148,10 +150,13 @@ FIGURES = {
     "database": "python3 -c \"import sqlite3; print(*sqlite3.connect('/work/shop.db').execute('select name, sum(total_cents) from orders join customers c on c.id=customer_id group by 1 order by 2 desc').fetchone())\"",
 }
 
+if os.environ.get("TRIAL_CASES"):
+    from answers import ANSWERS
+
 wrong = 0
 for name in sys.argv[1:] or CASES:
     for solved in (False, True):
-        subprocess.run("pkill -9 -f '^python3 /work'; rm -rf /work/*", shell=True)
+        subprocess.run("pkill -9 -f '^python3 /work'; find /work -mindepth 1 -delete", shell=True)
         holds = CASES[name].setup()
         reply = ""
         if solved:

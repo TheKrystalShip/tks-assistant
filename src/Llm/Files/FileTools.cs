@@ -156,10 +156,12 @@ public static class FileTools
     /// <param name="elsewhere">
     /// What is said of a path outside every mount, from the tool and the path, where another tool reaches it; null where none does.
     /// </param>
+    /// <param name="directory">The folder a relative path that names no mount starts in; null where there is none.</param>
     public static async Task<ToolOutput> ExecuteAsync(
-        LlmToolCall call, IReadOnlyList<IFileMount> mounts, CancellationToken cancellationToken, Func<string, string, string>? elsewhere = null)
+        LlmToolCall call, IReadOnlyList<IFileMount> mounts, CancellationToken cancellationToken, Func<string, string, string>? elsewhere = null,
+        string? directory = null)
     {
-        var space = new Space(mounts, elsewhere is null ? null : path => elsewhere(call.Name.Name, path));
+        var space = new Space(mounts, elsewhere is null ? null : path => elsewhere(call.Name.Name, path), directory);
         try
         {
             return call.Name.Name switch
@@ -539,13 +541,26 @@ public static class FileTools
         : value;
 
     /// <summary>The mounts of a call, and where a path stands among them.</summary>
-    private sealed class Space(IReadOnlyList<IFileMount> mounts, Func<string, string>? elsewhere = null)
+    private sealed class Space(IReadOnlyList<IFileMount> mounts, Func<string, string>? elsewhere, string? directory)
     {
         public IReadOnlyList<IFileMount> Mounts { get; } = [.. mounts.OrderBy(m => m.Path, StringComparer.Ordinal)];
 
         public IReadOnlyList<IFileMount> Writable => [.. Mounts.Where(m => m.Writable)];
 
+        /// <summary>
+        /// Where a path stands. A relative one that starts with a mount's own path is that mount's, slash or not; any other is
+        /// taken from the folder a command would take it from.
+        /// </summary>
         public Place Resolve(string raw)
+        {
+            raw = raw.Trim();
+            if (directory is null || raw.StartsWith('/'))
+                return At(raw);
+            var named = At(raw);
+            return named is InMount or Above ? named : At($"{directory}/{raw}") is (InMount or Above) and var there ? there : named;
+        }
+
+        private Place At(string raw)
         {
             if (Normalize(raw) is not { } path)
                 return new Outside();

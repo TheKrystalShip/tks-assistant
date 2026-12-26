@@ -555,7 +555,7 @@ turn and in every later turn. The bridge answers a small model's mistakes withou
   makes changes, so a reply that says the change was made is sent back by the check of a reply that claims a change no call made.
 
 **The file space** is the mounts the file tools reach; a path resolves to the mount with the longest matching prefix,
-a folder above mounts lists them, and a path outside every mount fails naming them. Every mount but the agent's is
+a relative one that names no mount is taken from the folder the conversation's next command starts in (a host with a shell), a folder above mounts lists them, and a path outside every mount fails naming them. Every mount but the agent's is
 read-only, and a change to one says so.
 
 | Mount | Holds |

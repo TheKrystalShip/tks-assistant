@@ -11,7 +11,9 @@ import time
 import urllib.request
 import uuid
 
-from cases import CASES, WORK
+# A trial of another agent brings cases of its own.
+sys.path.insert(0, os.environ.get("TRIAL_CASES") or os.path.dirname(os.path.abspath(__file__)))
+from cases import CASES  # noqa: E402
 
 FREE, ASKING, OUT = "http://127.0.0.1:8082", "http://127.0.0.1:8092", pathlib.Path("/out")
 THINKS = os.environ.get("Llm__Think") == "true"
@@ -71,7 +73,7 @@ def awaited(done):
 
 def run(name, attempt):
     case = CASES[name]
-    subprocess.run("rm -rf /work/* && cd /work", shell=True, check=True)
+    subprocess.run("find /work -mindepth 1 -delete", shell=True, check=True)
     holds = case.setup()
     base, person = ASKING if case.asking else FREE, f"{name}-{attempt}"
     began = time.monotonic()

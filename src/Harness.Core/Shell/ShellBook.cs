@@ -244,6 +244,9 @@ internal sealed partial class ShellBook : IDisposable
         return result;
     }
 
+    /// <summary>The folder the conversation's next command starts in, which its file tools take a relative path from.</summary>
+    public string CurrentDirectory(SubagentScope scope) => DirectoryOf(scope, out _);
+
     /// <summary>The folder the conversation's next command starts in, when a command changed it; null while it is the host's.</summary>
     public string? ChangedDirectory(SubagentScope scope) =>
         DirectoryOf(scope, out _) is var directory && directory != _options.WorkingDirectory ? directory : null;
