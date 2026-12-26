@@ -3,6 +3,14 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## tks-acp 0.1.0: the assistant answers any client of the Agent Client Protocol
+
+- **`tks-acp` is the harness as an agent of the Agent Client Protocol, version 2.** A client on this machine starts it with an agent and a person, and has that
+  person's conversations: new ones, those begun on a site, their history, and every turn as it is written, whoever began it.
+- **Asks reach the person through the client:** Allow once, Always allow where the ask offers it, Reject. Anything but an option that was offered is a refusal.
+- `tools/acp-check` runs the protocol's own test kit against it, and holds a chat in the terminal on the protocol's own library.
+- The harness and the front are not changed.
+
 ## TheKrystalShip.Harness 22.0.0, Harness.Native 16.0.0: one line of a long message is found, and English only
 
 - **One line of a long past message is found,** by the meaning of its sentence (tks-embedding 0.5.0), and an excerpt shows the part of a long message that line

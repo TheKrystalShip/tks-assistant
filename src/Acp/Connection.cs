@@ -1,0 +1,160 @@
+using System.Collections.Concurrent;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
+
+namespace TheKrystalShip.Acp;
+
+/// <summary>A request that is answered with an error.</summary>
+internal sealed class RpcException(int code, string message, ErrorData? data = null) : Exception(message)
+{
+    public RpcError Error { get; } = new(code, message, data);
+
+    public static RpcException InvalidParams(string message) => new(ErrorCodes.InvalidParams, message);
+
+    public static RpcException UnknownSession(string? id) => new(ErrorCodes.NotFound, "There is no such session.", new ErrorData(SessionId: id));
+
+    public static RpcException Cancelled() => new(ErrorCodes.Cancelled, "Request cancelled");
+}
+
+/// <summary>What the client sent, once it is known to be a message.</summary>
+internal interface IMessages
+{
+    /// <summary>
+    /// Takes a request or a notification. Called for one message at a time, in the order they were sent: what depends on that
+    /// order is done before this returns.
+    /// </summary>
+    void Take(Envelope message, byte[] line);
+}
+
+/// <summary>
+/// JSON-RPC over two streams, one message a line. Nothing but messages is written to the output.
+/// </summary>
+internal sealed class Connection(Stream input, Stream output)
+{
+    private static readonly AcpJsonContext Json = AcpJsonContext.Default;
+
+    private readonly Lock _writing = new();
+    private readonly ConcurrentDictionary<long, Action<byte[]>> _asked = new();
+    private long _lastId;
+
+    /// <summary>Reads until the client closes the input.</summary>
+    public async Task ReadAsync(IMessages messages, CancellationToken cancellationToken)
+    {
+        using var reader = new StreamReader(input, new UTF8Encoding(false));
+        while (await reader.ReadLineAsync(cancellationToken) is { } text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                continue;
+
+            var line = Encoding.UTF8.GetBytes(text);
+            Envelope? message = null;
+            try
+            {
+                message = JsonSerializer.Deserialize(line, Json.Envelope);
+            }
+            catch (JsonException)
+            {
+            }
+
+            if (message is null || message.Jsonrpc != "2.0")
+                Fail(RequestId.Null, IsJson(line)
+                    ? new RpcError(ErrorCodes.InvalidRequest, "Invalid request")
+                    : new RpcError(ErrorCodes.ParseError, "Parse error"));
+            else if (message.Method is not null)
+                messages.Take(message, line);
+            else if (message.Id.Kind == RequestIdKind.Number && _asked.TryRemove(message.Id.Number, out var answered))
+                answered(line);
+        }
+    }
+
+    /// <summary>The parameters of a message.</summary>
+    /// <exception cref="RpcException">They are missing, or not of the shape the method takes.</exception>
+    public static T Params<T>(byte[] line, JsonTypeInfo<Incoming<T>> type) where T : class
+    {
+        try
+        {
+            return JsonSerializer.Deserialize(line, type)?.Params ?? throw RpcException.InvalidParams("params is missing.");
+        }
+        catch (JsonException ex)
+        {
+            throw RpcException.InvalidParams($"The parameters cannot be read at {ex.Path ?? "$"}.");
+        }
+    }
+
+    public void Answer<T>(RequestId id, T result, JsonTypeInfo<Answer<T>> type) => Write(new Answer<T>(id, result), type);
+
+    public void Fail(RequestId id, RpcError error) => Write(new Failure(id, error), Json.Failure);
+
+    public void Tell(string sessionId, SessionUpdate update) =>
+        Write(new Outgoing<UpdateParams>("session/update", new UpdateParams(sessionId, update)), Json.OutgoingUpdateParams);
+
+    /// <summary>
+    /// Asks the person, through the client. <paramref name="answered"/> is given the option they chose, or null for
+    /// anything else, an error included.
+    /// </summary>
+    /// <returns>The request's id, by which it is withdrawn.</returns>
+    public long Ask(PermissionParams request, Action<string?> answered)
+    {
+        var id = Interlocked.Increment(ref _lastId);
+        _asked[id] = line => answered(ChosenOption(line));
+        Write(new Outgoing<PermissionParams>("session/request_permission", request) { Id = RequestId.Of(id) }, Json.OutgoingPermissionParams);
+        return id;
+    }
+
+    /// <summary>Says that an ask no longer waits for its answer. The answer the client still sends is dropped.</summary>
+    public void Withdraw(long id)
+    {
+        if (_asked.TryUpdate(id, static _ => { }, _asked.GetValueOrDefault(id)!))
+            Write(new Outgoing<CancelRequestParams>("$/cancel_request", new CancelRequestParams(RequestId.Of(id))), Json.OutgoingCancelRequestParams);
+    }
+
+    private static string? ChosenOption(byte[] line)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize(line, Json.IncomingResultPermissionResult)?.Result?.Outcome is { Outcome: "selected" } outcome
+                ? outcome.OptionId
+                : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static bool IsJson(byte[] line)
+    {
+        try
+        {
+            var reader = new Utf8JsonReader(line);
+            while (reader.Read())
+            {
+            }
+
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private void Write<T>(T message, JsonTypeInfo<T> type)
+    {
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(message, type);
+        lock (_writing)
+        {
+            try
+            {
+                output.Write(bytes);
+                output.WriteByte((byte)'\n');
+                output.Flush();
+            }
+            catch (IOException)
+            {
+                // The client is gone. Its input ends as well, which ends the program.
+            }
+        }
+    }
+}

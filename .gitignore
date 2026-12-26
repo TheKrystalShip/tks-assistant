@@ -16,3 +16,6 @@ page/node_modules/
 page/dist/
 
 __pycache__/
+
+# The terminal chat of the protocol check.
+tools/acp-check/node_modules/

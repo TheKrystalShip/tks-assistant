@@ -2,7 +2,7 @@
 
 `tks-assistant` is the assistant harness (`src/Harness`, its core `src/Harness.Core`, and `src/Harness.Native` for an
 app's own process), its model library (`src/Llm`), the agent packages a product serves its agent with
-(`src/Agent.Mcp.Core`, `src/Agent.Mcp`, `src/Agent.Contracts`), the front (`src/Front`), the behavioural suite's runner (`tools/suite`) and
+(`src/Agent.Mcp.Core`, `src/Agent.Mcp`, `src/Agent.Contracts`), the front (`src/Front`), the adapter for ACP clients (`src/Acp`), the behavioural suite's runner (`tools/suite`) and
 the model server's deploy (`deploy/model-server`). Canon: `../kgsm-docs/systems/assistant/` and the contracts it names.
 This repo's own docs: `README.md`, `docs/harness-protocol.md`, `docs/wire-contract.md`. The workspace rules in
 `../CLAUDE.md` bind this repo.
@@ -31,6 +31,7 @@ dotnet publish src/Harness/TheKrystalShip.Harness.csproj -c Release -r linux-x64
 ./deploy/harness/deploy.sh                            # the harness on this host; deploy/front and deploy/model-server alike
 (cd page && npm run build && npm run lint && npm run lint:css)   # the chat page a local front serves
 tools/standalone-check/check.sh                       # the assistant standalone, end to end, on this machine
+tools/suite/alone.sh tools/acp-check/check.sh         # the Agent Client Protocol's test kit against tks-acp
 tools/shell-trial/run.sh                              # the shell tried by the live model, in a container
 ```
 
@@ -41,5 +42,5 @@ checkout, or another one named by `TKS_ASSISTANT_DIR`; `--filter <text>` runs th
 ## Versions and tags
 
 Each package carries its own `<Version>` and its own tag prefix (`harness-v`, `harness-native-v`, `llm-v`,
-`agent-v`, `agent-contracts-v`, `agent-mcp-core-v`, `agent-mcp-v`, `agent-mcp-testing-v`, `model-server-v`). A pushed `v*`, `harness-v*` or `model-server-v*` tag starts the
+`agent-v`, `agent-contracts-v`, `agent-mcp-core-v`, `agent-mcp-v`, `agent-mcp-testing-v`, `model-server-v`, `acp-v`). A pushed `v*`, `harness-v*` or `model-server-v*` tag starts the
 release workflow, so tags stay local until a push is asked for. The `CHANGELOG.md` entry names every package bumped.

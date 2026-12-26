@@ -15,6 +15,7 @@ repository.
 | `src/Harness` | The application: `tks-assistant`, the central assistant service. Ahead-of-time compiled; not a package. |
 | `TheKrystalShip.Harness.Core` | The harness without a transport: turns, profiles, the base prompt, permission, tools, attachments and conversations, with no web framework. `LocalHarness` is what the routes do, called in process; `src/Harness` serves it over HTTP. Not a package. |
 | `src/Front` | The application: `tks-assistant-front`, the service every person's chat talks to. It signs people in from the token they hold for a product's site, relays the wire contract and calls the harness. Ahead-of-time compiled; not a package. |
+| `src/Acp` | The application: `tks-acp`, the harness as an agent of the Agent Client Protocol, version 2, for a client that starts it on this machine. Ahead-of-time compiled; not a package. |
 | `src/Harness.Native` | `libtksharness.so`: the core behind a C interface, ahead-of-time compiled, for an app's own process, with the model on the host's LiteRT-LM engine (`docs/native-interface.md`). `scripts/build-android.sh` builds it for Android. Not a package. |
 | `TheKrystalShip.Llm` | The tool-calling agent loop over a local language model, the backend scheduler, and the conversation it keeps. |
 | `TheKrystalShip.Agent.Contracts` | The contract types the harness, the front and an embedding app share: the profile an agent's definition is read into, the turn request, the frames of a turn's stream, the agents and the headers of their calls, with the source-generated JSON context all sides serialize them with. |
@@ -688,6 +689,36 @@ dotnet test tests/Front.Tests                                   # the front's su
 ```
 
 The settings are the `Front` section; `deploy/front/tks-assistant-front.env.example` documents every key.
+
+## The assistant for an ACP client
+
+`src/Acp` builds `tks-acp`, a program an ACP client starts and speaks to on its standard input and output. It translates between
+the Agent Client Protocol, version 2, and the harness's routes, and holds no conversation, no model and no secret: who may open
+the harness's socket may use it.
+
+```bash
+tks-acp --agent <id> --person <subject> [--name <name>] [--harness <address>]
+
+dotnet publish src/Acp -c Release -r linux-x64                  # the ahead-of-time binary
+dotnet test tests/Acp.Tests                                     # the translation, against a harness the tests play
+tools/suite/alone.sh tools/acp-check/check.sh                   # the protocol's own test kit, on a harness of the run's own
+(cd tools/acp-check && npm install) && node tools/acp-check/chat.mjs -- tks-acp --agent <id> --person <subject>
+```
+
+The last line is a chat in the terminal on the protocol's own library, which talks to any agent of that version.
+
+- **`Connection`** reads and writes the messages, one a line. Standard error says what the program did, never what was said.
+- **`AcpAgent`** answers the client's methods. It offers sessions and nothing else: a method, a tool server or a system prompt it
+  does not offer is refused.
+- **`Session`** is one conversation. It shows each turn by following it at the harness, one after another, so a turn that another
+  surface or the harness began is shown as one the client asked for.
+- **`ShownTurn`** turns a turn's frames, or its place in the history, into the client's updates.
+- **A message's id is made from the client's `idempotencyKey`,** so the history says whether a message sent again was taken, after a
+  restart too.
+- **A conversation has no folder at the harness.** It is listed under the folder the client opened it in, and any other under the
+  folder the program was started in.
+
+What crosses it is in `../kgsm-docs/systems/assistant/acp.md`.
 
 ## `TheKrystalShip.Discord.Voice`
 

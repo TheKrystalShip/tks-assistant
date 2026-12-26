@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>TheKrystalShip.Acp</RootNamespace>
+    <AssemblyName>tks-acp</AssemblyName>
+
+    <!-- An application a client starts for each connection, so it is ahead-of-time compiled and starts at once. -->
+    <PublishAot>true</PublishAot>
+    <IsPackable>false</IsPackable>
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+    <InvariantGlobalization>true</InvariantGlobalization>
+
+    <Version>0.1.0</Version>
+    <Authors>Heisenberg</Authors>
+    <NeutralLanguage>en</NeutralLanguage>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The front's client of the harness: both call the same routes with the same types. -->
+    <Compile Include="..\Front\Harness\*.cs" LinkBase="Harness" />
+    <Compile Include="..\Shared\LocalAddress.cs" Link="Shared\LocalAddress.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="TheKrystalShip.Acp.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Agent.Contracts\TheKrystalShip.Agent.Contracts.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,9 @@
+{
+  "name": "acp-check",
+  "private": true,
+  "type": "module",
+  "description": "A chat in the terminal over the Agent Client Protocol, version 2, on the protocol's own library.",
+  "dependencies": {
+    "@agentclientprotocol/sdk": "2.16.1"
+  }
+}

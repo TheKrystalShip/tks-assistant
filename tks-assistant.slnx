@@ -1,4 +1,5 @@
 <Solution>
+  <Project Path="src/Acp/TheKrystalShip.Acp.csproj" />
   <Project Path="src/Agent/TheKrystalShip.Agent.csproj" />
   <Project Path="src/Agent.Contracts/TheKrystalShip.Agent.Contracts.csproj" />
   <Project Path="src/Agent.Mcp.Core/TheKrystalShip.Agent.Mcp.Core.csproj" />
@@ -11,6 +12,7 @@
   <Project Path="src/Harness.Core/TheKrystalShip.Harness.Core.csproj" />
   <Project Path="src/Harness.Native/TheKrystalShip.Harness.Native.csproj" />
   <Project Path="src/Llm/TheKrystalShip.Llm.csproj" />
+  <Project Path="tests/Acp.Tests/Acp.Tests.csproj" />
   <Project Path="tests/Agent.Mcp.Core.Tests/Agent.Mcp.Core.Tests.csproj" />
   <Project Path="tests/Agent.Mcp.Core.Sample/Agent.Mcp.Core.Sample.csproj" />
   <Project Path="tests/Agent.Mcp.Generator.Tests/Agent.Mcp.Generator.Tests.csproj" />
