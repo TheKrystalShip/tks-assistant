@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
 
 using TheKrystalShip.Agent.Contracts;
 
@@ -13,6 +14,9 @@ internal sealed class ShownTurn(Connection client, string sessionId, string mess
 {
     private readonly List<string> _said = [];
     private readonly HashSet<string> _working = [];
+    private readonly Dictionary<string, TodoList> _lists = [];
+    private (string CallId, string Text)? _done;
+    private string? _compaction;
     private string? _message;
     private string? _thought;
     private int _named;
@@ -20,15 +24,23 @@ internal sealed class ShownTurn(Connection client, string sessionId, string mess
     /// <summary>The question the turn ended on, when it asked one alone.</summary>
     public AskedQuestion? Asked { get; private set; }
 
-    public void User(string text, string? id = null)
+    public void User(string text, string? id = null, IReadOnlyList<ContentBlock>? files = null)
     {
         _message = _thought = null;
-        Tell(new UserMessage(id ?? messageId, Text(text)));
+        Tell(new UserMessage(id ?? messageId, files is null ? Text(text) : [.. text.Length == 0 ? [] : Text(text), .. files]));
     }
 
     /// <summary>Shows a frame of the turn. Those that say how the turn stands are the session's.</summary>
     public void Show(HarnessFrame frame)
     {
+        if (frame is CompactingFrame)
+        {
+            if (_compaction is null)
+                Tell(new CompactionUpdate(_compaction = NewId(), CompactionStatus.InProgress));
+            return;
+        }
+
+        EndCompaction(CompactionStatus.Completed);
         switch (frame)
         {
             case TextDeltaFrame { Text.Length: > 0 } text:
@@ -58,7 +70,10 @@ internal sealed class ShownTurn(Connection client, string sessionId, string mess
                 _message = _thought = null;
                 _working.Add(started.CallId);
                 Tell(new ToolCallUpdate(
-                    CallId(started.CallId), started.Tool, started.Title ?? started.Tool, KindOf(started.Class), ToolStatus.InProgress));
+                    CallId(started.CallId), started.Tool, started.Title ?? started.Tool, KindOf(started.Class), ToolStatus.InProgress,
+                    RawInput: Input(started.Arguments)));
+                if (ListOf(started.Tool, started.Arguments) is { } list)
+                    _lists[started.CallId] = list;
                 break;
 
             case ToolProgressFrame progress:
@@ -68,11 +83,19 @@ internal sealed class ShownTurn(Connection client, string sessionId, string mess
             case ToolSuccessFrame done:
                 _working.Remove(done.CallId);
                 Tell(new ToolCallUpdate(CallId(done.CallId), Status: ToolStatus.Completed, Content: Content(done.Text)));
+                _done = (done.CallId, done.Text);
+                if (_lists.Remove(done.CallId, out var written))
+                    Plan(written);
                 break;
 
             case ToolFailedFrame failed:
                 _working.Remove(failed.CallId);
                 Tell(new ToolCallUpdate(CallId(failed.CallId), Status: ToolStatus.Failed, Content: Content(failed.Text)));
+                break;
+
+            case ToolConfirmationFrame { Confirmation.Edits: { Count: > 0 } edits } changed:
+                Tell(new ToolCallUpdate(CallId(changed.CallId), Content:
+                    [.. (_done is { } done1 && done1.CallId == changed.CallId ? Content(done1.Text) : null) ?? [], .. Diff(edits)!]));
                 break;
 
             case QuestionFrame asked:
@@ -88,6 +111,7 @@ internal sealed class ShownTurn(Connection client, string sessionId, string mess
     /// <summary>Gives the calls that did not come to an end their last status.</summary>
     public void EndCalls(string status)
     {
+        EndCompaction(CompactionStatus.Failed);
         foreach (var id in _working)
             Tell(new ToolCallUpdate(CallId(id), Status: status));
         _working.Clear();
@@ -102,10 +126,12 @@ internal sealed class ShownTurn(Connection client, string sessionId, string mess
     }
 
     /// <summary>Shows a turn of the history whole.</summary>
-    public void Replay(HistoryTurn turn)
+    /// <param name="turn">The turn.</param>
+    /// <param name="files">What the person attached to it.</param>
+    public void Replay(HistoryTurn turn, IReadOnlyList<ContentBlock> files)
     {
         if (turn.Source is null)
-            User(turn.Prompt);
+            User(turn.Prompt, files: files);
         if (!string.IsNullOrWhiteSpace(turn.Thinking))
             Tell(new AgentThought(NewId(), Text(turn.Thinking)));
 
@@ -119,7 +145,9 @@ internal sealed class ShownTurn(Connection client, string sessionId, string mess
             var tool = turn.Tools[i];
             Tell(new ToolCallUpdate(
                 NewId(), tool.Tool, tool.Title ?? tool.Tool, KindOf(tool.Class), tool.IsError ? ToolStatus.Failed : ToolStatus.Completed,
-                Content(tool.Summary)));
+                [.. Content(tool.Summary) ?? [], .. Diff(tool.Confirmation?.Edits) ?? []], Input(tool.Arguments)));
+            if (!tool.IsError && ListOf(tool.Tool, tool.Arguments) is { } list)
+                Plan(list);
             if (tool.Questions is { Count: > 0 } questions)
                 Questions(questions);
         }
@@ -127,10 +155,10 @@ internal sealed class ShownTurn(Connection client, string sessionId, string mess
         Final(turn.Final);
     }
 
-    /// <summary>The edits an ask is about as a patch, each with up to three lines around what changes; null when it is about none.</summary>
-    public static IReadOnlyList<ToolContent>? Diff(PermissionRequest request)
+    /// <summary>Edits as a patch, each with up to three lines around what changes; null when there are none.</summary>
+    public static IReadOnlyList<ToolContent>? Diff(IReadOnlyList<ChangeEdit>? edits)
     {
-        if (request.Edits is not { Count: > 0 } edits)
+        if (edits is not { Count: > 0 })
             return null;
 
         var patch = new StringBuilder();
@@ -186,6 +214,34 @@ internal sealed class ShownTurn(Connection client, string sessionId, string mess
         _message = null;
         Tell(new AgentMessage(NewId(), Text(text.ToString().Trim())));
     }
+
+    // The conversation has one list, which each call of the tool writes whole.
+    private void Plan(TodoList list) => Tell(new PlanUpdate(new Plan("todo",
+        [.. list.Todos!.Where(t => t is { Content: not null, Status: not null }).Select(t => new PlanEntry(t.Content!, t.Status!))])));
+
+    private static TodoList? ListOf(string tool, JsonElement arguments)
+    {
+        if (tool != "todowrite" || arguments.ValueKind != JsonValueKind.Object)
+            return null;
+        try
+        {
+            return arguments.Deserialize(AcpJsonContext.Default.TodoList) is { Todos: not null } list ? list : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private void EndCompaction(string status)
+    {
+        if (_compaction is { } id)
+            Tell(new CompactionUpdate(id, status));
+        _compaction = null;
+    }
+
+    // A call's arguments go to the client as the model wrote them.
+    private static JsonElement? Input(JsonElement arguments) => arguments.ValueKind == JsonValueKind.Object ? arguments : null;
 
     private void Tell(SessionUpdate update) => client.Tell(sessionId, update);
 

@@ -17,6 +17,7 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
 
     // The folder the client opened each conversation in. The harness keeps none: any other stands in the program's own.
     private readonly ConcurrentDictionary<string, string> _folders = new();
+    private IReadOnlyList<AvailableCommand>? _commands;
     private bool _initialized;
     private bool _used;
 
@@ -28,6 +29,8 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
                 {
                     TurnStartedEvent started => started.ConversationId,
                     InboxUpdatedEvent updated => updated.ConversationId,
+                    ConversationSwitchesEvent switched => switched.ConversationId,
+                    ConversationRulesEvent ruled => ruled.ConversationId,
                     _ => null,
                 } is { } id && _sessions.TryGetValue(id, out var session))
                 session.Take(frame);
@@ -70,7 +73,7 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
     public static RpcError ErrorOf(HarnessException refused) => refused.Status == 0
         ? new RpcError(ErrorCodes.InternalError, "The assistant cannot be reached.")
         : new RpcError(
-            refused.Error == HarnessErrors.BadRequest ? ErrorCodes.InvalidParams : ErrorCodes.InternalError,
+            refused.Error is HarnessErrors.BadRequest or HarnessErrors.AttachmentRefused ? ErrorCodes.InvalidParams : ErrorCodes.InternalError,
             refused.Detail ?? $"The assistant refused: {refused.Error}.");
 
     private void Notified(string method, byte[] line)
@@ -108,7 +111,17 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
         {
             case "session/new":
                 var start = Setup(line);
-                Run(id, () => NewAsync(id, start.Cwd!));
+                Run(id, () => NewAsync(id, start.Cwd!, start.ConfigOptions ?? []));
+                break;
+
+            case "session/options":
+                var before = Setup(line).SessionId;
+                Run(id, async () => client.Answer(
+                    id,
+                    // A conversation that is not there has the settings one begins with.
+                    new OptionsResult(
+                        await new Session(harness, client, before ?? Guid.NewGuid().ToString("N"), stopping).SettingsAsync(stopping), await CommandsAsync()),
+                    Json.AnswerOptionsResult));
                 break;
 
             case "session/resume":
@@ -137,8 +150,28 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
                     throw RpcException.UnknownSession(prompt.SessionId);
                 if (prompt.IdempotencyKey is { Length: 0 or > 255 })
                     throw RpcException.InvalidParams("idempotencyKey holds 1 to 255 characters.");
-                if (!session.Send(id, TextOf(prompt), prompt.IdempotencyKey))
+                var (text, files) = MessageOf(prompt);
+                if (!(files.Count == 0 && CommandOf(text) is { } command
+                        ? session.Run(id, command)
+                        : session.Send(id, text, files, prompt.IdempotencyKey)))
                     throw RpcException.UnknownSession(prompt.SessionId);
+                break;
+
+            case "session/delete":
+                var deleted = Connection.Params(line, Json.IncomingSessionParams).SessionId ?? "";
+                Run(id, () => DeleteAsync(id, deleted));
+                break;
+
+            case "session/set_config_option":
+                var set = Connection.Params(line, Json.IncomingSetConfigParams);
+                if (!_sessions.TryGetValue(set.SessionId ?? "", out var configured))
+                    throw RpcException.UnknownSession(set.SessionId);
+                if (set is not { ConfigId: { } config, Value: { } value })
+                    throw RpcException.InvalidParams("A setting is named by configId and is true or false.");
+                Run(id, async () => client.Answer(
+                    id,
+                    new ConfigResult(await configured.SetAsync(config, value, stopping) ?? throw RpcException.InvalidParams($"There is no setting {config}.")),
+                    Json.AnswerConfigResult));
                 break;
 
             default:
@@ -167,17 +200,28 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
             new InitializeResult(
                 Version,
                 new Implementation("tks-acp", agent, typeof(AcpAgent).Assembly.GetName().Version!.ToString(3)),
-                new AgentCapabilities(new Empty())),
+                new AgentCapabilities(new SessionCapabilities(new PromptCapabilities(new Empty(), new Empty()), new Empty(), new Empty()))),
             Json.AnswerInitializeResult);
     }
 
-    private async Task NewAsync(RequestId id, string cwd)
+    private async Task NewAsync(RequestId id, string cwd, IReadOnlyList<SetConfigParams> settings)
     {
         // The session is known before its first event can come.
         var opened = await harness.StartConversationAsync(stopping);
         _folders[opened.Id] = cwd;
         var session = _sessions[opened.Id] = new Session(harness, client, opened.Id, stopping);
-        client.Answer(id, new NewSessionResult(opened.Id), Json.AnswerNewSessionResult);
+        var options = await session.SettingsAsync(stopping);
+        if (settings.Any(s => s.Value is null || options.All(o => o.ConfigId != s.ConfigId)))
+        {
+            _sessions.TryRemove(opened.Id, out _);
+            await harness.DeleteConversationAsync(opened.Id, stopping);
+            throw RpcException.InvalidParams("configOptions names a setting that is not offered.");
+        }
+
+        foreach (var setting in settings)
+            options = await session.SetAsync(setting.ConfigId!, setting.Value!.Value, stopping) ?? options;
+        client.Answer(id, new NewSessionResult(opened.Id, options), Json.AnswerNewSessionResult);
+        await OfferAsync(session);
         session.Start();
     }
 
@@ -202,8 +246,32 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
         if (!found)
             throw RpcException.UnknownSession(sessionId);
         _folders[sessionId] = cwd;
-        client.Answer(id, new Empty(), Json.AnswerEmpty);
+        client.Answer(id, new ConfigResult(await session.SettingsAsync(stopping)), Json.AnswerConfigResult);
+        await OfferAsync(session);
         session.Start();
+    }
+
+    // The harness's commands that act in a conversation. The others are the client's own, or a setting.
+    private static readonly string[] Commands = ["compact", "memory"];
+
+    private static string? CommandOf(string text) => text.StartsWith('/') ? Commands.FirstOrDefault(c => c == text[1..].Trim()) : null;
+
+    private async Task OfferAsync(Session session) => session.Offer(await CommandsAsync());
+
+    private async Task<IReadOnlyList<AvailableCommand>> CommandsAsync() =>
+        _commands ??= [.. (await harness.CommandsAsync(stopping)).Where(c => Commands.Contains(c.Name)).Select(c => new AvailableCommand(c.Name, c.Description))];
+
+    private async Task DeleteAsync(RequestId id, string sessionId)
+    {
+        if (_sessions.TryGetValue(sessionId, out var session))
+        {
+            await session.CloseAsync();
+            _sessions.TryRemove(sessionId, out _);
+        }
+
+        await harness.DeleteConversationAsync(sessionId, stopping);
+        _folders.TryRemove(sessionId, out _);
+        client.Answer(id, new Empty(), Json.AnswerEmpty);
     }
 
     // The session takes its events until its work has stopped, and no message from now on.
@@ -241,17 +309,23 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
         ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(path!))
         : throw RpcException.InvalidParams("cwd is an absolute path.");
 
-    // The model reads words: a link stands as its address.
-    private static string TextOf(PromptParams prompt)
+    // A message as its words and its files. The model reads words: a link stands as its address.
+    private static (string Text, IReadOnlyList<PromptFile> Files) MessageOf(PromptParams prompt)
     {
-        var parts = (prompt.Prompt ?? []).Select(block => block switch
-        {
-            TextBlock { Text: { } text } => text,
-            LinkBlock { Name: { } name, Uri: { } uri } => $"[{name}]({uri})",
-            _ => throw RpcException.InvalidParams("A part of the prompt holds nothing."),
-        });
+        var parts = new List<string>();
+        var files = new List<PromptFile>();
+        foreach (var block in prompt.Prompt ?? [])
+            switch (block)
+            {
+                case TextBlock { Text: { } text }: parts.Add(text); break;
+                case LinkBlock { Name: { } name, Uri: { } uri }: parts.Add($"[{name}]({uri})"); break;
+                case ImageBlock { MimeType: not null } image: files.Add(PromptFile.Of(image)); break;
+                case ResourceBlock { Resource: { } file }: files.Add(PromptFile.Of(file)); break;
+                default: throw RpcException.InvalidParams("A part of the prompt holds nothing.");
+            }
+
         var whole = string.Join("\n\n", parts);
-        return string.IsNullOrWhiteSpace(whole) ? throw RpcException.InvalidParams("The prompt is empty.") : whole;
+        return string.IsNullOrWhiteSpace(whole) && files.Count == 0 ? throw RpcException.InvalidParams("The prompt is empty.") : (whole, files);
     }
 
     private async void Run(RequestId id, Func<Task> work)

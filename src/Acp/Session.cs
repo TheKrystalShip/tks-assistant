@@ -27,6 +27,8 @@ internal sealed class Session(PersonHarness harness, Connection client, string i
 
     // The message each turn answers, once it is known.
     private readonly Dictionary<string, string> _messageOf = [];
+    // The files of each message that no turn has shown yet.
+    private readonly Dictionary<string, IReadOnlyList<ContentBlock>> _filesOf = [];
     private readonly HashSet<string> _seen = [];
     private readonly List<string> _open = [];
     private IReadOnlyList<PendingInput> _inbox = [];
@@ -38,13 +40,16 @@ internal sealed class Session(PersonHarness harness, Connection client, string i
     private DateTimeOffset _openedAt = DateTimeOffset.UtcNow;
     private AskedQuestion? _asked;
     private string? _title;
+    private bool _thinks;
+    private IReadOnlyList<ConversationRule> _rules = [];
     private bool _closing;
 
     /// <summary>A message the client sent, from its request until a turn takes it.</summary>
-    private sealed class Prompt(string messageId, string text)
+    private sealed class Prompt(string messageId, string text, IReadOnlyList<PromptFile> files)
     {
         public string MessageId { get; } = messageId;
         public string Text { get; } = text;
+        public IReadOnlyList<PromptFile> Files { get; } = files;
 
         /// <summary>The requests that sent it: more than one when the client sent it again.</summary>
         public List<RequestId> Requests { get; } = [];
@@ -114,7 +119,7 @@ internal sealed class Session(PersonHarness harness, Connection client, string i
         if (replay)
         {
             for (var i = 0; i < history.Count; i++)
-                new ShownTurn(client, id, history[i].MessageId ?? $"{id}/{i}").Replay(history[i]);
+                new ShownTurn(client, id, history[i].MessageId ?? $"{id}/{i}").Replay(history[i], await FilesAsync(history[i], cancellationToken));
             Tell(new ReplayComplete());
         }
 
@@ -133,7 +138,7 @@ internal sealed class Session(PersonHarness harness, Connection client, string i
 
     /// <summary>Takes a message. Its request is answered once a turn takes it, which may be when the turns before it have ended.</summary>
     /// <returns>False when the session is closing.</returns>
-    public bool Send(RequestId request, string text, string? key)
+    public bool Send(RequestId request, string text, IReadOnlyList<PromptFile> files, string? key)
     {
         var messageId = "acp_" + (key is null
             ? Guid.NewGuid().ToString("N")
@@ -150,7 +155,9 @@ internal sealed class Session(PersonHarness harness, Connection client, string i
 
             if (!_prompts.TryGetValue(messageId, out var prompt))
             {
-                _prompts[messageId] = prompt = new Prompt(messageId, text);
+                _prompts[messageId] = prompt = new Prompt(messageId, text, files);
+                if (files.Count > 0)
+                    _filesOf[messageId] = [.. files.Select(f => f.Shown)];
                 _sent = SendAfterAsync(_sent, prompt);
             }
 
@@ -173,7 +180,10 @@ internal sealed class Session(PersonHarness harness, Connection client, string i
 
             // A question is answered by the message after it, and by no later one.
             var asked = prompt.Text.Length <= 2000 ? Interlocked.Exchange(ref _asked, null) : null;
-            var turnId = await harness.SendAsync(id, prompt.MessageId, prompt.Text, asked, stopping);
+            var uploads = new List<string>();
+            foreach (var file in prompt.Files)
+                uploads.Add(await harness.UploadAsync(file.Name, file.Bytes, stopping));
+            var turnId = await harness.SendAsync(id, prompt.MessageId, prompt.Text, uploads, asked, stopping);
             if (turnId is not null)
                 lock (_gate)
                     Begin(turnId, prompt.MessageId);
@@ -221,6 +231,7 @@ internal sealed class Session(PersonHarness harness, Connection client, string i
     {
         lock (_gate)
         {
+            _filesOf.Remove(prompt.MessageId);
             if (_prompts.Remove(prompt.MessageId))
                 foreach (var request in prompt.Requests)
                     client.Fail(request, error);
@@ -230,6 +241,117 @@ internal sealed class Session(PersonHarness harness, Connection client, string i
 
     private void Answer(RequestId request, string messageId) =>
         client.Answer(request, new PromptResult(messageId), AcpJsonContext.Default.AnswerPromptResult);
+
+    // ---- settings and commands ----------------------------------------------------------------
+
+    private const string Think = "think";
+    private const string Allow = "allow:";
+
+    /// <summary>Reads the session's settings as they stand.</summary>
+    public async Task<IReadOnlyList<ConfigOption>> SettingsAsync(CancellationToken cancellationToken)
+    {
+        var (thinks, rules) = (await harness.ThinksAsync(id, cancellationToken), await harness.RulesAsync(id, cancellationToken));
+        lock (_gate)
+        {
+            (_thinks, _rules) = (thinks, rules);
+            return Options();
+        }
+    }
+
+    /// <summary>Changes one of them.</summary>
+    /// <returns>All of them as they stand after, or null when the session has no such setting.</returns>
+    public async Task<IReadOnlyList<ConfigOption>?> SetAsync(string configId, bool value, CancellationToken cancellationToken)
+    {
+        if (configId == Think)
+        {
+            var thinks = await harness.ThinkAsync(id, value, cancellationToken);
+            lock (_gate)
+                _thinks = thinks;
+        }
+        else if (configId.StartsWith(Allow, StringComparison.Ordinal) && _rules.Any(r => Allow + r.Permission == configId))
+        {
+            var rules = await harness.AllowAsync(id, configId[Allow.Length..], value, cancellationToken);
+            lock (_gate)
+                _rules = rules;
+        }
+        else
+            return null;
+
+        lock (_gate)
+            return Options();
+    }
+
+    private List<ConfigOption> Options() =>
+    [
+        new(Think, "Think before answering", _thinks, "thought_level"),
+        .. _rules.Select(r => new ConfigOption(
+            Allow + r.Permission, r.Permission == ConversationRules.EveryAsk ? "Allow everything here" : $"Allow here: {r.Title}", r.Allowed)),
+    ];
+
+    public void Offer(IReadOnlyList<AvailableCommand> commands) => Tell(new CommandsUpdate(commands));
+
+    /// <summary>Runs a command of the harness's in the conversation, shown as a message and its answer.</summary>
+    /// <returns>False when the session is closing.</returns>
+    /// <exception cref="RpcException">The assistant is at work in it.</exception>
+    public bool Run(RequestId request, string command)
+    {
+        lock (_gate)
+        {
+            if (_closing)
+                return false;
+            if (_open.Count > 0 || _prompts.Count > 0)
+                throw RpcException.InvalidParams($"The assistant is at work. Send /{command} when it has ended.");
+        }
+
+        _ = RunAsync(request, command);
+        return true;
+    }
+
+    private async Task RunAsync(RequestId request, string command)
+    {
+        var message = "acp_" + Guid.NewGuid().ToString("N");
+        var compaction = command == "compact" ? $"{message}/compaction" : null;
+        Answer(request, message);
+        Tell(new UserMessage(message, [new TextBlock($"/{command}")]));
+        Tell(new StateUpdate(StateUpdate.Running));
+        if (compaction is not null)
+            Tell(new CompactionUpdate(compaction, CompactionStatus.InProgress));
+
+        StateUpdate end;
+        try
+        {
+            var result = await harness.CommandAsync(command, id, null, stopping);
+            if (compaction is not null)
+                Tell(new CompactionUpdate(
+                    compaction, CompactionStatus.Completed, result.Compaction is { Compacted: true, Summary: { Length: > 0 } summary } ? [new TextBlock(summary)] : null));
+            Tell(new AgentMessage($"{message}/1", [new TextBlock(result.Message)]));
+            end = new StateUpdate(StateUpdate.Idle, StopReasons.EndTurn);
+        }
+        catch (Exception ex) when (ex is HarnessException or OperationCanceledException)
+        {
+            var why = ex is HarnessException refused ? AcpAgent.ErrorOf(refused).Message : "Stopped.";
+            if (compaction is not null)
+                Tell(new CompactionUpdate(compaction, CompactionStatus.Failed, Error: why));
+            end = Failed(why);
+        }
+
+        // A turn that another surface began meanwhile says itself how it stands.
+        lock (_gate)
+            if (_open.Count == 0)
+                Tell(end);
+    }
+
+    // What the person attached to a turn of the history: a picture as it is, any other file by its name.
+    private async Task<IReadOnlyList<ContentBlock>> FilesAsync(HistoryTurn turn, CancellationToken cancellationToken)
+    {
+        var files = new List<ContentBlock>();
+        foreach (var file in turn.Attachments)
+            files.Add(file.MimeType.StartsWith("image/", StringComparison.Ordinal)
+                && await harness.AttachmentAsync(id, file.Id, cancellationToken) is { } bytes
+                    ? new ImageBlock(Convert.ToBase64String(bytes), file.MimeType, PromptFile.UriOf(file.Name))
+                    : new LinkBlock(file.Name, PromptFile.UriOf(file.Name), file.MimeType));
+        return files;
+    }
 
     // ---- stopping -----------------------------------------------------------------------------
 
@@ -316,6 +438,16 @@ internal sealed class Session(PersonHarness harness, Connection client, string i
                     Enqueue(started);
                     break;
 
+                case ConversationSwitchesEvent switched when switched.Think != _thinks:
+                    _thinks = switched.Think;
+                    Tell(new ConfigUpdate(Options()));
+                    break;
+
+                case ConversationRulesEvent ruled when !ruled.Rules.Select(r => r.Allowed).SequenceEqual(_rules.Select(r => r.Allowed)):
+                    _rules = ruled.Rules;
+                    Tell(new ConfigUpdate(Options()));
+                    break;
+
                 case InboxUpdatedEvent updated:
                     foreach (var gone in _inbox.Where(was => updated.Inputs.All(i => i.MessageId != was.MessageId)))
                         if (_prompts.TryGetValue(gone.MessageId, out var prompt))
@@ -381,16 +513,18 @@ internal sealed class Session(PersonHarness harness, Connection client, string i
     private async Task ShowTurnAsync(TurnStartedEvent turn, CancellationToken ct)
     {
         string message;
+        IReadOnlyList<ContentBlock>? files;
         lock (_gate)
         {
             if (!_messageOf.TryGetValue(turn.TurnId, out message!))
                 _messageOf[turn.TurnId] = message = turn.TurnId;
             _inserted.Add(message);
+            _filesOf.Remove(message, out files);
         }
 
         var shown = new ShownTurn(client, id, message);
         if (turn.Source is null)
-            shown.User(turn.Prompt);
+            shown.User(turn.Prompt, files: files);
         Tell(new StateUpdate(StateUpdate.Running));
 
         var end = Failed("The assistant was restarted and the turn was cut off.");
@@ -459,7 +593,7 @@ internal sealed class Session(PersonHarness harness, Connection client, string i
         options.Add(new(PermissionReplies.Reject, "Reject", "reject_once"));
 
         return client.Ask(
-            new PermissionParams(id, request.Title, request.Summary, new ToolCallSubject(new SubjectCall(shown.CallId(request.CallId), ShownTurn.Diff(request))), options),
+            new PermissionParams(id, request.Title, request.Summary, new ToolCallSubject(new SubjectCall(shown.CallId(request.CallId), ShownTurn.Diff(request.Edits))), options),
             chosen =>
             {
                 // Only an option that was offered allows anything.

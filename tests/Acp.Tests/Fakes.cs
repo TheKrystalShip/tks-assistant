@@ -27,6 +27,8 @@ internal sealed class FakeHarness : HttpMessageHandler
     /// <summary>The turns of the conversation, as the harness writes them.</summary>
     public string History { get; set; } = "";
     public List<RunningTurn> Running { get; } = [];
+    public List<ConversationRule> Rules { get; } = [new() { Permission = "shell", Title = "Run commands" }, new() { Permission = "*" }];
+    private int _uploads;
 
     /// <summary>The turn the next message opens; null holds it.</summary>
     public string? Opens { get; set; } = "t1";
@@ -84,10 +86,10 @@ internal sealed class FakeHarness : HttpMessageHandler
     {
         var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);
         var path = request.RequestUri!.AbsolutePath;
-        var after = long.Parse(request.RequestUri.Query is { Length: > 0 } query ? query["?after=".Length..] : "0");
+        var after = long.Parse(request.RequestUri.Query is { Length: > 0 } query && query.StartsWith("?after=", StringComparison.Ordinal) ? query["?after=".Length..] : "0");
         string[] parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
         if (request.Method != HttpMethod.Get)
-            Changes.Writer.TryWrite(($"{request.Method} {path}", body));
+            Changes.Writer.TryWrite(($"{request.Method} {request.RequestUri.PathAndQuery}", body));
 
         lock (_gate)
             switch (request.Method.Method, parts)
@@ -110,6 +112,22 @@ internal sealed class FakeHarness : HttpMessageHandler
                     _inbox.Add(new PendingInput { InputId = "in1", MessageId = sent.MessageId, Text = sent.Prompt });
                     Publish("person", new InboxUpdatedEvent { ConversationId = Conversation, Inputs = [.. _inbox] });
                     return Stream(new InputHeldFrame { InputId = "in1" });
+
+                case ("GET", ["people", _, "conversations", _, "rules"]): return Answer(new ConversationRuleList { Rules = [.. Rules] }, Json.ConversationRuleList);
+                case ("POST", ["people", _, "conversations", _, "rules"]):
+                    var post = JsonSerializer.Deserialize(body, Json.ConversationRulePost)!;
+                    Rules.Single(r => r.Permission == post.Permission).Allowed = post.Allowed;
+                    return Answer(new ConversationRuleList { Rules = [.. Rules] }, Json.ConversationRuleList);
+                case ("GET", ["people", _, "conversations", _, "attachments", _]): return new HttpResponseMessage { Content = new ByteArrayContent([1, 2, 3]) };
+                case ("POST", ["people", _, "attachments"]): return Answer(new AttachmentInfo { Id = $"a{++_uploads}" }, Json.AttachmentInfo);
+                case ("GET", ["commands"]):
+                    return Answer(new CommandList { Commands = [new CommandInfo { Name = "new" }, new CommandInfo { Name = "compact", Description = "Makes room" }] }, Json.CommandList);
+                case ("POST", ["commands", var command]):
+                    return Answer(new CommandResult
+                    {
+                        Command = command, Message = "Made room.", State = body.Contains("\"on\""),
+                        Compaction = new CompactionResult { Compacted = true, Summary = "What was said" },
+                    }, Json.CommandResult);
 
                 default: return new HttpResponseMessage(HttpStatusCode.NoContent);
             }
@@ -188,7 +206,7 @@ internal sealed class FakeClient : IAsyncDisposable
     {
         await InitializeAsync();
         Request(2, "session/new", """{"cwd":"/work"}""");
-        await UntilAsync("\"id\":2");
+        await UntilAsync("available_commands_update");
         (await ChangeAsync()).Call.Should().Be("POST /people/me/conversations");
     }
 

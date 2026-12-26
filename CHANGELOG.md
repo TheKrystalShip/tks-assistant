@@ -3,6 +3,17 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## tks-acp 0.2.0: files, settings, commands, a list of things to do, and deleting
+
+- **A message carries pictures and files,** which go to the conversation as they do on a site. A replayed conversation shows a picture again and names any
+  other file.
+- **The settings of a session:** whether the assistant thinks before it answers, and each rule the conversation offers, changed at once and told when another
+  surface changes one. `session/options` says them, and the commands, before a session begins.
+- **`/compact` and `/memory`** are offered and run.
+- **What a call was given, and the change it made as a diff,** go with the call. The assistant's list of things to do is the session's plan, and compaction is
+  told as it goes on.
+- **`session/delete`** deletes the conversation.
+
 ## TheKrystalShip.Harness 22.1.1, TheKrystalShip.Llm 42.1.0: a relative path is the same file to a file tool and to a command
 
 - **`read`, `write`, `edit`, `grep` and `glob` take a relative path from the folder the conversation's next command starts in,** on a host with a shell. They

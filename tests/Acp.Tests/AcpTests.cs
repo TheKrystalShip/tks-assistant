@@ -210,6 +210,7 @@ public sealed class AcpTests
         lines[0].Should().Contain($"\"messageId\":\"{id}\"");
         lines[^2].Should().Contain("\"state\":\"idle\"");
 
+        await later.UntilAsync("available_commands_update");
         later.Request(3, "session/prompt", Prompt.Replace("}]}", "}],\"idempotencyKey\":\"k\"}"));
         (await later.UntilAsync("\"id\":3")).Should().ContainSingle().Which.Should().Contain($"\"messageId\":\"{id}\"");
         later.Harness.Changes.Reader.TryRead(out _).Should().BeFalse();
@@ -241,6 +242,7 @@ public sealed class AcpTests
         var lines = await client.UntilAsync("\"id\":2");
         Kinds(lines).Should().Be("replay_complete session_info_update state_update answer");
         lines[2].Should().Contain("\"running\"");
+        await client.UntilAsync("available_commands_update");
         (await client.UntilAsync("So far"))[0].Should().Contain("\"user_message\",\"messageId\":\"m1\"");
     }
 
@@ -285,9 +287,130 @@ public sealed class AcpTests
     [InlineData("", "one\ntwo\n", null, "add", "--- /dev/null\n+++ b//w/server.cfg\n@@ -0,0 +1,2 @@\n+one\n+two\n")]
     public void An_ask_carries_what_an_edit_changes_as_a_patch(string before, string after, int? line, string operation, string patch)
     {
-        var diff = (ToolDiff)ShownTurn.Diff(new PermissionRequest { Edits = [new ChangeEdit { Path = "/w/server.cfg", Before = before, After = after, StartLine = line }] })!.Single();
+        var diff = (ToolDiff)ShownTurn.Diff([new ChangeEdit { Path = "/w/server.cfg", Before = before, After = after, StartLine = line }])!.Single();
 
         diff.Changes.Should().Equal(new DiffChange(operation, "/w/server.cfg"));
         diff.Patch.Text.Should().Be("diff --git a//w/server.cfg b//w/server.cfg\n" + patch);
     }
+
+    [Fact]
+    public async Task A_message_carries_its_files_to_the_harness_and_shows_them()
+    {
+        await using var client = new FakeClient();
+        await client.OpenAsync();
+        client.Request(3, "session/prompt", """
+            {"sessionId":"c1","prompt":[{"type":"text","text":"What is this?"},{"type":"image","data":"AQID","mimeType":"image/png"},
+            {"type":"resource","resource":{"uri":"file:///work/my%20notes.txt","mimeType":"text/plain","text":"heron"}}]}
+            """.ReplaceLineEndings(""));
+
+        (await client.ChangeAsync()).Call.Should().Be("POST /people/me/attachments?name=picture.png");
+        (await client.ChangeAsync()).Should().Be(("POST /people/me/attachments?name=my%20notes.txt", "heron"));
+        (await client.ChangeAsync()).Body.Should().Contain("\"attachments\":[\"a1\",\"a2\"]");
+        client.Harness.Begin("t1", "What is this?");
+        (await client.UntilAsync("user_message"))[^1].Should().Contain("\"type\":\"image\",\"data\":\"AQID\"").And.Contain("\"name\":\"my notes.txt\"");
+    }
+
+    [Theory]
+    [InlineData("""{"type":"image","data":"%","mimeType":"image/png"}""")]
+    [InlineData("""{"type":"resource","resource":{"uri":"file:///a"}}""")]
+    [InlineData("""{"type":"audio","data":"AQID","mimeType":"audio/wav"}""")]
+    public async Task A_part_that_cannot_be_read_refuses_the_message(string part)
+    {
+        await using var client = new FakeClient();
+        await client.OpenAsync();
+        client.Request(3, "session/prompt", $$"""{"sessionId":"c1","prompt":[{{part}}]}""");
+        (await client.UntilAsync("\"id\":3"))[^1].Should().Contain("-32602");
+    }
+
+    [Fact]
+    public async Task The_settings_of_a_session_are_told_and_changed()
+    {
+        await using var client = new FakeClient();
+        await client.InitializeAsync();
+        client.Request(2, "session/new", """{"cwd":"/work"}""");
+        (await client.UntilAsync("\"id\":2"))[^1].Should().Contain("\"configId\":\"think\"").And.Contain("\"configId\":\"allow:shell\",\"name\":\"Allow here: Run commands\",\"currentValue\":false");
+        await client.ChangeAsync();
+
+        client.Request(3, "session/set_config_option", """{"sessionId":"c1","configId":"allow:shell","type":"boolean","value":true}""");
+        (await client.UntilAsync("\"id\":3"))[^1].Should().Contain("Run commands\",\"currentValue\":true");
+        client.Request(4, "session/set_config_option", """{"sessionId":"c1","configId":"think","type":"boolean","value":true}""");
+        (await client.UntilAsync("\"id\":4"))[^1].Should().Contain("\"currentValue\":true,\"category\":\"thought_level\"");
+        client.Request(5, "session/set_config_option", """{"sessionId":"c1","configId":"allow:other","type":"boolean","value":true}""");
+        (await client.UntilAsync("\"id\":5"))[^1].Should().Contain("-32602");
+
+        client.Harness.Publish("person", new ConversationSwitchesEvent { ConversationId = "c1", Think = false });
+        (await client.UntilAsync("config_option_update"))[^1].Should().Contain("\"currentValue\":false,\"category\":\"thought_level\"");
+    }
+
+    [Fact]
+    public async Task A_session_s_settings_are_known_and_chosen_before_it_begins()
+    {
+        await using var client = new FakeClient();
+        await client.InitializeAsync();
+        client.Request(2, "session/options", """{"cwd":"/work"}""");
+        (await client.UntilAsync("\"id\":2"))[^1].Should().Contain("\"configId\":\"think\"").And.Contain("\"name\":\"compact\"");
+        client.Harness.Changes.Reader.TryRead(out _).Should().BeFalse("asking begins nothing");
+
+        client.Request(3, "session/new", """{"cwd":"/work","configOptions":[{"configId":"allow:shell","type":"boolean","value":true}]}""");
+        (await client.UntilAsync("\"id\":3"))[^1].Should().Contain("Run commands\",\"currentValue\":true");
+        client.Request(4, "session/new", """{"cwd":"/work","configOptions":[{"configId":"model","type":"id","value":true}]}""");
+        (await client.UntilAsync("\"id\":4"))[^1].Should().Contain("-32602");
+    }
+
+    [Fact]
+    public async Task A_command_is_offered_and_runs_as_a_message_with_its_answer()
+    {
+        await using var client = new FakeClient();
+        await client.InitializeAsync();
+        client.Request(2, "session/new", """{"cwd":"/work"}""");
+        (await client.UntilAsync("available_commands_update"))[^1].Should().Contain("\"name\":\"compact\",\"description\":\"Makes room\"").And.NotContain("\"new\"");
+
+        client.Request(3, "session/prompt", """{"sessionId":"c1","prompt":[{"type":"text","text":"/compact"}]}""");
+        var lines = await client.UntilAsync(Idle("end_turn"));
+        Kinds(lines).Should().Be("answer user_message state_update compaction_update compaction_update agent_message state_update");
+        lines[4].Should().Contain("\"status\":\"completed\"").And.Contain("What was said");
+
+        client.Harness.Begin("t1", "Hello");
+        await client.UntilAsync("\"running\"");
+        client.Request(4, "session/prompt", """{"sessionId":"c1","prompt":[{"type":"text","text":"/compact"}]}""");
+        (await client.UntilAsync("\"id\":4"))[^1].Should().Contain("The assistant is at work");
+    }
+
+    [Fact]
+    public async Task What_a_call_was_given_what_it_changed_and_the_list_it_wrote_are_told()
+    {
+        await using var client = new FakeClient();
+        await client.OpenAsync();
+        client.Harness.Begin("t1", "Hello");
+        client.Harness.Publish("t1", new CompactingFrame { Stage = "clearing" });
+        client.Harness.Publish("t1", Started("""{"callId":"a","tool":"todowrite","arguments":{"todos":[{"content":"Paint","status":"in_progress"}]}}"""));
+        client.Harness.Publish("t1", new ToolSuccessFrame { CallId = "a", Tool = "todowrite", Text = "Written" });
+        client.Harness.Publish("t1", Started("""{"callId":"b","tool":"edit","arguments":{"path":"/a.txt"}}"""));
+        client.Harness.Publish("t1", new ToolSuccessFrame { CallId = "b", Tool = "edit", Text = "Edited" });
+        client.Harness.Publish("t1", new ToolConfirmationFrame
+        {
+            CallId = "b", Tool = "edit", Confirmation = new PendingConfirmation { Edits = [new ChangeEdit { Path = "/a.txt", Before = "x\n", After = "y\n" }] },
+        });
+
+        var lines = await client.UntilAsync("git_patch");
+        Kinds(lines).Should().Be(
+            "user_message state_update compaction_update compaction_update tool_call_update tool_call_update plan_update tool_call_update tool_call_update tool_call_update");
+        lines[6].Should().Contain("\"entries\":[{\"content\":\"Paint\",\"status\":\"in_progress\",\"priority\":\"medium\"}]");
+        lines[7].Should().Contain("\"rawInput\":{\"path\":\"/a.txt\"}");
+        lines[9].Should().Contain("Edited").And.Contain(@"-x\n\u002By\n");
+    }
+
+    [Fact]
+    public async Task A_session_is_deleted_at_the_harness()
+    {
+        await using var client = new FakeClient();
+        await client.OpenAsync();
+        client.Request(3, "session/delete", """{"sessionId":"c1"}""");
+        (await client.UntilAsync("\"id\":3"))[^1].Should().Contain("\"result\":{}");
+        (await client.ChangeAsync()).Call.Should().Be("DELETE /people/me/conversations/c1");
+        client.Request(4, "session/prompt", Prompt);
+        (await client.UntilAsync("\"id\":4"))[^1].Should().Contain("-32002");
+    }
+
+    private static ToolStartedFrame Started(string frame) => JsonSerializer.Deserialize(frame, AgentContractsJsonContext.Default.ToolStartedFrame)!;
 }

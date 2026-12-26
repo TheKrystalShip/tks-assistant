@@ -24,6 +24,60 @@ internal sealed class PersonHarness(HarnessClient harness, string agent, string 
     public Task<ConversationInfo> StartConversationAsync(CancellationToken cancellationToken) =>
         ReadAsync(HttpMethod.Post, HarnessRoutes.Conversations(subject), Contracts.ConversationInfo, cancellationToken);
 
+    /// <summary>Deletes a conversation. One that is not there is left so.</summary>
+    public async Task DeleteConversationAsync(string conversationId, CancellationToken cancellationToken)
+    {
+        var reply = await harness.ForwardAsync(agent, HttpMethod.Delete, HarnessRoutes.Conversation(subject, conversationId), null, "", cancellationToken);
+        if (!reply.IsSuccess && reply.Status != 404)
+            throw HarnessClient.Refusal(reply.Status, reply.Body);
+    }
+
+    // ---- settings and commands ----------------------------------------------------------------
+
+    /// <summary>Whether the assistant thinks before it answers in a conversation.</summary>
+    public async Task<bool> ThinksAsync(string conversationId, CancellationToken cancellationToken) =>
+        (await ReadAsync(HttpMethod.Get, HarnessRoutes.Conversation(subject, conversationId), Contracts.ConversationHistory, cancellationToken)).Think;
+
+    public async Task<bool> ThinkAsync(string conversationId, bool on, CancellationToken cancellationToken) =>
+        (await CommandAsync("think", conversationId, on ? "on" : "off", cancellationToken)).State ?? on;
+
+    /// <summary>What a conversation may be allowed to do without asking, and what it is.</summary>
+    public async Task<IReadOnlyList<ConversationRule>> RulesAsync(string conversationId, CancellationToken cancellationToken) =>
+        (await ReadAsync(HttpMethod.Get, HarnessRoutes.ConversationRules(subject, conversationId), Contracts.ConversationRuleList, cancellationToken)).Rules;
+
+    public async Task<IReadOnlyList<ConversationRule>> AllowAsync(string conversationId, string permission, bool allowed, CancellationToken cancellationToken) =>
+        (await ReadAsync(
+            HttpMethod.Post, HarnessRoutes.ConversationRules(subject, conversationId), Contracts.ConversationRuleList, cancellationToken,
+            JsonSerializer.SerializeToUtf8Bytes(new ConversationRulePost { Permission = permission, Allowed = allowed }, Contracts.ConversationRulePost))).Rules;
+
+    /// <summary>The commands the harness answers to.</summary>
+    public async Task<IReadOnlyList<CommandInfo>> CommandsAsync(CancellationToken cancellationToken) =>
+        (await ReadAsync(HttpMethod.Get, HarnessRoutes.Commands, Contracts.CommandList, cancellationToken)).Commands;
+
+    public Task<CommandResult> CommandAsync(string command, string conversationId, string? argument, CancellationToken cancellationToken) =>
+        ReadAsync(
+            HttpMethod.Post, $"{HarnessRoutes.Commands}/{command}", Contracts.CommandResult, cancellationToken,
+            JsonSerializer.SerializeToUtf8Bytes(
+                new CommandRequest { Subject = subject, ConversationId = conversationId, ProfileHash = "", Argument = argument }, Contracts.CommandRequest));
+
+    // ---- files --------------------------------------------------------------------------------
+
+    /// <summary>Gives the harness a file for the next message, which names it by the id that is answered.</summary>
+    public async Task<string> UploadAsync(string file, byte[] bytes, CancellationToken cancellationToken) =>
+        (await ReadAsync(
+            HttpMethod.Post, $"/people/{Uri.EscapeDataString(subject)}/attachments?name={Uri.EscapeDataString(file)}", Contracts.AttachmentInfo,
+            cancellationToken, bytes, "application/octet-stream")).Id;
+
+    /// <summary>What a file of a conversation holds; null when it is no longer there.</summary>
+    public async Task<byte[]?> AttachmentAsync(string conversationId, string attachmentId, CancellationToken cancellationToken)
+    {
+        var reply = await harness.ForwardAsync(
+            agent, HttpMethod.Get, $"{HarnessRoutes.Conversation(subject, conversationId)}/attachments/{Uri.EscapeDataString(attachmentId)}", null, "", cancellationToken);
+        return reply.IsSuccess ? reply.Body : null;
+    }
+
+    // ---- turns --------------------------------------------------------------------------------
+
     /// <summary>The turns of a conversation, oldest first.</summary>
     public async Task<IReadOnlyList<HistoryTurn>> HistoryAsync(string conversationId, CancellationToken cancellationToken) =>
         [.. (await ReadAsync(HttpMethod.Get, HarnessRoutes.Conversation(subject, conversationId), Contracts.ConversationHistory, cancellationToken))
@@ -38,7 +92,8 @@ internal sealed class PersonHarness(HarnessClient harness, string agent, string 
     /// <summary>Sends a message.</summary>
     /// <returns>The turn it opened, or null when it waits in the conversation's inbox.</returns>
     public async Task<string?> SendAsync(
-        string conversationId, string messageId, string text, AskedQuestion? answers, CancellationToken cancellationToken)
+        string conversationId, string messageId, string text, IReadOnlyList<string> attachments, AskedQuestion? answers,
+        CancellationToken cancellationToken)
     {
         var turn = new TurnRequest
         {
@@ -46,6 +101,7 @@ internal sealed class PersonHarness(HarnessClient harness, string agent, string 
             ConversationId = conversationId,
             Person = new TurnPerson { Subject = subject, DisplayName = name },
             Prompt = answers is null ? text : "",
+            Attachments = attachments.Count == 0 ? null : attachments,
             Answers = answers is null ? null : [Answer(answers, text)],
             TimeZone = TimeZone,
         };
@@ -163,9 +219,10 @@ internal sealed class PersonHarness(HarnessClient harness, string agent, string 
         };
     }
 
-    private async Task<T> ReadAsync<T>(HttpMethod method, string path, JsonTypeInfo<T> type, CancellationToken cancellationToken)
+    private async Task<T> ReadAsync<T>(HttpMethod method, string path, JsonTypeInfo<T> type, CancellationToken cancellationToken,
+        byte[]? body = null, string contentType = "application/json")
     {
-        var reply = await harness.ForwardAsync(agent, method, path, null, "", cancellationToken);
+        var reply = await harness.ForwardAsync(agent, method, path, body, contentType, cancellationToken);
         if (!reply.IsSuccess)
             throw HarnessClient.Refusal(reply.Status, reply.Body);
         try

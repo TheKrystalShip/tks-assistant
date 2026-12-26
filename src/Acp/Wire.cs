@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace TheKrystalShip.Acp;
@@ -63,20 +64,41 @@ internal sealed record Implementation(string? Name, string? Title, string? Versi
 
 internal sealed record InitializeResult(int ProtocolVersion, Implementation Info, AgentCapabilities Capabilities);
 
-internal sealed record AgentCapabilities(Empty Session);
+internal sealed record AgentCapabilities(SessionCapabilities Session);
+
+internal sealed record SessionCapabilities(PromptCapabilities Prompt, Empty Delete, Empty Options);
+
+/// <summary>What a message may carry beside words and links.</summary>
+internal sealed record PromptCapabilities(Empty Image, Empty EmbeddedContext);
 
 // ---- sessions ---------------------------------------------------------------------------------
 
 /// <summary>The parameters of <c>session/new</c> and <c>session/resume</c>.</summary>
 internal sealed record SetupParams(
-    string? SessionId, string? Cwd, IReadOnlyList<Unsupported>? McpServers, Unsupported? SystemPrompt, ReplayFrom? ReplayFrom);
+    string? SessionId, string? Cwd, IReadOnlyList<Unsupported>? McpServers, Unsupported? SystemPrompt, ReplayFrom? ReplayFrom,
+    IReadOnlyList<SetConfigParams>? ConfigOptions);
 
 /// <summary>Something the adapter does not offer: only that it was sent matters.</summary>
 internal sealed record Unsupported;
 
 internal sealed record ReplayFrom(string? Type);
 
-internal sealed record NewSessionResult(string SessionId);
+internal sealed record NewSessionResult(string SessionId, IReadOnlyList<ConfigOption> ConfigOptions);
+
+/// <summary>The settings of a session as they stand: what a resumed session and a changed setting are answered with.</summary>
+internal sealed record ConfigResult(IReadOnlyList<ConfigOption> ConfigOptions);
+
+/// <summary>A setting of a session that is on or off.</summary>
+internal sealed record ConfigOption(string ConfigId, string Name, bool CurrentValue, string? Category = null)
+{
+    public string Type => "boolean";
+}
+
+/// <summary>What a session would begin with.</summary>
+internal sealed record OptionsResult(IReadOnlyList<ConfigOption> ConfigOptions, IReadOnlyList<AvailableCommand> AvailableCommands);
+
+/// <summary>A setting and its new value, in a session or for one that is begun.</summary>
+internal sealed record SetConfigParams(string? SessionId, string? ConfigId, bool? Value);
 
 internal sealed record ListParams(string? Cwd, string? Cursor);
 
@@ -96,11 +118,22 @@ internal sealed record PromptResult(string MessageId);
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(TextBlock), "text")]
 [JsonDerivedType(typeof(LinkBlock), "resource_link")]
+[JsonDerivedType(typeof(ImageBlock), "image")]
+[JsonDerivedType(typeof(ResourceBlock), "resource")]
 internal abstract record ContentBlock;
 
 internal sealed record TextBlock(string Text) : ContentBlock;
 
-internal sealed record LinkBlock(string Name, string Uri) : ContentBlock;
+internal sealed record LinkBlock(string Name, string Uri, string? MimeType = null) : ContentBlock;
+
+/// <summary>A picture, its bytes as base64.</summary>
+internal sealed record ImageBlock(string Data, string MimeType, string? Uri = null) : ContentBlock;
+
+/// <summary>A file with what it holds.</summary>
+internal sealed record ResourceBlock(EmbeddedFile Resource) : ContentBlock;
+
+/// <summary>What a file holds: its text, or its bytes as base64.</summary>
+internal sealed record EmbeddedFile(string? Uri, string? MimeType, string? Text, string? Blob);
 
 // ---- what the adapter tells the client --------------------------------------------------------
 
@@ -117,6 +150,10 @@ internal sealed record UpdateParams(string SessionId, SessionUpdate Update);
 [JsonDerivedType(typeof(UsageUpdate), "usage_update")]
 [JsonDerivedType(typeof(SessionInfoUpdate), "session_info_update")]
 [JsonDerivedType(typeof(ReplayComplete), "replay_complete")]
+[JsonDerivedType(typeof(CommandsUpdate), "available_commands_update")]
+[JsonDerivedType(typeof(ConfigUpdate), "config_option_update")]
+[JsonDerivedType(typeof(PlanUpdate), "plan_update")]
+[JsonDerivedType(typeof(CompactionUpdate), "compaction_update")]
 internal abstract record SessionUpdate;
 
 internal sealed record UserMessage(string MessageId, IReadOnlyList<ContentBlock> Content) : SessionUpdate;
@@ -133,7 +170,7 @@ internal sealed record AgentThoughtChunk(string MessageId, ContentBlock Content)
 /// <summary>What changed of a tool call; what is null stays as it was.</summary>
 internal sealed record ToolCallUpdate(
     string ToolCallId, string? Name = null, string? Title = null, string? Kind = null, string? Status = null,
-    IReadOnlyList<ToolContent>? Content = null) : SessionUpdate;
+    IReadOnlyList<ToolContent>? Content = null, JsonElement? RawInput = null) : SessionUpdate;
 
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(ToolText), "content")]
@@ -181,6 +218,43 @@ internal sealed record SessionInfoUpdate(string Title, DateTimeOffset UpdatedAt)
 
 internal sealed record ReplayComplete : SessionUpdate;
 
+internal sealed record CommandsUpdate(IReadOnlyList<AvailableCommand> AvailableCommands) : SessionUpdate;
+
+internal sealed record AvailableCommand(string Name, string Description)
+{
+    public string Type => "command";
+}
+
+internal sealed record ConfigUpdate(IReadOnlyList<ConfigOption> ConfigOptions) : SessionUpdate;
+
+internal sealed record PlanUpdate(Plan Plan) : SessionUpdate;
+
+/// <summary>The whole of a list of things to do, in place of what the client holds of it.</summary>
+internal sealed record Plan(string PlanId, IReadOnlyList<PlanEntry> Entries)
+{
+    public string Type => "items";
+}
+
+internal sealed record PlanEntry(string Content, string Status)
+{
+    public string Priority => "medium";
+}
+
+/// <summary>What the assistant's own list holds, as the tool that writes it is called.</summary>
+internal sealed record TodoList(IReadOnlyList<TodoEntry>? Todos);
+
+internal sealed record TodoEntry(string? Content, string? Status);
+
+internal static class CompactionStatus
+{
+    public const string InProgress = "in_progress";
+    public const string Completed = "completed";
+    public const string Failed = "failed";
+}
+
+internal sealed record CompactionUpdate(
+    string CompactionId, string Status, IReadOnlyList<ContentBlock>? Summary = null, string? Error = null) : SessionUpdate;
+
 // ---- permission -------------------------------------------------------------------------------
 
 internal sealed record PermissionParams(string SessionId, string Title, string? Description, ToolCallSubject Subject, IReadOnlyList<PermissionOption> Options);
@@ -211,9 +285,13 @@ internal sealed record PermissionOutcome(string? Outcome, string? OptionId);
 [JsonSerializable(typeof(Incoming<SessionParams>))]
 [JsonSerializable(typeof(Incoming<CancelRequestParams>))]
 [JsonSerializable(typeof(Incoming<PromptParams>))]
+[JsonSerializable(typeof(Incoming<SetConfigParams>))]
 [JsonSerializable(typeof(IncomingResult<PermissionResult>))]
+[JsonSerializable(typeof(TodoList))]
 [JsonSerializable(typeof(Answer<InitializeResult>))]
 [JsonSerializable(typeof(Answer<NewSessionResult>))]
+[JsonSerializable(typeof(Answer<ConfigResult>))]
+[JsonSerializable(typeof(Answer<OptionsResult>))]
 [JsonSerializable(typeof(Answer<ListResult>))]
 [JsonSerializable(typeof(Answer<PromptResult>))]
 [JsonSerializable(typeof(Answer<Empty>))]
