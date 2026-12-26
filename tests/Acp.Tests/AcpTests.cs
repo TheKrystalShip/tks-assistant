@@ -279,13 +279,15 @@ public sealed class AcpTests
         (await client.UntilAsync("\"id\":5"))[0].Should().Contain("-32002").And.Contain("\"data\":{\"sessionId\":\"c1\"}");
     }
 
-    [Fact]
-    public void An_ask_shows_the_lines_an_edit_changes()
+    [Theory]
+    [InlineData("a\nb\nc\n", "a\nB\nc\n", 10, "modify", "--- a//w/server.cfg\n+++ b//w/server.cfg\n@@ -10,3 +10,3 @@\n a\n-b\n+B\n c\n")]
+    [InlineData("1\n2\n3\n4\n5\nx\ny", "1\n2\n3\n4\n5\nx\nnew\ny", 1, "modify", "--- a//w/server.cfg\n+++ b//w/server.cfg\n@@ -4,4 +4,5 @@\n 4\n 5\n x\n+new\n y\n")]
+    [InlineData("", "one\ntwo\n", null, "add", "--- /dev/null\n+++ b//w/server.cfg\n@@ -0,0 +1,2 @@\n+one\n+two\n")]
+    public void An_ask_carries_what_an_edit_changes_as_a_patch(string before, string after, int? line, string operation, string patch)
     {
-        ShownTurn.Describe(new PermissionRequest
-        {
-            Summary = "Changes a setting.",
-            Edits = [new ChangeEdit { Path = "server.cfg", Before = "a\nb\nc", After = "a\nB\nc", StartLine = 10 }],
-        }).Should().Be("Changes a setting.\n\nserver.cfg, line 11\n\n````diff\n- b\n+ B\n````");
+        var diff = (ToolDiff)ShownTurn.Diff(new PermissionRequest { Edits = [new ChangeEdit { Path = "/w/server.cfg", Before = before, After = after, StartLine = line }] })!.Single();
+
+        diff.Changes.Should().Equal(new DiffChange(operation, "/w/server.cfg"));
+        diff.Patch.Text.Should().Be("diff --git a//w/server.cfg b//w/server.cfg\n" + patch);
     }
 }

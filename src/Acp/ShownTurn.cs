@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 using TheKrystalShip.Agent.Contracts;
@@ -126,13 +127,16 @@ internal sealed class ShownTurn(Connection client, string sessionId, string mess
         Final(turn.Final);
     }
 
-    /// <summary>What an ask is about, with the lines each edit takes out and puts in.</summary>
-    public static string? Describe(PermissionRequest request)
+    /// <summary>The edits an ask is about as a patch, each with up to three lines around what changes; null when it is about none.</summary>
+    public static IReadOnlyList<ToolContent>? Diff(PermissionRequest request)
     {
-        var text = new StringBuilder(request.Summary);
-        foreach (var edit in request.Edits ?? [])
+        if (request.Edits is not { Count: > 0 } edits)
+            return null;
+
+        var patch = new StringBuilder();
+        foreach (var edit in edits)
         {
-            var (before, after) = (edit.Before.Split('\n'), edit.After.Split('\n'));
+            var (before, after) = (Lines(edit.Before), Lines(edit.After));
             var shorter = Math.Min(before.Length, after.Length);
             var start = 0;
             while (start < shorter && before[start] == after[start])
@@ -141,16 +145,29 @@ internal sealed class ShownTurn(Connection client, string sessionId, string mess
             while (end < shorter - start && before[^(end + 1)] == after[^(end + 1)])
                 end++;
 
-            text.Append("\n\n").Append(edit.Path).Append(", line ").Append((edit.StartLine ?? 1) + start).Append("\n\n````diff\n");
-            foreach (var line in before[start..^end])
-                text.Append("- ").Append(line).Append('\n');
-            foreach (var line in after[start..^end])
-                text.Append("+ ").Append(line).Append('\n');
-            text.Append("````");
+            var lead = Math.Min(start, 3);
+            var tail = Math.Min(end, 3);
+            var (gone, put) = (before[start..^end], after[start..^end]);
+            var line = (edit.StartLine ?? 1) + start - lead;
+            patch.Append(CultureInfo.InvariantCulture, $"diff --git a/{edit.Path} b/{edit.Path}\n--- {(before.Length == 0 ? "/dev/null" : $"a/{edit.Path}")}\n+++ b/{edit.Path}\n")
+                .Append(CultureInfo.InvariantCulture, $"@@ -{(before.Length == 0 ? 0 : line)},{lead + gone.Length + tail} +{line},{lead + put.Length + tail} @@\n");
+            Append(' ', before[(start - lead)..start]);
+            Append('-', gone);
+            Append('+', put);
+            Append(' ', before[(before.Length - end)..(before.Length - end + tail)]);
         }
 
-        return text.Length == 0 ? null : text.ToString().Trim();
+        return [new ToolDiff([.. edits.Select(e => new DiffChange(e.Before.Length == 0 ? "add" : "modify", e.Path))], new DiffPatch(patch.ToString()))];
+
+        void Append(char mark, string[] lines)
+        {
+            foreach (var text in lines)
+                patch.Append(mark).Append(text).Append('\n');
+        }
     }
+
+    // A text's lines: what ends one begins no other.
+    private static string[] Lines(string text) => text.Length == 0 ? [] : (text.EndsWith('\n') ? text[..^1] : text).Split('\n');
 
     public string CallId(string callId) => $"{messageId}/{callId}";
 
@@ -176,7 +193,7 @@ internal sealed class ShownTurn(Connection client, string sessionId, string mess
 
     private static IReadOnlyList<ContentBlock> Text(string text) => [new TextBlock(text)];
 
-    private static IReadOnlyList<ToolContent>? Content(string text) => text.Length == 0 ? null : [new ToolContent(new TextBlock(text))];
+    private static IReadOnlyList<ToolContent>? Content(string text) => text.Length == 0 ? null : [new ToolText(new TextBlock(text))];
 
     private static string KindOf(string? toolClass) => toolClass is "read" or "search" or "fetch" ? toolClass : "other";
 }

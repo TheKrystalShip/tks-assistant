@@ -135,9 +135,21 @@ internal sealed record ToolCallUpdate(
     string ToolCallId, string? Name = null, string? Title = null, string? Kind = null, string? Status = null,
     IReadOnlyList<ToolContent>? Content = null) : SessionUpdate;
 
-internal sealed record ToolContent(ContentBlock Content)
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
+[JsonDerivedType(typeof(ToolText), "content")]
+[JsonDerivedType(typeof(ToolDiff), "diff")]
+internal abstract record ToolContent;
+
+internal sealed record ToolText(ContentBlock Content) : ToolContent;
+
+/// <summary>What a call changes in files.</summary>
+internal sealed record ToolDiff(IReadOnlyList<DiffChange> Changes, DiffPatch Patch) : ToolContent;
+
+internal sealed record DiffChange(string Operation, string Path);
+
+internal sealed record DiffPatch(string Text)
 {
-    public string Type => "content";
+    public string Format => "git_patch";
 }
 
 internal static class ToolStatus
@@ -178,7 +190,7 @@ internal sealed record ToolCallSubject(SubjectCall ToolCall)
     public string Type => "tool_call";
 }
 
-internal sealed record SubjectCall(string ToolCallId);
+internal sealed record SubjectCall(string ToolCallId, IReadOnlyList<ToolContent>? Content = null);
 
 internal sealed record PermissionOption(string OptionId, string Name, string Kind);
 

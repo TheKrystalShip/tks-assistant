@@ -3,6 +3,10 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## tks-acp 0.1.1: a change is shown as one before it is allowed
+
+- **An ask about a file carries its change as the protocol's own diff,** a git patch, so a client draws it. It stood as text in the ask's description.
+
 ## Agent.Mcp.Core 1.9.0, Agent.Mcp 3.10.1: an agent over stdio serves files
 
 - **A program of this machine can serve files too:** `new AgentToolSet { … }.AddAgentFiles(files)`, with the mount in its settings. `IAgentFiles` moves to

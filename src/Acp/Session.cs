@@ -459,7 +459,7 @@ internal sealed class Session(PersonHarness harness, Connection client, string i
         options.Add(new(PermissionReplies.Reject, "Reject", "reject_once"));
 
         return client.Ask(
-            new PermissionParams(id, request.Title, ShownTurn.Describe(request), new ToolCallSubject(new SubjectCall(shown.CallId(request.CallId))), options),
+            new PermissionParams(id, request.Title, request.Summary, new ToolCallSubject(new SubjectCall(shown.CallId(request.CallId), ShownTurn.Diff(request))), options),
             chosen =>
             {
                 // Only an option that was offered allows anything.
