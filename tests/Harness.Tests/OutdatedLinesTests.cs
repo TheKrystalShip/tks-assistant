@@ -33,7 +33,8 @@ public class OutdatedLinesTests
 
     private static OutdatedLines Of(HarnessFixture fx, TimeProvider clock) => new(
         fx.Services.GetRequiredService<IMemoryStore>(), fx.Services.GetRequiredService<MemorySearch>(), fx.Scheduler,
-        Options.Create(new HarnessOptions { MemoryChanges = true }), clock, NullLogger<OutdatedLines>.Instance);
+        Options.Create(new HarnessOptions { MemoryChanges = true }),
+        fx.Services.GetRequiredService<HarnessState>(), clock, NullLogger<OutdatedLines>.Instance);
 
     [Fact]
     public async Task A_line_the_answer_names_gets_the_day_before_as_its_last_and_keeps_its_words_and_the_others_stand()
@@ -109,6 +110,30 @@ public class OutdatedLinesTests
         fx.Scheduler.Asides.Should().HaveCount(2);
         fx.Scheduler.Asides.Last().Messages.Single().Content.Should().NotContain("coffees");
         (await memories.GetAsync(Una, Agent, "lives"))!.Until.Should().Be(new DateOnly(2026, 12, 25));
+    }
+
+    [Fact]
+    public async Task A_line_that_still_waits_when_the_harness_stops_is_asked_about_at_its_next_start()
+    {
+        await using var fx = new HarnessFixture();
+        var memories = fx.Services.GetRequiredService<IMemoryStore>();
+        foreach (var line in new[] { Line("lives", "Lives in Girona."), Line("moved", "Has moved to Figueres.", 0) })
+            await memories.WriteAsync(Una, line);
+        var clock = new DelayClock(Now);
+        using (var stopped = Of(fx, clock))
+        {
+            stopped.Saved(Una, Agent, "moved", TimeZoneInfo.Utc);
+            await clock.Waited.Task;
+        }
+
+        fx.Scheduler.AsideText = "1";
+        using (var started = Of(fx, new FakeTimeProvider(Now.AddDays(1))))
+            await started.IdleAsync();
+        using (var again = Of(fx, new FakeTimeProvider(Now.AddDays(1))))
+            await again.IdleAsync();
+
+        (await memories.GetAsync(Una, Agent, "lives"))!.Until.Should().Be(new DateOnly(2026, 12, 25), "it ended the day before the new line was saved");
+        fx.Scheduler.Asides.Should().HaveCount(2, "a line that was asked about waits no more");
     }
 
     [Fact]

@@ -3,6 +3,10 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 22.2.1: what waits to be held against the memory outlives a restart
+
+- **A saved line that waits for its question is written down,** and a harness that was stopped goes on with it. A restart dropped it, and logged an error.
+
 ## TheKrystalShip.Harness 22.2.0, TheKrystalShip.Agent 12.7.1: a new line ends the ones it makes untrue, and `recall` shows whole notes
 
 - **Memory follows what changes.** After `remember` saves a line, the model is asked in the background which of the nearest saved lines are no longer true, and

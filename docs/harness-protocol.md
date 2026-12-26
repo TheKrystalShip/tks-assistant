@@ -2081,7 +2081,7 @@ background against the saved lines nearest to it, eight at most: those the searc
 nobody talks in, which of them are no longer true, and each it names gets the day before the new line's as its last day (`until`). An ended line is not erased:
 it leaves the `<memory>` block, `recall` finds it and says that it has expired, and a `PUT` without `until` makes it stand again. Only a line that is one line
 is asked about: no entry with a text, a file or a last day, no page, no private entry and none that is found only when needed. While no slot is free the question
-waits, for twelve hours at most; a restart drops it, and the lines stand. `remember` saves anew a line whose last day has passed.
+waits, for seven days at most, and a restart goes on with it. `remember` saves anew a line whose last day has passed.
 
 ### 10.3 · The agent's knowledge
 
