@@ -167,6 +167,8 @@ internal sealed class AgentDefinitions(
             : null;
 
         var tools = new List<ProfileTool>();
+        var beside = settings?.Beside;
+        var besideReads = false;
         foreach (var listed in await client.ListToolsAsync(cancellationToken: cancellationToken))
         {
             var tool = listed.ProtocolTool;
@@ -174,7 +176,10 @@ internal sealed class AgentDefinitions(
                 ? JsonSerializer.Deserialize(meta, AgentMcpJsonContext.Default.ToolSettings)
                 : null;
             if (how is { Hidden: true })
+            {
+                besideReads |= tool.Name == beside && how.Class == ToolClasses.Read;
                 continue;
+            }
 
             tools.Add(new ProfileTool
             {
@@ -191,6 +196,12 @@ internal sealed class AgentDefinitions(
                 Repeatable = how?.Repeatable ?? false,
                 FailureTolerant = how?.FailureTolerant ?? false,
             });
+        }
+
+        if (beside is not null && !besideReads)
+        {
+            logger.LogWarning("Nothing of {Agent}'s own stands beside a message: '{Tool}' is no hidden tool of class read", agent, beside);
+            beside = null;
         }
 
         var skills = new List<ProfileSkill>();
@@ -243,6 +254,7 @@ internal sealed class AgentDefinitions(
             VoiceCommands = settings?.VoiceCommands,
             Knowledge = settings?.Knowledge,
             Memory = settings?.Memory,
+            Beside = beside,
         }, ttl);
     }
 

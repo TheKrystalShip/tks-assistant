@@ -6,10 +6,11 @@ using TheKrystalShip.Agent.Contracts;
 namespace TheKrystalShip.Agent.Mcp;
 
 /// <summary>
-/// Source-generated serialization for the records a tool call carries and returns, with the
+/// Source-generated serialization for an agent's settings and the records a tool call carries and returns, with the
 /// <see cref="JsonSerializerDefaults.Web"/> naming both sides of an MCP call need.
 /// </summary>
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
+[JsonSerializable(typeof(AgentSettings))]
 [JsonSerializable(typeof(ToolSettings))]
 [JsonSerializable(typeof(CallMeta))]
 [JsonSerializable(typeof(ResultMeta))]

@@ -185,15 +185,6 @@ public sealed partial class MonitorBook
         }
     }
 
-    private sealed class NobodyAsked : IAgentCallSession
-    {
-        public void Progress(string text)
-        {
-        }
-
-        public Task<string> AskAsync(PermissionAskPost ask, CancellationToken cancellationToken) => Task.FromResult(PermissionReplies.Reject);
-    }
-
     // ---- telling ------------------------------------------------------------------------------
 
     /// <summary>

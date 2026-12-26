@@ -3,6 +3,14 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 22.1.0, Agent.Mcp.Core 1.8.0, Agent.Mcp 3.10.0, Agent.Contracts 15.2.0: an agent's own lines beside a message
+
+- **An agent can say something beside each message of a person's,** such as what is open on their computer. Its settings name a hidden tool of class read
+  (`beside`), which the harness calls as the turn starts. What it says goes into the reminder and is replayed as it was read. A turn waits a second at most, and
+  goes on without what is late, failed or empty.
+- **An agent over stdio declares settings too:** `new McpServerOptions { … }.DeclareAgent(new AgentSettings { … })`. `AgentSettings` moves to `Agent.Mcp.Core`
+  under the same name.
+
 ## The local chat page
 
 - **The composer stays at the foot of the page** (krystal 30.15.0). It stood under the last message, and the whole page scrolled.

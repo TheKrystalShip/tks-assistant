@@ -1310,6 +1310,26 @@ internal sealed class TurnManager : IDisposable
             }
         }
 
+        // The agent's own lines are read while the memory is searched, so the turn waits for the longer of the two.
+        var beside = turn.Source is null && turn.Attended && resumed is null && continued is null
+            && _agents?.Serves(turn.Plugin) == true && _profiles?.Beside(turn.Plugin) is { } besideTool
+                ? BesideMessage.ReadAsync(
+                    _agents,
+                    new AgentCall
+                    {
+                        Agent = turn.Plugin,
+                        Subject = request.Person.Subject,
+                        Tool = besideTool,
+                        Arguments = ToolSchema.ParseSchema("{}"),
+                        ConversationId = request.ConversationId,
+                        TurnId = turn.Id,
+                        CallId = turn.Id + "-beside",
+                        Attended = true,
+                        TimeZone = zone.Id,
+                        TurnStartedAt = turn.BeganAt,
+                    },
+                    _clock, _logger, token)
+                : Task.FromResult<string?>(null);
         var composed = await _reminder.ComposeAsync(
             new ReminderRequest(
                 turn.Plugin, request, zone, knowledgeAbove, _profiles?.Knowledge(turn.Plugin), registered.Profile.Memory != false,
@@ -1334,6 +1354,9 @@ internal sealed class TurnManager : IDisposable
             reminder = reminder.Replace("</system-reminder>", Enclosed.In("system-reminder", quoted) + "\n</system-reminder>", StringComparison.Ordinal);
             turn.Publish(new PastFoundFrame { Turns = past.Shown(past.Found) });
         }
+
+        if (await beside is { } lines)
+            reminder = reminder.Replace("</system-reminder>", Enclosed.In("system-reminder", lines) + "\n</system-reminder>", StringComparison.Ordinal);
 
         // A branch is told what happened in the conversation it was made from after its cut, and a conversation taken back to an
         // earlier message what happened after that cut; a branch that was taken back is told both, each under its own lead.

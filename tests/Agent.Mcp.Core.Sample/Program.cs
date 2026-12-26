@@ -12,6 +12,9 @@ var host = new LocalToolHost(
 
 var services = new ServiceProvider(host);
 var options = new McpServerOptions { ToolCollection = [.. host.Tools] };
+// Started with --beside, it has the harness put what this tool says beside each message; with another name, one that is no such tool.
+if (args is ["--beside", var beside])
+    options.DeclareAgent(new AgentSettings { Beside = beside });
 await using var server = McpServer.Create(new StdioServerTransport("agent-mcp-core-sample"), options, serviceProvider: services);
 await server.RunAsync();
 
@@ -25,6 +28,7 @@ public sealed record ShowPictureArgs(string Path);
 [JsonSerializable(typeof(WhatTimeArgs))]
 [JsonSerializable(typeof(WhatTime))]
 [JsonSerializable(typeof(ShowPictureArgs))]
+[JsonSerializable(typeof(BesideMessageArgs))]
 internal sealed partial class ClockJson : JsonSerializerContext;
 
 [AgentTool("what_time", ToolClass.Read)]
@@ -48,6 +52,16 @@ internal sealed partial class ShowPictureTool : AgentTool<ShowPictureArgs>
         var mime = Path.GetExtension(args.Path).ToLowerInvariant() is ".jpg" or ".jpeg" ? "image/jpeg" : "image/png";
         return ToolOutcome.Text($"The picture at {args.Path}.").WithPicture(bytes, mime);
     }
+}
+
+public sealed record BesideMessageArgs;
+
+[AgentTool("beside_message", ToolClass.Read, Hidden = true)]
+[Description("Says which turn asks.")]
+internal sealed partial class BesideMessageTool : AgentTool<BesideMessageArgs>
+{
+    protected override ValueTask<ToolOutcome> RunAsync(BesideMessageArgs args, ToolContext context) =>
+        ValueTask.FromResult(ToolOutcome.Text($"<machine>\nAsked in {context.Call.ConversationId}, attended {context.Call.Attended}.\n</machine>"));
 }
 
 internal sealed class CountTool(AgentJson json) : DescribedTool(

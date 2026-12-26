@@ -45,6 +45,7 @@ public sealed class ProfileRegistry(
     private readonly Dictionary<string, string> _current = new(StringComparer.Ordinal);
     private readonly Dictionary<string, PluginProfile> _given = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IReadOnlyList<VoiceCommand>> _voice = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string?> _beside = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ProfileKnowledge> _knowledge = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IReadOnlyList<string>> _floorNotes = new(StringComparer.Ordinal);
 
@@ -88,9 +89,10 @@ public sealed class ProfileRegistry(
         lock (_gate)
         {
             _given[plugin] = given;
-            // The commands and the cut are no part of the hash, so a profile registered again under its hash still brings the
+            // The commands, the tool beside a message and the cut are no part of the hash, so a profile registered again under its hash still brings the
             // agent's latest.
             _voice[plugin] = voice;
+            _beside[plugin] = profile.Beside;
             if (knowledge is null)
                 _knowledge.Remove(plugin);
             else
@@ -160,6 +162,13 @@ public sealed class ProfileRegistry(
     {
         lock (_gate)
             return _voice.GetValueOrDefault(plugin) ?? [];
+    }
+
+    /// <summary>The tool whose text stands beside a person's message (<see cref="PluginProfile.Beside"/>), as the definition registered last names it; null when it names none.</summary>
+    public string? Beside(string plugin)
+    {
+        lock (_gate)
+            return _beside.GetValueOrDefault(plugin);
     }
 
     /// <summary>

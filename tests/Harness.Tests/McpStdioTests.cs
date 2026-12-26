@@ -252,6 +252,39 @@ public class McpStdioTests
         }
     }
 
+    private static HarnessFixture Beside(string tool) => Harness(s =>
+    {
+        s[$"Assistant:Agents:{Agent}:Arguments:0"] = "--beside";
+        s[$"Assistant:Agents:{Agent}:Arguments:1"] = tool;
+    });
+
+    [Fact]
+    public async Task What_the_agent_s_tool_says_stands_beside_the_person_s_message_and_is_replayed_as_it_was_read()
+    {
+        await using var harness = Beside("beside_message");
+        var hash = await ReadyAsync(harness);
+
+        await AskTheTimeAsync(harness, hash, "m1");
+        var first = harness.Scheduler.Requests.First().Messages.Last(m => m.Role == LlmRole.User).Content;
+        await AskTheTimeAsync(harness, hash, "m2");
+
+        first.Should().Contain("<machine>\nAsked in c1, attended True.\n</machine>\n");
+        first.Should().EndWith("</system-reminder>");
+        harness.Scheduler.Requests.Last().Messages.First(m => m.Role == LlmRole.User).Content.Should().Be(first);
+        harness.Scheduler.Requests.First().Tools!.Select(t => t.Name).Should().NotContain("beside_message");
+    }
+
+    [Fact]
+    public async Task A_tool_the_model_is_offered_is_not_asked_for_lines_beside_a_message()
+    {
+        await using var harness = Beside("what_time");
+        var hash = await ReadyAsync(harness);
+
+        await AskTheTimeAsync(harness, hash, "m1");
+
+        harness.Scheduler.Requests.First().Messages.Last(m => m.Role == LlmRole.User).Content.Should().NotContain(Environment.UserName);
+    }
+
     // A PNG of the given size and image data length with no metadata, which the harness keeps byte for byte.
     private static byte[] Png(int width = 2, int height = 1, int data = 3)
     {

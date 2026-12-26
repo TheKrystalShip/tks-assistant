@@ -256,7 +256,9 @@ checks need. A profile is static between turns.
   `-` and `_`, is declared once, and is not one of the harness's own (`close`, `stop`, `repeat`, `cancel`); a phrase
   needs a word and no two slots side by side. A command that breaks one is left out whole, with a warning that names
   the agent, the command and why; the other commands and the profile stand.
-- It is stored in memory under its **content hash**: a SHA-256 of its canonical JSON without `voiceCommands`, the same
+- `beside` names the hidden tool whose text stands beside a person's message, in its reminder. The harness calls it before a
+  turn a message starts, for an agent whose tools it runs itself, and waits a second at most. The model never reads the name.
+- It is stored in memory under its **content hash**: a SHA-256 of its canonical JSON without `voiceCommands`, `knowledge` and `beside`, the same
   for the same profile whatever the property order or spacing. A definition that has not changed has the hash it had.
 - The agent keeps its most recently used profiles (`Harness:MaxProfilesPerAgent`); the one registered last is its
   current profile. A turn, a completion or a compaction names a hash, or names none and runs under the current

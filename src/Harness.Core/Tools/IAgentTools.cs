@@ -83,6 +83,17 @@ public interface IAgentCallSession
     Task<string> AskAsync(PermissionAskPost ask, CancellationToken cancellationToken);
 }
 
+/// <summary>The session of a call nobody watches, which asks nobody anything: a permission it wants is refused.</summary>
+internal sealed class NobodyAsked : IAgentCallSession
+{
+    public void Progress(string text)
+    {
+    }
+
+    public Task<string> AskAsync(PermissionAskPost ask, CancellationToken cancellationToken) =>
+        Task.FromResult(PermissionReplies.Reject);
+}
+
 /// <summary>A change a call made, with the call that reverses it.</summary>
 public sealed record AgentChange
 {

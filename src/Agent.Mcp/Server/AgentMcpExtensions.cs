@@ -27,8 +27,6 @@ public static class AgentMcpExtensions
     /// <summary>The path of the protected resource's metadata document (RFC 9728).</summary>
     public const string ResourceMetadataPath = "/.well-known/oauth-protected-resource";
 
-    private const int DiscoverTtlMs = 300_000;
-
     /// <summary>
     /// Registers the agent's MCP server: stateless Streamable HTTP, the tools declared through
     /// <see cref="AgentMcpOptions.AddTool"/>, the skills, and the filters that hold the assistant's own token to the
@@ -117,11 +115,7 @@ public static class AgentMcpExtensions
                 Admit(runtime, context);
                 return next(context, token);
             });
-            server.Filters.Message.OutgoingFilters.Add(next => (context, token) =>
-            {
-                Describe(context, settings);
-                return next(context, token);
-            });
+            server.DeclareAgent(settings);
         });
 
         var builder = services.AddMcpServer()
@@ -220,19 +214,6 @@ public static class AgentMcpExtensions
             throw new McpProtocolException(
                 $"The assistant's own token reads the agent's definition only; {request.Method} needs a person's token.",
                 McpErrorCode.InvalidRequest);
-    }
-
-    // The definition's answer to server/discover: the cache hints and the agent's settings.
-    private static void Describe(MessageContext context, AgentSettings settings)
-    {
-        if (context.JsonRpcMessage is not JsonRpcResponse { Result: JsonObject result } || !result.ContainsKey("supportedVersions"))
-            return;
-
-        result["ttlMs"] = DiscoverTtlMs;
-        result["cacheScope"] = "private";
-        var meta = result["_meta"] as JsonObject ?? [];
-        meta[McpKeys.Agent] = JsonSerializer.SerializeToNode(settings, AgentMcpJsonContext.Default.AgentSettings);
-        result["_meta"] = meta;
     }
 
     // Marks the MCP endpoint, so a challenge there carries the resource metadata and one elsewhere is the product's own.

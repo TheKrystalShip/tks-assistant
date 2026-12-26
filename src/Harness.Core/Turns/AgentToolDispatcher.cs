@@ -373,7 +373,7 @@ internal sealed class AgentToolDispatcher(
                         TimeZone = timeZone,
                         TurnStartedAt = turn.BeganAt,
                     },
-                    new RefusingSession(),
+                    new NobodyAsked(),
                     limit.Token);
                 return new MonitorRead(result.Text, result.IsError || result.Suspended) { OverWithin = result.OverWithin };
             }
@@ -396,17 +396,6 @@ internal sealed class AgentToolDispatcher(
             turn.Abandon(look);
             throw;
         }
-    }
-
-    // A call nobody is asked about: a monitor's look. A permission it wants is refused.
-    private sealed class RefusingSession : IAgentCallSession
-    {
-        public void Progress(string text)
-        {
-        }
-
-        public Task<string> AskAsync(PermissionAskPost ask, CancellationToken cancellationToken) =>
-            Task.FromResult(PermissionReplies.Reject);
     }
 
     // Whether the agent's own rules ask the person about the tool: its declaration says a call asks before it acts.
