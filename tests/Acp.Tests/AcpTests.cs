@@ -332,7 +332,9 @@ public sealed class AcpTests
         await client.ChangeAsync();
 
         client.Request(3, "session/set_config_option", """{"sessionId":"c1","configId":"allow:shell","type":"boolean","value":true}""");
-        (await client.UntilAsync("\"id\":3"))[^1].Should().Contain("Run commands\",\"currentValue\":true");
+        var changed = await client.UntilAsync("\"id\":3");
+        changed[^1].Should().Contain("Run commands\",\"currentValue\":true");
+        changed.Should().ContainSingle(l => l.Contains("config_option_update"));
         client.Request(4, "session/set_config_option", """{"sessionId":"c1","configId":"think","type":"boolean","value":true}""");
         (await client.UntilAsync("\"id\":4"))[^1].Should().Contain("\"currentValue\":true,\"category\":\"thought_level\"");
         client.Request(5, "session/set_config_option", """{"sessionId":"c1","configId":"allow:other","type":"boolean","value":true}""");
@@ -353,8 +355,16 @@ public sealed class AcpTests
 
         client.Request(3, "session/new", """{"cwd":"/work","configOptions":[{"configId":"allow:shell","type":"boolean","value":true}]}""");
         (await client.UntilAsync("\"id\":3"))[^1].Should().Contain("Run commands\",\"currentValue\":true");
-        client.Request(4, "session/new", """{"cwd":"/work","configOptions":[{"configId":"model","type":"id","value":true}]}""");
-        (await client.UntilAsync("\"id\":4"))[^1].Should().Contain("-32602");
+        client.Request(4, "session/new", """{"cwd":"/work","configOptions":[{"configId":"model","type":"id","value":"x"},{"configId":"think","type":"id","value":"x"}]}""");
+        (await client.UntilAsync("\"id\":4"))[^1].Should().Contain("\"sessionId\"").And.Contain("\"configId\":\"think\"", "what does not apply is passed over");
+        client.Request(5, "session/new", """{"cwd":"/work","configOptions":[{"configId":"think","type":"boolean","value":true},{"configId":"think","type":"boolean","value":true}]}""");
+        (await client.UntilAsync("\"id\":5"))[^1].Should().Contain("-32602");
+        client.Request(7, "session/new", """{"cwd":"/work","configOptions":[{"configId":"other","type":"boolean","value":"x"}]}""");
+        (await client.UntilAsync("\"id\":7"))[^1].Should().Contain("-32602");
+        client.Request(8, "session/resume", """{"sessionId":"c1","cwd":"/work","configOptions":[{"configId":"allow:shell","type":"boolean","value":false}]}""");
+        (await client.UntilAsync("\"id\":8"))[^1].Should().Contain("Run commands\",\"currentValue\":false");
+        client.Request(6, "session/options", """{"cwd":"/work","sessionId":"gone"}""");
+        (await client.UntilAsync("\"id\":6"))[^1].Should().Contain("-32002").And.Contain("\"sessionId\":\"gone\"");
     }
 
     [Fact]

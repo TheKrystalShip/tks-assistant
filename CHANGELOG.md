@@ -3,6 +3,14 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## tks-acp 0.2.1: settings as the protocol has them
+
+- **Settings chosen as a session is opened** are applied to a resumed one too, before its history is shown. One this agent has not is passed over, and one named
+  twice or malformed is refused.
+- `session/options` for a session that does not exist says so.
+- Nothing is said of a session after its close is answered.
+- A rule's setting has the category `_allow` and its bare words as the description, so a client can set the rules apart.
+
 ## tks-acp 0.2.0: files, settings, commands, a list of things to do, and deleting
 
 - **A message carries pictures and files,** which go to the conversation as they do on a site. A replayed conversation shows a picture again and names any

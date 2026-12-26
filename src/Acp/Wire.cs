@@ -89,7 +89,7 @@ internal sealed record NewSessionResult(string SessionId, IReadOnlyList<ConfigOp
 internal sealed record ConfigResult(IReadOnlyList<ConfigOption> ConfigOptions);
 
 /// <summary>A setting of a session that is on or off.</summary>
-internal sealed record ConfigOption(string ConfigId, string Name, bool CurrentValue, string? Category = null)
+internal sealed record ConfigOption(string ConfigId, string Name, bool CurrentValue, string Category, string? Description = null)
 {
     public string Type => "boolean";
 }
@@ -97,8 +97,30 @@ internal sealed record ConfigOption(string ConfigId, string Name, bool CurrentVa
 /// <summary>What a session would begin with.</summary>
 internal sealed record OptionsResult(IReadOnlyList<ConfigOption> ConfigOptions, IReadOnlyList<AvailableCommand> AvailableCommands);
 
-/// <summary>A setting and its new value, in a session or for one that is begun.</summary>
-internal sealed record SetConfigParams(string? SessionId, string? ConfigId, bool? Value);
+/// <summary>A setting and its new value, in a session or for one that is opened.</summary>
+internal sealed record SetConfigParams(string? SessionId, string? ConfigId, string? Type, SettingValue? Value);
+
+/// <summary>A setting's value: on or off, or the id of one of a list's.</summary>
+[JsonConverter(typeof(SettingValueConverter))]
+internal sealed record SettingValue(bool? On, string? Choice);
+
+internal sealed class SettingValueConverter : JsonConverter<SettingValue>
+{
+    public override SettingValue Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) => reader.TokenType switch
+    {
+        JsonTokenType.True or JsonTokenType.False => new(reader.GetBoolean(), null),
+        JsonTokenType.String => new(null, reader.GetString()),
+        _ => throw new JsonException("A setting's value is true, false or an id."),
+    };
+
+    public override void Write(Utf8JsonWriter writer, SettingValue value, JsonSerializerOptions options)
+    {
+        if (value.On is { } on)
+            writer.WriteBooleanValue(on);
+        else
+            writer.WriteStringValue(value.Choice);
+    }
+}
 
 internal sealed record ListParams(string? Cwd, string? Cursor);
 

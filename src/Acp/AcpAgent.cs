@@ -111,24 +111,19 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
         {
             case "session/new":
                 var start = Setup(line);
-                Run(id, () => NewAsync(id, start.Cwd!, start.ConfigOptions ?? []));
+                Run(id, () => NewAsync(id, start.Cwd!, Chosen(start)));
                 break;
 
             case "session/options":
                 var before = Setup(line).SessionId;
-                Run(id, async () => client.Answer(
-                    id,
-                    // A conversation that is not there has the settings one begins with.
-                    new OptionsResult(
-                        await new Session(harness, client, before ?? Guid.NewGuid().ToString("N"), stopping).SettingsAsync(stopping), await CommandsAsync()),
-                    Json.AnswerOptionsResult));
+                Run(id, () => OptionsAsync(id, before));
                 break;
 
             case "session/resume":
                 var resume = Setup(line);
                 if (resume.ReplayFrom is { Type: not "start" })
                     throw RpcException.InvalidParams("replayFrom is start, or absent.");
-                Run(id, () => ResumeAsync(id, resume.SessionId ?? "", resume.Cwd!, resume.ReplayFrom is not null));
+                Run(id, () => ResumeAsync(id, resume.SessionId ?? "", resume.Cwd!, resume.ReplayFrom is not null, Chosen(resume)));
                 break;
 
             case "session/list":
@@ -166,11 +161,11 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
                 var set = Connection.Params(line, Json.IncomingSetConfigParams);
                 if (!_sessions.TryGetValue(set.SessionId ?? "", out var configured))
                     throw RpcException.UnknownSession(set.SessionId);
-                if (set is not { ConfigId: { } config, Value: { } value })
+                if (set is not { ConfigId: { } config, Value.On: { } value })
                     throw RpcException.InvalidParams("A setting is named by configId and is true or false.");
                 Run(id, async () => client.Answer(
                     id,
-                    new ConfigResult(await configured.SetAsync(config, value, stopping) ?? throw RpcException.InvalidParams($"There is no setting {config}.")),
+                    new ConfigResult(await configured.ChangeAsync(config, value, stopping) ?? throw RpcException.InvalidParams($"There is no setting {config}.")),
                     Json.AnswerConfigResult));
                 break;
 
@@ -204,6 +199,38 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
             Json.AnswerInitializeResult);
     }
 
+    private async Task OptionsAsync(RequestId id, string? sessionId)
+    {
+        if (sessionId is not null && (await harness.ConversationsAsync(stopping)).All(c => c.Id != sessionId))
+            throw RpcException.UnknownSession(sessionId);
+        // A conversation that is not there has the settings one begins with.
+        var session = new Session(harness, client, sessionId ?? Guid.NewGuid().ToString("N"), stopping);
+        client.Answer(id, new OptionsResult(await session.SettingsAsync(stopping), await CommandsAsync()), Json.AnswerOptionsResult);
+    }
+
+    private static IReadOnlyList<SetConfigParams> Chosen(SetupParams setup)
+    {
+        var settings = setup.ConfigOptions ?? [];
+        if (settings.Any(s => s is not ({ ConfigId: not null, Type: "boolean", Value.On: not null } or { ConfigId: not null, Type: "id", Value.Choice: not null })))
+            throw RpcException.InvalidParams("An entry of configOptions has a configId, the type boolean or id, and a value of that type.");
+        return settings.DistinctBy(s => s.ConfigId).Count() == settings.Count
+            ? settings
+            : throw RpcException.InvalidParams("configOptions names a setting twice.");
+    }
+
+    // What this agent has no such setting for is passed over, as the protocol says.
+    private async Task<IReadOnlyList<ConfigOption>?> ApplyAsync(Session session, IReadOnlyList<SetConfigParams> settings)
+    {
+        IReadOnlyList<ConfigOption>? options = null;
+        foreach (var setting in settings)
+        {
+            if (setting is { ConfigId: { } config, Value.On: { } value })
+                options = await session.SetAsync(config, value, stopping) ?? options;
+        }
+
+        return options;
+    }
+
     private async Task NewAsync(RequestId id, string cwd, IReadOnlyList<SetConfigParams> settings)
     {
         // The session is known before its first event can come.
@@ -211,22 +238,25 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
         _folders[opened.Id] = cwd;
         var session = _sessions[opened.Id] = new Session(harness, client, opened.Id, stopping);
         var options = await session.SettingsAsync(stopping);
-        if (settings.Any(s => s.Value is null || options.All(o => o.ConfigId != s.ConfigId)))
-        {
-            _sessions.TryRemove(opened.Id, out _);
-            await harness.DeleteConversationAsync(opened.Id, stopping);
-            throw RpcException.InvalidParams("configOptions names a setting that is not offered.");
-        }
-
-        foreach (var setting in settings)
-            options = await session.SetAsync(setting.ConfigId!, setting.Value!.Value, stopping) ?? options;
+        options = await ApplyAsync(session, settings) ?? options;
+        var commands = await CommandsAsync();
         client.Answer(id, new NewSessionResult(opened.Id, options), Json.AnswerNewSessionResult);
-        await OfferAsync(session);
+        session.Offer(commands);
         session.Start();
     }
 
-    private async Task ResumeAsync(RequestId id, string sessionId, string cwd, bool replay)
+    private async Task ResumeAsync(RequestId id, string sessionId, string cwd, bool replay, IReadOnlyList<SetConfigParams> settings)
     {
+        if (settings.Count > 0)
+        {
+            // Before the history is shown, and in no conversation that is not there.
+            if ((await harness.ConversationsAsync(stopping)).All(c => c.Id != sessionId))
+                throw RpcException.UnknownSession(sessionId);
+            var before = new Session(harness, client, sessionId, stopping);
+            await before.SettingsAsync(stopping);
+            await ApplyAsync(before, settings);
+        }
+
         var known = _sessions.TryGetValue(sessionId, out var session);
         session ??= new Session(harness, client, sessionId, stopping);
         _sessions[sessionId] = session;
@@ -246,8 +276,9 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
         if (!found)
             throw RpcException.UnknownSession(sessionId);
         _folders[sessionId] = cwd;
-        client.Answer(id, new ConfigResult(await session.SettingsAsync(stopping)), Json.AnswerConfigResult);
-        await OfferAsync(session);
+        var (options, commands) = (await session.SettingsAsync(stopping), await CommandsAsync());
+        client.Answer(id, new ConfigResult(options), Json.AnswerConfigResult);
+        session.Offer(commands);
         session.Start();
     }
 
@@ -255,8 +286,6 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
     private static readonly string[] Commands = ["compact", "memory"];
 
     private static string? CommandOf(string text) => text.StartsWith('/') ? Commands.FirstOrDefault(c => c == text[1..].Trim()) : null;
-
-    private async Task OfferAsync(Session session) => session.Offer(await CommandsAsync());
 
     private async Task<IReadOnlyList<AvailableCommand>> CommandsAsync() =>
         _commands ??= [.. (await harness.CommandsAsync(stopping)).Where(c => Commands.Contains(c.Name)).Select(c => new AvailableCommand(c.Name, c.Description))];

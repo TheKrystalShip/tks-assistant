@@ -281,14 +281,35 @@ internal sealed class Session(PersonHarness harness, Connection client, string i
             return Options();
     }
 
+    /// <summary>Changes one of them while the session is open, and tells of it as of a change made anywhere else.</summary>
+    /// <returns>All of them as they stand after, or null when the session has no such setting.</returns>
+    public async Task<IReadOnlyList<ConfigOption>?> ChangeAsync(string configId, bool value, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<ConfigOption> before;
+        lock (_gate)
+            before = Options();
+        var after = await SetAsync(configId, value, cancellationToken);
+        if (after is not null && !after.SequenceEqual(before))
+            Tell(new ConfigUpdate(after));
+        return after;
+    }
+
     private List<ConfigOption> Options() =>
     [
         new(Think, "Think before answering", _thinks, "thought_level"),
         .. _rules.Select(r => new ConfigOption(
-            Allow + r.Permission, r.Permission == ConversationRules.EveryAsk ? "Allow everything here" : $"Allow here: {r.Title}", r.Allowed)),
+            Allow + r.Permission, r.Permission == ConversationRules.EveryAsk ? "Allow everything here" : $"Allow here: {r.Title}", r.Allowed, "_allow", r.Title)),
     ];
 
-    public void Offer(IReadOnlyList<AvailableCommand> commands) => Tell(new CommandsUpdate(commands));
+    public void Offer(IReadOnlyList<AvailableCommand> commands)
+    {
+        // Nothing is said of a session once its close is answered.
+        lock (_gate)
+        {
+            if (!_closing)
+                Tell(new CommandsUpdate(commands));
+        }
+    }
 
     /// <summary>Runs a command of the harness's in the conversation, shown as a message and its answer.</summary>
     /// <returns>False when the session is closing.</returns>
