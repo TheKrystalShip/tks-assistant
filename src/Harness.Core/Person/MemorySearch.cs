@@ -11,11 +11,15 @@ namespace TheKrystalShip.Harness.Person;
 /// </summary>
 public sealed class MemorySearch(IMemoryStore memories, EmbeddingEngine engine) : IMemoryFinder
 {
-    public async Task<IReadOnlyList<MemoryMatch>> FindAsync(MemoryFind find, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<MemoryMatch>> FindAsync(MemoryFind find, CancellationToken cancellationToken = default) =>
+        (await SearchAsync(find, cancellationToken)).Matches;
+
+    /// <summary>The matches, and whether meaning took part: false when the words alone were searched, so an entry in other words was not looked for.</summary>
+    public async Task<(IReadOnlyList<MemoryMatch> Matches, bool ByMeaning)> SearchAsync(MemoryFind find, CancellationToken cancellationToken = default)
     {
         if (find.Limit <= 0 || string.IsNullOrWhiteSpace(find.Text) || string.IsNullOrEmpty(find.Person) || string.IsNullOrEmpty(find.Agent)
             || MemoryOwners.IsKnowledge(find.Person))
-            return [];
+            return ([], true);
 
         var result = await engine.SearchItemsAsync(
             new HostSearchRequest(MemoryIndex.Kind(find.Person), find.Caller, new ItemOwner(find.Person, find.Agent), find.Text.Trim(), find.Limit)
@@ -37,7 +41,7 @@ public sealed class MemorySearch(IMemoryStore memories, EmbeddingEngine engine) 
                 }));
         }
 
-        return matches;
+        return (matches, result.ByMeaning);
     }
 
     /// <summary>

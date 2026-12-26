@@ -1960,7 +1960,9 @@ A page is an entry the assistant adds to: one for each thing the person owns or 
 
 The agent's knowledge (§10.3) is searched by `recall` as well, by words and by meaning over the passages of the agent's
 documents: its matches follow the person's under "Reference notes of this assistant's knowledge match; open a document
-whole with the read tool", each a passage's heading path with its document's path under `/knowledge`. A key is only
+whole with the read tool", each a passage's heading path with its document's path under `/knowledge`, and the passage whole while
+the result has room, else the words around the match. When nothing matches and the search by meaning did not run, the result says so,
+since something saved in other words was then not looked for. A key is only
 ever a saved entry's. `forget` refuses a draft's `kn-` key: "That is one of this assistant's reference notes, not
 something saved for this person; it can't be forgotten here."
 
@@ -2073,6 +2075,13 @@ past conversations (§10.5). After anything else, no answer included, it counts 
 A review is recorded in the conversation's log whether it wrote or not, which marks where the next count starts; one that
 remembered or forgot something shows in the history as a `review` entry (§9.5) and in a `conversation.updated` event with
 `change: "reviewed"`. A host may withhold a conversation (`IReviewableConversations`), as a sub-agent's is.
+
+**What a new line makes untrue.** With `Harness:MemoryChanges` on (off by default), each line `remember` saves, in a turn or in a review, is held in the
+background against the saved lines nearest to it, eight at most: those the search finds, then the newest. The model is asked, in a request of its own in a slot
+nobody talks in, which of them are no longer true, and each it names gets the day before the new line's as its last day (`until`). An ended line is not erased:
+it leaves the `<memory>` block, `recall` finds it and says that it has expired, and a `PUT` without `until` makes it stand again. Only a line that is one line
+is asked about: no entry with a text, a file or a last day, no page, no private entry and none that is found only when needed. While no slot is free the question
+waits, for twelve hours at most; a restart drops it, and the lines stand. `remember` saves anew a line whose last day has passed.
 
 ### 10.3 · The agent's knowledge
 

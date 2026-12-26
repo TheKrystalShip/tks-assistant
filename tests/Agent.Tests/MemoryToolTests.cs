@@ -60,6 +60,18 @@ public sealed class MemoryToolTests
     }
 
     [Fact]
+    public async Task A_line_whose_last_day_has_passed_is_saved_anew_when_it_holds_again()
+    {
+        using var _ = MemoryOwner.BeginTurn("web:alice");
+        Remember("Lives in Girona.");
+        await _memories.WriteAsync("web:alice", Saved("web:alice").Single() with { Until = new DateOnly(2026, 11, 19) });
+
+        Remember("Lives in Girona.").Should().Be("Saved: Lives in Girona.");
+
+        Saved("web:alice").Select(l => l.Until).Should().BeEquivalentTo(new DateOnly?[] { null, new DateOnly(2026, 11, 19) });
+    }
+
+    [Fact]
     public void Nothing_is_dropped_to_make_room()
     {
         using var _ = MemoryOwner.BeginTurn("web:alice");

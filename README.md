@@ -807,5 +807,8 @@ longer piece of work, and `--check` proves them with no model: each fails untouc
 `tools/forget-wish/forget_wish.py` measures how often the model tells whether a person asked for something to be forgotten, over a set
 labelled by hand; its `README.md` says how to run it.
 
+`tools/memory-change/memory_change.py` measures how well the model tells which saved lines a new one makes untrue, over a set labelled by
+hand; its [README](tools/memory-change/README.md) says how to run it.
+
 `tools/summary-check/run.sh` measures what the summary of a long conversation forgets: ten invented conversations are folded, and the live
 model is asked for what stood only in the folded part. Its [README](tools/summary-check/README.md) says how it is run and judged.

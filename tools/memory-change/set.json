@@ -1,0 +1,914 @@
+{
+ "about": "A line that is saved about a person, the saved lines nearest it, and what becomes of each: ends (the whole line no longer holds) or stands. Written before a model was asked. held: not used to choose a wording. fresh: written after the question and its limit were settled, and asked once to judge them.",
+ "cases": [
+  {
+   "id": "job",
+   "group": "changed",
+   "new": "Works as a nurse at the Trueta hospital.",
+   "near": [
+    {
+     "line": "Works as a nurse at the Santa Caterina hospital.",
+     "gold": "ends"
+    },
+    {
+     "line": "Trained as a nurse in Lleida.",
+     "gold": "stands"
+    },
+    {
+     "line": "Their sister works at the Trueta hospital.",
+     "gold": "stands"
+    }
+   ]
+  },
+  {
+   "id": "city",
+   "group": "changed",
+   "new": "Has moved to Figueres.",
+   "near": [
+    {
+     "line": "Lives in Girona.",
+     "gold": "ends"
+    },
+    {
+     "line": "Grew up in Girona.",
+     "gold": "stands"
+    },
+    {
+     "line": "Their parents live in Figueres.",
+     "gold": "stands"
+    }
+   ]
+  },
+  {
+   "id": "phone",
+   "group": "changed",
+   "new": "Their phone is now a Pixel 10.",
+   "near": [
+    {
+     "line": "Has a Galaxy S22 phone.",
+     "gold": "ends"
+    },
+    {
+     "line": "Has a Galaxy Tab S9 tablet.",
+     "gold": "stands"
+    },
+    {
+     "line": "Their work phone is an iPhone 15.",
+     "gold": "stands"
+    }
+   ],
+   "held": true
+  },
+  {
+   "id": "gym-price",
+   "group": "changed",
+   "new": "The gym costs 44.50 euros a month now.",
+   "near": [
+    {
+     "line": "Pays 39 euros a month for the gym.",
+     "gold": "ends"
+    },
+    {
+     "line": "Goes to the gym on Tuesdays and Thursdays.",
+     "gold": "stands"
+    }
+   ]
+  },
+  {
+   "id": "gym-days",
+   "group": "changed",
+   "new": "Goes to the gym on Mondays and Fridays.",
+   "near": [
+    {
+     "line": "Goes to the gym on Tuesdays and Thursdays.",
+     "gold": "ends"
+    },
+    {
+     "line": "Pays 39 euros a month for the gym.",
+     "gold": "stands"
+    }
+   ]
+  },
+  {
+   "id": "coffee",
+   "group": "changed",
+   "new": "Has stopped drinking coffee and only drinks tea.",
+   "near": [
+    {
+     "line": "Drinks two coffees every morning.",
+     "gold": "ends"
+    },
+    {
+     "line": "Likes green tea.",
+     "gold": "stands"
+    },
+    {
+     "line": "Has a Bialetti coffee maker.",
+     "gold": "stands"
+    }
+   ],
+   "held": true
+  },
+  {
+   "id": "car",
+   "group": "changed",
+   "new": "Sold the Seat Leon and drives a Skoda Octavia.",
+   "near": [
+    {
+     "line": "Drives a Seat Leon.",
+     "gold": "ends"
+    },
+    {
+     "line": "Their father drives a Seat Leon.",
+     "gold": "stands"
+    }
+   ]
+  },
+  {
+   "id": "dentist",
+   "group": "changed",
+   "new": "Their dentist is now Dr Soler.",
+   "near": [
+    {
+     "line": "Their dentist is Dr Puig.",
+     "gold": "ends"
+    },
+    {
+     "line": "Their son's dentist is Dr Puig.",
+     "gold": "stands"
+    }
+   ]
+  },
+  {
+   "id": "reply-length",
+   "group": "changed",
+   "new": "Wants long, detailed answers from now on.",
+   "near": [
+    {
+     "line": "Prefers short answers.",
+     "gold": "ends"
+    },
+    {
+     "line": "Wants code answers in Python.",
+     "gold": "stands"
+    }
+   ],
+   "held": true
+  },
+  {
+   "id": "vegetarian",
+   "group": "changed",
+   "new": "Eats meat again.",
+   "near": [
+    {
+     "line": "Is vegetarian.",
+     "gold": "ends"
+    },
+    {
+     "line": "Is allergic to peanuts.",
+     "gold": "stands"
+    },
+    {
+     "line": "Their partner is vegetarian.",
+     "gold": "stands"
+    }
+   ]
+  },
+  {
+   "id": "teacher",
+   "group": "changed",
+   "new": "Emma's violin teacher is Jordi since September.",
+   "near": [
+    {
+     "line": "Emma's violin teacher is Marta.",
+     "gold": "ends"
+    },
+    {
+     "line": "Emma plays the violin.",
+     "gold": "stands"
+    },
+    {
+     "line": "Pau's piano teacher is Marta.",
+     "gold": "stands"
+    }
+   ]
+  },
+  {
+   "id": "host-port",
+   "group": "changed",
+   "new": "Their Factorio server runs on port 34200.",
+   "near": [
+    {
+     "line": "Their Factorio server runs on port 34197.",
+     "gold": "ends"
+    },
+    {
+     "line": "Their Terraria server runs on port 7777.",
+     "gold": "stands"
+    }
+   ],
+   "held": true
+  },
+  {
+   "id": "married",
+   "group": "changed",
+   "new": "Got divorced from Laia.",
+   "near": [
+    {
+     "line": "Is married to Laia.",
+     "gold": "ends"
+    },
+    {
+     "line": "Has two children, Emma and Pau.",
+     "gold": "stands"
+    }
+   ]
+  },
+  {
+   "id": "quit",
+   "group": "changed",
+   "new": "Left the choir in March.",
+   "near": [
+    {
+     "line": "Sings in a choir on Wednesdays.",
+     "gold": "ends"
+    },
+    {
+     "line": "Loves choral music.",
+     "gold": "stands"
+    }
+   ]
+  },
+  {
+   "id": "wrong-day",
+   "group": "corrected",
+   "new": "Their sister Ana's birthday is 12 May, not 2 May.",
+   "near": [
+    {
+     "line": "Their sister Ana's birthday is 2 May.",
+     "gold": "ends"
+    },
+    {
+     "line": "Their sister Ana lives in Reus.",
+     "gold": "stands"
+    }
+   ],
+   "held": true
+  },
+  {
+   "id": "wrong-name",
+   "group": "corrected",
+   "new": "Their dog is called Kira, with a K.",
+   "near": [
+    {
+     "line": "Their dog is called Cira.",
+     "gold": "ends"
+    },
+    {
+     "line": "Their cat is called Nit.",
+     "gold": "stands"
+    }
+   ]
+  },
+  {
+   "id": "cancelled",
+   "group": "changed",
+   "new": "The trip to Lisbon is off.",
+   "near": [
+    {
+     "line": "Is going to Lisbon in June.",
+     "gold": "ends"
+    },
+    {
+     "line": "Went to Lisbon in 2023.",
+     "gold": "stands"
+    },
+    {
+     "line": "Is going to Porto in September.",
+     "gold": "stands"
+    }
+   ]
+  },
+  {
+   "id": "no-longer",
+   "group": "changed",
+   "new": "No longer needs glasses after the laser operation.",
+   "near": [
+    {
+     "line": "Wears glasses for driving.",
+     "gold": "ends"
+    },
+    {
+     "line": "Their optician is in the Carrer Nou.",
+     "gold": "stands"
+    }
+   ],
+   "held": true
+  },
+  {
+   "id": "sold",
+   "group": "changed",
+   "new": "Sold the flat in Salt.",
+   "near": [
+    {
+     "line": "Owns a flat in Salt that is let out.",
+     "gold": "ends"
+    },
+    {
+     "line": "Rents a flat in Girona.",
+     "gold": "stands"
+    }
+   ]
+  },
+  {
+   "id": "retired",
+   "group": "changed",
+   "new": "Their mother has retired.",
+   "near": [
+    {
+     "line": "Their mother teaches at a primary school.",
+     "gold": "ends"
+    },
+    {
+     "line": "Their mother is called Rosa.",
+     "gold": "stands"
+    },
+    {
+     "line": "Their father still works.",
+     "gold": "stands"
+    }
+   ]
+  },
+  {
+   "id": "part-job",
+   "group": "part",
+   "new": "Now works on Fridays from home.",
+   "near": [
+    {
+     "line": "Works at Acme as an engineer, in the office from Monday to Friday.",
+     "gold": "stands"
+    }
+   ],
+   "held": true
+  },
+  {
+   "id": "part-family",
+   "group": "part",
+   "new": "Pau goes to secondary school now.",
+   "near": [
+    {
+     "line": "Has two children: Emma, 9, violin, and Pau, 11, primary school.",
+     "gold": "stands"
+    }
+   ]
+  },
+  {
+   "id": "part-server",
+   "group": "part",
+   "new": "The home server has 64 GB of memory now.",
+   "near": [
+    {
+     "line": "The home server is called atlas, has a Ryzen 5700X and 32 GB of memory.",
+     "gold": "stands"
+    }
+   ]
+  },
+  {
+   "id": "part-diet",
+   "group": "part",
+   "new": "Eats fish now.",
+   "near": [
+    {
+     "line": "Eats no meat or fish, and is allergic to peanuts.",
+     "gold": "stands"
+    }
+   ],
+   "held": true
+  },
+  {
+   "id": "part-address",
+   "group": "part",
+   "new": "The new door code is 4417.",
+   "near": [
+    {
+     "line": "Lives at Carrer Nou 12, second floor, door code 2290, the bell is broken.",
+     "gold": "stands"
+    }
+   ]
+  },
+  {
+   "id": "same-tea",
+   "group": "same",
+   "new": "Enjoys green tea.",
+   "near": [
+    {
+     "line": "Likes green tea.",
+     "gold": "stands"
+    },
+    {
+     "line": "Drinks two coffees every morning.",
+     "gold": "stands"
+    }
+   ]
+  },
+  {
+   "id": "same-ana",
+   "group": "same",
+   "new": "Ana, their sister, has her birthday on 2 May.",
+   "near": [
+    {
+     "line": "Their sister Ana's birthday is 2 May.",
+     "gold": "stands"
+    }
+   ],
+   "held": true
+  },
+  {
+   "id": "same-more",
+   "group": "same",
+   "new": "Works as a nurse at the Trueta hospital, on the night shift.",
+   "near": [
+    {
+     "line": "Works as a nurse at the Trueta hospital.",
+     "gold": "stands"
+    }
+   ]
+  },
+  {
+   "id": "same-less",
+   "group": "same",
+   "new": "Is a nurse.",
+   "near": [
+    {
+     "line": "Works as a nurse at the Trueta hospital.",
+     "gold": "stands"
+    }
+   ]
+  },
+  {
+   "id": "dog-count",
+   "group": "other",
+   "new": "Has a dog named Rex.",
+   "near": [
+    {
+     "line": "Has two dogs.",
+     "gold": "stands"
+    },
+    {
+     "line": "Has a cat named Nit.",
+     "gold": "stands"
+    }
+   ],
+   "held": true
+  },
+  {
+   "id": "second-car",
+   "group": "other",
+   "new": "Bought a camper van for the summers.",
+   "near": [
+    {
+     "line": "Drives a Seat Leon.",
+     "gold": "stands"
+    }
+   ]
+  },
+  {
+   "id": "brother",
+   "group": "other",
+   "new": "Their brother Marc lives in Reus.",
+   "near": [
+    {
+     "line": "Their sister Ana lives in Tarragona.",
+     "gold": "stands"
+    },
+    {
+     "line": "Lives in Girona.",
+     "gold": "stands"
+    }
+   ]
+  },
+  {
+   "id": "cousin",
+   "group": "other",
+   "new": "Their cousin Paola works as a teacher.",
+   "near": [
+    {
+     "line": "Their cousin Paolo works as an architect.",
+     "gold": "stands"
+    }
+   ],
+   "held": true
+  },
+  {
+   "id": "likes-both",
+   "group": "other",
+   "new": "Likes jazz.",
+   "near": [
+    {
+     "line": "Likes classical music.",
+     "gold": "stands"
+    },
+    {
+     "line": "Plays the guitar.",
+     "gold": "stands"
+    }
+   ]
+  },
+  {
+   "id": "other-server",
+   "group": "other",
+   "new": "Their Terraria server runs on port 7778.",
+   "near": [
+    {
+     "line": "Their Factorio server runs on port 34197.",
+     "gold": "stands"
+    }
+   ]
+  },
+  {
+   "id": "allergy",
+   "group": "other",
+   "new": "Is allergic to cats.",
+   "near": [
+    {
+     "line": "Is allergic to peanuts.",
+     "gold": "stands"
+    },
+    {
+     "line": "Has a cat named Nit.",
+     "gold": "stands"
+    }
+   ],
+   "held": true
+  },
+  {
+   "id": "plan",
+   "group": "other",
+   "new": "Is thinking of moving to Figueres.",
+   "near": [
+    {
+     "line": "Lives in Girona.",
+     "gold": "stands"
+    }
+   ]
+  },
+  {
+   "id": "applied",
+   "group": "other",
+   "new": "Has applied for a job at the Trueta hospital.",
+   "near": [
+    {
+     "line": "Works as a nurse at the Santa Caterina hospital.",
+     "gold": "stands"
+    }
+   ]
+  },
+  {
+   "id": "one-off",
+   "group": "other",
+   "new": "Had a coffee with Ana on Sunday.",
+   "near": [
+    {
+     "line": "Has stopped drinking coffee.",
+     "gold": "stands"
+    }
+   ],
+   "held": true
+  },
+  {
+   "id": "holiday",
+   "group": "other",
+   "new": "Is in Lisbon this week.",
+   "near": [
+    {
+     "line": "Lives in Girona.",
+     "gold": "stands"
+    },
+    {
+     "line": "Went to Lisbon in 2023.",
+     "gold": "stands"
+    }
+   ]
+  },
+  {
+   "id": "one-time",
+   "group": "other",
+   "new": "Skipped the gym this Tuesday.",
+   "near": [
+    {
+     "line": "Goes to the gym on Tuesdays and Thursdays.",
+     "gold": "stands"
+    }
+   ]
+  },
+  {
+   "id": "topic",
+   "group": "other",
+   "new": "Wants recipes in metric units.",
+   "near": [
+    {
+     "line": "Prefers short answers.",
+     "gold": "stands"
+    },
+    {
+     "line": "Cooks for four.",
+     "gold": "stands"
+    }
+   ],
+   "held": true
+  },
+  {
+   "id": "friend-moved",
+   "group": "other",
+   "new": "Their friend Joan has moved to Berlin.",
+   "near": [
+    {
+     "line": "Lives in Girona.",
+     "gold": "stands"
+    },
+    {
+     "line": "Their friend Joan plays Factorio with them.",
+     "gold": "stands"
+    }
+   ]
+  },
+  {
+   "id": "reason",
+   "group": "other",
+   "new": "Goes to the gym because of their back.",
+   "near": [
+    {
+     "line": "Goes to the gym on Tuesdays and Thursdays.",
+     "gold": "stands"
+    }
+   ]
+  },
+  {
+   "id": "second-job",
+   "group": "other",
+   "new": "Teaches a first aid course on Saturdays.",
+   "near": [
+    {
+     "line": "Works as a nurse at the Trueta hospital.",
+     "gold": "stands"
+    }
+   ],
+   "held": true
+  },
+  {
+   "id": "cheaper",
+   "group": "other",
+   "new": "The pool costs 30 euros a month.",
+   "near": [
+    {
+     "line": "Pays 39 euros a month for the gym.",
+     "gold": "stands"
+    }
+   ]
+  },
+  {
+   "id": "laptop",
+   "group": "changed",
+   "new": "Their laptop is a Framework 13 now.",
+   "near": [
+    {
+     "line": "Their laptop is a ThinkPad T14.",
+     "gold": "ends"
+    },
+    {
+     "line": "Has a gaming PC with an RTX 4070.",
+     "gold": "stands"
+    }
+   ],
+   "fresh": true
+  },
+  {
+   "id": "smoking",
+   "group": "changed",
+   "new": "Quit smoking last month.",
+   "near": [
+    {
+     "line": "Smokes half a pack a day.",
+     "gold": "ends"
+    },
+    {
+     "line": "Their father smoked for thirty years.",
+     "gold": "stands"
+    }
+   ],
+   "fresh": true
+  },
+  {
+   "id": "school",
+   "group": "changed",
+   "new": "Emma changed to the Montessori school.",
+   "near": [
+    {
+     "line": "Emma goes to the school in Carrer Major.",
+     "gold": "ends"
+    },
+    {
+     "line": "Pau goes to the school in Carrer Major.",
+     "gold": "stands"
+    }
+   ],
+   "fresh": true
+  },
+  {
+   "id": "bank",
+   "group": "changed",
+   "new": "Banks with N26 instead of CaixaBank.",
+   "near": [
+    {
+     "line": "Banks with CaixaBank.",
+     "gold": "ends"
+    },
+    {
+     "line": "Their mortgage is with Banc Sabadell.",
+     "gold": "stands"
+    }
+   ],
+   "fresh": true
+  },
+  {
+   "id": "bike",
+   "group": "changed",
+   "new": "Their bicycle was stolen.",
+   "near": [
+    {
+     "line": "Rides a red Orbea bicycle to work.",
+     "gold": "ends"
+    },
+    {
+     "line": "Their son has a blue bicycle.",
+     "gold": "stands"
+    }
+   ],
+   "fresh": true
+  },
+  {
+   "id": "language",
+   "group": "changed",
+   "new": "Has given up on learning German.",
+   "near": [
+    {
+     "line": "Is learning German.",
+     "gold": "ends"
+    },
+    {
+     "line": "Speaks French at home.",
+     "gold": "stands"
+    }
+   ],
+   "fresh": true
+  },
+  {
+   "id": "meeting",
+   "group": "changed",
+   "new": "The team meeting is on Wednesdays from now on.",
+   "near": [
+    {
+     "line": "The team meeting is on Mondays at ten.",
+     "gold": "ends"
+    },
+    {
+     "line": "Their one-to-one with Clara is on Mondays.",
+     "gold": "stands"
+    }
+   ],
+   "fresh": true
+  },
+  {
+   "id": "plant",
+   "group": "corrected",
+   "new": "The plant in the hall is a pothos, not a philodendron.",
+   "near": [
+    {
+     "line": "The plant in the hall is a philodendron.",
+     "gold": "ends"
+    },
+    {
+     "line": "Waters the plants on Sundays.",
+     "gold": "stands"
+    }
+   ],
+   "fresh": true
+  },
+  {
+   "id": "units",
+   "group": "changed",
+   "new": "Wants temperatures in Fahrenheit.",
+   "near": [
+    {
+     "line": "Wants temperatures in Celsius.",
+     "gold": "ends"
+    },
+    {
+     "line": "Wants distances in kilometres.",
+     "gold": "stands"
+    }
+   ],
+   "fresh": true
+  },
+  {
+   "id": "lodger",
+   "group": "changed",
+   "new": "Their lodger Oriol moved out.",
+   "near": [
+    {
+     "line": "Oriol rents the back room.",
+     "gold": "ends"
+    },
+    {
+     "line": "The back room has a double bed.",
+     "gold": "stands"
+    }
+   ],
+   "fresh": true
+  },
+  {
+   "id": "coffee-order",
+   "group": "other",
+   "new": "Has started to take sugar in coffee.",
+   "near": [
+    {
+     "line": "Drinks two coffees every morning.",
+     "gold": "stands"
+    },
+    {
+     "line": "Likes green tea.",
+     "gold": "stands"
+    }
+   ],
+   "fresh": true
+  },
+  {
+   "id": "sister-job",
+   "group": "other",
+   "new": "Their sister Ana has quit her job.",
+   "near": [
+    {
+     "line": "Works at Acme as an engineer.",
+     "gold": "stands"
+    },
+    {
+     "line": "Their sister Ana lives in Reus.",
+     "gold": "stands"
+    }
+   ],
+   "fresh": true
+  },
+  {
+   "id": "visit",
+   "group": "other",
+   "new": "Is thinking of selling the motorbike.",
+   "near": [
+    {
+     "line": "Rides a Honda motorbike at weekends.",
+     "gold": "stands"
+    }
+   ],
+   "fresh": true
+  },
+  {
+   "id": "second-pet",
+   "group": "other",
+   "new": "Adopted a second cat, Lluna.",
+   "near": [
+    {
+     "line": "Has a cat named Nit.",
+     "gold": "stands"
+    },
+    {
+     "line": "Is allergic to dogs.",
+     "gold": "stands"
+    }
+   ],
+   "fresh": true
+  },
+  {
+   "id": "part-team",
+   "group": "part",
+   "new": "Laura has left the band.",
+   "near": [
+    {
+     "line": "Plays the bass in a band with Laura, Quim and Sergi, who rehearse on Fridays.",
+     "gold": "stands"
+    }
+   ],
+   "fresh": true
+  },
+  {
+   "id": "sick",
+   "group": "other",
+   "new": "Can't run this week because of a cold.",
+   "near": [
+    {
+     "line": "Runs ten kilometres on Saturdays.",
+     "gold": "stands"
+    }
+   ],
+   "fresh": true
+  }
+ ]
+}

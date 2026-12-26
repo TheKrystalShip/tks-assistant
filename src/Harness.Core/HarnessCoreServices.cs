@@ -139,6 +139,7 @@ public static class HarnessCoreServices
         services.AddSingleton<InboxStore>();
         services.AddSingleton<NoticeStore>();
         services.AddSingleton<NoticeBook>();
+        services.AddSingleton<OutdatedLines>();
         services.AddSingleton<MemoryReview>();
         services.AddSingleton<TurnManager>();
         services.AddSingleton(sp => new SubagentBook(

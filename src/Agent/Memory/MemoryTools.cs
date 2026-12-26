@@ -84,12 +84,14 @@ public sealed class MemoryTools(
                  + "Save the fact itself, shorter.";
 
         var standing = await OwnLinesAsync(owner, cancellationToken);
-        if (standing.FirstOrDefault(m => Same(m.Summary, text)) is { } known)
+        // A line whose last day has passed is history: what it says may hold again, and is then saved anew.
+        var now = (clock ?? TimeProvider.System).GetUtcNow();
+        if (standing.FirstOrDefault(m => Same(m.Summary, text) && !m.ExpiredOn(DateOnly.FromDateTime(now.UtcDateTime))) is { } known)
             return $"Already saved: {known.Summary} (key {known.Key})";
 
         // What forget and the plugin's surfaces take a line out by.
         var memory = new MemoryRecord(
-            "m" + Guid.NewGuid().ToString("N")[..16], text, string.Empty, (clock ?? TimeProvider.System).GetUtcNow(), conversation ?? owner, plugin, source);
+            "m" + Guid.NewGuid().ToString("N")[..16], text, string.Empty, now, conversation ?? owner, plugin, source);
         if (!await memories.WriteAsync(owner, memory, cancellationToken))
             return "Error: the line could not be saved.";
 

@@ -254,7 +254,7 @@ public class MemoryTests
             .And.Contain("Flight FR1234\nGate B12\nBoards 06:40\n")
             .And.EndWith("Where an entry disagrees with <person>, <person> is right.");
         results[0].Should().EndWith("Where an entry disagrees with <person>, <person> is right.");
-        results[2].Should().StartWith("Nothing saved holds \"nothing-like-it\".");
+        results[2].Should().StartWith("No saved entry holds the words \"nothing-like-it\". The search by meaning did not run", "this host embeds nothing");
     }
 
     [Fact]

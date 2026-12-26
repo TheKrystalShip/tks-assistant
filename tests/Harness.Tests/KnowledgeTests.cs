@@ -569,6 +569,26 @@ public class KnowledgeTests
         frames.Should().Contain(f => f.Type == "tool.failed" && f.Str("text")!.Contains("is outside every mount"));
     }
 
+    [Fact]
+    public async Task Recall_shows_the_whole_passage_that_matched_and_the_words_around_the_match_of_one_the_result_has_no_room_for()
+    {
+        await using var fx = new HarnessFixture(configure: builder =>
+        {
+            builder.Services.RemoveAll<ILlmContextWindow>();
+            builder.Services.AddSingleton<ILlmContextWindow>(new FixedWindow(20_000));
+        });
+        // The end of each note is far from the word that finds it, and all of them together are more than a result may hold.
+        for (var i = 1; i <= 6; i++)
+            await SeedNoteAsync(fx, "Valheim", $"Crossplay {i}", $"Crossplay is a launch flag.\n\n{string.Join(' ', Enumerable.Repeat($"filler{i}", 170))}\n\nEnd {i}: open 2459.");
+
+        var frames = await TurnAsync(fx, Profiles.Kgsm(), false, Steps.Call(("recall", """{"query":"crossplay"}""")), Steps.Say("Done."));
+
+        var result = frames.Single(f => f.Type == "tool.success").Str("text")!;
+        var whole = Enumerable.Range(1, 6).Count(i => result.Contains($"End {i}: open 2459.", StringComparison.Ordinal));
+        whole.Should().BeInRange(1, 5, "the room of a result is a share of the window");
+        Enumerable.Range(1, 6).Should().OnlyContain(i => result.Contains($"Crossplay {i} (", StringComparison.Ordinal), "each match is named, whole or not");
+    }
+
     // ---- subjects ------------------------------------------------------------------------------
 
     [Fact]

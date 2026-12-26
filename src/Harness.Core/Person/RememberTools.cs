@@ -12,9 +12,10 @@ namespace TheKrystalShip.Harness.Person;
 /// block and never writes one.
 /// </summary>
 /// <param name="isNote">Whether a key names one of the agent's reference notes and nothing the person saved.</param>
+/// <param name="saved">Told the key of each line once it is saved.</param>
 internal sealed class RememberTools(
     string subject, MemoryTools memory, MemoryToolNames names, MemorySource? source = null,
-    Func<string, CancellationToken, Task<bool>>? isNote = null)
+    Func<string, CancellationToken, Task<bool>>? isNote = null, Action<string>? saved = null)
 {
     // The same on both tools and in every request, so a turn and the memory review share one catalog and the review reuses
     // the turn's prefix; the review requires it (MemoryReview).
@@ -51,7 +52,7 @@ internal sealed class RememberTools(
     public async Task<ToolOutput> RememberAsync(LlmToolCall call, CancellationToken cancellationToken)
     {
         using (MemoryOwner.BeginTurn(subject))
-            return await memory.RememberAsync(call, names, source, null, cancellationToken);
+            return await memory.RememberAsync(call, names, source, change => saved?.Invoke(change.Key), cancellationToken);
     }
 
     /// <summary>What <c>forget</c> answers when it is given the key of one of the agent's reference notes.</summary>

@@ -64,6 +64,7 @@ internal sealed class BaseToolHost : IToolDispatcher
     /// <param name="keep">Keeps papers in the person's memory; null where nothing keeps them.</param>
     /// <param name="past">The person's past conversations, for <c>search_conversations</c>; null where none are searched.</param>
     /// <param name="openPrivate">Asks the host to open a private memory entry for <c>recall</c>; null where the host opens none.</param>
+    /// <param name="outdated">Tells which saved lines a new one makes untrue; null where nothing does.</param>
     public BaseToolHost(
         string plugin,
         PluginProfile profile,
@@ -93,7 +94,8 @@ internal sealed class BaseToolHost : IToolDispatcher
         Func<string, MemoryRecord, CancellationToken, Task<MemoryOpening?>>? openPrivate = null,
         bool mayManageKnowledge = false,
         KeepTool? keep = null,
-        Past.PastTurns? past = null)
+        Past.PastTurns? past = null,
+        OutdatedLines? outdated = null)
     {
         _keep = keep;
         _past = past;
@@ -117,7 +119,8 @@ internal sealed class BaseToolHost : IToolDispatcher
             subject, new MemoryTools(memories, person.Search, memoryOptions, plugin, clock, ConversationKeys.Of(subject, conversationId)), MemoryNames, memorySource,
             // A key shaped like a note's is the person's own entry when their memory holds it.
             async (key, cancel) => await memories.GetAsync(subject, plugin, key, cancel) is null
-                && await memories.GetAsync(MemoryOwners.Knowledge, plugin, key, cancel) is not null);
+                && await memories.GetAsync(MemoryOwners.Knowledge, plugin, key, cancel) is not null,
+            key => outdated?.Saved(subject, plugin, key, zone ?? TimeZoneInfo.Utc));
         _recall = person.Recall(
             subject, plugin, zone ?? TimeZoneInfo.Utc, clock ?? TimeProvider.System, imageInput, openPrivate, memory: profile.Memory != false);
         _fetcher = fetcher;
