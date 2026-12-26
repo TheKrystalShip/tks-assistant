@@ -3,6 +3,10 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## The local chat page
+
+- **The composer stays at the foot of the page** (krystal 30.15.0). It stood under the last message, and the whole page scrolled.
+
 ## tks-acp 0.1.0: the assistant answers any client of the Agent Client Protocol
 
 - **`tks-acp` is the harness as an agent of the Agent Client Protocol, version 2.** A client on this machine starts it with an agent and a person, and has that
