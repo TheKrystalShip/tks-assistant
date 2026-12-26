@@ -334,7 +334,7 @@ internal sealed class AgentToolDispatcher(
         using var running = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         try
         {
-            _ = RunAsync(pending, session => shell.RunAsync(call, scope, session, running.Token), running.Token);
+            _ = RunAsync(pending, session => shell.RunAsync(call, (turn.Id, callId), scope, session, running.Token), running.Token);
             return await WaitAsync(pending, cancellationToken, interrupts: false);
         }
         catch

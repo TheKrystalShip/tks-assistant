@@ -58,7 +58,12 @@ internal sealed record Empty;
 
 internal sealed record VersionParams(long? ProtocolVersion);
 
-internal sealed record ClientParams(Implementation? Info);
+internal sealed record ClientParams(Implementation? Info, ClientCapabilities? Capabilities);
+
+/// <summary>What the client can do, as far as this adapter uses it.</summary>
+internal sealed record ClientCapabilities(ElicitationCapabilities? Elicitation);
+
+internal sealed record ElicitationCapabilities(Unsupported? Form);
 
 internal sealed record Implementation(string? Name, string? Title, string? Version);
 
@@ -66,7 +71,7 @@ internal sealed record InitializeResult(int ProtocolVersion, Implementation Info
 
 internal sealed record AgentCapabilities(SessionCapabilities Session);
 
-internal sealed record SessionCapabilities(PromptCapabilities Prompt, Empty Delete, Empty Options);
+internal sealed record SessionCapabilities(PromptCapabilities Prompt, Empty Delete, Empty Options, Empty Title);
 
 /// <summary>What a message may carry beside words and links.</summary>
 internal sealed record PromptCapabilities(Empty Image, Empty EmbeddedContext);
@@ -78,7 +83,7 @@ internal sealed record SetupParams(
     string? SessionId, string? Cwd, IReadOnlyList<Unsupported>? McpServers, Unsupported? SystemPrompt, ReplayFrom? ReplayFrom,
     IReadOnlyList<SetConfigParams>? ConfigOptions);
 
-/// <summary>Something the adapter does not offer: only that it was sent matters.</summary>
+/// <summary>Something of which only that it was sent matters.</summary>
 internal sealed record Unsupported;
 
 internal sealed record ReplayFrom(string? Type);
@@ -130,6 +135,13 @@ internal sealed record ListResult(IReadOnlyList<SessionInfo> Sessions);
 
 internal sealed record SessionParams(string? SessionId);
 
+internal sealed record TitleParams(string? SessionId, string? Title);
+
+internal sealed record TitleResult(string Title);
+
+/// <summary>The parameters of <c>terminal/cancel</c> and <c>tool_call/cancel</c>, each with its own id.</summary>
+internal sealed record CancelItemParams(string? SessionId, string? TerminalId, string? ToolCallId);
+
 internal sealed record CancelRequestParams(RequestId RequestId);
 
 internal sealed record PromptParams(string? SessionId, IReadOnlyList<ContentBlock>? Prompt, string? IdempotencyKey);
@@ -176,6 +188,10 @@ internal sealed record UpdateParams(string SessionId, SessionUpdate Update);
 [JsonDerivedType(typeof(ConfigUpdate), "config_option_update")]
 [JsonDerivedType(typeof(PlanUpdate), "plan_update")]
 [JsonDerivedType(typeof(CompactionUpdate), "compaction_update")]
+[JsonDerivedType(typeof(TerminalUpdate), "terminal_update")]
+[JsonDerivedType(typeof(TerminalOutputChunk), "terminal_output_chunk")]
+[JsonDerivedType(typeof(SubagentUpdate), "subagent_update")]
+[JsonDerivedType(typeof(SessionMessage), "session_message")]
 internal abstract record SessionUpdate;
 
 internal sealed record UserMessage(string MessageId, IReadOnlyList<ContentBlock> Content) : SessionUpdate;
@@ -192,14 +208,36 @@ internal sealed record AgentThoughtChunk(string MessageId, ContentBlock Content)
 /// <summary>What changed of a tool call; what is null stays as it was.</summary>
 internal sealed record ToolCallUpdate(
     string ToolCallId, string? Name = null, string? Title = null, string? Kind = null, string? Status = null,
-    IReadOnlyList<ToolContent>? Content = null, JsonElement? RawInput = null) : SessionUpdate;
+    IReadOnlyList<ToolContent>? Content = null, JsonElement? RawInput = null, string? RawOutput = null, WorkCapabilities? Capabilities = null,
+    IReadOnlyList<ToolLocation>? Locations = null) : SessionUpdate;
+
+/// <summary>A file a call reads or changes.</summary>
+internal sealed record ToolLocation(string Path);
+
+/// <summary>The arguments of a call as far as they name a file.</summary>
+internal sealed record FileArguments(string? Path);
+
+/// <summary>What the client may do to something that runs. An object without <see cref="Cancel"/> takes the right to stop it back.</summary>
+internal sealed record WorkCapabilities(Empty? Cancel = null)
+{
+    public static readonly WorkCapabilities Stoppable = new(new Empty());
+    public static readonly WorkCapabilities None = new();
+}
 
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(ToolText), "content")]
 [JsonDerivedType(typeof(ToolDiff), "diff")]
+[JsonDerivedType(typeof(ToolTerminal), "terminal")]
+[JsonDerivedType(typeof(ToolSession), "session")]
 internal abstract record ToolContent;
 
 internal sealed record ToolText(ContentBlock Content) : ToolContent;
+
+/// <summary>The command a call runs, by its terminal.</summary>
+internal sealed record ToolTerminal(string TerminalId) : ToolContent;
+
+/// <summary>The sub-agent a call gave work to, by its session.</summary>
+internal sealed record ToolSession(string SessionId) : ToolContent;
 
 /// <summary>What a call changes in files.</summary>
 internal sealed record ToolDiff(IReadOnlyList<DiffChange> Changes, DiffPatch Patch) : ToolContent;
@@ -221,10 +259,34 @@ internal static class ToolStatus
 
 internal sealed record StateUpdate(string State, string? StopReason = null, RpcError? Error = null) : SessionUpdate
 {
+    /// <summary>All that runs beside the turn. A session tells it with its every state.</summary>
+    public IReadOnlyList<BackgroundWork>? Background { get; init; }
+
     public const string Running = "running";
     public const string RequiresAction = "requires_action";
     public const string Idle = "idle";
 }
+
+/// <summary>One thing that runs beside the turn, with the id of its kind.</summary>
+internal sealed record BackgroundWork(string Type, string? TerminalId = null, string? ToolCallId = null, string? SessionId = null);
+
+/// <summary>What changed of a command's terminal; what is null stays as it was.</summary>
+internal sealed record TerminalUpdate(
+    string TerminalId, string? Command = null, TerminalExit? ExitStatus = null, WorkCapabilities? Capabilities = null) : SessionUpdate;
+
+/// <summary>That a command has ended, with its exit code when it came to its own end.</summary>
+internal sealed record TerminalExit(int? ExitCode);
+
+/// <summary>What a command printed next, as base64.</summary>
+internal sealed record TerminalOutputChunk(string TerminalId, string Data) : SessionUpdate;
+
+/// <summary>A sub-agent of the session, as a session of its own.</summary>
+internal sealed record SubagentUpdate(
+    string SessionId, string? Title = null, WorkCapabilities? Capabilities = null, StateUpdate? State = null) : SessionUpdate;
+
+/// <summary>What one session's assistant told another's.</summary>
+internal sealed record SessionMessage(
+    string MessageId, string SenderSessionId, string RecipientSessionId, IReadOnlyList<ContentBlock> Content) : SessionUpdate;
 
 internal static class StopReasons
 {
@@ -294,6 +356,56 @@ internal sealed record PermissionResult(PermissionOutcome? Outcome);
 
 internal sealed record PermissionOutcome(string? Outcome, string? OptionId);
 
+// ---- questions --------------------------------------------------------------------------------
+
+/// <summary>A form for the person to fill in.</summary>
+internal sealed record FormParams(string SessionId, string? ToolCallId, string Message, FormSchema RequestedSchema)
+{
+    public string Mode => "form";
+}
+
+internal sealed record FormSchema(IReadOnlyDictionary<string, FormField> Properties, IReadOnlyList<string>? Required)
+{
+    public string Type => "object";
+}
+
+/// <summary>One field: words, one of a list (<see cref="OneOf"/>) or several of it (<see cref="Items"/>).</summary>
+internal sealed record FormField(
+    string Type, string? Title, IReadOnlyList<FormOption>? OneOf = null, FormItems? Items = null, int? MinItems = null, int? MaxLength = null);
+
+internal sealed record FormItems(IReadOnlyList<FormOption> AnyOf);
+
+internal sealed record FormOption(string Const, string Title, string? Description);
+
+internal sealed record FormResult(string? Action, IReadOnlyDictionary<string, FormValue>? Content);
+
+/// <summary>What a field was given: words, or a list of them. Any other value is as none.</summary>
+[JsonConverter(typeof(FormValueConverter))]
+internal sealed record FormValue(IReadOnlyList<string> Texts);
+
+internal sealed class FormValueConverter : JsonConverter<FormValue>
+{
+    public override FormValue Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        var texts = new List<string>();
+        if (reader.TokenType == JsonTokenType.String)
+            texts.Add(reader.GetString()!);
+        else if (reader.TokenType == JsonTokenType.StartArray)
+        {
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+                if (reader.TokenType == JsonTokenType.String)
+                    texts.Add(reader.GetString()!);
+                else
+                    reader.Skip();
+        }
+        else
+            reader.Skip();
+        return new FormValue(texts);
+    }
+
+    public override void Write(Utf8JsonWriter writer, FormValue value, JsonSerializerOptions options) => throw new NotSupportedException();
+}
+
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
@@ -306,16 +418,22 @@ internal sealed record PermissionOutcome(string? Outcome, string? OptionId);
 [JsonSerializable(typeof(Incoming<ListParams>))]
 [JsonSerializable(typeof(Incoming<SessionParams>))]
 [JsonSerializable(typeof(Incoming<CancelRequestParams>))]
+[JsonSerializable(typeof(Incoming<TitleParams>))]
+[JsonSerializable(typeof(Incoming<CancelItemParams>))]
+[JsonSerializable(typeof(IncomingResult<FormResult>))]
+[JsonSerializable(typeof(Outgoing<FormParams>))]
 [JsonSerializable(typeof(Incoming<PromptParams>))]
 [JsonSerializable(typeof(Incoming<SetConfigParams>))]
 [JsonSerializable(typeof(IncomingResult<PermissionResult>))]
 [JsonSerializable(typeof(TodoList))]
+[JsonSerializable(typeof(FileArguments))]
 [JsonSerializable(typeof(Answer<InitializeResult>))]
 [JsonSerializable(typeof(Answer<NewSessionResult>))]
 [JsonSerializable(typeof(Answer<ConfigResult>))]
 [JsonSerializable(typeof(Answer<OptionsResult>))]
 [JsonSerializable(typeof(Answer<ListResult>))]
 [JsonSerializable(typeof(Answer<PromptResult>))]
+[JsonSerializable(typeof(Answer<TitleResult>))]
 [JsonSerializable(typeof(Answer<Empty>))]
 [JsonSerializable(typeof(Outgoing<UpdateParams>))]
 [JsonSerializable(typeof(Outgoing<PermissionParams>))]

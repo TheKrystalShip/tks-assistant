@@ -12,6 +12,15 @@ namespace TheKrystalShip.Acp;
 /// </summary>
 internal sealed class ShownTurn(Connection client, string sessionId, string messageId)
 {
+    /// <summary>The turn at the harness and the session's other work, on a turn that is shown live.</summary>
+    public (string TurnId, Work Work)? Live { get; init; }
+
+    /// <summary>Told of a sub-agent a call gave work to, before the call names its session.</summary>
+    public Action<SubagentInfo>? Started { get; init; }
+
+    /// <summary>Whether the last questions are the session's to ask, by a form.</summary>
+    public bool Forms { get; init; }
+
     private readonly List<string> _said = [];
     private readonly HashSet<string> _working = [];
     private readonly Dictionary<string, TodoList> _lists = [];
@@ -21,8 +30,8 @@ internal sealed class ShownTurn(Connection client, string sessionId, string mess
     private string? _thought;
     private int _named;
 
-    /// <summary>The question the turn ended on, when it asked one alone.</summary>
-    public AskedQuestion? Asked { get; private set; }
+    /// <summary>The questions the turn ended on, and the call that asked them.</summary>
+    public (string? CallId, IReadOnlyList<AskedQuestion> Questions)? Asked { get; private set; }
 
     public void User(string text, string? id = null, IReadOnlyList<ContentBlock>? files = null)
     {
@@ -69,9 +78,9 @@ internal sealed class ShownTurn(Connection client, string sessionId, string mess
             case ToolStartedFrame started:
                 _message = _thought = null;
                 _working.Add(started.CallId);
-                Tell(new ToolCallUpdate(
+                TellCall(started.CallId, terminal => new ToolCallUpdate(
                     CallId(started.CallId), started.Tool, started.Title ?? started.Tool, KindOf(started.Class), ToolStatus.InProgress,
-                    RawInput: Input(started.Arguments)));
+                    terminal is null ? null : [terminal], Input(started.Arguments), Locations: FileOf(started.Tool, started.Arguments)));
                 if (ListOf(started.Tool, started.Arguments) is { } list)
                     _lists[started.CallId] = list;
                 break;
@@ -82,7 +91,14 @@ internal sealed class ShownTurn(Connection client, string sessionId, string mess
 
             case ToolSuccessFrame done:
                 _working.Remove(done.CallId);
-                Tell(new ToolCallUpdate(CallId(done.CallId), Status: ToolStatus.Completed, Content: Content(done.Text)));
+                var child = ChildOf(done.Tool, done.Card);
+                if (child is not null)
+                    Started?.Invoke(child);
+                // A command's terminal shows what it printed, and the result repeats it.
+                TellCall(done.CallId, terminal => terminal is null
+                    ? new ToolCallUpdate(CallId(done.CallId), Status: ToolStatus.Completed,
+                        Content: child is null ? Content(done.Text) : [.. Content(done.Text) ?? [], new ToolSession(child.Id)])
+                    : new ToolCallUpdate(CallId(done.CallId), Status: ToolStatus.Completed, Content: [terminal], RawOutput: done.Text));
                 _done = (done.CallId, done.Text);
                 if (_lists.Remove(done.CallId, out var written))
                     Plan(written);
@@ -90,7 +106,8 @@ internal sealed class ShownTurn(Connection client, string sessionId, string mess
 
             case ToolFailedFrame failed:
                 _working.Remove(failed.CallId);
-                Tell(new ToolCallUpdate(CallId(failed.CallId), Status: ToolStatus.Failed, Content: Content(failed.Text)));
+                TellCall(failed.CallId, terminal => new ToolCallUpdate(
+                    CallId(failed.CallId), Status: ToolStatus.Failed, Content: [.. terminal is null ? [] : (ToolContent[])[terminal], .. Content(failed.Text) ?? []]));
                 break;
 
             case ToolConfirmationFrame { Confirmation.Edits: { Count: > 0 } edits } changed:
@@ -99,7 +116,7 @@ internal sealed class ShownTurn(Connection client, string sessionId, string mess
                 break;
 
             case QuestionFrame asked:
-                Questions(asked.Questions);
+                Questions(asked.Questions, CallId(asked.CallId));
                 break;
 
             case StepEndedFrame { Usage.ContextWindow: > 0 } step:
@@ -128,7 +145,8 @@ internal sealed class ShownTurn(Connection client, string sessionId, string mess
     /// <summary>Shows a turn of the history whole.</summary>
     /// <param name="turn">The turn.</param>
     /// <param name="files">What the person attached to it.</param>
-    public void Replay(HistoryTurn turn, IReadOnlyList<ContentBlock> files)
+    /// <param name="last">Whether nothing came after it.</param>
+    public void Replay(HistoryTurn turn, IReadOnlyList<ContentBlock> files, bool last)
     {
         if (turn.Source is null)
             User(turn.Prompt, files: files);
@@ -145,11 +163,11 @@ internal sealed class ShownTurn(Connection client, string sessionId, string mess
             var tool = turn.Tools[i];
             Tell(new ToolCallUpdate(
                 NewId(), tool.Tool, tool.Title ?? tool.Tool, KindOf(tool.Class), tool.IsError ? ToolStatus.Failed : ToolStatus.Completed,
-                [.. Content(tool.Summary) ?? [], .. Diff(tool.Confirmation?.Edits) ?? []], Input(tool.Arguments)));
+                [.. Content(tool.Summary) ?? [], .. Diff(tool.Confirmation?.Edits) ?? []], Input(tool.Arguments), Locations: FileOf(tool.Tool, tool.Arguments)));
             if (!tool.IsError && ListOf(tool.Tool, tool.Arguments) is { } list)
                 Plan(list);
             if (tool.Questions is { Count: > 0 } questions)
-                Questions(questions);
+                Questions(questions, null, last && i == turn.Tools.Count - 1);
         }
 
         Final(turn.Final);
@@ -199,9 +217,11 @@ internal sealed class ShownTurn(Connection client, string sessionId, string mess
 
     public string CallId(string callId) => $"{messageId}/{callId}";
 
-    private void Questions(IReadOnlyList<AskedQuestion> questions)
+    private void Questions(IReadOnlyList<AskedQuestion> questions, string? callId, bool open = true)
     {
-        Asked = questions.Count == 1 ? questions[0] : null;
+        Asked = (callId, questions);
+        if (Forms && open)
+            return;
         var text = new StringBuilder();
         foreach (var question in questions)
         {
@@ -233,11 +253,49 @@ internal sealed class ShownTurn(Connection client, string sessionId, string mess
         }
     }
 
+    // The file a file tool was given, when the call names it whole: only the harness knows where a relative path starts.
+    private static IReadOnlyList<ToolLocation>? FileOf(string tool, JsonElement arguments)
+    {
+        if (tool is not ("read" or "write" or "edit" or "grep" or "glob") || arguments.ValueKind != JsonValueKind.Object)
+            return null;
+        try
+        {
+            return arguments.Deserialize(AcpJsonContext.Default.FileArguments)?.Path is { } path && Path.IsPathFullyQualified(path) ? [new ToolLocation(path)] : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
     private void EndCompaction(string status)
     {
         if (_compaction is { } id)
             Tell(new CompactionUpdate(id, status));
         _compaction = null;
+    }
+
+    // The sub-agent on the card of the call that started it or gave it more to do.
+    private static SubagentInfo? ChildOf(string tool, JsonElement? card)
+    {
+        if (tool != "subagent" || card is not { ValueKind: JsonValueKind.Object } drawn)
+            return null;
+        try
+        {
+            return drawn.Deserialize(AgentContractsJsonContext.Default.SubagentInfo) is { Id.Length: > 0 } child ? child : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private void TellCall(string callId, Func<ToolTerminal?, ToolCallUpdate> shown)
+    {
+        if (Live is { } live)
+            live.Work.Call(live.TurnId, callId, shown);
+        else
+            Tell(shown(null));
     }
 
     // A call's arguments go to the client as the model wrote them.

@@ -336,6 +336,14 @@ public interface IConversationStore
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Gives the conversation the name <paramref name="title"/>, on one line and at most <see cref="Models.ConversationTitle.MaxLength"/>
+    /// characters, as an append; a blank one gives it back its first message's. Naming is no activity in it.
+    /// </summary>
+    /// <returns>False when there is no such conversation.</returns>
+    Task<bool> NameAsync(
+        string plugin, string conversationId, string title, DateTimeOffset at, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Records a change to one or both switches, as an append. <paramref name="delta"/> is read as a
     /// delta: a null field says nothing about that switch and leaves what stands, so the two can be
     /// set independently without a read-modify-write. A delta that says nothing at all writes nothing.

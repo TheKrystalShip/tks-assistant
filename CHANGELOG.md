@@ -3,6 +3,24 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## tks-acp 0.3.0: what goes on beside the assistant's words
+
+- **A question is a form** (`elicitation/create`) for a client that has them, a field for each question and one for words of the person's own. What is filled in is
+  the answer, and a question nobody answered is asked again when the session is resumed.
+- **A command is a terminal of its call,** which prints as it runs and is stopped alone (`terminal/cancel`).
+- **What runs in the background is in every state:** commands, sub-agents, and what the assistant watches, which is a call that lasts and is stopped with
+  `tool_call/cancel`.
+- **A sub-agent is a session of its own** on its parent, with its work, its asks and its end, and is stopped alone.
+- **`session/set_title`** names the conversation.
+- A picture the assistant drew is shown, and a call names the file it is about.
+
+## Harness 22.3.0, Llm 42.2.0, Agent.Contracts 15.3.0, Front 4.7.0: a person sees the commands, and names a conversation
+
+- **`GET /people/{subject}/conversations/{id}/shell`** lists the commands that run, `…/shell/{commandId}` answers what one printed from a point on, and `DELETE`
+  stops it, while the assistant goes on. `shell.updated` tells each start, move to the background and end. A command that goes to the background is its call's card.
+- **A tool call in the history carries its `callId`,** as its frames did, so a command is found again by the call that ran it.
+- **`PATCH /people/{subject}/conversations/{id}`** names a conversation. A given name stands whatever is said after it, a sub-agent's included.
+
 ## TheKrystalShip.Harness 22.2.1: what waits to be held against the memory outlives a restart
 
 - **A saved line that waits for its question is written down,** and a harness that was stopped goes on with it. A restart dropped it, and logged an error.

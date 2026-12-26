@@ -35,6 +35,7 @@ internal sealed class CamelCaseEnumConverter<TEnum>() : JsonStringEnumConverter<
 [JsonSerializable(typeof(ConfirmationPayload))]
 [JsonSerializable(typeof(PreferencePayload))]
 [JsonSerializable(typeof(RulePayload))]
+[JsonSerializable(typeof(NamePayload))]
 [JsonSerializable(typeof(SubagentSpec))]
 [JsonSerializable(typeof(SubagentReport))]
 [JsonSerializable(typeof(MonitorRecord))]
@@ -75,6 +76,9 @@ internal sealed record PreferencePayload(bool? Think);
 /// title it was offered under. Resolution takes the newest entry per permission.
 /// </summary>
 internal sealed record RulePayload(string Permission, string Title, bool Allowed);
+
+/// <summary>The name the person gave a conversation; blank when they took it back.</summary>
+internal sealed record NamePayload(string Title);
 
 /// <summary>The stored shape of a memory write. A tombstone carries an empty payload — its kind and
 /// position are all that matter.</summary>

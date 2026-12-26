@@ -93,6 +93,7 @@ public sealed class ConversationStoreHoldTests : IDisposable
             ("confirmation", () => store.RecordConfirmationAsync("p", "u:c", "h", "done", null)),
             ("review", () => store.RecordMemoryReviewAsync("p", "u:c", new MemoryReviewRecord(now, [], []))),
             ("rule", () => store.SetRuleAsync("p", "u:c", "shell", "Shell", true, now)),
+            ("name", () => store.NameAsync("p", "u:c", "Name", now)),
             ("preferences", () => store.SetPreferencesAsync("p", "u:c", new ConversationPreferences(true))),
             ("creation", () => store.CreateConversationAsync("p", "u:new")),
             ("branch", () => store.CreateBranchAsync("p", "u:c", "u:branch", null)),

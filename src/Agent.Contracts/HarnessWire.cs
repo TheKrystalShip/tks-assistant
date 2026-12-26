@@ -256,6 +256,17 @@ public static class HarnessRoutes
     public static string ConversationRules(string subject, string conversationId) =>
         $"{Conversation(subject, conversationId)}/rules";
 
+    /// <summary><c>GET</c>: the commands that run in a conversation (<see cref="ShellCommandList"/>).</summary>
+    public static string ConversationShell(string subject, string conversationId) =>
+        $"{Conversation(subject, conversationId)}/shell";
+
+    /// <summary>
+    /// <c>GET</c>: what one of the conversation's commands printed after a point (<see cref="ShellOutputPart"/>); <c>DELETE</c>
+    /// stops it.
+    /// </summary>
+    public static string ShellCommand(string subject, string conversationId, string commandId) =>
+        $"{ConversationShell(subject, conversationId)}/{Uri.EscapeDataString(commandId)}";
+
     /// <summary><c>POST</c>: branches a conversation; the answer is the new conversation.</summary>
     public static string Branches(string subject, string conversationId) =>
         $"{Conversation(subject, conversationId)}/branches";
@@ -728,6 +739,7 @@ public static class FrameTypes
     public const string ConversationSwitches = "conversation.switches";
     public const string ConversationRules = "conversation.rules";
     public const string MonitorsUpdated = "monitors.updated";
+    public const string ShellUpdated = "shell.updated";
     public const string SubagentsUpdated = "subagents.updated";
     public const string ConfirmationPending = "confirmation.pending";
     public const string ConfirmationResolved = "confirmation.resolved";

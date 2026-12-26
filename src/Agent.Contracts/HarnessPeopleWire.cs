@@ -342,6 +342,9 @@ public sealed record HistoryTool
 
     public string Tool { get; set; } = "";
 
+    /// <summary>The call's id, as its frames carried it; absent on a call recorded without one.</summary>
+    public string? CallId { get; set; }
+
     public JsonElement Arguments { get; set; }
 
     /// <summary>The call as a person reads it, as its <c>tool.started</c> carried it; absent when the tool declares no title.</summary>

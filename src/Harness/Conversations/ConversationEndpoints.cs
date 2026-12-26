@@ -68,6 +68,27 @@ internal static class ConversationEndpoints
             .Produces<HarnessError>(StatusCodes.Status400BadRequest)
             .Produces<HarnessError>(StatusCodes.Status503ServiceUnavailable);
 
+        routes.MapPatch("/people/{subject}/conversations/{id}", NameAsync)
+            .WithName("nameConversation").WithTags(Tag)
+            .Accepts<ConversationPatch>(Json)
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces<HarnessError>(StatusCodes.Status400BadRequest)
+            .Produces<HarnessError>(StatusCodes.Status404NotFound);
+
+        routes.MapGet("/people/{subject}/conversations/{id}/shell", ShellCommands)
+            .WithName("shellCommands").WithTags(Tag)
+            .Produces<ShellCommandList>();
+
+        routes.MapGet("/people/{subject}/conversations/{id}/shell/{commandId}", ShellOutput)
+            .WithName("shellOutput").WithTags(Tag)
+            .Produces<ShellOutputPart>()
+            .Produces<HarnessError>(StatusCodes.Status404NotFound);
+
+        routes.MapDelete("/people/{subject}/conversations/{id}/shell/{commandId}", StopShellCommandAsync)
+            .WithName("stopShellCommand").WithTags(Tag)
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces<HarnessError>(StatusCodes.Status404NotFound);
+
         routes.MapDelete("/people/{subject}/conversations/{id}", DeleteAsync)
             .WithName("deleteConversation").WithTags(Tag)
             .Produces(StatusCodes.Status204NoContent)
@@ -266,6 +287,30 @@ internal static class ConversationEndpoints
 
         return Results.Json(new HeldChanges { Changes = [.. held] }, AgentContractsJsonContext.Default.HeldChanges);
     }
+
+    private static async Task<IResult> NameAsync(string subject, string id, HttpContext http, [FromServices] LocalHarness harness)
+    {
+        var patch = await HarnessEndpoints.ReadAsync(http, AgentContractsJsonContext.Default.ConversationPatch);
+        return patch?.Title is not { } title
+            ? HarnessEndpoints.Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body gives a title: { \"title\": \"Date parser\" }.")
+            : HarnessEndpoints.NoContentOr(await harness.NameConversationAsync(AgentScope.AgentOf(http), subject, id, title, http.RequestAborted));
+    }
+
+    private static IResult ShellCommands(string subject, string id, HttpContext http, [FromServices] LocalHarness harness) =>
+        Results.Json(harness.ShellCommands(AgentScope.AgentOf(http), subject, id), AgentContractsJsonContext.Default.ShellCommandList);
+
+    private static IResult ShellOutput(
+        string subject, string id, string commandId, HttpContext http, [FromServices] LocalHarness harness, long after = 0)
+    {
+        var part = harness.ShellOutput(AgentScope.AgentOf(http), subject, id, commandId, after);
+        return part.Refusal is { } refusal
+            ? HarnessEndpoints.Refusal(refusal)
+            : Results.Json(part.Value!, AgentContractsJsonContext.Default.ShellOutputPart);
+    }
+
+    private static async Task<IResult> StopShellCommandAsync(
+        string subject, string id, string commandId, HttpContext http, [FromServices] LocalHarness harness) =>
+        HarnessEndpoints.NoContentOr(await harness.StopShellCommandAsync(AgentScope.AgentOf(http), subject, id, commandId));
 
     private static async Task<IResult> DeleteAsync(
         string subject,

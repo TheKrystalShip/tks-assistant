@@ -97,8 +97,22 @@ internal sealed class Connection(Stream input, Stream output)
     public long Ask(PermissionParams request, Action<string?> answered)
     {
         var id = Interlocked.Increment(ref _lastId);
-        _asked[id] = line => answered(ChosenOption(line));
+        _asked[id] = line => answered(
+            ResultOf(line, Json.IncomingResultPermissionResult)?.Outcome is { Outcome: "selected" } outcome ? outcome.OptionId : null);
         Write(new Outgoing<PermissionParams>("session/request_permission", request) { Id = RequestId.Of(id) }, Json.OutgoingPermissionParams);
+        return id;
+    }
+
+    /// <summary>
+    /// Asks the person to fill in a form. <paramref name="answered"/> is given what they did with it, or null for an error or
+    /// an answer that cannot be read.
+    /// </summary>
+    /// <returns>The request's id, by which it is withdrawn.</returns>
+    public long Ask(FormParams form, Action<FormResult?> answered)
+    {
+        var id = Interlocked.Increment(ref _lastId);
+        _asked[id] = line => answered(ResultOf(line, Json.IncomingResultFormResult));
+        Write(new Outgoing<FormParams>("elicitation/create", form) { Id = RequestId.Of(id) }, Json.OutgoingFormParams);
         return id;
     }
 
@@ -109,13 +123,11 @@ internal sealed class Connection(Stream input, Stream output)
             Write(new Outgoing<CancelRequestParams>("$/cancel_request", new CancelRequestParams(RequestId.Of(id))), Json.OutgoingCancelRequestParams);
     }
 
-    private static string? ChosenOption(byte[] line)
+    private static T? ResultOf<T>(byte[] line, JsonTypeInfo<IncomingResult<T>> type) where T : class
     {
         try
         {
-            return JsonSerializer.Deserialize(line, Json.IncomingResultPermissionResult)?.Result?.Outcome is { Outcome: "selected" } outcome
-                ? outcome.OptionId
-                : null;
+            return JsonSerializer.Deserialize(line, type)?.Result;
         }
         catch (JsonException)
         {

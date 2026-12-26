@@ -135,6 +135,9 @@
                       "$ref": "#/components/schemas/QuestionFrame"
                     },
                     {
+                      "$ref": "#/components/schemas/ShellUpdatedEvent"
+                    },
+                    {
                       "$ref": "#/components/schemas/StepEndedFrame"
                     },
                     {
@@ -334,6 +337,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/QuestionFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ShellUpdatedEvent"
                     },
                     {
                       "$ref": "#/components/schemas/StepEndedFrame"
@@ -768,6 +774,65 @@
           }
         }
       },
+      "patch": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "nameConversation",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConversationPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      },
       "delete": {
         "tags": [
           "conversations"
@@ -913,6 +978,156 @@
           },
           "503": {
             "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{subject}/conversations/{id}/shell": {
+      "get": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "shellCommands",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShellCommandList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{subject}/conversations/{id}/shell/{commandId}": {
+      "get": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "shellOutput",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "commandId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShellOutputPart"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "stopShellCommand",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "commandId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
             "content": {
               "application/json": {
                 "schema": {
@@ -1227,6 +1442,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/QuestionFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ShellUpdatedEvent"
                     },
                     {
                       "$ref": "#/components/schemas/StepEndedFrame"
@@ -1544,6 +1762,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/QuestionFrame"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ShellUpdatedEvent"
                     },
                     {
                       "$ref": "#/components/schemas/StepEndedFrame"
@@ -6772,6 +6993,17 @@
         },
         "description": "The answer to listing a person\u0027s conversations, most recently active first."
       },
+      "ConversationPatch": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "The name the person gives it; blank gives it back the one it has of its first message.",
+            "nullable": true
+          }
+        },
+        "description": "The body of \u0060PATCH /people/{subject}/conversations/{id}\u0060."
+      },
       "ConversationRule": {
         "type": "object",
         "properties": {
@@ -7332,6 +7564,11 @@
           },
           "tool": {
             "type": "string"
+          },
+          "callId": {
+            "type": "string",
+            "description": "The call\u0027s id, as its frames carried it; absent on a call recorded without one.",
+            "nullable": true
           },
           "arguments": {
             "$ref": "#/components/schemas/JsonElement"
@@ -11553,6 +11790,159 @@
           }
         },
         "description": "An allow rule an \u0060always\u0060 saved for a person, under the plugin it was given in."
+      },
+      "ShellCommandInfo": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "command": {
+            "type": "string",
+            "description": "The command as the assistant wrote it."
+          },
+          "turnId": {
+            "type": "string",
+            "description": "The turn and the call that started it.",
+            "nullable": true
+          },
+          "callId": {
+            "type": "string",
+            "nullable": true
+          },
+          "background": {
+            "type": "boolean",
+            "description": "Whether it goes on after its call was answered."
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endedAt": {
+            "type": "string",
+            "description": "When it ended; absent while it runs.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "end": {
+            "type": "string",
+            "description": "How it ended, one of ShellEnds; absent while it runs.",
+            "nullable": true
+          },
+          "exitCode": {
+            "type": "integer",
+            "description": "What it answered, when it ended by itself.",
+            "format": "int32",
+            "nullable": true
+          }
+        },
+        "description": "A command of the \u0060shell\u0060 tool that runs in a conversation, or ran in its background and has ended."
+      },
+      "ShellCommandList": {
+        "type": "object",
+        "properties": {
+          "commands": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShellCommandInfo"
+            }
+          }
+        },
+        "description": "The answer of \u0060GET /people/{subject}/conversations/{id}/shell\u0060: the commands that run, oldest first, then those of the background that ended while this harness runs."
+      },
+      "ShellOutputPart": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "skipped": {
+            "type": "integer",
+            "description": "How many lines between the point asked for and text are left out, because there were too many.",
+            "format": "int64"
+          },
+          "next": {
+            "type": "integer",
+            "description": "Where the next part begins: the \u0060after\u0060 of the next request.",
+            "format": "int64"
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether it still runs, so there may be more."
+          }
+        },
+        "description": "What a command printed from a point on: whole lines while it runs, and all there is once it has ended."
+      },
+      "ShellUpdatedEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "shell.updated"
+            ],
+            "type": "string"
+          },
+          "conversationId": {
+            "type": "string"
+          },
+          "commands": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "command": {
+                  "type": "string",
+                  "description": "The command as the assistant wrote it."
+                },
+                "turnId": {
+                  "type": "string",
+                  "description": "The turn and the call that started it.",
+                  "nullable": true
+                },
+                "callId": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "background": {
+                  "type": "boolean",
+                  "description": "Whether it goes on after its call was answered."
+                },
+                "startedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "endedAt": {
+                  "type": "string",
+                  "description": "When it ended; absent while it runs.",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "end": {
+                  "type": "string",
+                  "description": "How it ended, one of ShellEnds; absent while it runs.",
+                  "nullable": true
+                },
+                "exitCode": {
+                  "type": "integer",
+                  "description": "What it answered, when it ended by itself.",
+                  "format": "int32",
+                  "nullable": true
+                }
+              },
+              "description": "A command of the \u0060shell\u0060 tool that runs in a conversation, or ran in its background and has ended."
+            },
+            "description": "The conversation\u0027s commands as \u0060GET .../shell\u0060 answers them, and one the assistant waited for once more as it ended."
+          },
+          "seq": {
+            "type": "integer",
+            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
+            "format": "int64"
+          }
+        },
+        "description": "\u0060shell.updated\u0060 \u2014 on a person\u0027s event stream: a command that takes longer than a moment started in a conversation, went to the background or ended."
       },
       "SkillInfo": {
         "type": "object",

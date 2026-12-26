@@ -26,9 +26,19 @@ internal sealed class FakeHarness : HttpMessageHandler
 
     /// <summary>The turns of the conversation, as the harness writes them.</summary>
     public string History { get; set; } = "";
+    public string Subagents { get; set; } = "";
     public List<RunningTurn> Running { get; } = [];
     public List<ConversationRule> Rules { get; } = [new() { Permission = "shell", Title = "Run commands" }, new() { Permission = "*" }];
     private int _uploads;
+
+    /// <summary>The conversation's commands and what each has printed, its watches, and what an unknown one is answered with.</summary>
+    public List<ShellCommandInfo> Commands { get; } = [];
+    public Dictionary<string, string> Printed { get; } = [];
+    public List<MonitorInfo> Monitors { get; } = [];
+    public List<ConversationImage> Pictures { get; } = [];
+
+    /// <summary>Tells that the commands are as they now stand.</summary>
+    public void TellCommands() => Publish("person", new ShellUpdatedEvent { ConversationId = Conversation, Commands = [.. Commands] });
 
     /// <summary>The turn the next message opens; null holds it.</summary>
     public string? Opens { get; set; } = "t1";
@@ -88,49 +98,74 @@ internal sealed class FakeHarness : HttpMessageHandler
         var path = request.RequestUri!.AbsolutePath;
         var after = long.Parse(request.RequestUri.Query is { Length: > 0 } query && query.StartsWith("?after=", StringComparison.Ordinal) ? query["?after=".Length..] : "0");
         string[] parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        HttpResponseMessage response;
+        lock (_gate)
+            response = Respond(request.Method, parts, body, after);
+        // Told once it is answered, so a test that goes on from here changes nothing of that answer.
         if (request.Method != HttpMethod.Get)
             Changes.Writer.TryWrite(($"{request.Method} {request.RequestUri.PathAndQuery}", body));
+        return response;
+    }
 
-        lock (_gate)
-            switch (request.Method.Method, parts)
-            {
-                case ("GET", ["people", _, "events"]): return Follow("person", after);
-                case ("GET", ["people", _, "turns", var turn, "events"]): return Follow(turn, after);
-                case ("GET", ["people", _, "turns"]): return Answer(new RunningTurns { Turns = [.. Running] }, Json.RunningTurns);
-                case ("GET", ["people", _, "conversations"]): return Answer(new ConversationList { Conversations = [.. Conversations] }, Json.ConversationList);
-                case ("GET", ["people", _, "conversations", _]): return new HttpResponseMessage { Content = new StringContent($$"""{"id":"c1","entries":[{{History}}]}""") };
-                case ("GET", ["people", _, "conversations", _, "inbox"]): return Answer(new ConversationInbox { Inputs = [.. _inbox] }, Json.ConversationInbox);
+    private HttpResponseMessage Respond(HttpMethod method, string[] parts, string body, long after)
+    {
+        switch (method.Method, parts)
+        {
+            case ("GET", ["people", _, "events"]): return Follow("person", after);
+            case ("GET", ["people", _, "turns", var turn, "events"]): return Follow(turn, after);
+            case ("GET", ["people", _, "turns"]): return Answer(new RunningTurns { Turns = [.. Running] }, Json.RunningTurns);
+            case ("GET", ["people", _, "conversations"]): return Answer(new ConversationList { Conversations = [.. Conversations] }, Json.ConversationList);
+            case ("GET", ["people", _, "conversations", _]): return new HttpResponseMessage { Content = new StringContent($$"""{"id":"c1","entries":[{{History}}],"subagents":[{{Subagents}}]}""") };
+            case ("GET", ["people", _, "conversations", var of, "shell"]):
+                return Answer(new ShellCommandList { Commands = of == Conversation ? [.. Commands] : [] }, Json.ShellCommandList);
+            case ("GET", ["people", _, "conversations", var of, "images"]):
+                return Answer(new ImageList { Images = of == Conversation ? [.. Pictures] : [] }, Json.ImageList);
+            case ("GET", ["people", _, "conversations", _, "images", _]): return new HttpResponseMessage { Content = new ByteArrayContent([1, 2, 3]) };
+            case ("GET", ["people", _, "conversations", _, "shell", var command]):
+                if (!Printed.TryGetValue(command, out var printed))
+                    return new HttpResponseMessage(HttpStatusCode.NotFound);
+                return Answer(new ShellOutputPart { Text = printed[(int)after..], Next = printed.Length, Running = true }, Json.ShellOutputPart);
+            case ("GET", ["people", _, "conversations", var of, "monitors"]):
+                return Answer(new MonitorList { Monitors = of == Conversation ? [.. Monitors] : [] }, Json.MonitorList);
+            case ("PATCH", ["people", _, "conversations", var named]):
+                if (Conversations.FirstOrDefault(c => c.Id == named) is not { } conversation)
+                    return new HttpResponseMessage(HttpStatusCode.NotFound);
+                conversation.Title = JsonSerializer.Deserialize(body, Json.ConversationPatch)!.Title!;
+                Publish("person", new ConversationUpdatedEvent { ConversationId = named, Change = ConversationChanges.Named });
+                return new HttpResponseMessage(HttpStatusCode.NoContent);
 
-                case ("POST", ["people", _, "conversations"]):
-                    Conversations.Add(new ConversationInfo { Id = Conversation, Title = "New conversation" });
-                    return Answer(Conversations[^1], Json.ConversationInfo);
+            case ("GET", ["people", _, "conversations", _, "inbox"]): return Answer(new ConversationInbox { Inputs = [.. _inbox] }, Json.ConversationInbox);
 
-                case ("POST", ["turns"]):
-                    var sent = JsonSerializer.Deserialize(body, Json.TurnRequest)!;
-                    if (Opens is not null)
-                        return Stream(new TurnAdmittedFrame { TurnId = Opens, ConversationId = Conversation });
-                    _inbox.Add(new PendingInput { InputId = "in1", MessageId = sent.MessageId, Text = sent.Prompt });
-                    Publish("person", new InboxUpdatedEvent { ConversationId = Conversation, Inputs = [.. _inbox] });
-                    return Stream(new InputHeldFrame { InputId = "in1" });
+            case ("POST", ["people", _, "conversations"]):
+                Conversations.Add(new ConversationInfo { Id = Conversation, Title = "New conversation" });
+                return Answer(Conversations[^1], Json.ConversationInfo);
 
-                case ("GET", ["people", _, "conversations", _, "rules"]): return Answer(new ConversationRuleList { Rules = [.. Rules] }, Json.ConversationRuleList);
-                case ("POST", ["people", _, "conversations", _, "rules"]):
-                    var post = JsonSerializer.Deserialize(body, Json.ConversationRulePost)!;
-                    Rules.Single(r => r.Permission == post.Permission).Allowed = post.Allowed;
-                    return Answer(new ConversationRuleList { Rules = [.. Rules] }, Json.ConversationRuleList);
-                case ("GET", ["people", _, "conversations", _, "attachments", _]): return new HttpResponseMessage { Content = new ByteArrayContent([1, 2, 3]) };
-                case ("POST", ["people", _, "attachments"]): return Answer(new AttachmentInfo { Id = $"a{++_uploads}" }, Json.AttachmentInfo);
-                case ("GET", ["commands"]):
-                    return Answer(new CommandList { Commands = [new CommandInfo { Name = "new" }, new CommandInfo { Name = "compact", Description = "Makes room" }] }, Json.CommandList);
-                case ("POST", ["commands", var command]):
-                    return Answer(new CommandResult
-                    {
-                        Command = command, Message = "Made room.", State = body.Contains("\"on\""),
-                        Compaction = new CompactionResult { Compacted = true, Summary = "What was said" },
-                    }, Json.CommandResult);
+            case ("POST", ["turns"]):
+                var sent = JsonSerializer.Deserialize(body, Json.TurnRequest)!;
+                if (Opens is not null)
+                    return Stream(new TurnAdmittedFrame { TurnId = Opens, ConversationId = Conversation });
+                _inbox.Add(new PendingInput { InputId = "in1", MessageId = sent.MessageId, Text = sent.Prompt });
+                Publish("person", new InboxUpdatedEvent { ConversationId = Conversation, Inputs = [.. _inbox] });
+                return Stream(new InputHeldFrame { InputId = "in1" });
 
-                default: return new HttpResponseMessage(HttpStatusCode.NoContent);
-            }
+            case ("GET", ["people", _, "conversations", _, "rules"]): return Answer(new ConversationRuleList { Rules = [.. Rules] }, Json.ConversationRuleList);
+            case ("POST", ["people", _, "conversations", _, "rules"]):
+                var post = JsonSerializer.Deserialize(body, Json.ConversationRulePost)!;
+                Rules.Single(r => r.Permission == post.Permission).Allowed = post.Allowed;
+                return Answer(new ConversationRuleList { Rules = [.. Rules] }, Json.ConversationRuleList);
+            case ("GET", ["people", _, "conversations", _, "attachments", _]): return new HttpResponseMessage { Content = new ByteArrayContent([1, 2, 3]) };
+            case ("POST", ["people", _, "attachments"]): return Answer(new AttachmentInfo { Id = $"a{++_uploads}" }, Json.AttachmentInfo);
+            case ("GET", ["commands"]):
+                return Answer(new CommandList { Commands = [new CommandInfo { Name = "new" }, new CommandInfo { Name = "compact", Description = "Makes room" }] }, Json.CommandList);
+            case ("POST", ["commands", var command]):
+                return Answer(new CommandResult
+                {
+                    Command = command, Message = "Made room.", State = body.Contains("\"on\""),
+                    Compaction = new CompactionResult { Compacted = true, Summary = "What was said" },
+                }, Json.CommandResult);
+
+            default: return new HttpResponseMessage(HttpStatusCode.NoContent);
+        }
     }
 
     private HttpResponseMessage Follow(string log, long after)
@@ -195,16 +230,16 @@ internal sealed class FakeClient : IAsyncDisposable
     /// <summary>The next change the adapter asked of the harness.</summary>
     public async Task<(string Call, string Body)> ChangeAsync() => await Harness.Changes.Reader.ReadAsync(TestContextToken);
 
-    public Task InitializeAsync()
+    public Task InitializeAsync(string capabilities = "{}")
     {
-        Request(1, "initialize", """{"protocolVersion":2,"info":{"name":"test","version":"1"},"capabilities":{}}""");
+        Request(1, "initialize", $$"""{"protocolVersion":2,"info":{"name":"test","version":"1"},"capabilities":{{capabilities}}}""");
         return UntilAsync("\"id\":1");
     }
 
     /// <summary>Initializes and opens a new session.</summary>
-    public async Task OpenAsync()
+    public async Task OpenAsync(string capabilities = "{}")
     {
-        await InitializeAsync();
+        await InitializeAsync(capabilities);
         Request(2, "session/new", """{"cwd":"/work"}""");
         await UntilAsync("available_commands_update");
         (await ChangeAsync()).Call.Should().Be("POST /people/me/conversations");

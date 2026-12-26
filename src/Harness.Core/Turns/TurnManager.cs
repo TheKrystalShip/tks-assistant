@@ -1424,6 +1424,8 @@ internal sealed class TurnManager : IDisposable
             turn.Attended, parentId);
         if (prompt.Tools.Any(t => t.Name == BaseTools.Shell) && Shell?.ChangedDirectory(scope) is { } directory)
             reminder = reminder.Replace("</system-reminder>", $"Working directory: {directory}\n</system-reminder>", StringComparison.Ordinal);
+        if (Shell?.TakeStopped(scope) is { Count: > 0 } stopped)
+            reminder = reminder.Replace("</system-reminder>", $"{string.Join('\n', stopped)}\n</system-reminder>", StringComparison.Ordinal);
         var baseTools = new BaseToolHost(
             turn.Plugin, registered.Profile, request.Person.Subject, request.ConversationId, _memories, _memoryOptions,
             _personStore, _person, _personLimits, _fetcher, _search, skills, deferred, _options,

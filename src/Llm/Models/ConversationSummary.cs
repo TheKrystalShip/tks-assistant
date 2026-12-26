@@ -14,11 +14,14 @@ public sealed record ConversationSummary
     public required string ConversationId { get; init; }
 
     /// <summary>
-    /// What the conversation is called — the first turn's prompt, single-lined and length-capped, or
+    /// What the conversation is called — the name the person gave it, else the first turn's prompt, single-lined and length-capped, or
     /// <see cref="ConversationTitle.NewConversation"/> while it holds no turn. Never null: a name is the
     /// store's to give, and a null here is a word each surface would have to invent separately.
     /// </summary>
     public required string Title { get; init; }
+
+    /// <summary>Whether the person gave it that name.</summary>
+    public bool Named { get; init; }
 
     /// <summary>When the conversation's first entry was appended.</summary>
     public required DateTimeOffset CreatedAt { get; init; }

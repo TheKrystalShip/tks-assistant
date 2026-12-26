@@ -85,6 +85,7 @@ internal static class ConversationShapes
                 Hook = turn.Hooks?.FirstOrDefault(h => h.CallId is not null && h.CallId == call.CallId && h.Answer is (HookAnswers.Held or HookAnswers.Refused)) is { } stopped
                     ? HookOf(stopped) : null,
                 Tool = call.Name.Name,
+                CallId = call.CallId,
                 Arguments = call.Arguments,
                 Title = call.Title,
                 Class = call.Kind,

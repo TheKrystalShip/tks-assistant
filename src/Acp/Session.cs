@@ -12,7 +12,14 @@ namespace TheKrystalShip.Acp;
 /// after another in the order they were begun: a turn is followed at the harness, and none is shown from the answer to the
 /// message that opened it.
 /// </summary>
-internal sealed class Session(PersonHarness harness, Connection client, string id, CancellationToken stopping)
+/// <param name="harness">The harness, as the person.</param>
+/// <param name="client">The client.</param>
+/// <param name="id">The conversation's id, which is the session's.</param>
+/// <param name="stopping">The end of the program.</param>
+/// <param name="forms">Whether the client asks the person by a form.</param>
+/// <param name="parent">The session whose assistant gave this one its work, on a sub-agent's.</param>
+internal sealed class Session(
+    PersonHarness harness, Connection client, string id, CancellationToken stopping, bool forms = false, Session? parent = null)
 {
     // How long a closing session waits for its work to say that it stopped.
     private static readonly TimeSpan StopsWithin = TimeSpan.FromSeconds(10);
@@ -39,10 +46,33 @@ internal sealed class Session(PersonHarness harness, Connection client, string i
     private Task _sent = Task.CompletedTask;
     private DateTimeOffset _openedAt = DateTimeOffset.UtcNow;
     private AskedQuestion? _asked;
+
+    // The questions the person is asked by a form, once the session shows its turns.
+    private (string? CallId, IReadOnlyList<AskedQuestion> Questions)? _toAsk;
+    private (object Form, long Request)? _form;
+
+    // The messages that are the answers of a form, which the client shows by the form.
+    private readonly HashSet<string> _answers = [];
+
+    private readonly Lock _stating = new();
+    private readonly HashSet<string> _working = [];
+    private StateUpdate? _state;
+    private Work? _work;
     private string? _title;
     private bool _thinks;
     private IReadOnlyList<ConversationRule> _rules = [];
     private bool _closing;
+
+    public string Id => id;
+
+    /// <summary>The session whose assistant gave this one its work, on a sub-agent's.</summary>
+    public Session? Parent => parent;
+
+    /// <summary>Told of a sub-agent of this session that a call names.</summary>
+    public Action<SubagentInfo>? ChildStarted { get; init; }
+
+    /// <summary>What runs beside its turns.</summary>
+    public Work Work => LazyInitializer.EnsureInitialized(ref _work, () => new Work(harness, client, id, WorkChanged, stopping));
 
     /// <summary>A message the client sent, from its request until a turn takes it.</summary>
     private sealed class Prompt(string messageId, string text, IReadOnlyList<PromptFile> files)
@@ -50,6 +80,9 @@ internal sealed class Session(PersonHarness harness, Connection client, string i
         public string MessageId { get; } = messageId;
         public string Text { get; } = text;
         public IReadOnlyList<PromptFile> Files { get; } = files;
+
+        /// <summary>What a form was filled in with, on a message that is that and no words.</summary>
+        public IReadOnlyList<QuestionAnswer>? Answers { get; init; }
 
         /// <summary>The requests that sent it: more than one when the client sent it again.</summary>
         public List<RequestId> Requests { get; } = [];
@@ -71,11 +104,12 @@ internal sealed class Session(PersonHarness harness, Connection client, string i
     /// <returns>False when the person has no such conversation.</returns>
     public async Task<bool> OpenAsync(bool replay, CancellationToken cancellationToken)
     {
-        await _following.CancelAsync();
-        await _shown;
+        await DetachAsync();
+        lock (_gate)
+            TakeBackForm();
 
         ConversationInfo? info;
-        IReadOnlyList<HistoryTurn> history;
+        IReadOnlyList<(HistoryTurn Turn, DateTimeOffset At)> past;
         IReadOnlyList<TurnStartedEvent> running;
         while (true)
         {
@@ -93,44 +127,70 @@ internal sealed class Session(PersonHarness harness, Connection client, string i
                 return false;
             var before = await harness.HistoryAsync(id, cancellationToken);
             running = [.. (await harness.RunningAsync(cancellationToken)).Where(t => t.ConversationId == id)];
-            history = await harness.HistoryAsync(id, cancellationToken);
+            past = await harness.HistoryAsync(id, cancellationToken);
             // A turn that ended while this was read would be in one of the answers and not in the other: read again.
-            if (before.Count(Ended) == history.Count(Ended))
+            if (before.Count(p => Ended(p.Turn)) == past.Count(p => Ended(p.Turn)))
                 break;
         }
 
         lock (_gate)
         {
             // The turn that runs stands in the history as far as it has come. It is shown by being followed.
-            if (running.Count > 0 && history is [.., { } last] && !Ended(last))
+            if (running.Count > 0 && past is [.., var (last, _)] && !Ended(last))
             {
-                history = [.. history.SkipLast(1)];
+                past = [.. past.SkipLast(1)];
                 if (last.MessageId is { } message)
                     _messageOf[running[0].TurnId] = message;
             }
 
-            foreach (var turn in history)
+            foreach (var (turn, _) in past)
                 _inserted.UnionWith(turn.Steers.Select(s => s.MessageId).Prepend(turn.MessageId).OfType<string>());
             foreach (var turn in running)
                 Enqueue(turn);
         }
 
-        _asked = history is [.., { Tools: [.., { Questions: [var only] }] }] ? only : null;
+        var questions = past is [.., ({ Tools: [.., { Questions: { Count: > 0 } open }] }, _)] ? open : null;
+        _asked = questions is [var only] ? only : null;
+        _toAsk = forms && running.Count == 0 && questions is not null ? (null, questions) : null;
         if (replay)
         {
-            for (var i = 0; i < history.Count; i++)
-                new ShownTurn(client, id, history[i].MessageId ?? $"{id}/{i}").Replay(history[i], await FilesAsync(history[i], cancellationToken));
+            var pictures = new Queue<ConversationImage>(await harness.PicturesAsync(id, cancellationToken));
+            for (var i = 0; i < past.Count; i++)
+            {
+                while (pictures.TryPeek(out var drawn) && drawn.CreatedAt < past[i].At)
+                    await PictureAsync(pictures.Dequeue().Id, cancellationToken);
+                new ShownTurn(client, id, past[i].Turn.MessageId ?? $"{id}/{i}") { Forms = _toAsk is not null }
+                    .Replay(past[i].Turn, await FilesAsync(past[i].Turn, cancellationToken), i == past.Count - 1);
+            }
+
+            foreach (var drawn in pictures)
+                await PictureAsync(drawn.Id, cancellationToken);
             Tell(new ReplayComplete());
         }
 
         _title = info.Title;
         Tell(new SessionInfoUpdate(info.Title, info.LastActivityAt));
-        Tell(new StateUpdate(running.Count > 0 ? StateUpdate.Running : StateUpdate.Idle));
+        await Work.OpenAsync(cancellationToken);
+        TellState(new StateUpdate(running.Count > 0 ? StateUpdate.Running : StateUpdate.Idle));
         return true;
     }
 
     /// <summary>Begins to show the turns of the conversation.</summary>
-    public void Start() => _shown = Task.Run(ShowAsync, CancellationToken.None);
+    public void Start()
+    {
+        lock (_gate)
+            if (_toAsk is { } asked)
+                AskForm(asked.CallId, asked.Questions);
+        _shown = Task.Run(ShowAsync, CancellationToken.None);
+    }
+
+    /// <summary>Shows nothing more of the conversation, whose work goes on.</summary>
+    public async Task DetachAsync()
+    {
+        await _following.CancelAsync();
+        await _shown;
+        await Work.CloseAsync();
+    }
 
     private static bool Ended(HistoryTurn turn) => turn.Outcome != "unfinished";
 
@@ -183,7 +243,8 @@ internal sealed class Session(PersonHarness harness, Connection client, string i
             var uploads = new List<string>();
             foreach (var file in prompt.Files)
                 uploads.Add(await harness.UploadAsync(file.Name, file.Bytes, stopping));
-            var turnId = await harness.SendAsync(id, prompt.MessageId, prompt.Text, uploads, asked, stopping);
+            var answers = prompt.Answers ?? (asked is null ? null : [PersonHarness.Answer(asked, prompt.Text)]);
+            var turnId = await harness.SendAsync(id, prompt.MessageId, prompt.Text, uploads, answers, stopping);
             if (turnId is not null)
                 lock (_gate)
                     Begin(turnId, prompt.MessageId);
@@ -233,14 +294,61 @@ internal sealed class Session(PersonHarness harness, Connection client, string i
         {
             _filesOf.Remove(prompt.MessageId);
             if (_prompts.Remove(prompt.MessageId))
+            {
                 foreach (var request in prompt.Requests)
                     client.Fail(request, error);
+                if (prompt.Answers is not null)
+                    TellState(error.Code == ErrorCodes.Cancelled ? new StateUpdate(StateUpdate.Idle, StopReasons.Cancelled) : Failed(error.Message));
+            }
             EndIfDone();
         }
     }
 
     private void Answer(RequestId request, string messageId) =>
         client.Answer(request, new PromptResult(messageId), AcpJsonContext.Default.AnswerPromptResult);
+
+    // ---- questions ----------------------------------------------------------------------------
+
+    // The person is asked by a form, and the session waits on them. Called with the gate held.
+    private void AskForm(string? callId, IReadOnlyList<AskedQuestion> questions)
+    {
+        _toAsk = null;
+        TellState(new StateUpdate(StateUpdate.RequiresAction));
+        var form = new object();
+        _form = (form, client.Ask(Form.Of(id, callId, questions), result => Filled(form, questions, result)));
+    }
+
+    private void Filled(object form, IReadOnlyList<AskedQuestion> questions, FormResult? result)
+    {
+        lock (_gate)
+        {
+            if (_form?.Form != form)
+                return;
+            _form = null;
+            if (result?.Action != "accept" || Form.Read(questions, result.Content) is not { } answers)
+            {
+                TellState(new StateUpdate(StateUpdate.Idle, result?.Action == "cancel" ? StopReasons.Cancelled : StopReasons.EndTurn));
+                return;
+            }
+
+            Interlocked.Exchange(ref _asked, null);
+            var prompt = new Prompt("acp_" + Guid.NewGuid().ToString("N"), "", []) { Answers = answers };
+            _answers.Add(prompt.MessageId);
+            _prompts[prompt.MessageId] = prompt;
+            _sent = SendAfterAsync(_sent, prompt);
+        }
+    }
+
+    // Answers whether the person was being asked. Called with the gate held.
+    private bool TakeBackForm()
+    {
+        _toAsk = null;
+        if (_form is not { } form)
+            return false;
+        _form = null;
+        client.Withdraw(form.Request);
+        return true;
+    }
 
     // ---- settings and commands ----------------------------------------------------------------
 
@@ -322,6 +430,7 @@ internal sealed class Session(PersonHarness harness, Connection client, string i
                 return false;
             if (_open.Count > 0 || _prompts.Count > 0)
                 throw RpcException.InvalidParams($"The assistant is at work. Send /{command} when it has ended.");
+            TakeBackForm();
         }
 
         _ = RunAsync(request, command);
@@ -334,7 +443,7 @@ internal sealed class Session(PersonHarness harness, Connection client, string i
         var compaction = command == "compact" ? $"{message}/compaction" : null;
         Answer(request, message);
         Tell(new UserMessage(message, [new TextBlock($"/{command}")]));
-        Tell(new StateUpdate(StateUpdate.Running));
+        TellState(new StateUpdate(StateUpdate.Running));
         if (compaction is not null)
             Tell(new CompactionUpdate(compaction, CompactionStatus.InProgress));
 
@@ -359,7 +468,7 @@ internal sealed class Session(PersonHarness harness, Connection client, string i
         // A turn that another surface began meanwhile says itself how it stands.
         lock (_gate)
             if (_open.Count == 0)
-                Tell(end);
+                TellState(end);
     }
 
     // What the person attached to a turn of the history: a picture as it is, any other file by its name.
@@ -372,6 +481,16 @@ internal sealed class Session(PersonHarness harness, Connection client, string i
                     ? new ImageBlock(Convert.ToBase64String(bytes), file.MimeType, PromptFile.UriOf(file.Name))
                     : new LinkBlock(file.Name, PromptFile.UriOf(file.Name), file.MimeType));
         return files;
+    }
+
+    // A picture the assistant drew is a message of its own: it is ready when the turn that asked for it may be long over.
+    private async Task PictureAsync(string imageId, CancellationToken cancellationToken)
+    {
+        if (await harness.PictureAsync(id, imageId, cancellationToken) is not { } picture)
+            return;
+        lock (_gate)
+            if (!_closing)
+                Tell(new AgentMessage($"image/{imageId}", [new ImageBlock(Convert.ToBase64String(picture.Bytes), picture.MimeType)]));
     }
 
     // ---- stopping -----------------------------------------------------------------------------
@@ -387,6 +506,8 @@ internal sealed class Session(PersonHarness harness, Connection client, string i
                 prompt.Cancelled = true;
             held = [.. _prompts.Values.Where(p => p.Held)];
             turns = [.. _open];
+            if (TakeBackForm())
+                TellState(new StateUpdate(StateUpdate.Idle, StopReasons.Cancelled));
         }
 
         // The messages first: a turn that ends is followed by the one that waits.
@@ -432,10 +553,12 @@ internal sealed class Session(PersonHarness harness, Connection client, string i
             Log.Write("A session was closed before its work said that it stopped.");
             await _following.CancelAsync();
             await _shown;
-            Tell(new StateUpdate(StateUpdate.Idle, StopReasons.Cancelled));
+            TellState(new StateUpdate(StateUpdate.Idle, StopReasons.Cancelled));
             foreach (var prompt in _prompts.Values.ToList())
                 Drop(prompt, RpcException.Cancelled().Error);
         }
+
+        await Work.CloseAsync();
     }
 
     // A closing session has shown all once no turn is open and no message waits for one.
@@ -467,6 +590,22 @@ internal sealed class Session(PersonHarness harness, Connection client, string i
                 case ConversationRulesEvent ruled when !ruled.Rules.Select(r => r.Allowed).SequenceEqual(_rules.Select(r => r.Allowed)):
                     _rules = ruled.Rules;
                     Tell(new ConfigUpdate(Options()));
+                    break;
+
+                case ShellUpdatedEvent updated:
+                    Work.Take(updated);
+                    break;
+
+                case MonitorsUpdatedEvent updated:
+                    Work.Take(updated);
+                    break;
+
+                case ConversationUpdatedEvent { Change: ConversationChanges.Named }:
+                    _ = Try(TellTitleAsync(stopping));
+                    break;
+
+                case ImageReadyFrame drawn:
+                    _ = Try(PictureAsync(drawn.ImageId, stopping));
                     break;
 
                 case InboxUpdatedEvent updated:
@@ -535,18 +674,23 @@ internal sealed class Session(PersonHarness harness, Connection client, string i
     {
         string message;
         IReadOnlyList<ContentBlock>? files;
+        bool answers;
         lock (_gate)
         {
             if (!_messageOf.TryGetValue(turn.TurnId, out message!))
                 _messageOf[turn.TurnId] = message = turn.TurnId;
             _inserted.Add(message);
             _filesOf.Remove(message, out files);
+            TakeBackForm();
+            answers = _answers.Remove(message);
         }
 
-        var shown = new ShownTurn(client, id, message);
-        if (turn.Source is null)
+        var shown = new ShownTurn(client, id, message) { Live = (turn.TurnId, Work), Started = ChildStarted, Forms = forms };
+        if (parent is not null && turn.Source?.Kind == InputSources.Subagent)
+            Tell(new SessionMessage(message, parent.Id, id, [new TextBlock(turn.Prompt)]));
+        else if (turn.Source is null && !answers)
             shown.User(turn.Prompt, files: files);
-        Tell(new StateUpdate(StateUpdate.Running));
+        TellState(new StateUpdate(StateUpdate.Running));
 
         var end = Failed("The assistant was restarted and the turn was cut off.");
         var asks = new Dictionary<string, long>();
@@ -556,14 +700,14 @@ internal sealed class Session(PersonHarness harness, Connection client, string i
                 switch (frame)
                 {
                     case PermissionAskedFrame asked:
-                        Tell(new StateUpdate(StateUpdate.RequiresAction));
+                        TellState(new StateUpdate(StateUpdate.RequiresAction));
                         asks[asked.Request.RequestId] = Ask(turn.TurnId, asked.Request, shown);
                         break;
 
                     case PermissionRepliedFrame replied when asks.Remove(replied.RequestId, out var ask):
                         client.Withdraw(ask);
                         if (asks.Count == 0)
-                            Tell(new StateUpdate(StateUpdate.Running));
+                            TellState(new StateUpdate(StateUpdate.Running));
                         break;
 
                     case TurnFinalFrame final:
@@ -592,10 +736,14 @@ internal sealed class Session(PersonHarness harness, Connection client, string i
         }
 
         shown.EndCalls(end.StopReason == StopReasons.Cancelled ? ToolStatus.Cancelled : ToolStatus.Failed);
-        Volatile.Write(ref _asked, shown.Asked);
-        Tell(end);
+        var open = end.StopReason == StopReasons.EndTurn ? shown.Asked : null;
+        Volatile.Write(ref _asked, open is { Questions: [var only] } ? only : null);
         lock (_gate)
         {
+            if (forms && !_closing && open is { } waiting)
+                AskForm(waiting.CallId, waiting.Questions);
+            else
+                TellState(end);
             _open.Remove(turn.TurnId);
             DropGone();
             EndIfDone();
@@ -625,8 +773,62 @@ internal sealed class Session(PersonHarness harness, Connection client, string i
 
     private async Task TellTitleAsync(CancellationToken ct)
     {
-        if ((await harness.ConversationsAsync(ct)).FirstOrDefault(c => c.Id == id) is { } info && info.Title != _title)
-            Tell(new SessionInfoUpdate(_title = info.Title, info.LastActivityAt));
+        if (parent is not null || (await harness.ConversationsAsync(ct)).FirstOrDefault(c => c.Id == id) is not { } info)
+            return;
+        lock (_gate)
+            if (info.Title != _title && !_closing)
+                Tell(new SessionInfoUpdate(_title = info.Title, info.LastActivityAt));
+    }
+
+    // ---- how it stands ------------------------------------------------------------------------
+
+    /// <summary>Tells the client of a sub-agent, before anything of its own session.</summary>
+    public void Announce(SubagentInfo child) => Tell(new SubagentUpdate(child.Id, child.Description, WorkCapabilities.Stoppable));
+
+    /// <summary>Says how a sub-agent ended whose work was not seen.</summary>
+    public void Settle(SubagentInfo info)
+    {
+        lock (_stating)
+            if (_state is null)
+                TellState(info.State switch
+                {
+                    SubagentStates.Failed => Failed(info.Reason ?? "The sub-agent failed."),
+                    SubagentStates.Stopped => new StateUpdate(StateUpdate.Idle, StopReasons.Cancelled),
+                    _ => new StateUpdate(StateUpdate.Idle, StopReasons.EndTurn),
+                });
+    }
+
+    private void TellState(StateUpdate state)
+    {
+        lock (_stating)
+        {
+            _state = state;
+            TellState();
+        }
+    }
+
+    // What runs beside the turn is part of every state, so a change of it is the same state told again.
+    private void WorkChanged()
+    {
+        lock (_stating)
+            TellState();
+    }
+
+    private void TellState()
+    {
+        if (_state is null)
+            return;
+        var told = _state with { Background = [.. Work.Background, .. _working.Select(child => new BackgroundWork("subagent", SessionId: child))] };
+        Tell(told);
+        parent?.Mirror(id, told);
+    }
+
+    private void Mirror(string child, StateUpdate state)
+    {
+        Tell(new SubagentUpdate(child, State: state));
+        lock (_stating)
+            if (state.State == StateUpdate.Idle ? _working.Remove(child) : _working.Add(child))
+                TellState();
     }
 
     private void Tell(SessionUpdate update) => client.Tell(id, update);

@@ -102,6 +102,7 @@ internal static class RelayRoutes
         new("POST", "/conversations", "/people/{me}/conversations", Shape: Shape.JsonOrEmpty),
         new("GET", "/conversations/{id}", Conversation),
         new("DELETE", "/conversations/{id}", Conversation),
+        new("PATCH", "/conversations/{id}", Conversation),
         new("POST", "/conversations/{id}/branches", Conversation + "/branches", Shape: Shape.JsonOrEmpty),
         new("POST", "/conversations/{id}/turns/{recordId}/feedback", Conversation + "/turns/{recordId}/feedback", Shape: Shape.JsonOrEmpty),
         new("GET", "/conversations/{id}/context", Conversation + "/context"),
@@ -113,6 +114,9 @@ internal static class RelayRoutes
         new("GET", "/conversations/{id}/rules", Conversation + "/rules"),
         new("POST", "/conversations/{id}/rules", Conversation + "/rules"),
         new("GET", "/conversations/{id}/monitors", Conversation + "/monitors"),
+        new("GET", "/conversations/{id}/shell", Conversation + "/shell"),
+        new("GET", "/conversations/{id}/shell/{commandId}", Conversation + "/shell/{commandId}"),
+        new("DELETE", "/conversations/{id}/shell/{commandId}", Conversation + "/shell/{commandId}"),
         new("GET", "/monitors", "/people/{me}/monitors"),
         new("DELETE", "/monitors/{monitorId}", "/people/{me}/monitors/{monitorId}"),
 

@@ -31,6 +31,7 @@ internal sealed partial class ShellBook : IDisposable
     private readonly ILogger<ShellBook> _logger;
     private readonly ShellSecrets _secrets;
     private readonly IApprovalStore _approvals;
+    private readonly PersonEvents _people;
     private readonly string _folder;
     private readonly ConcurrentDictionary<string, Running> _running = new(StringComparer.Ordinal);
     private readonly Lock _admit = new();
@@ -47,12 +48,21 @@ internal sealed partial class ShellBook : IDisposable
         public IReadOnlyList<MarkedLine> Marked { get; init; } = [];
 
         public volatile bool Quiet;
+
+        /// <summary>The turn and the call that started it.</summary>
+        public required (string Turn, string Call) By { get; init; }
+
+        /// <summary>Whether the person's surfaces are told of it: one that ends in a moment is not worth a line.</summary>
+        public volatile bool Told;
+
+        public volatile bool StoppedByPerson;
     }
 
     public ShellBook(
         IOptions<HarnessOptions> options, HarnessState state, TurnManager turns, TimeProvider clock, ILogger<ShellBook> logger, ShellSecrets secrets,
-        IApprovalStore approvals)
+        IApprovalStore approvals, PersonEvents people)
     {
+        _people = people;
         _secrets = secrets;
         _approvals = approvals;
         _options = options.Value.Shell;
@@ -125,9 +135,9 @@ internal sealed partial class ShellBook : IDisposable
     /// <summary>What is hidden from what the conversations' commands print and the file tools read.</summary>
     public ShellSecrets Secrets => _secrets;
 
-    /// <summary>Runs a call of <c>shell</c> for the conversation in <paramref name="scope"/>.</summary>
+    /// <summary>Runs a call of <c>shell</c> for the conversation in <paramref name="scope"/>, <paramref name="by"/> naming its turn and itself.</summary>
     public async Task<ToolResultPost> RunAsync(
-        LlmToolCall call, SubagentScope scope, IAgentCallSession session, CancellationToken cancellationToken)
+        LlmToolCall call, (string Turn, string Call) by, SubagentScope scope, IAgentCallSession session, CancellationToken cancellationToken)
     {
         ShellArgs? args;
         try
@@ -179,7 +189,7 @@ internal sealed partial class ShellBook : IDisposable
                         id, scope.Plugin, scope.Subject, scope.DisplayName, scope.ConversationId, scope.ProfileHash, scope.Zone, scope.Attended,
                         command, _clock.GetUtcNow()),
                     ShellProcess.Start(id, command, directory, Path.Combine(FolderOf(scope), id + ".log"), timeout, _options.MaxOutputBytes,
-                        _secrets.VariablesFor(command, directory), _secrets)) { Marked = marked };
+                        _secrets.VariablesFor(command, directory), _secrets)) { Marked = marked, By = by };
             }
             catch (Exception ex)
             {
@@ -205,6 +215,11 @@ internal sealed partial class ShellBook : IDisposable
             {
                 await Task.WhenAny(ended, moves, Task.Delay(next, waiting.Token));
                 cancellationToken.ThrowIfCancellationRequested();
+                if (!ended.IsCompleted && !running.Told)
+                {
+                    running.Told = true;
+                    TellPeople(running);
+                }
                 if (ended.IsCompleted || running.Process.LastLine(_secrets.Current) == told)
                     continue;
 
@@ -221,7 +236,7 @@ internal sealed partial class ShellBook : IDisposable
             // The turn was stopped, and the command it waited for with it.
             running.Process.Stop();
             await ended;
-            _running.TryRemove(id, out _);
+            Gone(running, null);
             throw;
         }
 
@@ -231,8 +246,8 @@ internal sealed partial class ShellBook : IDisposable
             return Left(running, _options.ForegroundWait);
         }
 
-        _running.TryRemove(id, out _);
         var (end, code) = await ended;
+        Gone(running, Ended(running, end, code));
         var state = running.Process.TakeState();
         var result = ResultOf(running, end, code, state?.Pipe);
         var now = state?.Directory ?? directory;
@@ -348,14 +363,18 @@ internal sealed partial class ShellBook : IDisposable
     {
         running.Background = true;
         File.WriteAllText(RecordOf(running), JsonSerializer.Serialize(running.Record, ShellJson.Default.ShellRecord));
+        running.Told = true;
+        TellPeople(running);
         _ = ReportAsync(running);
     }
 
     private async Task ReportAsync(Running running)
     {
+        ShellCommandInfo? ended = null;
         try
         {
             var (end, code) = await running.Process.Ended;
+            ended = Ended(running, end, code);
             if (_disposed)
                 return;
             if (!running.Quiet && !running.Process.StoppedByCommand)
@@ -372,7 +391,7 @@ internal sealed partial class ShellBook : IDisposable
         }
         finally
         {
-            _running.TryRemove(running.Record.Id, out _);
+            Gone(running, ended);
         }
     }
 
@@ -406,6 +425,7 @@ internal sealed partial class ShellBook : IDisposable
     private ToolResultPost Left(Running running, TimeSpan? waited) => new()
     {
         Text = ShellTool.Running(running.Record.Id, running.Process.Output, waited),
+        Card = JsonSerializer.SerializeToElement(InfoOf(running), AgentContractsJsonContext.Default.ShellCommandInfo),
         Outcome = "running in the background",
     };
 
@@ -418,6 +438,7 @@ internal sealed partial class ShellBook : IDisposable
         {
             ShellEnd.TimedOut => $"Stopped after {time}, its time limit. Anything it did before that remains.",
             ShellEnd.TooMuchOutput => $"Stopped after {time}: it printed more than {_options.MaxOutputBytes / (1024 * 1024)} MB. Anything it did before that remains.",
+            ShellEnd.Stopped when running.StoppedByPerson => $"The person stopped it after {time}. Anything it did before that remains.",
             ShellEnd.Stopped => $"Stopped after {time}. Anything it did before that remains.",
             _ => ShellExit.Line(running.Record.Command, code, pipe),
         };
@@ -428,7 +449,7 @@ internal sealed partial class ShellBook : IDisposable
         return new ToolResultPost
         {
             Text = text,
-            Outcome = end == ShellEnd.Exited ? $"exit {code}, {ran}" : $"stopped after {ran}",
+            Outcome = end == ShellEnd.Exited ? $"exit {code}, {ran}" : running.StoppedByPerson ? $"stopped by you after {ran}" : $"stopped after {ran}",
         };
     }
 

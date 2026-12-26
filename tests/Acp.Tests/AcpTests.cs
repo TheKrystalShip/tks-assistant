@@ -406,7 +406,7 @@ public sealed class AcpTests
         Kinds(lines).Should().Be(
             "user_message state_update compaction_update compaction_update tool_call_update tool_call_update plan_update tool_call_update tool_call_update tool_call_update");
         lines[6].Should().Contain("\"entries\":[{\"content\":\"Paint\",\"status\":\"in_progress\",\"priority\":\"medium\"}]");
-        lines[7].Should().Contain("\"rawInput\":{\"path\":\"/a.txt\"}");
+        lines[7].Should().Contain("\"rawInput\":{\"path\":\"/a.txt\"},\"locations\":[{\"path\":\"/a.txt\"}]");
         lines[9].Should().Contain("Edited").And.Contain(@"-x\n\u002By\n");
     }
 

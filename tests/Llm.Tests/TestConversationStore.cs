@@ -397,6 +397,10 @@ internal sealed class TestConversationStore : IConversationStore
         string plugin, string conversationId, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<ConversationRuleState>>([.. _ruleChanges.Where(c => c.Key == conversationId).Select(c => c.Change)]);
 
+    public Task<bool> NameAsync(
+        string plugin, string conversationId, string title, DateTimeOffset at, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
     public Task SetRuleAsync(
         string plugin, string conversationId, string permission, string title, bool allowed, DateTimeOffset at,
         CancellationToken cancellationToken = default)

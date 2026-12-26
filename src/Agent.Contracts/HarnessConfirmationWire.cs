@@ -209,6 +209,9 @@ public static class ConversationChanges
     /// <summary>A compaction checkpoint was written.</summary>
     public const string Compacted = "compacted";
 
+    /// <summary>The person gave the conversation a name, or took it back.</summary>
+    public const string Named = "named";
+
     /// <summary>A verdict on a turn was left or withdrawn.</summary>
     public const string Feedback = "feedback";
 

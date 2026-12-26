@@ -32,6 +32,53 @@ internal sealed class PersonHarness(HarnessClient harness, string agent, string 
             throw HarnessClient.Refusal(reply.Status, reply.Body);
     }
 
+    /// <summary>Names a conversation.</summary>
+    /// <returns>False when there is none.</returns>
+    public Task<bool> NameConversationAsync(string conversationId, string title, CancellationToken cancellationToken) =>
+        ChangeAsync(
+            HttpMethod.Patch, HarnessRoutes.Conversation(subject, conversationId), cancellationToken,
+            JsonSerializer.SerializeToUtf8Bytes(new ConversationPatch { Title = title }, Contracts.ConversationPatch));
+
+    // ---- what runs beside a turn --------------------------------------------------------------
+
+    public async Task<IReadOnlyList<ShellCommandInfo>> CommandsOfAsync(string conversationId, CancellationToken cancellationToken) =>
+        (await ReadAsync(HttpMethod.Get, HarnessRoutes.ConversationShell(subject, conversationId), Contracts.ShellCommandList, cancellationToken)).Commands;
+
+    /// <summary>What a command printed from a point on; null when nothing of it is kept.</summary>
+    public async Task<ShellOutputPart?> OutputAsync(string conversationId, string commandId, long after, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await ReadAsync(
+                HttpMethod.Get, $"{HarnessRoutes.ShellCommand(subject, conversationId, commandId)}?after={after}", Contracts.ShellOutputPart, cancellationToken);
+        }
+        catch (HarnessException ex) when (ex.Status == 404)
+        {
+            return null;
+        }
+    }
+
+    /// <returns>False when it does not run.</returns>
+    public Task<bool> StopCommandAsync(string conversationId, string commandId, CancellationToken cancellationToken) =>
+        ChangeAsync(HttpMethod.Delete, HarnessRoutes.ShellCommand(subject, conversationId, commandId), cancellationToken);
+
+    public async Task<IReadOnlyList<MonitorInfo>> MonitorsAsync(string conversationId, CancellationToken cancellationToken) =>
+        (await ReadAsync(HttpMethod.Get, HarnessRoutes.Conversation(subject, conversationId) + "/monitors", Contracts.MonitorList, cancellationToken)).Monitors;
+
+    /// <returns>False when it does not stand.</returns>
+    public Task<bool> StopMonitorAsync(string monitorId, CancellationToken cancellationToken) =>
+        ChangeAsync(HttpMethod.Delete, $"/people/{Uri.EscapeDataString(subject)}/monitors/{Uri.EscapeDataString(monitorId)}", cancellationToken);
+
+    public async Task<IReadOnlyList<SubagentInfo>> SubagentsAsync(string conversationId, CancellationToken cancellationToken) =>
+        (await ReadAsync(HttpMethod.Get, HarnessRoutes.Conversation(subject, conversationId), Contracts.ConversationHistory, cancellationToken)).Subagents;
+
+    // Answers whether what it changes is there.
+    private async Task<bool> ChangeAsync(HttpMethod method, string path, CancellationToken cancellationToken, byte[]? body = null)
+    {
+        var reply = await harness.ForwardAsync(agent, method, path, body, body is null ? "" : "application/json", cancellationToken);
+        return reply.IsSuccess || (reply.Status == 404 ? false : throw HarnessClient.Refusal(reply.Status, reply.Body));
+    }
+
     // ---- settings and commands ----------------------------------------------------------------
 
     /// <summary>Whether the assistant thinks before it answers in a conversation.</summary>
@@ -76,12 +123,24 @@ internal sealed class PersonHarness(HarnessClient harness, string agent, string 
         return reply.IsSuccess ? reply.Body : null;
     }
 
+    /// <summary>The pictures the assistant drew in a conversation that are still there, oldest first.</summary>
+    public async Task<IReadOnlyList<ConversationImage>> PicturesAsync(string conversationId, CancellationToken cancellationToken) =>
+        [.. (await ReadAsync(HttpMethod.Get, HarnessRoutes.ConversationImages(subject, conversationId), Contracts.ImageList, cancellationToken))
+            .Images.OrderBy(i => i.CreatedAt)];
+
+    /// <summary>One of them; null when it is gone.</summary>
+    public async Task<(byte[] Bytes, string MimeType)?> PictureAsync(string conversationId, string imageId, CancellationToken cancellationToken)
+    {
+        var reply = await harness.ForwardAsync(agent, HttpMethod.Get, HarnessRoutes.ConversationImage(subject, conversationId, imageId), null, "", cancellationToken);
+        return reply.IsSuccess ? (reply.Body, reply.ContentType ?? "image/png") : null;
+    }
+
     // ---- turns --------------------------------------------------------------------------------
 
-    /// <summary>The turns of a conversation, oldest first.</summary>
-    public async Task<IReadOnlyList<HistoryTurn>> HistoryAsync(string conversationId, CancellationToken cancellationToken) =>
+    /// <summary>The turns of a conversation and when each was, oldest first.</summary>
+    public async Task<IReadOnlyList<(HistoryTurn Turn, DateTimeOffset At)>> HistoryAsync(string conversationId, CancellationToken cancellationToken) =>
         [.. (await ReadAsync(HttpMethod.Get, HarnessRoutes.Conversation(subject, conversationId), Contracts.ConversationHistory, cancellationToken))
-            .Entries.Select(e => e.Turn).OfType<HistoryTurn>()];
+            .Entries.Where(e => e.Turn is not null).Select(e => (e.Turn!, e.StartedAt ?? e.CreatedAt))];
 
     /// <summary>The person's turns that run or wait to, oldest first, as the events that told of their start.</summary>
     public async Task<IReadOnlyList<TurnStartedEvent>> RunningAsync(CancellationToken cancellationToken) =>
@@ -92,7 +151,7 @@ internal sealed class PersonHarness(HarnessClient harness, string agent, string 
     /// <summary>Sends a message.</summary>
     /// <returns>The turn it opened, or null when it waits in the conversation's inbox.</returns>
     public async Task<string?> SendAsync(
-        string conversationId, string messageId, string text, IReadOnlyList<string> attachments, AskedQuestion? answers,
+        string conversationId, string messageId, string text, IReadOnlyList<string> attachments, IReadOnlyList<QuestionAnswer>? answers,
         CancellationToken cancellationToken)
     {
         var turn = new TurnRequest
@@ -102,7 +161,7 @@ internal sealed class PersonHarness(HarnessClient harness, string agent, string 
             Person = new TurnPerson { Subject = subject, DisplayName = name },
             Prompt = answers is null ? text : "",
             Attachments = attachments.Count == 0 ? null : attachments,
-            Answers = answers is null ? null : [Answer(answers, text)],
+            Answers = answers,
             TimeZone = TimeZone,
         };
         await using var stream = await harness.OpenTurnAsync(agent, turn, cancellationToken);
@@ -206,8 +265,8 @@ internal sealed class PersonHarness(HarnessClient harness, string agent, string 
         }
     }
 
-    // The person wrote an option, or an answer of their own.
-    private static QuestionAnswer Answer(AskedQuestion asked, string text)
+    /// <summary>A message as the answer to a question: one of its options, or words of the person's own.</summary>
+    public static QuestionAnswer Answer(AskedQuestion asked, string text)
     {
         var option = asked.Options.FirstOrDefault(o => string.Equals(o.Label, text.Trim(), StringComparison.OrdinalIgnoreCase));
         return new QuestionAnswer

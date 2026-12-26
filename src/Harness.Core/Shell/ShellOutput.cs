@@ -1,6 +1,8 @@
 using System.Text;
 using System.Text.RegularExpressions;
 
+using TheKrystalShip.Agent.Contracts;
+
 namespace TheKrystalShip.Harness.Shell;
 
 /// <summary>What the model is shown of a command's output file: all of it, or its start and its end.</summary>
@@ -30,6 +32,56 @@ internal static partial class ShellOutput
         var head = secrets.Hide(Clean(ReadAt(file, 0, part)));
         var tail = secrets.Hide(Clean(ReadAt(file, file.Length - part, part)));
         return Join(head, tail, CountLines(file), limit, path);
+    }
+
+    // The most of an output one request is answered with.
+    private const int MostOfAPart = 64 * 1024;
+
+    /// <summary>
+    /// The lines of the output in <paramref name="path"/> from byte <paramref name="after"/> on, terminal codes left out and the values
+    /// of <paramref name="secrets"/> marked: the last of them when there are more than one part holds, and only whole ones while the
+    /// command <paramref name="runs"/>.
+    /// </summary>
+    public static ShellOutputPart Part(string path, long after, bool runs, SecretSet secrets)
+    {
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var length = file.Length;
+        // The file is written anew when a value is marked in it, and may be shorter then.
+        after = Math.Clamp(after, 0, length);
+        var from = Math.Max(after, length - MostOfAPart);
+        var bytes = new byte[length - from];
+        file.Seek(from, SeekOrigin.Begin);
+        var part = bytes.AsSpan(0, file.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false));
+        if (runs)
+            part = part[..(part.LastIndexOf((byte)'\n') + 1)];
+        var next = from + part.Length;
+        long skipped = 0;
+        if (from > after)
+        {
+            // The first line is the rest of one that was cut.
+            var first = part.IndexOf((byte)'\n') + 1;
+            part = part[first..];
+            skipped = CountBetween(file, after, from + first);
+        }
+
+        return new ShellOutputPart { Text = secrets.Hide(Clean(Encoding.UTF8.GetString(part))), Skipped = skipped, Next = next, Running = runs };
+    }
+
+    private static long CountBetween(FileStream file, long from, long to)
+    {
+        file.Seek(from, SeekOrigin.Begin);
+        var buffer = new byte[64 * 1024];
+        long lines = 0;
+        for (var left = to - from; left > 0;)
+        {
+            var read = file.Read(buffer.AsSpan(0, (int)Math.Min(buffer.Length, left)));
+            if (read == 0)
+                break;
+            lines += buffer.AsSpan(0, read).Count((byte)'\n');
+            left -= read;
+        }
+
+        return lines;
     }
 
     /// <summary>All of the output in <paramref name="path"/>, terminal codes left out.</summary>

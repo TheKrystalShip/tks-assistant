@@ -566,7 +566,8 @@ public sealed partial class LocalHarness
                     if (children.FirstOrDefault(c => c.Id == info.Id) is { } child)
                     {
                         info.Subagent = child;
-                        info.Title = child.Description;
+                        if (!r.Named)
+                            info.Title = child.Description;
                     }
 
                     var mine = children.Where(c => c.ParentId == info.Id).ToList();
@@ -1609,6 +1610,34 @@ public sealed partial class LocalHarness
     /// <summary>Withdraws one of the person's saved approvals.</summary>
     public async Task<HarnessError?> RemoveApprovalAsync(string plugin, string subject, string id, CancellationToken cancellationToken) =>
         await _approvals.RemoveAsync(plugin, subject, id, cancellationToken) ? null : Error(HarnessErrors.NotFound);
+
+    // ---- commands ------------------------------------------------------------------------------
+
+    /// <summary>The commands that run in a person's conversation, and those of its background that ended while this harness runs.</summary>
+    public ShellCommandList ShellCommands(string plugin, string subject, string conversationId) =>
+        _shell?.Of(plugin, subject, conversationId) ?? new();
+
+    /// <summary>What one of them printed from byte <paramref name="after"/> on; <c>404</c> when nothing of it is kept.</summary>
+    public Answer<ShellOutputPart> ShellOutput(string plugin, string subject, string conversationId, string commandId, long after) =>
+        _shell?.OutputOf(plugin, subject, conversationId, commandId, after) is { } part
+            ? Answer<ShellOutputPart>.Of(part)
+            : Answer<ShellOutputPart>.Refused(HarnessErrors.NotFound, "There is no such command, or what it printed is not kept any more.");
+
+    /// <summary>The person stops one of them; <c>404</c> when it does not run.</summary>
+    public async Task<HarnessError?> StopShellCommandAsync(string plugin, string subject, string conversationId, string commandId) =>
+        _shell is not null && await _shell.StopByPersonAsync(plugin, subject, conversationId, commandId)
+            ? null
+            : Error(HarnessErrors.NotFound, "That command does not run.");
+
+    /// <summary>The person names a conversation, or takes its name back with a blank one; <c>404</c> when there is none.</summary>
+    public async Task<HarnessError?> NameConversationAsync(
+        string plugin, string subject, string conversationId, string title, CancellationToken cancellationToken)
+    {
+        if (!await _conversations.NameAsync(plugin, ConversationKeys.Of(subject, conversationId), title, _turns.Now, cancellationToken))
+            return Error(HarnessErrors.NotFound, "There is no such conversation.");
+        _events.Publish(plugin, subject, new ConversationUpdatedEvent { ConversationId = conversationId, Change = ConversationChanges.Named });
+        return null;
+    }
 
     // ---- monitors -----------------------------------------------------------------------------
 

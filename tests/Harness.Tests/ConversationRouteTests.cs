@@ -33,6 +33,36 @@ public class ConversationRouteTests
     }
 
     [Fact]
+    public async Task A_name_the_person_gives_stands_until_they_take_it_back()
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        await SpeakAsync(fx, hash, "chat-a", "first question");
+        fx.Clock.Advance(TimeSpan.FromSeconds(1));
+        await SpeakAsync(fx, hash, "chat-b", "second question");
+        using var client = fx.Client();
+        Task<HttpResponseMessage> NameAsync(string id, string title) => client.PatchAsync(
+            HarnessRoutes.Conversation(Una, id),
+            JsonContent.Create(new ConversationPatch { Title = title }, AgentContractsJsonContext.Default.ConversationPatch));
+
+        (await NameAsync("chat-a", "  Date\nparser ")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        fx.Clock.Advance(TimeSpan.FromSeconds(1));
+        await SpeakAsync(fx, hash, "chat-a", "and another");
+        var named = await ListAsync(fx);
+        named.Conversations.Single(c => c.Id == "chat-a").Title.Should().Be("Date parser");
+
+        (await NameAsync("chat-b", "Other")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await ListAsync(fx)).Conversations.Select(c => c.Title).Should().Equal(["Date parser", "Other"], "naming one is no activity in it");
+        (await NameAsync("chat-a", " ")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await ListAsync(fx)).Conversations.Single(c => c.Id == "chat-a").Title.Should().Be("first question");
+        (await NameAsync("none", "x")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        await client.DeleteAsync(HarnessRoutes.Conversation(Una, "chat-b"));
+        (await NameAsync("chat-b", "Back")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await ListAsync(fx)).Conversations.Should().ContainSingle();
+    }
+
+    [Fact]
     public async Task A_persons_conversations_are_listed_newest_first_with_the_plugins_own_ids()
     {
         await using var fx = new HarnessFixture();

@@ -144,6 +144,10 @@ The front acts on `error`; `message` and `problems` are for a log.
 | `GET /people/{subject}/permissions` | the agent's rules and the person's saved approvals (§6.2) |
 | `DELETE /people/{subject}/permissions/{id}` | remove a saved approval; `204` |
 | `PUT /people/{subject}/permissions/always/{rule}` | whether a command that always asks does so in the project's folder (§6.2); `204` |
+| `PATCH /people/{subject}/conversations/{id}` | name a conversation; `204` (§9) |
+| `GET /people/{subject}/conversations/{id}/shell` | the commands that run in a conversation (§5.11) |
+| `GET /people/{subject}/conversations/{id}/shell/{commandId}?after=<byte>` | what one of them printed from a point on (§5.11) |
+| `DELETE /people/{subject}/conversations/{id}/shell/{commandId}` | stop one; `204` (§5.11) |
 | `GET /people/{subject}/monitors` | the person's standing monitors, then those ended in the last day (§5.8) |
 | `GET /people/{subject}/conversations/{id}/monitors` | a conversation's monitors (§5.8) |
 | `DELETE /people/{subject}/monitors/{monitorId}` | stop a monitor; `204` (§5.8) |
@@ -1273,7 +1277,7 @@ set to the prompt on a follow-up. A call that is refused is a failed call whose 
   Every change of a child's state (started, a step, an ask, its answer, a report, a stop) is told on the person's event
   stream as `subagents.updated` (`conversationId`, the parent; `subagents`, as the history answers them).
 
-### 5.11 Commands in the background
+### 5.11 Commands
 
 On a host with a shell (`Harness:Shell:Enabled`), a command the model leaves in the background, or that outlasts
 `Harness:Shell:ForegroundWait`, belongs to its conversation. When it ends, the conversation's inbox gains a queued input with
@@ -1282,6 +1286,20 @@ On a host with a shell (`Harness:Shell:Enabled`), a command the model leaves in 
 harness's own end took with it. The turn it opens is attended as the one that started the command was, and tells every end that
 waits in the inbox with the same `attended`. An end waits for no other command: a server left running would hold them all. A command the
 model stops itself, one ended by `POST /halt`, and one whose conversation is deleted report nothing.
+
+A person sees the commands and stops one:
+
+- `GET /people/{subject}/conversations/{id}/shell` answers `{ commands }`: those that run, oldest first, then those of the background that ended
+  while this harness runs. A command is `{ id, command, turnId?, callId?, background, startedAt, endedAt?, end?, exitCode? }`, `end` one of
+  `exited`, `stopped`, `stopped-by-person`, `timed-out` and `too-much-output`. One the assistant waits for is told of once it has run for about a
+  second. `shell`'s result carries a command that went to the background as its `card`.
+- `GET .../shell/{commandId}?after=<byte>` answers `{ text, skipped, next, running }`: the whole lines from that byte on while it runs, and all
+  that is left once it has ended. `next` is the `after` of the next request. A part holds the last 64 KB at most, and `skipped` counts the lines
+  before it that are left out. The values of the host's secrets are marked, as the model reads them. `404` when nothing of it is kept.
+- `DELETE .../shell/{commandId}` stops it and all it started: `204`, or `404` when it does not run. The call that waits for it goes on with what it
+  printed and that the person stopped it. One of the background reports nothing, and the reminder of the conversation's next turn says that the
+  person stopped it.
+- Each start, move to the background and end arrives as `shell.updated` (§9.1), with one the assistant waited for once more as it ended.
 
 ### 6.1 Changes
 
@@ -1578,6 +1596,7 @@ that agent and person.
 | `GET /people/{subject}/conversations` | → `{ conversations: [ConversationInfo] }`, most recently active first |
 | `POST /people/{subject}/conversations` | `{ conversationId? }` → `ConversationInfo`; `201` when created, `200` when the person already had it. Without an id the harness mints one |
 | `GET /people/{subject}/conversations/{id}` | → `{ id, think, entries: [..] }`, oldest first. An id with no history is an empty list |
+| `PATCH /people/{subject}/conversations/{id}` | `{ title }` → `204`. The name stands in place of the first message as the title, whatever is said after, until a blank one takes it back. Its white space is made single spaces, and it is cut to the length of a title. `404 not-found` for an unknown conversation |
 | `DELETE /people/{subject}/conversations/{id}` | → `204`, once what the conversation has going has ended: its turn, the messages and wakes that wait, its sub-agents, commands, monitors and memory review. For an agent with `EraseDeleted` it is then erased with its files, its sub-agents and its monitors; the turns a fork of it holds stay out of the list until the last such fork goes. For any other it leaves the list, every turn stays recorded, and a later turn in it brings it back |
 | `POST .../conversations/{id}/branches` | `{ conversationId?, throughRecordId? }` → `ConversationInfo`; `201` when created, `200` when the id already is that branch cut at the same turn (§9.5). `400` when `throughRecordId` is not a turn the conversation holds, or the id names another conversation; `404 not-found` for an unknown conversation |
 | `POST .../conversations/{id}/turns/{recordId}/feedback` | `{ rating?: "up"\|"down", note? }` → `204`. No rating withdraws a verdict; a note is kept on `down` only. `404 not-found` when the turn is not in that person's conversation or one it inherits (§9.5) |
@@ -1591,7 +1610,7 @@ that agent and person.
 own, `title` is the first prompt with words in it, shortened (`New chat` while there is none), and `think` is the switch the
 next turn would use. A history entry is `{ kind: "turn"|"checkpoint"|"review"|"rule", createdAt, startedAt?, recordId,
 conversationId?, turn?, edited?, checkpointSummary?, review?, rule?, feedback? }`, where `edited` is true on the first turn after a rewind that took back turns and differs from the first of them (§9.6), and absent otherwise, a `review` being what a memory review of the conversation remembered and forgot (§10.2), `{ remembered: [{ key, text, from? }], forgotten: [{ key, text, from? }] }`, with `recordId` 0 and `createdAt` the end of the review, where `recordId` is what `turn.final` reported and what feedback
-names; a turn is `{ prompt, attachments: [AttachmentInfo], final?, think, thinking?, tools: [{ tool,
+names; a turn is `{ prompt, attachments: [AttachmentInfo], final?, think, thinking?, tools: [{ tool, callId?,
 arguments, summary, card?, isError, refused, durationMs, hook?, confirmation?, permission?, questions? }], usage?, outcome, unattended?, source?, silent?, continues?, messageId?, memories, pastFound, past, steers, gates, hooks, resumes }`, where `memories` is what `memory.used` carried, `pastFound` what `past.found` and `past` what `turn.final` carried (§10.5); `steers` lists what the person steered into the turn (§5.7), `gates` the times a stop gate sent the reply back (`gate`, `open`, `after`, `at`, as `turn.gated` says them) and `resumes` the times it picked up after a restart (`after`, `at`) and `messageId` is the message id the turn was started with (§5; a resumed turn carries the id of the request that started it, and a turn no plugin request started has none), and `continues` the key of the turn a continuation carries on from (§5.6). `outcome` is `ok`, `error`, `capHit`, `cancelled`, `empty`, `interrupted` (cut off after it wrote steps, and ended by a message that could not be steered into it) or `unfinished` (steps and no end, §5.6; no `final`, and `recordId` 0). `confirmation` is the descriptor of
 the change the call made, with its `resolution` once it ended (§6.1); `permission` is what the call asked the
 person and how they answered, `{ request, reply, message?, source?, repliedAt? }` (§6.2), and `questions` is what an MCP tool put to the person in place of a result, `[{ question, header?, options: [{ label, description? }], multiple, custom }]` as its `question` frame carried it (§5.5), so a reloaded conversation draws the question card again. A record may hold a `confirmation` of a
@@ -1622,11 +1641,12 @@ turn nobody follows, and a reply nobody follows is not read aloud.
 | `turn.ended` | `conversationId`, `turnId`, `outcome`, `silent?`, `notifyAfter?` | a turn ended: `outcome` is `ok`, `error`, `cancelled` or `interrupted`; `silent` marks an unattended turn that replied `[SILENT]`, and `notifyAfter` holds its notification until the person's quiet hours end (§5.9). It is raised before the turn behind it begins |
 | `inbox.updated` | `conversationId`, `inputs` | what a conversation's inbox holds changed: a message was held, switched, cancelled or delivered. `inputs` is the whole inbox, as `GET .../inbox` answers it (§5.7) |
 | `conversation.started` | `conversationId`, `branchedFrom?` | a conversation was created (the start route, the branches route, the `new` command); a branch carries `branchedFrom` (§9.5) |
-| `conversation.updated` | `conversationId`, `change` | the log grew or changed: `turn` (a turn was recorded; the title, count and activity time may have moved), `compacted`, `feedback`, `reviewed` (a memory review wrote something), `rewound` (the conversation was taken back to an earlier turn, §9.6) |
+| `conversation.updated` | `conversationId`, `change` | the log grew or changed: `turn` (a turn was recorded; the title, count and activity time may have moved), `compacted`, `feedback`, `reviewed` (a memory review wrote something), `rewound` (the conversation was taken back to an earlier turn, §9.6), `named` (the person named it) |
 | `conversation.deleted` | `conversationId` | a conversation was hidden |
 | `conversation.switches` | `conversationId`, `think` | the `think` command moved the switch; `think` is where it now stands |
 | `conversation.rules` | `conversationId`, `rules` | a conversation's own rules changed; `rules` is where they now stand (§6.2) |
 | `monitors.updated` | `conversationId`, `monitors` | a conversation's monitors changed, looked, fired or ended (§5.8) |
+| `shell.updated` | `conversationId`, `commands` | a command of the conversation began to last, went to the background or ended (§5.11) |
 | `subagents.updated` | `conversationId`, `subagents` | one of a conversation's sub-agents started, took a step, asked, was answered, went idle or was stopped (§5.10); `conversationId` is the parent |
 | `confirmation.pending` | `conversationId`, `confirmation` | a reversible tool made a change (§6.1) |
 | `confirmation.resolved` | `conversationId`, `handle`, `resolution` | a change was kept or undone (§6.1) |

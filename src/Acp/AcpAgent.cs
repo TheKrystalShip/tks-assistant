@@ -18,6 +18,10 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
     // The folder the client opened each conversation in. The harness keeps none: any other stands in the program's own.
     private readonly ConcurrentDictionary<string, string> _folders = new();
     private IReadOnlyList<AvailableCommand>? _commands;
+    // The sub-agents of the open sessions, each a session of its own that only its parent opens and closes.
+    private readonly ConcurrentDictionary<string, Session> _children = new();
+    private readonly Lock _announcing = new();
+    private bool _forms;
     private bool _initialized;
     private bool _used;
 
@@ -25,14 +29,23 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
     public async Task FollowAsync()
     {
         await foreach (var frame in harness.FollowPersonAsync(() => _ = FindRunningAsync(), stopping))
-            if (frame switch
+            if (frame is SubagentsUpdatedEvent { ConversationId: var of } family)
+            {
+                if (Find(of) is { } parent)
+                    ShowChildren(parent, family.Subagents);
+            }
+            else if (frame switch
                 {
                     TurnStartedEvent started => started.ConversationId,
                     InboxUpdatedEvent updated => updated.ConversationId,
                     ConversationSwitchesEvent switched => switched.ConversationId,
                     ConversationRulesEvent ruled => ruled.ConversationId,
+                    ShellUpdatedEvent commands => commands.ConversationId,
+                    MonitorsUpdatedEvent monitors => monitors.ConversationId,
+                    ConversationUpdatedEvent changed => changed.ConversationId,
+                    ImageReadyFrame drawn => drawn.ConversationId,
                     _ => null,
-                } is { } id && _sessions.TryGetValue(id, out var session))
+                } is { } id && Find(id) is { } session)
                 session.Take(frame);
     }
 
@@ -44,13 +57,79 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
         try
         {
             foreach (var turn in await harness.RunningAsync(stopping))
-                if (_sessions.TryGetValue(turn.ConversationId, out var session))
-                    session.Found(turn);
+                Find(turn.ConversationId)?.Found(turn);
         }
         catch (Exception ex) when (ex is HarnessException or OperationCanceledException)
         {
         }
     }
+
+    private Session? Find(string? id) =>
+        _sessions.TryGetValue(id ?? "", out var session) || _children.TryGetValue(id ?? "", out session) ? session : null;
+
+    // The session a request is of, which only one that was opened takes.
+    private Session Opened(string? id) =>
+        _sessions.TryGetValue(id ?? "", out var session) ? session : throw NotOpen(id);
+
+    private RpcException NotOpen(string? id) => _children.ContainsKey(id ?? "")
+        ? RpcException.InvalidParams("The session is a sub-agent's. Its parent's assistant gives it its work.")
+        : RpcException.UnknownSession(id);
+
+    private Session NewSession(string id) => new(harness, client, id, stopping, _forms)
+    {
+        ChildStarted = child =>
+        {
+            if (Find(child.ParentId) is { } parent)
+                ShowChildren(parent, [child]);
+        },
+    };
+
+    // ---- sub-agents ---------------------------------------------------------------------------
+
+    private void ShowChildren(Session parent, IReadOnlyList<SubagentInfo> infos)
+    {
+        lock (_announcing)
+            foreach (var info in infos)
+            {
+                if (!_children.TryGetValue(info.Id, out var child))
+                {
+                    parent.Announce(info);
+                    _children[info.Id] = child = new Session(harness, client, info.Id, stopping, parent: parent);
+                    child.Start();
+                    _ = BeginAsync(child);
+                }
+
+                if (info.State is not (SubagentStates.Working or SubagentStates.Waiting))
+                    child.Settle(info);
+            }
+    }
+
+    // Its turn may have begun before it was known here.
+    private async Task BeginAsync(Session child)
+    {
+        try
+        {
+            await child.Work.OpenAsync(stopping);
+        }
+        catch (Exception ex) when (ex is HarnessException or OperationCanceledException)
+        {
+        }
+
+        await FindRunningAsync();
+    }
+
+    private List<Session> TakeChildren(string parentId)
+    {
+        lock (_announcing)
+        {
+            var children = _children.Values.Where(c => c.Parent!.Id == parentId).ToList();
+            foreach (var child in children)
+                _children.TryRemove(child.Id, out _);
+            return children;
+        }
+    }
+
+    // ---- messages -----------------------------------------------------------------------------
 
     public void Take(Envelope message, byte[] line)
     {
@@ -84,8 +163,7 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
         switch (method)
         {
             case "session/cancel":
-                if (_sessions.TryGetValue(Connection.Params(line, Json.IncomingSessionParams).SessionId ?? "", out var session))
-                    _ = session.CancelAsync();
+                _ = Find(Connection.Params(line, Json.IncomingSessionParams).SessionId)?.CancelAsync();
                 break;
 
             case "$/cancel_request":
@@ -141,8 +219,7 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
 
             case "session/prompt":
                 var prompt = Connection.Params(line, Json.IncomingPromptParams);
-                if (!_sessions.TryGetValue(prompt.SessionId ?? "", out var session))
-                    throw RpcException.UnknownSession(prompt.SessionId);
+                var session = Opened(prompt.SessionId);
                 if (prompt.IdempotencyKey is { Length: 0 or > 255 })
                     throw RpcException.InvalidParams("idempotencyKey holds 1 to 255 characters.");
                 var (text, files) = MessageOf(prompt);
@@ -159,14 +236,30 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
 
             case "session/set_config_option":
                 var set = Connection.Params(line, Json.IncomingSetConfigParams);
-                if (!_sessions.TryGetValue(set.SessionId ?? "", out var configured))
-                    throw RpcException.UnknownSession(set.SessionId);
+                var configured = Opened(set.SessionId);
                 if (set is not { ConfigId: { } config, Value.On: { } value })
                     throw RpcException.InvalidParams("A setting is named by configId and is true or false.");
                 Run(id, async () => client.Answer(
                     id,
                     new ConfigResult(await configured.ChangeAsync(config, value, stopping) ?? throw RpcException.InvalidParams($"There is no setting {config}.")),
                     Json.AnswerConfigResult));
+                break;
+
+            case "session/set_title":
+                var named = Connection.Params(line, Json.IncomingTitleParams);
+                Run(id, () => NameAsync(id, named.SessionId ?? "", named.Title?.Trim() ?? ""));
+                break;
+
+            case "terminal/cancel":
+                var terminal = Connection.Params(line, Json.IncomingCancelItemParams);
+                var runs = Find(terminal.SessionId) ?? throw RpcException.UnknownSession(terminal.SessionId);
+                Run(id, () => StopAsync(id, runs.Work.StopCommandAsync(terminal.TerminalId)));
+                break;
+
+            case "tool_call/cancel":
+                var call = Connection.Params(line, Json.IncomingCancelItemParams);
+                var watches = Find(call.SessionId) ?? throw RpcException.UnknownSession(call.SessionId);
+                Run(id, () => StopAsync(id, watches.Work.StopWatchAsync(call.ToolCallId)));
                 break;
 
             default:
@@ -186,8 +279,10 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
             throw new RpcException(
                 ErrorCodes.UnsupportedVersion, "Unsupported protocol version", new ErrorData(Requested: asked, Supported: [Version]));
         // What a later version says of the client may have another shape.
-        if (asked == Version && Connection.Params(line, Json.IncomingClientParams).Info is not { Name: not null, Version: not null })
+        var about = asked == Version ? Connection.Params(line, Json.IncomingClientParams) : null;
+        if (about is { Info: not { Name: not null, Version: not null } })
             throw RpcException.InvalidParams("info names the client and its version.");
+        _forms = about?.Capabilities?.Elicitation?.Form is not null;
 
         _initialized = true;
         client.Answer(
@@ -195,7 +290,7 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
             new InitializeResult(
                 Version,
                 new Implementation("tks-acp", agent, typeof(AcpAgent).Assembly.GetName().Version!.ToString(3)),
-                new AgentCapabilities(new SessionCapabilities(new PromptCapabilities(new Empty(), new Empty()), new Empty(), new Empty()))),
+                new AgentCapabilities(new SessionCapabilities(new PromptCapabilities(new Empty(), new Empty()), new Empty(), new Empty(), new Empty()))),
             Json.AnswerInitializeResult);
     }
 
@@ -236,7 +331,8 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
         // The session is known before its first event can come.
         var opened = await harness.StartConversationAsync(stopping);
         _folders[opened.Id] = cwd;
-        var session = _sessions[opened.Id] = new Session(harness, client, opened.Id, stopping);
+        var session = _sessions[opened.Id] = NewSession(opened.Id);
+        await session.Work.OpenAsync(stopping);
         var options = await session.SettingsAsync(stopping);
         options = await ApplyAsync(session, settings) ?? options;
         var commands = await CommandsAsync();
@@ -257,8 +353,12 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
             await ApplyAsync(before, settings);
         }
 
+        if (_children.ContainsKey(sessionId))
+            throw NotOpen(sessionId);
         var known = _sessions.TryGetValue(sessionId, out var session);
-        session ??= new Session(harness, client, sessionId, stopping);
+        foreach (var child in TakeChildren(sessionId))
+            await child.DetachAsync();
+        session ??= NewSession(sessionId);
         _sessions[sessionId] = session;
         var found = false;
         try
@@ -275,6 +375,7 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
 
         if (!found)
             throw RpcException.UnknownSession(sessionId);
+        ShowChildren(session, await harness.SubagentsAsync(sessionId, stopping));
         _folders[sessionId] = cwd;
         var (options, commands) = (await session.SettingsAsync(stopping), await CommandsAsync());
         client.Answer(id, new ConfigResult(options), Json.AnswerConfigResult);
@@ -292,12 +393,7 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
 
     private async Task DeleteAsync(RequestId id, string sessionId)
     {
-        if (_sessions.TryGetValue(sessionId, out var session))
-        {
-            await session.CloseAsync();
-            _sessions.TryRemove(sessionId, out _);
-        }
-
+        await EndAsync(sessionId);
         await harness.DeleteConversationAsync(sessionId, stopping);
         _folders.TryRemove(sessionId, out _);
         client.Answer(id, new Empty(), Json.AnswerEmpty);
@@ -306,12 +402,37 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
     // The session takes its events until its work has stopped, and no message from now on.
     private async Task CloseAsync(RequestId id, string sessionId)
     {
-        if (_sessions.TryGetValue(sessionId, out var session))
-        {
-            await session.CloseAsync();
-            _sessions.TryRemove(sessionId, out _);
-        }
+        await EndAsync(sessionId);
+        client.Answer(id, new Empty(), Json.AnswerEmpty);
+    }
 
+    // Its assistant stops, and those it gave work to. Its commands and watches are the conversation's, and go on.
+    private async Task EndAsync(string sessionId)
+    {
+        if (_children.ContainsKey(sessionId))
+            throw NotOpen(sessionId);
+        if (!_sessions.TryGetValue(sessionId, out var session))
+            return;
+        await Task.WhenAll([session.CloseAsync(), .. TakeChildren(sessionId).Select(c => c.CloseAsync())]);
+        _sessions.TryRemove(sessionId, out _);
+    }
+
+    private async Task NameAsync(RequestId id, string sessionId, string title)
+    {
+        if (_children.ContainsKey(sessionId))
+            throw NotOpen(sessionId);
+        if (title.Length == 0)
+            throw RpcException.InvalidParams("A title holds something.");
+        if (!await harness.NameConversationAsync(sessionId, title, stopping))
+            throw RpcException.UnknownSession(sessionId);
+        // The name as it is kept, which may be shorter than the one asked for.
+        var kept = (await harness.ConversationsAsync(stopping)).FirstOrDefault(c => c.Id == sessionId)?.Title;
+        client.Answer(id, new TitleResult(kept is { Length: > 0 } ? kept : title), Json.AnswerTitleResult);
+    }
+
+    private async Task StopAsync(RequestId id, Task stopped)
+    {
+        await stopped;
         client.Answer(id, new Empty(), Json.AnswerEmpty);
     }
 

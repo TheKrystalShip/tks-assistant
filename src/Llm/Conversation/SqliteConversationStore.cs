@@ -52,6 +52,9 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
     // A change to one of the conversation's own rules: a permission its turns may run without asking, allowed or
     // taken back, resolved latest-wins per permission. Bookkeeping about the conversation, as a preference is.
     private const string KindRule = "rule";
+    // The name the person gave the conversation, the newest standing; a blank one gives back its first message's. Bookkeeping, as a
+    // rule is.
+    private const string KindNamed = "named";
     // A sub-agent of the conversation, made and each time it went idle or was stopped: the first is an entry of the
     // parent that names the child, the second an entry of the child. Entries that never change; bookkeeping about the
     // conversation, as a rule is.
@@ -372,6 +375,20 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
                 JsonSerializer.Serialize(new RulePayload(permission, title, allowed), StoreJsonContext.Default.RulePayload));
         });
 
+    public Task<bool> NameAsync(
+        string plugin, string conversationId, string title, DateTimeOffset at, CancellationToken cancellationToken = default) =>
+        Complete(cancellationToken, () =>
+        {
+            using (var connection = Open())
+            {
+                if (IsGone(connection, Required(plugin), conversationId))
+                    return false;
+            }
+
+            Insert(plugin, conversationId, KindNamed, at, JsonSerializer.Serialize(new NamePayload(ConversationTitle.Shorten(title)), StoreJsonContext.Default.NamePayload));
+            return true;
+        });
+
     public Task SetPreferencesAsync(
         string plugin, string conversationId, ConversationPreferences delta,
         CancellationToken cancellationToken = default) =>
@@ -418,7 +435,7 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
     // them: rating an old chat — or flipping its thinking switch, or undoing a change — must not bump
     // it to the top of its owner's list, and none of them must out-id a tombstone and resurrect a hidden chat.
     // The three schedule kinds are entries a stored conversation may hold that nothing reads.
-    private const string NotBookkeepingSql = "kind NOT IN ($feedback, $preference, 'confirmation', 'branched', 'rewound', 'moved', 'rule', 'schedule', 'schedule-removed', 'schedule-run', 'subagent', 'subagent-report', 'review', 'superseded', 'cleared')";
+    private const string NotBookkeepingSql = "kind NOT IN ($feedback, $preference, 'confirmation', 'branched', 'rewound', 'moved', 'rule', 'named', 'schedule', 'schedule-removed', 'schedule-run', 'subagent', 'subagent-report', 'review', 'superseded', 'cleared')";
 
     // Whether an id holds anything but bookkeeping. Flipping a switch on a chat that was never started
     // writes a preference and nothing else, and such an id is not a conversation: it has no beginning
@@ -580,6 +597,25 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
             }
         }
 
+        // The name the person gave it, where they gave one.
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
+        using (var named = connection.CreateCommand())
+        {
+            named.CommandText =
+                """
+                SELECT conversation_id, json_extract(payload, '$.title') FROM conversation_entries
+                WHERE kind = $named AND plugin = $plugin AND (conversation_id = $scope OR conversation_id LIKE $child)
+                ORDER BY id;
+                """;
+            named.Parameters.AddWithValue("$named", KindNamed);
+            named.Parameters.AddWithValue("$plugin", plugin);
+            named.Parameters.AddWithValue("$scope", scopeKey);
+            named.Parameters.AddWithValue("$child", childPattern);
+            using var reader = named.ExecuteReader();
+            while (reader.Read())
+                names[reader.GetString(0)] = reader.GetString(1);
+        }
+
         // Per conversation, how many turns their owner marked as unhelpful — what makes a conversation
         // worth reading in a review listing. Counted from the verdict that STANDS for each turn, so a
         // thumbs-down later changed to a thumbs-up (or cleared) stops counting.
@@ -631,7 +667,9 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
         {
             BranchedFrom = origins.TryGetValue(s.Id, out var origin) ? origin : null,
             ConversationId = s.Id,
-            Title = ConversationTitle.For(titles.TryGetValue(s.Id, out var t) ? t : null),
+            Title = ConversationTitle.For(
+                names.TryGetValue(s.Id, out var name) && name.Length > 0 ? name : titles.TryGetValue(s.Id, out var t) ? t : null),
+            Named = names.TryGetValue(s.Id, out var given) && given.Length > 0,
             CreatedAt = s.Created,
             LastActivityAt = s.Last,
             TurnCount = s.Turns,
@@ -1572,7 +1610,8 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
         var listed = new List<BranchListing>();
         foreach (var (id, payload) in children)
             if (OwnFirstPrompt(connection, plugin, id) is { } prompt && !IsGone(connection, plugin, id))
-                listed.Add(new BranchListing(id, ConversationTitle.For(prompt.Length == 0 ? null : prompt), payload.ThroughRecordId));
+                listed.Add(new BranchListing(
+                    id, ConversationTitle.For(NameOf(connection, plugin, id) ?? (prompt.Length == 0 ? null : prompt)), payload.ThroughRecordId));
         return listed;
     }
 
@@ -1601,17 +1640,34 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
         return any ? string.Empty : null;
     }
 
-    // A conversation's title: its own first prompt, or the one it inherits when it holds none of its own.
+    // A conversation's title: the name the person gave it, else its own first prompt, or the one it inherits when it holds none of its own.
     private static string TitleOf(SqliteConnection connection, string plugin, string conversationId)
     {
         for (var next = conversationId; next is not null;)
         {
+            if (NameOf(connection, plugin, next) is { } name)
+                return name;
             if (OwnFirstPrompt(connection, plugin, next) is { Length: > 0 } prompt)
                 return ConversationTitle.For(prompt);
             next = ReadBranch(connection, plugin, next)?.Parent;
         }
 
         return ConversationTitle.NewConversation;
+    }
+
+    // The name the person gave the conversation; null when they gave none, or took it back.
+    private static string? NameOf(SqliteConnection connection, string plugin, string conversationId)
+    {
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText =
+            """
+            SELECT json_extract(payload, '$.title') FROM conversation_entries
+            WHERE plugin = $plugin AND conversation_id = $cid AND kind = $named ORDER BY id DESC LIMIT 1;
+            """;
+        cmd.Parameters.AddWithValue("$plugin", plugin);
+        cmd.Parameters.AddWithValue("$cid", conversationId);
+        cmd.Parameters.AddWithValue("$named", KindNamed);
+        return cmd.ExecuteScalar() is string { Length: > 0 } name ? name : null;
     }
 
     // Whether the conversation is soft-deleted, or holds nothing at all.
@@ -1827,7 +1883,7 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
                     settled[resolved.Handle] = new ConfirmationResolution(resolved.Status, resolved.Result, createdAt);
                 continue;
             }
-            if (kind is KindPreference or KindCreated or KindRule or "schedule" or "schedule-removed" or "schedule-run"
+            if (kind is KindPreference or KindCreated or KindRule or KindNamed or "schedule" or "schedule-removed" or "schedule-run"
                 or KindSubagent or KindSubagentReport or KindReview)
             {
                 // Neither is a thing that was said. They carry their own payload shapes, so they must
