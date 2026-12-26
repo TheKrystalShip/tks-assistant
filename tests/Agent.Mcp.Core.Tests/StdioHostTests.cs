@@ -8,6 +8,8 @@ using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
+using TheKrystalShip.Agent.Contracts;
+
 namespace TheKrystalShip.Agent.Mcp.Core.Tests;
 
 public sealed class StdioHostTests : IAsyncLifetime
@@ -19,9 +21,9 @@ public sealed class StdioHostTests : IAsyncLifetime
     private McpClient? _client;
     private Task? _serving;
 
-    private async ValueTask StartAsync(IToolCaller owner)
+    private async ValueTask StartAsync(IToolCaller owner, AgentToolSet? tools = null)
     {
-        var host = new LocalToolHost(new AgentToolSet { Json = NotesJsonContext.Default }.AddGeneratedTools(), owner);
+        var host = new LocalToolHost(tools ?? new AgentToolSet { Json = NotesJsonContext.Default }.AddGeneratedTools(), owner);
         var services = new ServiceCollection().AddSingleton<IToolHost>(host).BuildServiceProvider();
 
         var options = new McpServerOptions { ToolCollection = [.. host.Tools] };
@@ -64,6 +66,34 @@ public sealed class StdioHostTests : IAsyncLifetime
         var greeting = JsonSerializer.Deserialize(result.StructuredContent!.Value, NotesJsonContext.Default.Greeting)!;
         Assert.Equal("Hello, owner", greeting.Text);
         Assert.Equal("owner", greeting.Subject);
+    }
+
+    // Storage that says back what it was asked.
+    private sealed class Echo : IAgentFiles
+    {
+        public ValueTask<FilesReadAnswer> ReadAsync(FilesReadRequest request, ToolContext context) =>
+            ValueTask.FromResult(new FilesReadAnswer { TotalLines = 1, Lines = [new FileLine { Number = 1, Text = request.Path }] });
+
+        public ValueTask<FilesContentAnswer> ContentAsync(FilesContentRequest request, ToolContext context) => throw new NotSupportedException();
+
+        public ValueTask<FilesWriteAnswer> WriteAsync(FilesWriteRequest request, ToolContext context) => throw new NotSupportedException();
+
+        public ValueTask<FilesGlobAnswer> GlobAsync(FilesGlobRequest request, ToolContext context) => throw new NotSupportedException();
+
+        public ValueTask<FilesGrepAnswer> GrepAsync(FilesGrepRequest request, ToolContext context) => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public async Task An_agents_files_are_served_by_the_hidden_storage_tools()
+    {
+        await StartAsync(new LocalOwner("owner"), new AgentToolSet { Json = NotesJsonContext.Default }.AddAgentFiles(new Echo()));
+
+        var tools = await _client!.ListToolsAsync(cancellationToken: _stop.Token);
+        var read = await _client.CallToolAsync(AgentFileTools.Read, new Dictionary<string, object?> { ["path"] = "a.txt" }, cancellationToken: _stop.Token);
+
+        Assert.Equal(AgentFileTools.All.Order(StringComparer.Ordinal), tools.Select(t => t.Name).Order(StringComparer.Ordinal));
+        Assert.All(tools, t => Assert.True(JsonSerializer.Deserialize(t.ProtocolTool.Meta![McpKeys.Tool]!, AgentMcpCoreJsonContext.Default.ToolSettings)!.Hidden));
+        Assert.Equal("a.txt", JsonSerializer.Deserialize(read.StructuredContent!.Value, AgentMcpCoreJsonContext.Default.FilesReadAnswer)!.Lines!.Single().Text);
     }
 
     [Fact]

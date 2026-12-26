@@ -6,7 +6,7 @@ using TheKrystalShip.Agent.Contracts;
 namespace TheKrystalShip.Agent.Mcp;
 
 /// <summary>
-/// The storage behind an agent's mount (<see cref="AgentMcpOptions.AddAgentFiles{T}"/>). The harness owns the model's
+/// The storage behind an agent's mount (<see cref="AgentSettings.Mount"/>). The harness owns the model's
 /// <c>read</c>, <c>write</c>, <c>edit</c>, <c>grep</c> and <c>glob</c>: their arguments, their output, the edit's
 /// uniqueness rule, the permission ask and the undo of a change. Behind them it calls these methods, through hidden
 /// tools, as the person: what that person may reach, and where the files really live, is the agent's to decide.
@@ -95,7 +95,7 @@ internal sealed class AgentFilesTool<TRequest, TAnswer> : AgentTool
     }
 }
 
-/// <summary>The hidden storage tools of a mount, as <see cref="AgentMcpOptions.AddAgentFiles{T}"/> registers them.</summary>
+/// <summary>The hidden storage tools of a mount, as a host registers them.</summary>
 internal static class AgentFilesTools
 {
     /// <summary>The paths of the file space the harness keeps for itself, under which no agent mounts its files.</summary>
@@ -104,7 +104,7 @@ internal static class AgentFilesTools
     /// <summary>The hidden tools, each calling the storage <paramref name="files"/> resolves from the request's services.</summary>
     public static IEnumerable<Func<AgentJson, AgentTool>> For(Func<IServiceProvider, IAgentFiles> files)
     {
-        var json = AgentMcpJsonContext.Default;
+        var json = AgentMcpCoreJsonContext.Default;
         yield return options => new AgentFilesTool<FilesReadRequest, FilesReadAnswer>(
             options, Declare(AgentFileTools.Read, ToolClass.Read, "Answers a file's lines or a folder's entries for the harness's read."),
             json.FilesReadRequest, json.FilesReadAnswer, files, (f, r, c) => f.ReadAsync(r, c));

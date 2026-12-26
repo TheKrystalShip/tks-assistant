@@ -3,6 +3,11 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Agent.Mcp.Core 1.9.0, Agent.Mcp 3.10.1: an agent over stdio serves files
+
+- **A program of this machine can serve files too:** `new AgentToolSet { … }.AddAgentFiles(files)`, with the mount in its settings. `IAgentFiles` moves to
+  `Agent.Mcp.Core` under the same name.
+
 ## TheKrystalShip.Harness 22.1.0, Agent.Mcp.Core 1.8.0, Agent.Mcp 3.10.0, Agent.Contracts 15.2.0: an agent's own lines beside a message
 
 - **An agent can say something beside each message of a person's,** such as what is open on their computer. Its settings name a hidden tool of class read

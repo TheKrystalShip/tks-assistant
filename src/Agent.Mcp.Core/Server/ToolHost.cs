@@ -5,6 +5,8 @@ using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
+using TheKrystalShip.Agent.Contracts;
+
 namespace TheKrystalShip.Agent.Mcp;
 
 /// <summary>Who a tool call runs as, as the host that received it knows them.</summary>
@@ -104,6 +106,18 @@ public sealed class AgentToolSet : IAgentToolRegistry
     {
         ArgumentNullException.ThrowIfNull(create);
         _tools.Add(create);
+        return this;
+    }
+
+    /// <summary>
+    /// Serves <paramref name="files"/> behind the harness's <c>read</c>, <c>write</c>, <c>edit</c>, <c>grep</c> and <c>glob</c>:
+    /// adds the hidden storage tools (<see cref="AgentFileTools"/>). Where they stand, and whether they may be changed, is
+    /// <see cref="AgentSettings.Mount"/>.
+    /// </summary>
+    public AgentToolSet AddAgentFiles(IAgentFiles files)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        _tools.AddRange(AgentFilesTools.For(_ => files));
         return this;
     }
 
