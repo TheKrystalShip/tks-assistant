@@ -2,7 +2,7 @@
 # Runs a command against one of the small models of this measurement on another computer's graphics card, in the manner of
 # ../suite/elsewhere.sh, which starts the 12B.
 #
-#   TKS_SUITE_REMOTE=<ssh host> tools/past-search/model.sh <embed|qwen-rerank|bge-rerank|e2b|e4b> <command> [arguments]
+#   TKS_SUITE_REMOTE=<ssh host> tools/past-search/model.sh <embed|embed-many|qwen-rerank|bge-rerank|e2b|e4b> <command> [arguments]
 #
 # The other computer runs Windows, answers ssh, and holds llama.cpp in PAST_SEARCH_REMOTE_LLAMA and the model files in
 # PAST_SEARCH_REMOTE_DIR (README.md names them). The server listens on that computer's loopback address alone and is reached
@@ -21,6 +21,7 @@ model=$1; shift
 chat='--jinja -c 32768 -np 1 -b 2048 -ub 1024 --flash-attn on --cache-type-k q8_0 --cache-type-v q8_0 --cache-ram 0'
 case $model in
     embed)       file=embeddinggemma-2-q8_0.gguf;      free=1500; flags='--embedding -c 4096 -b 4096 -ub 4096' ;;
+    embed-many)  file=embeddinggemma-2-q8_0.gguf;      free=1500; flags="--embedding -c 32768 -np ${PAST_SEARCH_SLOTS:-16} -b 2048 -ub 2048 --flash-attn on" ;;
     qwen-rerank) file=qwen3-reranker-0.6b-q8_0.gguf;   free=2500; flags='--reranking -c 2560 -np 4 -b 640 -ub 640 --flash-attn on' ;;
     bge-rerank)  file=bge-reranker-v2-m3-Q8_0.gguf;    free=2500; flags='--reranking -c 2560 -np 4 -b 640 -ub 640' ;;
     e2b)         file=gemma-4-E2B_q4_0-it.gguf;        free=5000; flags=$chat ;;
