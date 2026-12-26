@@ -138,7 +138,7 @@ public sealed class MemorySwitchTests : IDisposable
 
         var results = fx.Scheduler.Requests.Where(r => r.Messages[^1].Role == LlmRole.Tool).Select(r => r.Messages[^1].Content).ToList();
         results[0].Should().Contain("A boiler runs at 1.5 bar").And.NotContain("serviced in May").And.NotContain("saved");
-        results[1].Should().Contain("No reference note of this assistant holds \"bus\"");
+        results[1].Should().StartWith("No reference note of this assistant holds the words \"bus\". The search by meaning did not run", "this host embeds nothing");
     }
 
     // ---- before and beside the message --------------------------------------------------------

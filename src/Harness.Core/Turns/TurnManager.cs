@@ -106,6 +106,7 @@ internal sealed class TurnManager : IDisposable
     private readonly IAgentTools? _agents;
     private readonly IAttachmentStore? _attachments;
     private readonly MemoryReview? _review;
+    private readonly OutdatedLines? _outdated;
     private readonly Hooks.HookBook? _hooks;
     private readonly IBackendPresence _presence;
     private readonly PastSearch? _past;
@@ -148,6 +149,7 @@ internal sealed class TurnManager : IDisposable
         ILogger<HarnessTurn> turnLogger,
         IAgentTools? agents = null,
         MemoryReview? review = null,
+        OutdatedLines? outdated = null,
         IAttachmentStore? attachments = null,
         Profiles.ProfileRegistry? profiles = null,
         Hooks.HookBook? hooks = null,
@@ -164,6 +166,7 @@ internal sealed class TurnManager : IDisposable
         _profiles = profiles;
         _attachments = attachments;
         _review = review;
+        _outdated = outdated;
         _agents = agents;
         _approvals = approvals;
         _inbox = inbox;
@@ -1453,7 +1456,8 @@ internal sealed class TurnManager : IDisposable
                     async (key, cancel) => _reading is null ? null
                         : (await _reading.ReadAsync(turn.Plugin, request.Person.Subject, key, MemoryReading.Family, cancel)).Value)
                 : null,
-            past);
+            past,
+            _outdated);
         // A tool that asked the person last turn gets the answers this turn carries, before the model is
         // asked anything; a message without them leaves the question lapsed, and the model is told.
         ToolResume? resume = null;

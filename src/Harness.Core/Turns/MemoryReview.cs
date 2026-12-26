@@ -46,6 +46,8 @@ internal sealed class MemoryReview(
     IOptions<MemoryOptions> memoryOptions,
     IOptions<HarnessOptions> options,
     ForgetWish wish,
+    OutdatedLines outdated,
+    TurnZone zones,
     PersonEvents events,
     TimeProvider clock,
     ILogger<MemoryReview> logger) : IDisposable
@@ -192,6 +194,13 @@ internal sealed class MemoryReview(
         if (!answered)
             return;
         token.ThrowIfCancellationRequested();
+
+        if (changes.Any(c => c.Remembered))
+        {
+            var zone = await zones.ResolveAsync(turn.Request, CancellationToken.None);
+            foreach (var line in changes.Where(c => c.Remembered))
+                outdated.Saved(subject, plugin, line.Key, zone);
+        }
 
         var record = new MemoryReviewRecord(
             clock.GetUtcNow(),

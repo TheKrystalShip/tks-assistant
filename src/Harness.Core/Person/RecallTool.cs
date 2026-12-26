@@ -148,13 +148,13 @@ internal sealed class RecallTool(
                     : await WithPicturesAsync(entry, Read(entry, offset, budget, today), cancellationToken);
         // The entries holding the query's words and those nearest it by meaning, which finds an entry in other words or
         // another language than the query's.
-        var found = await search.FindAsync(new MemoryFind(subject, plugin, query, MemorySearchCallers.Recall, MaxMatches), cancellationToken);
+        var (found, byMeaning) = await search.SearchAsync(new MemoryFind(subject, plugin, query, MemorySearchCallers.Recall, MaxMatches), cancellationToken);
         // The agent's own knowledge comes after the person's: its passages, by their words and by meaning.
-        await knowledge.FolderAsync(plugin, cancellationToken);
-        var notes = (await engine.SearchAsync(
-            new SearchRequest(query, SearchCallers.Model, [], MaxMatches) { Owner = plugin }, cancellationToken)).Hits;
+        var (notes, _) = await FindNotesAsync(query, cancellationToken);
         if (found.Count == 0 && notes.Count == 0)
-            return $"Nothing saved holds \"{query}\". Answer from <person>, <memory> or another tool when one holds it.";
+            return byMeaning
+                ? $"Nothing saved holds \"{query}\". Answer from <person>, <memory> or another tool when one holds it."
+                : $"No saved entry holds the words \"{query}\". {WordsAlone}";
 
         // One page is what the words mean: read whole, since a model that is shown its excerpt answers from the excerpt.
         var meant = found.Count == 1 ? found[0] : found.Where(m => PaperMarks.SameThing(m.Memory.Summary, query)).ToList() is [var one] ? one : null;
@@ -185,17 +185,7 @@ internal sealed class RecallTool(
         if (notes.Count == 0)
             return listing;
 
-        var passages = new StringBuilder(listed == 0 ? "" : "\n");
-        passages.Append("Reference notes of this assistant's knowledge match; open a document whole with the read tool:\n");
-        foreach (var hit in notes)
-        {
-            var excerpt = Flat(hit.Excerpt);
-            passages.Append("- ").Append(hit.Title).Append(" (").Append(knowledge.DisplayPath(plugin, hit.Collection, hit.Path)).Append(")\n");
-            if (excerpt.Length > 0 && excerpt != Flat(hit.Title))
-                passages.Append("  ").Append(excerpt).Append('\n');
-        }
-
-        return listing + passages.ToString().TrimEnd('\n');
+        return $"{listing}{(listed == 0 ? "" : "\n")}{Notes(notes, budget - listing.Length)}";
     }
 
     /// <summary>What follows a page's key in the query that asks to see its pictures.</summary>
@@ -216,19 +206,40 @@ internal sealed class RecallTool(
     // The agent's reference notes that hold the query, by their words and by meaning, for an agent without memory.
     private async Task<ToolOutput> NotesAsync(string query, CancellationToken cancellationToken)
     {
-        await knowledge.FolderAsync(plugin, cancellationToken);
-        var notes = (await engine.SearchAsync(
-            new SearchRequest(query, SearchCallers.Model, [], MaxMatches) { Owner = plugin }, cancellationToken)).Hits;
-        if (notes.Count == 0)
-            return $"No reference note of this assistant holds \"{query}\". Answer from another tool when one holds it.";
+        var (notes, byMeaning) = await FindNotesAsync(query, cancellationToken);
+        if (notes.Count > 0)
+            return Notes(notes, await BudgetAsync(cancellationToken));
+        return byMeaning
+            ? $"No reference note of this assistant holds \"{query}\". Answer from another tool when one holds it."
+            : $"No reference note of this assistant holds the words \"{query}\". {WordsAlone}";
+    }
 
+    // What an empty result says when the search by meaning did not run: something saved in other words was then not looked for.
+    private const string WordsAlone =
+        "The search by meaning did not run, so it may be there in other words: search once more with other words, else say that you could not find it.";
+
+    private async Task<SearchResult> FindNotesAsync(string query, CancellationToken cancellationToken)
+    {
+        await knowledge.FolderAsync(plugin, cancellationToken);
+        return await engine.SearchAsync(new SearchRequest(query, SearchCallers.Model, [], MaxMatches, WithText: true) { Owner = plugin }, cancellationToken);
+    }
+
+    // The notes that match, best first, each with its passage whole while the characters left to them last; one that does not fit has the
+    // words around its match, and a shorter one after it may still stand whole.
+    private string Notes(IReadOnlyList<SearchHit> notes, int left)
+    {
         var text = new StringBuilder("Reference notes of this assistant's knowledge match; open a document whole with the read tool:\n");
         foreach (var hit in notes)
         {
-            var excerpt = Flat(hit.Excerpt);
             text.Append("- ").Append(hit.Title).Append(" (").Append(knowledge.DisplayPath(plugin, hit.Collection, hit.Path)).Append(")\n");
-            if (excerpt.Length > 0 && excerpt != Flat(hit.Title))
-                text.Append("  ").Append(excerpt).Append('\n');
+            var whole = hit.Text?.Trim() ?? "";
+            var shown = whole.Length > 0 && whole.Length <= left ? whole : Flat(hit.Excerpt);
+            if (shown.Length == 0 || Flat(shown) == Flat(hit.Title))
+                continue;
+            left -= shown.Length;
+            foreach (var line in shown.Split('\n'))
+                if (line.Trim().Length > 0)
+                    text.Append("  ").Append(line.TrimEnd()).Append('\n');
         }
 
         return text.ToString().TrimEnd('\n');

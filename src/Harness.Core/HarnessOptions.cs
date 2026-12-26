@@ -56,6 +56,12 @@ public sealed class HarnessOptions
     /// </summary>
     public int MemoryReviewEvery { get; set; } = 10;
 
+    /// <summary>
+    /// Whether a newly saved line is held against the saved lines nearest to it, and those it makes untrue get a last day
+    /// (<see cref="Person.OutdatedLines"/>). Off by default: the question is measured on the model it is asked of (<c>tools/memory-change</c>).
+    /// </summary>
+    public bool MemoryChanges { get; set; }
+
     /// <summary>How many turns may wait behind the running one on a conversation before a new one is refused.</summary>
     public int MaxQueuedTurnsPerConversation { get; set; } = 3;
 

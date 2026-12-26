@@ -3,6 +3,19 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 22.2.1: what waits to be held against the memory outlives a restart
+
+- **A saved line that waits for its question is written down,** and a harness that was stopped goes on with it. A restart dropped it, and logged an error.
+
+## TheKrystalShip.Harness 22.2.0, TheKrystalShip.Agent 12.7.1: a new line ends the ones it makes untrue, and `recall` shows whole notes
+
+- **Memory follows what changes.** After `remember` saves a line, the model is asked in the background which of the nearest saved lines are no longer true, and
+  each of those gets the day before as its last. It leaves the memory every turn reads; `recall` still finds it, marked expired, and the person can take the last
+  day away. `Harness:MemoryChanges` turns it on, off by default. `tools/memory-change` measures the question.
+- **`remember` saves a line anew whose last day has passed,** instead of answering that it is already saved.
+- **`recall` shows the passage of a reference note whole,** while the result has room. It showed some sixteen words around the match.
+- **`recall` says when the search by meaning did not run.** An empty result read as "nothing is saved" though only the exact words had been looked for.
+
 ## tks-acp 0.2.1: settings as the protocol has them
 
 - **Settings chosen as a session is opened** are applied to a resumed one too, before its history is shown. One this agent has not is passed over, and one named
