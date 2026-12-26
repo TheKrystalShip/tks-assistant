@@ -10,26 +10,23 @@ public class SaidDaysTests
 
     [Theory]
     [InlineData("Remind me on Wednesday at six", DayOfWeek.Wednesday)]
-    [InlineData("Recuérdame el miércoles por la mañana que llame", DayOfWeek.Wednesday)]
-    [InlineData("Recorda'm dimecres a les sis que truqui", DayOfWeek.Wednesday)]
-    [InlineData("avísame el SÁBADO", DayOfWeek.Saturday)]
-    [InlineData("fes-m'ho saber diumenge al matí", DayOfWeek.Sunday)]
+    [InlineData("Remind me to call in the morning, Wednesday", DayOfWeek.Wednesday)]
+    [InlineData("tell me on SATURDAY", DayOfWeek.Saturday)]
+    [InlineData("let me know Sunday morning", DayOfWeek.Sunday)]
     public void The_day_said_is_read(string said, DayOfWeek day) => SaidDays.In(said).Should().Equal([day]);
 
     [Theory]
     [InlineData("Remind me at six")]
     [InlineData("Remind me tomorrow about Wednesday's meeting")]
-    [InlineData("Recuérdame mañana lo del miércoles")]
     [InlineData("the day before Friday")]
     [InlineData("on 2026-10-14, not Friday")]
-    [InlineData("el 14 de octubre, que es miércoles")]
-    [InlineData("d'aquí a dos dies... no, avui, que és divendres")]
+    [InlineData("in 2 days... no, today, it's Friday")]
     [InlineData(null)]
     public void A_day_said_another_way_too_is_not_held_to_it(string? said) => SaidDays.In(said).Should().BeEmpty();
 
     [Theory]
     [InlineData("at wednesday 18:00", "2026-10-14T18:00:00Z")]
-    [InlineData("at 18:00 miércoles", "2026-10-14T18:00:00Z")]
+    [InlineData("at 18:00 wednesday", "2026-10-14T18:00:00Z")]
     [InlineData("at friday 18:00", "2026-10-09T18:00:00Z")]
     [InlineData("at friday 9:00", "2026-10-16T09:00:00Z")]
     [InlineData("at 18:00 on 2026-10-14", "2026-10-14T18:00:00Z")]
@@ -45,7 +42,7 @@ public class SaidDaysTests
         const string wrong = """{"watch":"at 2026-10-12 18:00","description":"the plumber","repeat":false}""";
         fx.Scheduler.Enqueue(Steps.Call(("monitor", wrong)), Steps.Call(("monitor", wrong.Replace("10-12", "10-14"))), Steps.Say("Done."));
 
-        await using (var stream = await fx.OpenTurnAsync(hash, prompt: "Recorda'm dimecres a les sis que truqui al lampista"))
+        await using (var stream = await fx.OpenTurnAsync(hash, prompt: "Remind me on Wednesday at six to call the plumber"))
             await stream.ReadToEndAsync();
 
         var read = fx.Scheduler.Requests.ElementAt(1).Messages[^1].Content;
@@ -54,9 +51,8 @@ public class SaidDaysTests
     }
 
     [Theory]
-    [InlineData("Recuérdame el miércoles a las seis de la tarde que llame al fontanero por la ducha.")]
     [InlineData("Remind me on Wednesday at six in the evening to call the plumber about the shower.")]
-    [InlineData("Recorda'm dimecres a les sis de la tarda que truqui al lampista per la dutxa.")]
+    [InlineData("The plumber about the shower: remind me Wednesday, six in the evening.")]
     public async Task A_time_of_day_alone_is_held_to_the_day_said(string said)
     {
         await using var fx = new HarnessFixture();

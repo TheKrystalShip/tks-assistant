@@ -1,106 +1,106 @@
-# c68 es
+# c68
 @ 2026-03-21 23:05
-> no puedo dormir. a ti te parece que con 41 años es tarde para estudiar algo?
-No. Con 41 te quedan más de veinte años de trabajo, y muchos cursos se hacen por la noche o en línea. ¿Qué te gustaría estudiar?
+> I can't sleep. do you think 41 is too old to study something?
+No. At 41 you have more than twenty years of work left, and many courses are in the evening or online. What would you like to study?
 
-> contabilidad. en la imprenta llevo pedidos y facturas y siempre dependo de la gestoría
-Tiene sentido: ya conoces media materia por la práctica. Hay tres caminos: un curso corto, un ciclo de grado superior de dos años o un grado universitario.
+> accounting. at the print shop I handle orders and invoices and I always depend on the outside accountants
+That makes sense: you already know half the subject from practice. There are three ways: a short course, a two-year vocational diploma or a university degree.
 
-> dos años es mucho con los niños
-Entonces el curso corto. Con unas 150 o 200 horas aprendes el plan contable, el IVA y los cierres, que es lo que usarías mañana en el trabajo.
+> two years is a lot with the kids
+Then the short course. In about 150 or 200 hours you learn the chart of accounts, VAT and the closings, which is what you would use at work tomorrow.
 
-> cuánto tiempo a la semana sería?
-200 horas en seis meses son unas 8 a la semana: una hora de lunes a viernes y tres el fin de semana. Es posible, pero se nota.
+> how much time a week would that be?
+200 hours in six months are about 8 a week: an hour from Monday to Friday and three at the weekend. It is possible, but you feel it.
 
-> uf. Tom dice que él se encarga de las cenas si lo hago
-Ese es el apoyo que hace falta. Ponedle un horario: por ejemplo, de 20:30 a 21:30 no estás para nadie.
+> phew. Tom says he'll take care of the dinners if I do it
+That is the support it takes. Give it a timetable: from 20:30 to 21:30, say, you are not there for anybody.
 
-> y si lo dejo a medias como el inglés?
-Puede pasar. Empieza por algo que dure un mes. Si lo acabas y te gusta, te apuntas al largo; si no, has perdido un mes y no un año.
+> and if I drop it halfway like I did with English?
+It can happen. Start with something that lasts a month. If you finish it and like it, sign up for the long one; if not, you have lost a month and not a year.
 
 @ 2026-03-23 22:18
-> he mirado uno en línea, 1.200 euros, 180 horas, de octubre a marzo
-Son 6,67 euros por hora. Mira tres cosas antes: si el título es oficial, si hay un profesor que corrige y si puedes parar un mes sin perderlo.
+> I've looked at one online, 1,200 euros, 180 hours, from October to March
+That is 6.67 euros an hour. Check three things first: whether the certificate is official, whether a teacher marks your work, and whether you can pause for a month without losing it.
 
-> no es oficial
-No es grave si lo quieres para tu puesto actual; sí lo es si piensas cambiar de empresa. Pregúntale a Albert si la empresa lo pagaría: muchas tienen crédito de formación que caduca a final de año.
+> it's not official
+No great matter if you want it for the job you have; it is one if you mean to change company. Ask Albert whether the company would pay for it: many have a training credit that expires at the end of the year.
 
-> eso no lo sabía!! cómo se lo digo
-"He visto un curso de contabilidad de 180 horas que me ayudaría a cerrar los meses sin la gestoría. ¿Podríamos usar el crédito de formación de la empresa?" Corto, con lo que gana él.
+> I didn't know that!! how do I put it to him
+"I have seen a 180-hour accounting course that would help me close the months without the outside accountants. Could we use the company's training credit?" Short, and with what he gains.
 
-> y si dice que no
-Entonces decides con calma: tienes hasta octubre. También puedes pedir que paguen la mitad.
+> and if he says no
+Then you decide calmly: you have until October. You can also ask them to pay half.
 
 @ 2026-04-01 21:52
-> Albert dice que la formación la mira en septiembre, que se lo recuerde
-Ponte el recordatorio para la primera semana de septiembre, con el enlace del curso y el precio.
+> Albert says he looks at training in September, and to remind him
+Set yourself a reminder for the first week of September, with the link to the course and the price.
 
-> vale. mientras tanto hay algo gratis para probar?
-Sí: vídeos de introducción al plan contable y ejercicios de asientos. Empieza por entender el debe y el haber con las facturas de tu propia casa.
+> ok. is there anything free to try in the meantime?
+Yes: introductory videos on the chart of accounts and exercises in making entries. Start by understanding debit and credit with your own household bills.
 
-> qué es el debe y el haber en una frase
-El debe es adónde va el dinero y el haber de dónde viene: compras papel con el banco, papel al debe y banco al haber.
+> what's debit and credit in one sentence
+Debit is where the money goes and credit where it comes from: you buy paper through the bank, paper to debit and bank to credit.
 
-> jaja eso lo he entendido a la primera
-Pues ya tienes la parte que más cuesta.
+> haha I got that the first time
+Then you have the part that costs people most.
 
 @ 2026-09-17 21:40
-> al final la empresa paga la mitad del curso!! 600 yo y 600 ellos. empiezo el 5 de octubre
-Qué buena noticia. Guarda la factura de tu parte y habla ya con Tom del horario de las cenas.
+> in the end the company is paying half the course!! 600 me and 600 them. I start on 5 October
+What good news. Keep the invoice for your half, and talk to Tom now about the timetable for the dinners.
 
 @ 2026-11-05 22:33
-> primer examen de contabilidad: un 7,5
-Muy bien, y con todo lo que llevas encima. ¿Qué parte te costó más?
+> first accounting exam: a 7.5
+Very good, with everything else you carry. Which part did you find hardest?
 
-> las amortizaciones
-Piensa en una máquina de 10.000 euros que dura diez años: cada año apuntas 1.000 de gasto aunque no pagues nada ese año. Haz cinco ejercicios cambiando los años y el valor final.
+> depreciation
+Think of a machine of 10,000 euros that lasts ten years: each year you note 1,000 of expense although you pay nothing that year. Do five exercises changing the years and the final value.
 
-> y si la máquina se compra en junio
-Solo cuentas los meses de uso: de junio a diciembre son siete, así que el primer año son 1.000 entre 12 por 7, unos 583 euros.
+> and if the machine is bought in June
+You count only the months of use: from June to December there are seven, so the first year is 1,000 divided by 12 times 7, about 583 euros.
 
-# c69 ca
+# c69
 @ 2026-11-16 18:10
-> l'Emma ha de fer un treball de volcans per a ciències, per al 30 de novembre. per on comencem?
-Un bon guió:
-1. Què és un volcà i com es forma
-2. Les parts
-3. Els tipus d'erupció
-4. Un cas proper: la Garrotxa
-5. Una maqueta o un pòster
+> Emma has to do a project on volcanoes for science, for 30 November. where do we start?
+A good outline:
+1. What a volcano is and how it forms
+2. Its parts
+3. The kinds of eruption
+4. A case close by: La Garrotxa
+5. A model or a poster
 
-> diu que de la Garrotxa no, que tothom farà el mateix
-Doncs un cas diferent: el Teide, l'Etna, o l'erupció de La Palma del 2021, que encara té vídeos i dades fàcils de trobar.
+> she says not La Garrotxa, everybody will do the same one
+Then a different case: Teide, Etna, or the eruption of La Palma in 2021, which still has videos and data that are easy to find.
 
 > la palma!
-Bona tria. Va durar 85 dies, del 19 de setembre al 13 de desembre de 2021, i la lava va arribar al mar i hi va fer terreny nou.
+Good choice. It lasted 85 days, from 19 September to 13 December 2021, and the lava reached the sea and made new land there.
 
-> quantes cases va destruir
-Al voltant de 1.300 habitatges i uns 2.900 edificis en total, segons les dades que es van publicar. Que l'Emma citi la font que faci servir.
+> how many houses did it destroy
+About 1,300 homes and some 2,900 buildings in all, according to the figures published. Emma should cite the source she uses.
 
-> com fem la maqueta
-Una ampolla petita al mig d'una safata, muntanya de paper de diari amb cola blanca i aigua, dos dies per assecar-se i pintura. Per a l'erupció: bicarbonat, vinagre i colorant vermell.
+> how do we make the model
+A small bottle in the middle of a tray, a mountain of newspaper with white glue and water, two days to dry, and paint. For the eruption: baking soda, vinegar and red colouring.
 
-> quant de bicarbonat
-Dues cullerades de bicarbonat i mig got de vinagre. Proveu-ho abans a l'aigüera.
+> how much baking soda
+Two spoonfuls of baking soda and half a glass of vinegar. Try it in the sink first.
 
 @ 2026-11-21 12:47
-> hem fet la muntanya i s'ha estovat tota
-Massa cola o capes massa gruixudes. Deixeu-la prop d'un radiador un dia sencer i afegiu-hi tires fines, deixant assecar entre capa i capa.
+> we made the mountain and it's gone all soggy
+Too much glue or layers that are too thick. Leave it near a radiator for a whole day and add thin strips, letting each layer dry before the next.
 
-> ho hem posat al costat de la caldera i ja està dura
-Molt bé. Ara una capa de pintura marró, i quan estigui seca els rius de lava en vermell i taronja.
+> we put it next to the boiler and it's hard now
+Very good. Now a layer of brown paint, and when that is dry the rivers of lava in red and orange.
 
-> ha de fer també una presentació de 5 minuts
-Cinc minuts són cinc diapositives:
-1. On és La Palma
-2. Per què hi ha volcans
-3. Què va passar els 85 dies
-4. Què va perdre la gent
-5. L'erupció de la maqueta, en directe
+> she has to do a 5 minute presentation as well
+Five minutes are five slides:
+1. Where La Palma is
+2. Why there are volcanoes
+3. What happened in the 85 days
+4. What people lost
+5. The eruption of the model, live
 
-> li fa vergonya parlar
-Que assagi tres cops amb un rellotge: el primer sola, el segon amb en Pau, el tercer amb vosaltres. I que comenci per la maqueta: si tothom mira el volcà, ningú la mira a ella.
+> she's shy about speaking
+Have her rehearse three times with a clock: the first alone, the second with Pau, the third with you two. And let her start with the model: if everybody looks at the volcano, nobody looks at her.
 
 @ 2026-12-02 17:26
-> un 9!! i la maqueta es queda a l'escola
-Enhorabona a l'Emma! I a qui ha rentat la safata.
+> a 9!! and the model is staying at the school
+Congratulations to Emma! And to whoever washed the tray.

@@ -183,7 +183,7 @@ public sealed record SetPastCall(string Plugin, string Subject, bool? On);
 /// <summary>How the search stands, after the switch when it was one.</summary>
 public sealed record PastReply(PastConversations? Past, HarnessError? Error);
 
-/// <summary><c>past.index</c>: put stored turns into the search and embed up to <see cref="Limit"/> of its passages that wait for a vector.</summary>
+/// <summary><c>past.index</c>: put stored turns into the search and embed up to <see cref="Limit"/> of its passages and sentences that wait for a vector.</summary>
 public sealed record IndexPastCall(string Plugin, string Subject, int Limit = 32);
 
 /// <summary>How many passages the round embedded, and how many turns and passages still wait.</summary>

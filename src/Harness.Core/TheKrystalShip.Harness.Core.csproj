@@ -37,7 +37,7 @@
     <PackageReference Include="TheKrystalShip.Vision" Version="1.0.0-dev.1" />
     <!-- The embedder interface, and the families that phrase every text the embedder is sent. -->
     <PackageReference Include="TheKrystalShip.Embedding.Contracts" Version="0.4.0" />
-    <PackageReference Include="TheKrystalShip.Embedding" Version="0.4.0" />
+    <PackageReference Include="TheKrystalShip.Embedding" Version="0.5.0" />
 
     <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.0" />
   </ItemGroup>

@@ -3,6 +3,17 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## TheKrystalShip.Harness 22.0.0, Harness.Native 16.0.0: one line of a long message is found, and English only
+
+- **One line of a long past message is found,** by the meaning of its sentence (tks-embedding 0.5.0), and an excerpt shows the part of a long message that line
+  stands in. Over years of conversations the turns that answer are among the ten the model reads for 85% of what is asked, where it was 76%.
+- `tools/past-search` holds its set in English, and measures the search as the harness runs it.
+
+### Breaking
+- **English only.** Spoken commands, number words, yes, no and thanks, the days of the week, and the small words a search leaves out are read in English.
+- **The search's index in the database takes its next schema at the first start:** an older harness does not open the file afterwards. Copy it aside first. The
+  sentences of the turns stored are embedded in the background, and until then a search finds what it did.
+
 ## TheKrystalShip.Harness 21.0.0, Harness.Native 15.4.0, Assistant.Front 4.6.0, Agent.Contracts 15.1.0, Agent 12.7.0, Llm 42.0.0: past conversations are searched, a few commands always ask, and known secrets are hidden
 
 ### What was said before

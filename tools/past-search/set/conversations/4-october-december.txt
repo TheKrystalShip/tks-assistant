@@ -1,4 +1,4 @@
-# c54 en
+# c54
 @ 2026-10-03 10:08
 > I want to bake bread without a machine, easiest one
 No-knead bread:
@@ -14,30 +14,30 @@ It keeps the steam in, which makes the crust. Without one, put a tray of hot wat
 > it's a bit flat but it tastes amazing
 Flat usually means it rose too long or was too wet. Try 350 ml of water next time, or stop at 12 hours.
 
-# c55 ca
+# c55
 @ 2026-10-08 07:14
-> no surt aigua calenta i la caldera marca F28
-F28 sol voler dir que no arriba gas o que no encén. Mira que la clau del gas sigui oberta i prem el botó de reinici un sol cop. Si torna a sortir, truca un tècnic; si fas olor de gas, tanca la clau i obre les finestres.
+> there's no hot water and the boiler shows F28
+F28 usually means that no gas arrives or that it doesn't light. Check that the gas tap is open and press the reset button once only. If it comes back, call a technician; if you smell gas, close the tap and open the windows.
 
-> segueix igual. saps d'algun lampista?
-No en tinc cap d'apuntat. Per a una caldera cal un tècnic autoritzat de gas; el propietari sol tenir-ne un i la reparació la paga ell.
+> still the same. do you know a plumber?
+I have none noted. A boiler needs an authorised gas technician; the landlord usually has one, and he pays for the repair.
 
 @ 2026-10-09 18:47
-> ha vingut en Marc, de Clima Vallès. era l'elèctrode, 140 euros. ha posat la pressió a 1,2
-Pressió a 1,2 bar en fred és correcta. Envia la factura al propietari: una avaria de la caldera li toca a ell.
+> Marc came, from Clima Vallès. it was the electrode, 140 euros. he set the pressure to 1.2
+A pressure of 1.2 bar when cold is right. Send the invoice to the landlord: a boiler breakdown is his to pay.
 
-> ja li he enviat, diu que m'ho descompta del lloguer de novembre
-Perfecte. Al novembre pagaràs 861 en lloc de 1.001.
+> I've sent it, he says he'll take it off November's rent
+Perfect. In November you will pay 861 instead of 1,001.
 
-# c56 es
+# c56
 @ 2026-10-14 12:33
-> ITV pasada! solo una falta leve, la luz de la matrícula
-Enhorabuena. Una falta leve no obliga a volver, pero cámbiala ya: es una bombilla de un par de euros y te pueden multar.
+> the car passed its inspection! just one minor fault, the number plate light
+Congratulations. A minor fault doesn't mean going back, but change it now: it is a bulb of a couple of euros and you can be fined.
 
-> cuándo me toca la siguiente
-Tu coche es de 2018, así que tiene ocho años y le toca cada dos años: octubre de 2028. Cuando cumpla diez será cada año.
+> when is the next one due
+Your car is from 2018, so it is eight years old and is due every two years: October 2028. Once it turns ten it will be every year.
 
-# c57 en
+# c57
 @ 2026-10-20 18:16
 > my mum turns 79 on 8 November, we want to do a lunch, 11 people. she can't have salt
 Look for a restaurant that cooks to order rather than a buffet, and tell them about the salt when you book. Ask for a table near the door, so she doesn't have to walk far.
@@ -48,42 +48,42 @@ Something she would use every day: a digital photo frame you can send pictures t
 > the photo frame!! my sister loves it too, we'll split it
 Set it up before you give it to her: put her wifi in, and load thirty or forty photos.
 
-# c58 ca
+# c58
 @ 2026-10-26 17:39
-> recepta de panellets per fer amb els nens
-Per a uns 40 panellets:
-- 500 g d'ametlla mòlta
-- 400 g de sucre
-- 1 patata petita bullida, d'uns 100 g
-- Ratlladura de llimona
-- 2 ous i 250 g de pinyons
+> a recipe for panellets to make with the kids
+For about 40 panellets:
+- 500 g of ground almonds
+- 400 g of sugar
+- 1 small boiled potato, about 100 g
+- Lemon zest
+- 2 eggs and 250 g of pine nuts
 
-Barreja l'ametlla, el sucre, la patata i la llimona, i deixa reposar la massa unes hores a la nevera. Fes boletes, passa-les per clara d'ou i pinyons, pinta-les amb rovell i enforna-les a 200 graus uns 10 minuts.
+Mix the almonds, sugar, potato and lemon, and rest the dough in the fridge for a few hours. Make little balls, roll them in egg white and pine nuts, brush them with yolk and bake them at 200 degrees for about 10 minutes.
 
-> els pinyons estan caríssims, què hi poso
-Coco ratllat, ametlla trossejada, cacau o cafè. Amb coco no cal clara d'ou.
+> pine nuts are so expensive, what can I use
+Grated coconut, chopped almonds, cocoa or coffee. With coconut you don't need the egg white.
 
 @ 2026-10-31 22:01
-> els de coco els millors, en Pau n'ha menjat 9
-Demà mal de panxa. Es guarden una setmana en una capsa tancada.
+> the coconut ones are the best, Pau ate 9
+A tummy ache tomorrow. They keep for a week in a closed tin.
 
-# c59 es
+# c59
 @ 2026-11-04 16:58
-> se me ha roto una muela comiendo un panellet, vaya tela
-Qué mala suerte. Enjuágate con agua tibia, evita masticar por ese lado y nada muy frío ni caliente. Llama al dentista hoy para que te vea esta semana.
+> I broke a molar eating a panellet, can you believe it
+What bad luck. Rinse with lukewarm water, don't chew on that side and have nothing very cold or hot. Call the dentist today so they see you this week.
 
 @ 2026-11-06 19:10
-> me ha visto Ferran Mas, necesito una corona, 480 euros. me ha puesto una provisional
-480 por una corona está en la media. Con la provisional evita chicle, caramelos y todo lo pegajoso.
+> Ferran Mas saw me, I need a crown, 480 euros. he put a temporary one on
+480 for a crown is about average. With the temporary one avoid chewing gum, sweets and anything sticky.
 
-> la definitiva me la pone el 25 de noviembre a las 9:30
-De acuerdo: 25 de noviembre a las 9:30.
+> he's fitting the permanent one on 25 November at 9:30
+All right: 25 November at 9:30.
 
 @ 2026-11-25 13:07
-> ya tengo la corona, no siento media cara
-Se te pasará en dos o tres horas. No comas nada caliente hasta entonces, que te puedes morder o quemar sin notarlo.
+> I have the crown, I can't feel half my face
+It will wear off in two or three hours. Don't eat anything hot until then, you could bite or burn yourself without noticing.
 
-# c60 en
+# c60
 @ 2026-11-09 20:44
 > the lunch for mum was lovely, she cried with the photo frame
 What a good present. You can keep sending photos from your phones; she will see the new ones without touching anything.
@@ -94,39 +94,39 @@ What a good present. You can keep sending photos from your phones; she will see 
 > she asked me for the recipe of the lentil soup I made her in winter
 It was red lentils with coconut milk, curry powder, onion, garlic and lemon. For her leave out the salt and use stock without salt.
 
-# c61 ca
+# c61
 @ 2026-11-13 21:21
-> en Tom té l'examen de català B1 el 28 de novembre i va fatal amb els pronoms febles
-Que practiqui amb frases fetes i curtes: "dona-me'l", "en vull dos", "hi vaig cada dia". Deu minuts cada dia valen més que dues hores el diumenge.
+> Tom has his B1 language exam on 28 November and he's hopeless with the pronouns
+Have him practise with short set phrases: "give it to me", "I want two of them", "I go there every day". Ten minutes a day are worth more than two hours on Sunday.
 
-> fes-me 5 exercicis per a ell
-1. Vull pomes. → ___ vull.
-2. Vaig a la feina. → ___ vaig.
-3. Dona el llibre a la Nora. → Dona-___.
-4. Compro pa. → ___ compro.
-5. Miro la pel·lícula. → ___ miro.
+> make me 5 exercises for him
+1. I want apples. → I want ___.
+2. I go to work. → I go ___.
+3. Give the book to Nora. → Give ___.
+4. I buy bread. → I buy ___.
+5. I watch the film. → I watch ___.
 
-Solucions: 1 en, 2 hi, 3 l'hi, 4 en, 5 la.
+Answers: 1 some, 2 there, 3 it to her, 4 some, 5 it.
 
-> n'ha encertat 3 de 5!
-Molt bé. La 3 és la més difícil: digues-li que no pateixi, que molts catalans també l'escriuen malament.
+> he got 3 out of 5!
+Very good. Number 3 is the hardest: tell him not to worry, many native speakers get it wrong too.
 
-# c62 es
+# c62
 @ 2026-11-19 22:50
-> quiero un robot aspirador, con perro, menos de 300
-Con pelo de perro busca cepillo de goma, más de 5.000 Pa y base que se vacíe sola. Por menos de 300 hay modelos del año pasado con base incluida.
+> I want a robot vacuum, with a dog, under 300
+For dog hair look for a rubber brush, more than 5,000 Pa and a base that empties it. Under 300 there are last year's models with a base included.
 
-> hay uno, el Limpio S7, a 299 con base
-Mira que los recambios (bolsas, filtros y cepillos) se encuentren y a qué precio, y espera una semana: el Black Friday es el 27.
+> there's one, the Limpio S7, at 299 with a base
+Check that the spare parts (bags, filters and brushes) can be found and at what price, and wait a week: Black Friday is on the 27th.
 
 @ 2026-11-27 09:14
-> bajó a 249! comprado
-50 menos por esperar. Antes de la primera pasada recoge los cables y los calcetines de Emma.
+> it dropped to 249! bought
+50 less for waiting. Before its first run pick up the cables and Emma's socks.
 
-> le hemos puesto nombre, Paquito
-Que Bruna y Paquito se lleven bien.
+> we've given it a name, Paquito
+May Bruna and Paquito get on well.
 
-# c63 en
+# c63
 @ 2026-11-22 19:29
 > Emma's concert is on 12 December at 18:00 in the auditorium. she's playing a solo and she's terrified
 Let her play it for you, then for Lourdes, then for your mother: each time a slightly bigger audience. And tell her to breathe out before the first note.
@@ -138,40 +138,40 @@ A stricter teacher before a concert is not a bad thing. Ask him how long she sho
 > she was amazing. one wrong note and nobody noticed. I cried of course
 Well done, Emma. Tell her that a wrong note nobody hears is not a wrong note.
 
-# c64 ca
+# c64
 @ 2026-12-01 20:26
-> llista de regals de Nadal, màxim 50 per persona. en Pau vol una pilota d'handbol, l'Emma uns auriculars
-Ho tinc així:
-- Pau: una pilota d'handbol, 20 o 25 euros
-- Emma: uns auriculars, dins dels 50
-- Falten: en Tom, la teva mare, la teva germana
+> Christmas present list, 50 a person at most. Pau wants a handball, Emma headphones
+I have it like this:
+- Pau: a handball, 20 or 25 euros
+- Emma: headphones, within the 50
+- Missing: Tom, your mother, your sister
 
-> la germana un curs de ceràmica d'un dia, val 45. la mare unes sabatilles amb sola que no rellisqui
-Molt bona idea per al maluc. Queda en Tom.
+> for my sister a one-day pottery course, it costs 45. for mum slippers with a sole that doesn't slip
+A very good idea for her hip. That leaves Tom.
 
-> per en Tom llums per a la bici, 38
-Doncs ja els tens tots. Amb la pilota a 25 i els auriculars a 50, són 158 euros més les sabatilles.
+> for Tom lights for his bike, 38
+Then you have them all. With the ball at 25 and the headphones at 50 it is 158 euros plus the slippers.
 
 @ 2026-12-09 18:55
-> l'Emma ha canviat d'idea, ja no vol auriculars, vol una jaqueta texana
-Canviat: per a l'Emma, una jaqueta texana en lloc dels auriculars.
+> Emma has changed her mind, she doesn't want headphones any more, she wants a denim jacket
+Changed: for Emma, a denim jacket instead of the headphones.
 
-# c65 es
+# c65
 @ 2026-12-06 17:02
-> menú de Navidad, seremos 10. vienen los padres de Tom, llegan el 23 a las 16:40
-Una propuesta sencilla:
-- Aperitivo: embutidos, aceitunas y gambas
-- Primero: sopa de galets, que la puedes hacer el día antes
-- Segundo: pollo relleno, con 2 pollos para 10
-- Postre: turrones, barquillos y fruta
+> Christmas menu, there'll be 10 of us. Tom's parents are coming, they land on the 23rd at 16:40
+A simple proposal:
+- To start: cold meats, olives and prawns
+- First: soup with large pasta shells, which you can make the day before
+- Main: stuffed chicken, 2 chickens for 10
+- Dessert: nougat, wafers and fruit
 
-> el padre de Tom es vegetariano
-Entonces para él un caldo de verduras aparte con los galets, y de segundo unos canelones de espinacas y setas. Mejor que lo coman varios: así no se siente señalado.
+> Tom's father is a vegetarian
+Then a separate vegetable broth with the pasta for him, and spinach and mushroom cannelloni as a main. Better if several of you eat it: that way he doesn't feel singled out.
 
-> los canelones de Sant Esteve los hago con el pollo que sobre
-Perfecto. Pica también la verdura del caldo y añade la bechamel ese mismo día.
+> I make the Boxing Day cannelloni with the leftover chicken
+Perfect. Chop in the vegetables from the broth as well, and add the white sauce on the day itself.
 
-# c66 en
+# c66
 @ 2026-12-10 13:42
 > secret santa at the office, 15 euros max, I got Albert. what do you give your boss
 Something small and not personal: good chocolate, a nice notebook, or a desk plant that survives neglect.
@@ -179,10 +179,10 @@ Something small and not personal: good chocolate, a nice notebook, or a desk pla
 > he likes hot sauce
 Then a small box of three hot sauces fits 15 euros and he'll remember it. No jokes on the card.
 
-# c67 es
+# c67
 @ 2026-12-15 08:05
-> la nevera hace un ruido raro por la noche, como un golpe
-Un golpe suelto cuando para el compresor suele ser normal. Mira que esté nivelada, que no toque la pared y que no haya una botella vibrando dentro. Si el ruido es continuo o no enfría, llama al técnico.
+> the fridge makes a strange noise at night, like a thump
+A single thump when the compressor stops is usually normal. Check that it is level, that it doesn't touch the wall and that no bottle is rattling inside. If the noise is constant or it doesn't cool, call the technician.
 
-> era una botella de cava jajaja
-Caso cerrado. Déjala tumbada en la balda de abajo.
+> it was a bottle of cava hahaha
+Case closed. Lay it down on the bottom shelf.

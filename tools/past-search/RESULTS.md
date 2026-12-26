@@ -1,14 +1,43 @@
 # Results: how to search what was said
 
-Measured on 2026-12-25 over the set in [`set/`](set/README.md): 237 turns in 69 invented conversations of one year, 54 questions with an answer in them, 20 without one, and 30 ordinary messages that want
-nothing from the past. `run.sh report` prints the figures again from `results/`.
+Two measurements of one invented year: 237 turns in 69 conversations, 54 questions with an answer in them, 20 without one, and 30 ordinary messages that want nothing from the past.
+**With 54 questions a difference of two or three is noise.**
+
+## The search as it runs, in English
+
+Measured on 2026-12-26 over [`set/`](set/README.md), whose conversations and questions are all in English. `run.sh report` prints the figures from `results/`. The form `kept` is the turn as the
+harness keeps it: a word search, a vector for each passage under the conversation's title and a vector for each sentence, three lists merged by rank. `titled` has no sentences.
+
+| | First, of 54 | Three | Ten | Gate at 0.70: answered, of 54; not, of 20; ordinary, of 30 |
+|---|---|---|---|---|
+| words and passages (`titled`) | 21 | 37 | 48 | 54, 15, 15 |
+| words and sentences | 21 | 37 | 44 | 54, 20, 27 |
+| words, passages and titled sentences | 27 | 38 | 49 | – |
+| **words, passages and sentences (`kept`)** | **24** | **40** | **50** | 54, 15, 15 (on the passages) |
+| passages alone | 29 | 43 | 50 | |
+
+| The 12B, one run each on an RTX 3080 Ti | First | Three | Offered with no answer, of 20 | Ordinary, of 30 | Right reply, of 54 |
+|---|---|---|---|---|---|
+| reads ten of `titled` | 42 | 43 | 3 | 1 | 48 |
+| **reads ten of `kept`** | **46** | **46** | 4 | 1 | **50** |
+
+- **Sentences go beside the passages, not in their place.** Against `titled`, sentences in their place put the right turn among the ten for one question more and five fewer, beside them for three more
+  and one fewer. A short sentence alone does not say what it is about. Over long histories both do equally well (`../long-past/RESULTS.md`).
+- **The gate is the passages'.** One of the many sentences lies near nearly every message.
+- **The replies:** two more are right (`changed-2`, `changed-9`) and none fewer, by the set's patterns, not read one by one. Nothing stood beside an ordinary message, since the one it picked for lies under the gate.
+- One reply to a question without an answer was made up (`never-19`: the vacuum's price given as the washing machine's).
+
+## The ways compared, in three languages
+
+Measured on 2026-12-25 over the set as it stands in `4938b4d`, with the runs in its `results/`: the same conversations and questions in English, Spanish and Catalan, 12 of the questions in another language than their conversation.
+It is what decided who starts the search and which model reads.
 
 No label was changed after a search ran. The patterns a reply is checked with (`holds`) were written after the labels, and two were widened after replies were read, for right answers given in another language: `language-9`
 and `changed-7`.
 
 **With 54 questions a difference of two or three is noise.** Where two ways are compared below, the questions only one of them got right are counted, with the chance of a split at least that uneven between equals (p).
 
-## The answer
+### The answer
 
 1. **The engine finds, and the 12B reads.** The embedding engine's best ten turns go to the main model in a request of its own, which names the ones that answer, or none. It had the right turn first for 43 of
    54, and offered nothing for any of the 20 questions without an answer or the 30 ordinary messages. No other way did both. (None in 50 still allows for up to about 6 in 100.)
@@ -16,7 +45,7 @@ and `changed-7`.
    search by itself, with a first and a last day. The right answer came 45 times of 54, against 36 when only the model could start the search (11 to 2, p = 0.02).
 3. **A phone gets the engine alone,** through a tool. The E2B is not good enough at the reading: it offers something for 14 of the 20 questions without an answer.
 
-## The ways
+### The ways
 
 Every way starts from the engine's best twenty: a turn as an item, opened by what the person wrote just before it and titled as its conversation is, searched as a message is (`before`, `message`). That search
 takes twelve by words and twelve by meaning, so "twenty" is at most twenty: 12 to 20 turns, 19 at the median. "First" and
@@ -64,7 +93,7 @@ The right turn among the first three, by kind of question:
 
 **Both rerankers' files are sound:** each tells the three obvious pairs apart (`rerank` checks it first), and both put the right turn first more often than A, so neither did the harm reported of a general reranker elsewhere.
 
-## The engine, in its forms
+### The engine, in its forms
 
 First, first three, and the right conversation in the first three, of 54:
 
@@ -84,7 +113,7 @@ First, first three, and the right conversation in the first three, of 54:
 - **It holds up slowly worse as the past grows.** With an eighth of the other conversations (34 turns) the right turn is among the best ten 53 times and the best twenty 54; with a quarter (63) 51 and 53; with half
   (121) 48 and 50; with all (237) 45 and 49. That is two or three questions fewer for each doubling. A person with thousands of turns lies beyond what was measured.
 
-## Who starts the search
+### Who starts the search
 
 Whole turns of the 12B under the harness's base prompt, with a personal assistant's tools and three saved lines. A reply counts as right by the pattern in the set and then by reading. Reading took back seven the pattern
 had passed: a general answer that happens to hold the word (`reworded-6` in five runs, `language-12` in one), and a reply that says it has no record (`time-1` in one). The two columns after "never searched" are one
@@ -118,7 +147,7 @@ reading, and 41 of the 43 the reading finds pass it; at 0.68 it is 42 and 21 ord
 
 Whole turns took 0.64 s at the median and 1.65 s at the 95th percentile on the 3080 Ti, the reading (0.34 s) not counted in them.
 
-## What no way solved
+### What no way solved
 
 - **"com es deia la platgeta on podíem anar amb la gossa?"** (Catalan, reworded, about a Spanish conversation): the turn is among the engine's twenty in one form of sixteen, at the eighteenth place, so nothing after it can help.
 - **"què se'm va trencar el mes passat?"**: nothing but the time says which turn is meant. The model searched for "broken" and left the days out.
@@ -126,7 +155,7 @@ Whole turns took 0.64 s at the median and 1.65 s at the 95th percentile on the 3
 - **Questions by time** are beyond the engine: 4 of 8 are not among its twenty. "What did we talk about last week?" has nothing to match at all. A tool with a first and a last day solved some of them.
 - **A look-alike appointment:** asked for a hairdresser's appointment that was never spoken of, the assistant gave the dentist's in four of the runs. The search was right to show it, and the model wrong to use it.
 
-## For the phase that builds it
+### For the phase that builds it
 
 - **Index a turn as the person's message and the reply, under its conversation's title.** The line of what was written before it is optional: it neither helped nor harmed here.
 - **Give the search a first and a last day,** inside the engine and before its limit. The engine has no such filter for a host's items; here the turns outside were set aside by key, which does not scale.
@@ -137,7 +166,7 @@ Whole turns took 0.64 s at the median and 1.65 s at the 95th percentile on the 3
 - **The reading takes words the person wrote.** What it picks is quoted, and what it was shown is data: the excerpts hold whatever was once pasted into a conversation.
 - **The 12B's Catalan is weak** well beyond this search: several replies are not Catalan.
 
-## Not measured
+### Not measured
 
 - **The phone:** the engine's time, its floor or gate with Pocket's vectors, and who should start the search under the E2B. The canon's reading speed for the E2B on a phone (about 210 tokens a second,
   `kgsm-docs/decisions/0154`) puts ten excerpts at about five seconds, over the three allowed.

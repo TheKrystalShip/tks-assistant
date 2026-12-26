@@ -165,8 +165,8 @@ public sealed class NativeEmbedderTests : IDisposable
         };
         await _services.GetRequiredService<IConversationStore>().AppendTurnAsync(Plugin, said);
 
-        (await IndexAsync(0)).Should().Be(new IndexPastReply(0, 1, null));
-        (await IndexAsync(32)).Should().Be(new IndexPastReply(1, 0, null));
+        (await IndexAsync(0)).Should().Be(new IndexPastReply(0, 2, null), "the passage and the sentence");
+        (await IndexAsync(32)).Should().Be(new IndexPastReply(2, 0, null));
         lock (Asked)
             Asked.Should().Contain(r => r.Kind == "document" && r.Text.Contains("The plumber is Ramon.", StringComparison.Ordinal));
         var stands = JsonSerializer.Deserialize(
@@ -177,7 +177,7 @@ public sealed class NativeEmbedderTests : IDisposable
         (await IndexAsync(32)).Should().Be(new IndexPastReply(0, 0, null));
         (await SetAsync(null)).Error!.Error.Should().Be(HarnessErrors.BadRequest);
         (await SetAsync(true)).Past!.Reading.Should().Be(new PastReading { Read = 0, Of = 1 });
-        (await IndexAsync(32)).Should().Be(new IndexPastReply(1, 0, null));
+        (await IndexAsync(32)).Should().Be(new IndexPastReply(2, 0, null));
     }
 
     [Fact]

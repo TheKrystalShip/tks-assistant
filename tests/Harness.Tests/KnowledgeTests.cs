@@ -599,7 +599,7 @@ public class KnowledgeTests
         KnowledgeSubjects.Named("the zomboid project", subjects).Should().BeEmpty();
         KnowledgeSubjects.Named("core is fine, keeper too", subjects).Should().BeEmpty();
         KnowledgeSubjects.Named("friends cannot join", subjects).Should().BeEmpty();
-        KnowledgeSubjects.Named("¿Está caído el servidor de Terrária?", subjects).Should().Equal("Terraria");
+        KnowledgeSubjects.Named("Is the Terrária server down?", subjects).Should().Equal("Terraria");
         KnowledgeSubjects.Named("anything", []).Should().BeEmpty();
     }
 }

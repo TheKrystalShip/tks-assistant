@@ -36,7 +36,7 @@ public class MemoryMeaningTests
         [
             ["online", "internet", "wifi", "router"],
             ["windscreen", "glass", "insurance", "cover"],
-            ["locker", "taquilla", "candado", "combination", "combinacion", "gym", "gimnasio"],
+            ["locker", "padlock", "combination", "gym"],
         ];
 
         public string? Model => "embeddinggemma-2-topics";
@@ -56,7 +56,7 @@ public class MemoryMeaningTests
         private static float[] Vector(string text)
         {
             var words = Fold(text).Split(
-                [' ', ',', '.', '?', '¿', '!', ':', '\n'], StringSplitOptions.RemoveEmptyEntries);
+                [' ', ',', '.', '?', '!', ':', '\n'], StringSplitOptions.RemoveEmptyEntries);
             var vector = Topics.Select(t => (float)words.Count(t.Contains)).Append(0.3f).Concat(new float[768 - Topics.Length - 1]).ToArray();
             var norm = (float)Math.Sqrt(vector.Sum(v => v * v));
             return [.. vector.Select(v => v / norm)];
@@ -153,17 +153,17 @@ public class MemoryMeaningTests
     }
 
     [Fact]
-    public async Task A_question_in_another_language_finds_its_entry_and_one_about_nothing_saved_finds_none()
+    public async Task A_question_in_other_words_finds_its_entry_and_one_about_nothing_saved_finds_none()
     {
         var embedder = new TopicEmbedder();
         await using var fx = With(embedder);
         await PutAsync(fx, "locker", new MemoryWrite { Summary = "Gym locker", Body = "Locker 112 at the sports club, combination 3917.", Always = false });
         await EmbedAsync(fx);
 
-        var spanish = await MessageAsync(fx, "¿Cuál era la combinación del candado de mi taquilla?");
+        var padlock = await MessageAsync(fx, "How do I open my padlock?");
         var unrelated = await MessageAsync(fx, "Tell me a joke about penguins.");
 
-        spanish.Should().Contain("- key locker: Gym locker").And.Contain("combination 3917");
+        padlock.Should().Contain("- key locker: Gym locker").And.Contain("combination 3917");
         unrelated.Should().NotContain("Saved entries");
     }
 

@@ -113,7 +113,7 @@ async Task SearchAsync()
 }
 
 // Who starts the search: a whole turn of the 12B, whose tool or whose harness reaches the past.
-// A gate keeps back every message whose best three of way A lie under it, so that a dearer way is not asked for those.
+// A gate keeps back every message whose nearest turn of way A lies under it, so that a dearer way is not asked for those.
 async Task StartAsync(string starter, bool picks, (string Way, double Threshold, double Gate)? beside)
 {
     using var server = Server.Required();
@@ -122,7 +122,7 @@ async Task StartAsync(string starter, bool picks, (string Way, double Threshold,
     using var index = await PastIndex.BuildAsync(set, Candidates.Form, embedder);
     var prompt = File.ReadAllText(Path.Combine(here, "../../src/Harness/prompts/base.gemma4-12b.md"));
     var turn = new Starting(server, set, index, Candidates.Caller, starter, picks, prompt);
-    var near = Rows(Candidates.File).ToDictionary(r => r.Id, r => r.Found.Take(3).Select(f => f.Score).DefaultIfEmpty().Max());
+    var near = Rows(Candidates.File).ToDictionary(r => r.Id, r => r.Found.Select(f => f.Score).DefaultIfEmpty().Max());
     var found = beside is { } b
         ? Rows(b.Way + ".json").ToDictionary(r => r.Id, r => (IReadOnlyList<Found>)(near[r.Id] < b.Gate ? [] : [.. r.Found.Where(f => f.Score >= b.Threshold).Take(3)]))
         : null;
@@ -130,7 +130,8 @@ async Task StartAsync(string starter, bool picks, (string Way, double Threshold,
     foreach (var (id, text) in set.Questions.Select(q => (q.Id, q.Text)).Concat(set.Ordinary.Select(o => (o.Id, o.Text))))
         rows.Add(await turn.TurnAsync(id, text, found?[id] ?? []));
     embedder.Save();
-    var name = (beside is null ? $"start-{starter}-{(picks ? "picks" : "ten")}" : $"start-{starter}-{beside.Value.Way}") + (Server.Seed is { } seed ? $"-seed{seed}" : "");
+    var name = (beside is null || beside.Value.Way.EndsWith(Candidates.Suffix, StringComparison.Ordinal) ? "" : throw new ArgumentException("The way was read over another form."))
+        + (beside is null ? $"start-{starter}-{(picks ? "picks" : "ten")}" : $"start-{starter}-{beside.Value.Way}") + (Server.Seed is { } seed ? $"-seed{seed}" : "");
     var run = new Run(name, beside is null ? $"The 12B's own turn, the past in {starter}, {(picks ? "way C's picks" : "way A's best ten")} shown"
         : $"The 12B's own turn, {(starter == Starters.Hint ? "lines naming the" : "the")} best three of {beside.Value.Way} over {Tally.S(beside.Value.Threshold, "0.000")}{(beside.Value.Gate > 0 ? $", past a gate of {Tally.S(beside.Value.Gate)}," : "")} beside the message"
             + (starter == Starters.Harness ? "" : ", and a tool of its own"), rows);
@@ -210,7 +211,7 @@ async Task ReadCandidatesAsync(string way, string what, Func<string, string, IRe
     var rows = new List<Row>();
     foreach (var (id, text) in set.Questions.Select(q => (q.Id, q.Text)).Concat(set.Ordinary.Select(o => (o.Id, o.Text))))
         rows.Add(await read(id, text, from[id]));
-    Save(new Run(way, what, rows));
+    Save(new Run(way + Candidates.Suffix, what, rows));
 }
 
 static string Model() => Environment.GetEnvironmentVariable("PAST_SEARCH_MODEL") ?? "12b";
@@ -266,10 +267,13 @@ void Save(Run run)
         + $" | {Tally.S(Tally.Percentile(run.Rows.Select(r => r.Seconds), .5) * 1000, "0.0")} ms, {Tally.S(Tally.Percentile(run.Rows.Select(r => r.Seconds), .95) * 1000, "0.0")} ms");
 }
 
-/// <summary>Way A as the other ways take it: the form and policy whose best twenty hold the right turn most often.</summary>
+/// <summary>
+/// Way A as the other ways take it: the form the harness keeps turns in, or the one PAST_SEARCH_FORM names, whose results then carry its name.
+/// </summary>
 internal static class Candidates
 {
-    public const string Form = Forms.Before;
+    public static readonly string Form = Environment.GetEnvironmentVariable("PAST_SEARCH_FORM") ?? Forms.Kept;
     public const string Caller = HostSearchCallers.Message;
-    public const string File = $"a-{Form}-{Caller}.json";
+    public static readonly string File = $"a-{Form}-{Caller}.json";
+    public static readonly string Suffix = Form == Forms.Kept ? "" : $"-{Form}";
 }

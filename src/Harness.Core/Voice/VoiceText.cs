@@ -5,7 +5,7 @@ namespace TheKrystalShip.Harness.Voice;
 
 /// <summary>
 /// Speech as the matcher reads it: lowercase words with the accents and punctuation folded away, digits kept as the
-/// recogniser writes them, and numbers read as digits or as words in English, Spanish and Catalan.
+/// recogniser writes them, and numbers read as digits or as words.
 /// </summary>
 internal static class VoiceText
 {
@@ -75,54 +75,28 @@ internal static class VoiceText
 
     private static readonly Dictionary<string, (Word Kind, int Value)> Numbers = Build();
 
-    private static readonly HashSet<string> Joiners = ["and", "y", "i"];
+    private static readonly HashSet<string> Joiners = ["and"];
 
     private static Dictionary<string, (Word, int)> Build()
     {
         var map = new Dictionary<string, (Word, int)>(StringComparer.Ordinal);
-        void Add(Word kind, int first, params string[] names)
+        void Add(Word kind, int first, int step, params string[] names)
         {
             for (var i = 0; i < names.Length; i++)
-                if (names[i].Length > 0)
-                    map[names[i]] = (kind, first + i);
+                map[names[i]] = (kind, first + (step * i));
         }
 
-        Add(Word.Zero, 0, "zero", "cero");
-        Add(Word.Unit, 1, "one", "two", "three", "four", "five", "six", "seven", "eight", "nine");
-        Add(Word.Unit, 1, "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve");
-        Add(Word.Unit, 1, "un", "dues", "", "quatre", "cinc", "sis", "set", "vuit", "nou");
-        map["u"] = (Word.Unit, 1);
-        map["una"] = (Word.Unit, 1);
-        Add(Word.Teen, 10, "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen");
-        Add(Word.Teen, 10, "diez", "once", "doce", "trece", "catorce", "quince", "dieciseis", "diecisiete", "dieciocho", "diecinueve");
-        Add(Word.Teen, 10, "deu", "onze", "dotze", "tretze", "catorze", "quinze", "setze", "disset", "divuit", "dinou");
-        map["twenty"] = (Word.Tens, 20);
-        map["veinte"] = (Word.Tens, 20);
-        map["vint"] = (Word.Tens, 20);
-        void AddTens(params string[] names)
-        {
-            for (var i = 0; i < names.Length; i++)
-                map[names[i]] = (Word.Tens, 30 + 10 * i);
-        }
-
-        AddTens("thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety");
-        AddTens("treinta", "cuarenta", "cincuenta", "sesenta", "setenta", "ochenta", "noventa");
-        AddTens("trenta", "quaranta", "cinquanta", "seixanta", "setanta", "vuitanta", "noranta");
-        // Spanish writes 21 to 29 as one word.
-        string[] twenties = ["veintiuno", "veintidos", "veintitres", "veinticuatro", "veinticinco", "veintiseis", "veintisiete", "veintiocho", "veintinueve"];
-        for (var i = 0; i < twenties.Length; i++)
-            map[twenties[i]] = (Word.Teen, 21 + i);
-        map["veintiun"] = (Word.Teen, 21);
-        map["hundred"] = (Word.Hundred, 100);
-        map["cien"] = (Word.Hundred, 100);
-        map["ciento"] = (Word.Hundred, 100);
-        map["cent"] = (Word.Hundred, 100);
+        Add(Word.Zero, 0, 1, "zero");
+        Add(Word.Unit, 1, 1, "one", "two", "three", "four", "five", "six", "seven", "eight", "nine");
+        Add(Word.Teen, 10, 1, "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen");
+        Add(Word.Tens, 20, 10, "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety");
+        Add(Word.Hundred, 100, 1, "hundred");
         return map;
     }
 
     /// <summary>
     /// The number the <paramref name="count"/> words from <paramref name="start"/> are, as digits ("5", "2.5") or as number
-    /// words ("twenty five", "treinta y cinco"); null when they are not exactly one number.
+    /// words ("twenty five"); null when they are not exactly one number.
     /// </summary>
     public static double? Number(IReadOnlyList<string> words, int start, int count)
     {
@@ -155,7 +129,7 @@ internal static class VoiceText
                 case Word.Teen when last is Word.Unit or Word.Teen or Word.Tens:
                 case Word.Tens when last is Word.Unit or Word.Teen or Word.Tens or Word.Zero:
                     return null;
-                case Word.Hundred when word == "hundred":
+                case Word.Hundred:
                     current = (current == 0 ? 1 : current) * 100;
                     break;
                 default:

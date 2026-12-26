@@ -3,29 +3,17 @@ using System.Text.RegularExpressions;
 namespace TheKrystalShip.Harness.Monitors;
 
 /// <summary>
-/// The days of the week a person names in their words, in English, Spanish and Catalan. A model reads "Wednesday" and can count to the
+/// The days of the week a person names in their words. A model reads "Wednesday" and can count to the
 /// wrong date, so the time it writes is held to the day that was said.
 /// </summary>
 internal static partial class SaidDays
 {
-    private static readonly string[][] Names =
-    [
-        ["sunday", "domingo", "diumenge"],
-        ["monday", "lunes", "dilluns"],
-        ["tuesday", "martes", "dimarts"],
-        ["wednesday", "miercoles", "dimecres"],
-        ["thursday", "jueves", "dijous"],
-        ["friday", "viernes", "divendres"],
-        ["saturday", "sabado", "dissabte"],
-    ];
-
     /// <summary>The day of the week <paramref name="word"/> names, or null when it names none.</summary>
     public static DayOfWeek? Of(string word)
     {
-        var folded = Accents.Fold(word);
-        for (var day = 0; day < Names.Length; day++)
-            if (Names[day].Contains(folded))
-                return (DayOfWeek)day;
+        foreach (var day in Enum.GetValues<DayOfWeek>())
+            if (word.Equals(day.ToString(), StringComparison.OrdinalIgnoreCase))
+                return day;
         return null;
     }
 
@@ -35,7 +23,7 @@ internal static partial class SaidDays
     /// </summary>
     public static IReadOnlySet<DayOfWeek> In(string? said)
     {
-        var text = InTheMorning().Replace(Accents.Fold(said ?? ""), " ");
+        var text = (said ?? "").ToLowerInvariant();
         return OtherwiseSaid().IsMatch(text)
             ? new HashSet<DayOfWeek>()
             : Word().Matches(text).Select(m => Of(m.Value)).OfType<DayOfWeek>().ToHashSet();
@@ -56,10 +44,6 @@ internal static partial class SaidDays
     [GeneratedRegex(@"\p{L}+")]
     private static partial Regex Word();
 
-    // "mañana" is the morning here, and tomorrow anywhere else.
-    [GeneratedRegex(@"\b(por|de|en|a) la manana\b")]
-    private static partial Regex InTheMorning();
-
-    [GeneratedRegex(@"\b(today|tonight|tomorrow|yesterday|hoy|manana|ayer|avui|dema|ahir|(day|days|week|weeks) (before|after|from)|(dia|dies|dias|semana|setmana) (antes|abans|despues|despres)|(in|en|dentro de|d['’]aqui a) (a|an|un|una|\d+)|\d{4}-\d\d|\d{1,2}[/.]\d{1,2}|\d{1,2} (de|d['’]) ?\p{L}+)\b")]
+    [GeneratedRegex(@"\b(today|tonight|tomorrow|yesterday|(day|days|week|weeks) (before|after|from)|in (a|an|\d+)|\d{4}-\d\d|\d{1,2}[/.]\d{1,2})\b")]
     private static partial Regex OtherwiseSaid();
 }

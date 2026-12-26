@@ -134,7 +134,7 @@ internal sealed class PastRunner
 
     /// <summary>
     /// One bounded pass for an app: puts up to about <paramref name="limit"/> of the person's stored turns into the search, then embeds up
-    /// to <paramref name="limit"/> of the turns' passages that have no vector. Answers how many it embedded and how many still wait,
+    /// to <paramref name="limit"/> of the turns' passages and sentences that have no vector. Answers how many it embedded and how many still wait,
     /// the turns not read yet among them; a <paramref name="limit"/> of 0 only counts.
     /// </summary>
     public async Task<(int Indexed, int Waiting)> IndexAsync(string plugin, string subject, int limit, CancellationToken cancellationToken)

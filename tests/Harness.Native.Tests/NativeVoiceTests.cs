@@ -240,7 +240,7 @@ public sealed class NativeVoiceTests : IAsyncLifetime
         (await HearAsync(new VoiceUtterance { Text = "mute" })).Outcome!.Became.Should().Be(VoiceBecame.Mute);
         var room = await HearAsync(new VoiceUtterance { Text = "stop", Muted = true });
         (room.Outcome!.Became, room.Outcome.Heard).Should().Be((VoiceBecame.Muted, ""));
-        (await HearAsync(new VoiceUtterance { Text = "activa el micrófono", Muted = true })).Outcome!.Became.Should().Be(VoiceBecame.Unmute);
+        (await HearAsync(new VoiceUtterance { Text = "unmute the microphone", Muted = true })).Outcome!.Became.Should().Be(VoiceBecame.Unmute);
         (await HearAsync(new VoiceUtterance { Muted = true })).Error!.Error.Should().Be(HarnessErrors.BadRequest);
     }
 }

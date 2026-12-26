@@ -118,12 +118,12 @@ public class MemoryMatchTests
     [Fact]
     public void The_content_words_drop_function_words_numbers_and_one_letter_words_and_fold_accents()
     {
-        MemoryMatches.ContentWords("¿Cuál era la combinación del candado de mi taquilla en el gimnasio?")
-            .Should().Equal("combinacion", "candado", "taquilla", "gimnasio");
+        MemoryMatches.ContentWords("What was the combination of my fiancé's locker at the gym?")
+            .Should().Equal("combination", "fiance", "locker", "gym");
         MemoryMatches.ContentWords("What's the gate for my Lisbon flight on the 3rd? Gate 12.")
             .Should().Equal("gate", "lisbon", "flight", "3rd");
         MemoryMatches.ContentWords("can you tell me what it is").Should().BeEmpty();
         // An accent may arrive as a mark of its own after its letter.
-        MemoryMatches.ContentWords("¿Cua\u0301ndo es la cita del me\u0301dico?").Should().Equal("cita", "medico");
+        MemoryMatches.ContentWords("Where is the fiance\u0301's re\u0301sume\u0301?").Should().Equal("fiance", "resume");
     }
 }

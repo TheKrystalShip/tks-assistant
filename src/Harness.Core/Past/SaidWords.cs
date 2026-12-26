@@ -116,7 +116,7 @@ internal static partial class SaidWords
     {
         while (at > 0 && char.IsWhiteSpace(text[at - 1]) && text[at - 1] != '\n')
             at--;
-        return at == 0 || text[at - 1] is '.' or '!' or '?' or ':' or '\n' or '"' or '“' or '¿' or '¡' or '-' or '•';
+        return at == 0 || text[at - 1] is '.' or '!' or '?' or ':' or '\n' or '"' or '“' or '-' or '•';
     }
 
     // Two forms of one word begin alike: lives and live, vivo and vive.

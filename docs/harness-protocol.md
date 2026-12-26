@@ -593,8 +593,8 @@ Saved entries that may bear on this message, best match first. ...      (when an
 
 The saved entries are the harness's search of the turn's person and agent's memory (§10) on every message, through
 tks-embedding's engine, whose index of the memory lives in the conversation database and is written in the same
-transaction as each entry: two searches merged by reciprocal rank, the message's content words (its English, Spanish and
-Catalan function words and its bare numbers left out) matched by the memory's words as `recall` matches, and, where
+transaction as each entry: two searches merged by reciprocal rank, the message's content words (its function words and its
+bare numbers left out) matched by the memory's words as `recall` matches, and, where
 there is an embedding model, the entries whose vectors lie nearest the message's over the model's floor: the one
 tks-embedding ships for the model's build, or `Harness:MemoryMatchFloor` when the deployment sets its own for whatever
 model it runs. A model with neither is searched by words alone. The embedding model is an app's own
@@ -2385,8 +2385,7 @@ What an utterance becomes is decided in this order:
 A command, a yes and a no count only as the **whole utterance**, read with no model, case, accents and punctuation
 folded: a command or a yes inside a longer sentence is neither, so talk in the room approves and runs nothing
 (`SpokenIntents`: a yes may carry three more words, a no six; a hedge is neither). Digits are read as the recogniser
-writes them (`5`, `2.5`, `2,5`) and number words in English, Spanish and Catalan (`twenty five`, `treinta y cinco`,
-`vint-i-cinc`). The common set is in English, Spanish and Catalan.
+writes them (`5`, `2.5`, `2,5`) and number words (`twenty five`). Both and the common set are in English.
 
 #### Endpointing: the harness judges where a turn ends
 
@@ -2423,7 +2422,7 @@ each segment in this order:
    waiting ask. A continuation is read by itself first for this. `stop`, `cancel` and a close also drop the open
    utterance and cancel a provisional turn.
 2. **Words decide before the verdict.** No words (empty, `[BLANK_AUDIO]`) is `empty`. Only fillers (`um`, `uh`, `hm`, `eh`
-   and the languages' own: English, Spanish, Catalan, Dutch and German) is held `pending` whatever the verdict. A
+   and the like, in English, Dutch and German) is held `pending` whatever the verdict. A
    continuation that adds no words changes nothing: a held utterance stays `pending`, and a provisional turn runs on
    (`empty`).
 3. **The verdict decides.** At or above the threshold the utterance is complete and routed as without endpointing, and a

@@ -36,9 +36,9 @@ $P/model.sh e4b         $P/run.sh read          # or e2b
 $P/model.sh e4b         $P/run.sh search
 tools/suite/elsewhere.sh $P/run.sh read         # C with the 12B; `read 10` gives it ten excerpts
 tools/suite/elsewhere.sh $P/run.sh start own ten                          # or: own picks, recall ten; PAST_SEARCH_SEED=<n> names one of several runs
-tools/suite/elsewhere.sh $P/run.sh start harness a-before-message 0.771   # A's best three over a floor, beside the message
-tools/suite/elsewhere.sh $P/run.sh start hint a-before-message 0.70       # lines naming them, and the tool
-tools/suite/elsewhere.sh $P/run.sh start beside a-before-message 0.70     # the best three themselves, and the tool
+tools/suite/elsewhere.sh $P/run.sh start harness a-kept-message 0.774   # A's best three over a floor, beside the message
+tools/suite/elsewhere.sh $P/run.sh start hint a-kept-message 0.70       # lines naming them, and the tool
+tools/suite/elsewhere.sh $P/run.sh start beside a-kept-message 0.70     # the best three themselves, and the tool
 tools/suite/elsewhere.sh $P/run.sh start beside c-12b-10 1 0.70           # C's picks past a gate of A's, and the tool
 ```
 
@@ -55,7 +55,7 @@ tools/past-search/run.sh time              # the query router's time for each qu
 
 ## The model files
 
-They lie in `E:\llm\phase-3` on the other computer (`PAST_SEARCH_REMOTE_DIR`), and llama.cpp in `E:\tks-assistant\llama.cpp` (`PAST_SEARCH_REMOTE_LLAMA`). Every licence allows commercial use.
+They are looked for in `E:\llm\phase-3` on the other computer, or in the folder `PAST_SEARCH_REMOTE_DIR` names, and llama.cpp in `E:\tks-assistant\llama.cpp` (`PAST_SEARCH_REMOTE_LLAMA`). Every licence allows commercial use.
 
 | File | From | Licence | SHA-256 |
 |---|---|---|---|
@@ -77,4 +77,4 @@ The 12B is the one `../suite/elsewhere.sh` starts.
 | `Starting.cs` | a turn of the 12B, and who starts the search in it |
 | `Scores.cs` | the counts, and how a threshold is chosen on one half of the questions |
 | `Server.cs`, `Json.cs` | the model server's client and its wire types |
-| `results/` | each run, question by question: what was found, the tokens, the seconds, the model's own words. Of way A only the form the others read is kept; `engine` writes the rest |
+| `results/` | each run, question by question: what was found, the tokens, the seconds, the model's own words. Of way A only the form the others read (`kept`, as the harness keeps a turn) and `titled` are kept; `engine` writes the rest. `PAST_SEARCH_FORM` has the others read another form |

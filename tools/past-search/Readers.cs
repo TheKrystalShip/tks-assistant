@@ -28,17 +28,17 @@ internal static class Excerpt
 internal static class Reranking
 {
     /// <summary>
-    /// Pairs whose order is obvious, in the set's three languages. Some conversions of a reranker answer every pair with a score
+    /// Pairs whose order is obvious. Some conversions of a reranker answer every pair with a score
     /// near zero: a file whose right passage is not clearly first here says nothing about the way.
     /// </summary>
     private static readonly (string Query, string Right, string[] Wrong)[] Checks =
     [
         ("What is the capital of France?", "Paris is the capital and largest city of France.",
             ["Bananas are rich in potassium.", "The match ended two all after extra time."]),
-        ("¿cuánto tiempo se cuece un huevo duro?", "Un huevo duro se cuece diez minutos en agua hirviendo.",
-            ["El tren a Zaragoza sale a las nueve.", "La factura de la luz se paga por domiciliación."]),
-        ("quan obre la biblioteca?", "The library opens at nine on weekdays and at ten on Saturdays.",
-            ["El gat dorm al sofà tota la tarda.", "Two metres of cable are enough for the lamp."]),
+        ("how long do you boil a hard-boiled egg?", "A hard-boiled egg takes ten minutes in boiling water.",
+            ["The train to Zaragoza leaves at nine.", "The electricity bill is paid by direct debit."]),
+        ("when does the library open?", "It opens at nine on weekdays and at ten on Saturdays.",
+            ["The cat sleeps on the sofa all afternoon.", "Two metres of cable are enough for the lamp."]),
     ];
 
     public static async Task<bool> CheckAsync(Server server)
@@ -133,7 +133,7 @@ internal static partial class Searching
         You look through past conversations between Nora and her assistant, and find the excerpts that answer the question she asks now.
 
         - An excerpt answers when it holds the very thing she asks for. One that is only about the same subject does not.
-        - When no excerpt answers yet, use the search tool with other words: the thing's name, its synonyms, or the same words in English, Spanish or Catalan, since Nora writes in all three.
+        - When no excerpt answers yet, use the search tool with other words: the thing's name or its synonyms.
         - When a thing changed over time and she asks how it is now or ended up, the newest excerpt that says so answers.
         - End with the numbers of the excerpts alone, the best first, at most three, such as: 4, 11
         - When no excerpt answers and another search would not help, end with: none

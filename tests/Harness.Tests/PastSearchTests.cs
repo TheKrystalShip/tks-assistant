@@ -575,9 +575,9 @@ public class PastSearchTests
         (await sweep.SweepAsync(CancellationToken.None)).Should().Be(1);
 
         var harness = fx.Services.GetRequiredService<LocalHarness>();
-        (await harness.IndexPastConversationsAsync("kgsm", Una, 0, CancellationToken.None)).Value.Should().Be((0, 2));
-        (await harness.IndexPastConversationsAsync("kgsm", Una, 1, CancellationToken.None)).Value.Should().Be((1, 1));
-        (await harness.IndexPastConversationsAsync("kgsm", Una, 32, CancellationToken.None)).Value.Should().Be((1, 0));
+        (await harness.IndexPastConversationsAsync("kgsm", Una, 0, CancellationToken.None)).Value.Should().Be((0, 6), "each turn waits with its passage and its two sentences");
+        (await harness.IndexPastConversationsAsync("kgsm", Una, 1, CancellationToken.None)).Value.Should().Be((1, 5));
+        (await harness.IndexPastConversationsAsync("kgsm", Una, 32, CancellationToken.None)).Value.Should().Be((5, 0));
     }
 
     [Theory]
@@ -599,7 +599,7 @@ public class PastSearchTests
     public void A_card_is_for_a_turn_the_reply_repeats_and_the_question_does_not()
     {
         (string, bool)[] shown =
-            [("The plumber is Ramon Vidal, 84 euros\nNoted", true), ("The electrician is Marta Soler\nNoted", true), ("La caldera la revisó Ramon Vidal en març", true)];
+            [("The plumber is Ramon Vidal, 84 euros\nNoted", true), ("The electrician is Marta Soler\nNoted", true), ("The boiler was checked by Ramon Vidal in March", true)];
 
         PastCards.DrawnOn("It was Ramon Vidal.", "who was the plumber?", shown).Should().Equal(0, 2);
         PastCards.DrawnOn("It was Ramon Vidal, for 84 euros.", "who was the plumber?", shown).Should().Equal([0], "the figure is the first's alone");

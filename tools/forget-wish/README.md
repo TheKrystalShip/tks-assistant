@@ -16,7 +16,7 @@ person had forgotten would be found again.
 
 `apart` in `set.json` pairs what was written in one case with the line of another it has nothing to do with: one old wish is not to count
 for every line. A wording is chosen by the cases that are not marked `held`; `--held` asks the others, which the wording below has not been
-asked. On the 12B:
+asked. On the 12B, over the set of `57c3fe2`, which also held cases in other languages:
 
 | the question | seeds | wishes missed | heard where there was none |
 |---|---|---|---|

@@ -13,7 +13,7 @@ public class VoiceMeaningTests
     private static readonly VoiceMatcher Agent = new(
     [
         new VoiceCommand { Name = "next", Phrases = ["next", "next step", "siguiente"] },
-        new VoiceCommand { Name = "timer", Phrases = ["set a timer for {minutes:number} minutes", "timer {minutes:number} minutes", "temporizador de {minutes:number} minutos"] },
+        new VoiceCommand { Name = "timer", Phrases = ["set a timer for {minutes:number} minutes", "timer {minutes:number} minutes"] },
         new VoiceCommand { Name = "note", Phrases = ["note {what:text}", "write {what:text} down"] },
     ]);
 
@@ -31,25 +31,13 @@ public class VoiceMeaningTests
     [InlineData("That's all.", "close")]
     [InlineData("thats all", "close")]
     [InlineData("Goodbye!", "close")]
-    [InlineData("Adiós", "close")]
-    [InlineData("adios", "close")]
-    [InlineData("eso es todo", "close")]
-    [InlineData("això és tot", "close")]
-    [InlineData("deixa d'escoltar", "close")]
-    [InlineData("Para", "stop")]
-    [InlineData("repite eso", "repeat")]
-    [InlineData("cancela", "cancel")]
     [InlineData("Mute!", "mute")]
     [InlineData("mute yourself", "mute")]
     [InlineData("Mute the microphones.", "mute")]
-    [InlineData("silencia el micrófono", "mute")]
-    [InlineData("silencia al micrófono", "mute")]
-    [InlineData("silencia el micròfon", "mute")]
     [InlineData("Unmute.", "unmute")]
     [InlineData("un-mute", "unmute")]
     [InlineData("On mute.", "unmute")]
     [InlineData("unmute the microphone", "unmute")]
-    [InlineData("activa el micrófono", "unmute")]
     public void The_common_commands_match_as_the_whole_utterance_folded_of_case_punctuation_and_accents(string said, string kind)
     {
         Agent.Match(said)!.Kind.Should().Be(kind);
@@ -65,7 +53,6 @@ public class VoiceMeaningTests
     [InlineData("mute the video")]
     [InlineData("you're on mute")]
     [InlineData("nearly all of them mute")]
-    [InlineData("silencio")]
     [InlineData("")]
     [InlineData("   ")]
     [InlineData("...")]
@@ -78,7 +65,6 @@ public class VoiceMeaningTests
     [InlineData("Unmute.", "Unmute")]
     [InlineData("him. Unmute. Have a good privacy.", "Unmute")]
     [InlineData("broken. On mute. It was past 14.", "On mute")]
-    [InlineData("activa el micrófono", "activa el micrófono")]
     [InlineData("Failing unmute not a few of them", null)]
     [InlineData("Don't unmute.", null)]
     [InlineData("Mute.", null)]
@@ -119,10 +105,6 @@ public class VoiceMeaningTests
     [InlineData("set a timer for twenty-five minutes", 25)]
     [InlineData("set a timer for one hundred and five minutes", 105)]
     [InlineData("timer nineteen minutes", 19)]
-    [InlineData("temporizador de treinta y cinco minutos", 35)]
-    [InlineData("temporizador de veintiuno minutos", 21)]
-    [InlineData("temporizador de vint-i-cinc minutos", 25)]
-    [InlineData("temporizador de 10 minutos", 10)]
     public void A_number_slot_reads_digits_as_the_recogniser_writes_them_and_number_words(string said, double minutes)
     {
         var call = Agent.Match(said)!.Call!;

@@ -62,10 +62,9 @@ The second line counts the questions better and worse than with twelve. The smal
 
 ## Not measured
 
-- **The gate and the questions without an answer.** A nearest sentence lies nearer than a nearest passage, so the gate of 0.70 does not hold for
-  sentences and is measured again before they are used.
-- **Spanish and Catalan.** The benchmark is English. `../past-search` has both.
+- **The gate and the questions without an answer,** which `../past-search` measures.
 - **Turns as short as people write them here.** A turn of the benchmark holds about 2,000 characters; one of the live index about 250, which is
-  one to three sentences. The gain there is smaller.
-- **The reply.** What the main model picks and answers from the better ten was not run.
+  one to three sentences. There sentences in the place of passages find less, and all three lists as much or more
+  (`../past-search/RESULTS.md`), which is why the engine keeps all three.
+- **The reply** over pasts this long: what the main model picks and answers from the better ten.
 - **A sentence under its conversation's title,** which helped passages in `../past-search`.

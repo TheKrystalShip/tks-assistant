@@ -1,4 +1,4 @@
-# c01 en
+# c01
 @ 2026-01-04 10:12
 > New year, new spreadsheet. Help me list what we pay every month. Rent 980, gym 39.90, the phones 54, internet 38, Emma's violin 95
 Here is the list so far:
@@ -20,30 +20,30 @@ With 256 for the canteen it comes to 1,462.90 a month.
 
 You're welcome.
 
-# c02 es
+# c02
 @ 2026-01-08 21:37
-> hay agua debajo del lavabo del baño, gotea despacito, qué hago?
-Cierra la llave de paso que hay debajo del lavabo (gira a la derecha) y pon un cubo. Si gotea por la pieza curva del desagüe, suele ser la junta del sifón y se puede apretar a mano.
+> there's water under the bathroom sink, a slow drip, what do I do?
+Close the shut-off valve under the sink (turn it to the right) and put a bucket down. If it drips from the curved part of the drain, it is usually the seal of the trap, and you can tighten that by hand.
 
-> lo he apretado y sigue. La vecina me ha dado el número de un fontanero, Ramon Vidal, dice que es de confianza. 
-Llámale mañana a primera hora y dile que gotea por el sifón del lavabo; así trae la junta. Mientras tanto deja la llave cerrada.
+> I've tightened it and it still drips. The neighbour gave me the number of a plumber, Ramon Vidal, she says he's trustworthy. 
+Call him first thing tomorrow and tell him it drips from the trap of the sink, so he brings the seal. Leave the valve closed until then.
 
 @ 2026-01-10 13:05
-> ya ha venido Ramon, ha cambiado el sifón entero, 85 euros con la pieza
-Buen precio para una visita con pieza. Pídele la factura por si vuelve a gotear: la reparación tiene garantía.
+> Ramon has been, he changed the whole trap, 85 euros with the part
+A good price for a visit with a part. Ask him for the invoice in case it drips again: the repair is under guarantee.
 
-# c03 ca
+# c03
 @ 2026-01-11 17:20
-> a l'Emma se li ha trencat una corda del violí, la mi. es pot canviar a casa?
-Sí. Afluixa la clavilla, treu la corda vella, passa la nova pel forat i enrotlla-la cap a l'interior sense tensar-la de cop. No canviïs mai totes les cordes alhora, que cau l'ànima.
+> one of the strings on Emma's violin broke, the E. can we change it at home?
+Yes. Loosen the peg, take out the old string, pass the new one through the hole and wind it inwards without tightening it all at once. Never change all the strings together, or the sound post falls.
 
-> i on en venen a Sabadell?
-No tinc una botiga concreta apuntada. Una botiga de música amb taller de corda en tindrà; pregunta per una corda mi per a violí 3/4 si el seu és de mida infantil.
+> and where do they sell them in Sabadell?
+I have no particular shop noted. A music shop with a string workshop will have one; ask for an E string for a 3/4 violin if hers is a child's size.
 
-> la professora, la Mireia, diu que li portarà ella dimarts a classe, a dos quarts de sis com sempre
-Perfecte, doncs no cal comprar res. Que porti el violí igualment dimarts a les 17:30 i li canviaran allà.
+> her teacher, Mireia, says she'll bring one to the lesson on Tuesday, at half past five as always
+Then there is nothing to buy. Have her take the violin on Tuesday at 17:30 all the same, and they will change it there.
 
-# c04 en
+# c04
 @ 2026-01-15 18:48
 > something warm for dinner with red lentils, I have a tin of coconut milk
 Red lentil soup with coconut, for four, 30 minutes:
@@ -58,45 +58,45 @@ No. Use a pinch more curry powder, or a little ground ginger if you have it.
 > that was SO good, even Pau had seconds
 Good to hear. It freezes well too, for up to three months.
 
-# c05 es
+# c05
 @ 2026-01-19 20:02
-> pon un temporizador de 10 minutos para la pasta
-Temporizador de 10 minutos en marcha.
+> set a 10 minute timer for the pasta
+A 10 minute timer is running.
 
-# c06 es
+# c06
 @ 2026-01-22 09:15
-> me he levantado con la espalda baja fatal, casi no puedo ponerme los calcetines
-Lo siento. Lo habitual en un lumbago es moverte suave, calor 15 o 20 minutos y evitar cargar peso. Si el dolor baja por la pierna, pierdes fuerza o no controlas la orina, ve a urgencias.
+> I woke up with my lower back in agony, I can hardly put my socks on
+I'm sorry. For lumbago the usual advice is to move gently, heat for 15 or 20 minutes, and no lifting. If the pain runs down your leg, you lose strength or can't control your bladder, go to the emergency department.
 
-> no baja por la pierna. trabajo sentada todo el día en la imprenta
-Levántate cada 30 o 40 minutos, pon un cojín en la zona lumbar y los pies planos en el suelo.
+> it doesn't go down my leg. I sit all day at work, at the print shop
+Get up every 30 or 40 minutes, put a cushion at the small of your back and keep your feet flat on the floor.
 
 @ 2026-01-26 19:40
-> he ido a la fisio, Laia. Me ha dicho puente de glúteo y gato-camello, 3 series de 12 cada día
-Apuntado en esta conversación: puente de glúteo y gato-camello, 3 series de 12 al día. Hazlos sin dolor y despacio.
+> I went to the physio, Laia. She told me glute bridge and cat-camel, 3 sets of 12 every day
+Noted in this conversation: glute bridge and cat-camel, 3 sets of 12 a day. Do them slowly and without pain.
 
-> cuánto tiempo tengo que hacerlos?
-Eso lo decide Laia. Lo habitual es notar mejoría en dos o tres semanas y seguir un par de semanas más.
+> how long do I have to do them for?
+That is for Laia to say. People usually feel better in two or three weeks and carry on for a couple more.
 
-> la próxima visita es el 9 de febrero a las 18
-De acuerdo: fisio el 9 de febrero a las 18:00.
+> the next visit is on 9 February at 18
+All right: physio on 9 February at 18:00.
 
-# c07 ca
+# c07
 @ 2026-01-27 21:10
-> en Pau fa 9 anys el 14 de febrer, on podríem fer la festa? som 12 nens
-Amb 12 nens de 9 anys funcionen bé un parc de llits elàstics, un rocòdrom infantil o una sala amb monitor. Si voleu a casa, una gimcana i pel·lícula.
+> Pau turns 9 on 14 February, where could we have the party? there are 12 kids
+For 12 nine-year-olds a trampoline park, a children's climbing wall or a hall with a monitor works well. At home, a treasure hunt and a film.
 
-> hem mirat el Saltamartí, 14 euros per nen amb berenar inclòs
-Per 12 nens són 168 euros amb el berenar inclòs.
+> we've looked at Saltamartí, 14 euros a child with the snack included
+For 12 children that is 168 euros with the snack included.
 
-> el pastís el fem nosaltres. en Biel és al·lèrgic als fruits secs
-Doncs un pa de pessic amb xocolata sense traces de fruits secs. Mira l'etiqueta de la xocolata: moltes posen "pot contenir traces d'ametlla".
+> we're making the cake ourselves. Biel is allergic to nuts
+Then a chocolate sponge with no traces of nuts. Check the label of the chocolate: many say "may contain traces of almond".
 
 @ 2026-02-11 08:30
-> al final seran 15 nens! he donat 60 euros de paga i senyal
-Amb 15 nens són 210 euros. Descomptant els 60 de paga i senyal, en quedaran 150 per pagar el dia de la festa.
+> it'll be 15 kids in the end! I've paid a 60 euro deposit
+With 15 children it is 210 euros. Less the 60 of the deposit, 150 are left to pay on the day of the party.
 
-# c08 en
+# c08
 @ 2026-02-02 08:41
 > the car squeals when I brake, a Captur from 2018. is it safe to drive to work?
 A squeal is usually the wear indicator on the brake pads: drive gently and have it looked at this week. If it grinds or the pedal feels soft, don't drive it.
@@ -111,23 +111,23 @@ That is within the normal range for front pads and discs on a Captur, parts and 
 > done, 340 with VAT and it brakes like new. they were quick too, two hours
 Good. New pads need a few hundred kilometres of gentle braking to settle.
 
-# c09 es
+# c09
 @ 2026-02-06 07:55
-> va a llover hoy en Sabadell?
-Hoy se espera lluvia débil a partir de las 17, con máximas de 12 grados.
+> is it going to rain in Sabadell today?
+Light rain is expected from 17:00, with highs of 12 degrees.
 
-# c10 ca
+# c10
 @ 2026-02-09 18:22
-> la mare té wifi nou i sempre me'l demana a mi. la xarxa és CasaCarme_5G i la contrasenya taronja-1948
-D'acord. Si vols que ho recordi per a altres converses, digues-m'ho i ho deso.
+> mum has new wifi and she always asks me for it. the network is CasaCarme_5G and the password taronja-1948
+All right. If you want me to remember it for other conversations, tell me and I'll save it.
 
-> no cal, ja ho té enganxat a la nevera
-Entesos.
+> no need, she has it stuck on the fridge
+Understood.
 
-> com li faig la lletra del mòbil més gran?
-En un Android: Configuració, Pantalla, Mida de la lletra, i mou la barra cap a la dreta. També hi ha "Mida de visualització", que engrandeix les icones.
+> how do I make the letters bigger on her phone?
+On an Android: Settings, Display, Font size, and move the bar to the right. There is also "Display size", which makes the icons bigger.
 
-# c11 en
+# c11
 @ 2026-02-15 11:03
 > write a short thank you message for the parents of the kids who came to Pau's party yesterday
 "Thank you all for coming yesterday! Pau had a wonderful time and hasn't stopped talking about it. Thank you for the presents too, you were far too generous. Nora and Tom"
@@ -139,18 +139,18 @@ En un Android: Configuració, Pantalla, Mida de la lletra, i mou la barra cap a 
 
 Glad it works.
 
-# c12 es
+# c12
 @ 2026-02-18 22:14
-> me ha llegado la renovación del seguro del hogar, Segurcat, 412 euros al año. es mucho?
-Para un piso de alquiler con contenido es alto; lo normal para un inquilino está entre 90 y 200 euros, y para propietarios con continente y contenido entre 200 y 400. Mira si estás pagando el continente.
+> my home insurance renewal came, Segurcat, 412 euros a year. is that a lot?
+For a rented flat with contents it is high; a tenant normally pays between 90 and 200 euros, and an owner with buildings and contents between 200 and 400. Check whether you are paying for the buildings.
 
-> pues sí, pago continente y contenido y estamos de alquiler...
-Entonces pagas de más: el continente lo asegura el propietario. Pide que te quiten el continente o cambia de compañía. Para no renovar debes avisar un mes antes del vencimiento.
+> well yes, I pay for buildings and contents and we're renting...
+Then you pay too much: the buildings are for the owner to insure. Ask them to take the buildings out, or change company. To not renew you must tell them a month before it runs out.
 
-> vence el 31 de marzo
-Avisa antes del 28 de febrero por escrito.
+> it runs out on 31 March
+Tell them in writing before 28 February.
 
-# c13 en
+# c13
 @ 2026-02-22 22:30
 > I need a book, something funny but not stupid. last one I loved was A Man Called Ove
 Three that sit close to it:
@@ -165,40 +165,40 @@ Yes. The second is "The Man Who Died Twice" and the third "The Bullet That Misse
 > finished the pensioners, loved it!! ordering the second one
 "The Man Who Died Twice" picks up a few months later with the same four. Enjoy.
 
-# c14 ca
+# c14
 @ 2026-02-26 16:05
-> m'ajudes a escriure un correu a la tutora d'en Pau? no vol anar a l'escola els dilluns, diu que li fa mal la panxa
-Bon dia,
+> can you help me write an email to Pau's class teacher? he doesn't want to go to school on Mondays, he says his tummy hurts
+Good morning,
 
-Us escric perquè en Pau fa unes setmanes que els dilluns al matí diu que té mal de panxa i no vol anar a l'escola. El pediatre no hi veu res. Voldríem saber si heu notat alguna cosa a classe o al pati, i si podem parlar-ne un dia d'aquesta setmana.
+We are writing because for some weeks now Pau has said on Monday mornings that his tummy hurts and he does not want to go to school. The paediatrician finds nothing. We would like to know whether you have noticed anything in class or in the playground, and whether we could talk about it one day this week.
 
-Gràcies,
+Thank you,
 Nora
 
-> no l'hem portat al pediatre encara, treu això
-Bon dia,
+> we haven't taken him to the paediatrician yet, take that out
+Good morning,
 
-Us escric perquè en Pau fa unes setmanes que els dilluns al matí diu que té mal de panxa i no vol anar a l'escola. Voldríem saber si heu notat alguna cosa a classe o al pati, i si podem parlar-ne un dia d'aquesta setmana.
+We are writing because for some weeks now Pau has said on Monday mornings that his tummy hurts and he does not want to go to school. We would like to know whether you have noticed anything in class or in the playground, and whether we could talk about it one day this week.
 
-Gràcies,
+Thank you,
 Nora
 
 @ 2026-03-05 20:11
-> la tutora diu que els dilluns tenen natació i que un nen li feia bromes amb el banyador. ja ho han parlat
-Té sentit que el mal de panxa fos només els dilluns. Pregunta-li d'aquí a dues setmanes com van les natacions, sense fer-ne un drama.
+> the teacher says they have swimming on Mondays and a boy was teasing him about his trunks. they've talked about it now
+It makes sense that his tummy only hurt on Mondays. Ask him in two weeks how swimming is going, without making a drama of it.
 
-# c15 es
+# c15
 @ 2026-03-03 13:20
-> he encontrado otro seguro, 356 al año con Óscar, un agente que me recomendó mi cuñada
-Compáralo con lo que necesitas como inquilina: contenido y responsabilidad civil. 356 sigue siendo mucho si incluye el continente.
+> I found another insurance, 356 a year with Óscar, an agent my sister-in-law recommended
+Compare it with what you need as a tenant: contents and liability. 356 is still a lot if it includes the buildings.
 
-> jo tienes razón, le he dicho que quite el continente. ahora me sale por 148
-148 al año por contenido y responsabilidad civil es razonable. Comprueba el capital de contenido y la franquicia por daños de agua.
+> damn you're right, I told him to take the buildings out. now it comes to 148
+148 a year for contents and liability is reasonable. Check the sum the contents are insured for and the excess for water damage.
 
-> pues con ese me quedo, empieza el 1 de abril
-Bien: el nuevo seguro empieza el 1 de abril y el de Segurcat termina el 31 de marzo, sin días descubiertos.
+> then I'll go with that one, it starts on 1 April
+Good: the new insurance starts on 1 April and Segurcat's ends on 31 March, with no day uncovered.
 
-# c16 en
+# c16
 @ 2026-03-07 10:30
 > we want to go to Lisbon with the kids, 10 to 14 April. help me plan
 Four nights is a good length. A rough shape:
@@ -232,30 +232,30 @@ Yes, if you choose two places: Pena Palace in the morning with a booked slot, an
 > perfect. do we need plug adapters
 No. Portugal uses the same plugs as Spain.
 
-# c17 es
+# c17
 @ 2026-03-12 18:37
-> Bruna no para de rascarse la oreja y sacude la cabeza
-Puede ser una otitis, frecuente en perros de orejas caídas. No le metas bastoncillos. Si huele mal o tiene cera oscura, llévala al veterinario en uno o dos días.
+> Bruna won't stop scratching her ear and shaking her head
+It may be an ear infection, common in dogs with floppy ears. Don't put cotton buds in. If it smells bad or has dark wax, take her to the vet within a day or two.
 
 @ 2026-03-13 20:05
-> otitis, sí. La doctora Soler nos ha dado unas gotas, dos veces al día durante 7 días. Pesa 18 kilos la gordita
-Gotas dos veces al día, hasta el 20 de marzo inclusive si empezáis hoy. No pares antes aunque mejore.
+> ear infection, yes. Doctor Soler gave us some drops, twice a day for 7 days. She weighs 18 kilos, the chubby thing
+Drops twice a day, up to and including 20 March if you start today. Don't stop early even if she gets better.
 
-> se las pongo antes o después de comer?
-Da igual para las gotas de oído. Ponlas cuando esté tranquila, masajea la base de la oreja y dale un premio.
+> do I give them before or after her food?
+It makes no difference for ear drops. Give them when she is calm, massage the base of the ear and give her a treat.
 
-# c18 ca
+# c18
 @ 2026-03-16 12:40
-> ja tenim data per a l'operació de maluc de la mare, 22 d'abril
-D'acord, 22 d'abril. Us aniria bé preparar la casa abans: treure catifes, un seient alt per al vàter i una barra a la dutxa.
+> we have a date for mum's hip operation, 22 April
+All right, 22 April. It would help to prepare the house first: take up the rugs, a raised seat for the toilet and a rail in the shower.
 
-> qui em pot deixar un seient d'aquests?
-Pregunta a la treballadora social de l'hospital o al CAP: hi ha bancs d'ajudes tècniques que deixen caminadors i alces de vàter. Les ortopèdies també en lloguen.
+> who can lend me one of those seats?
+Ask the hospital's social worker or the health centre: there are equipment banks that lend walkers and raised toilet seats. Orthopaedic shops rent them too.
 
-> bona idea, trucaré al CAP
-Demana també un caminador; el necessitarà les primeres setmanes.
+> good idea, I'll call the health centre
+Ask for a walker as well; she will need it for the first weeks.
 
-# c19 en
+# c19
 @ 2026-03-20 17:58
 > new lock for my bike, the code is 7291. do you think it's safe to leave it outside the station?
 A good lock helps, and a station rack is still where most bikes go missing. Lock the frame and the back wheel to a fixed rack, somewhere with people and light, and take the lights with you.
@@ -263,18 +263,18 @@ A good lock helps, and a station rack is still where most bikes go missing. Lock
 > it's an old bike anyway
 Then the risk is small. An ugly bike with a good lock is the safest kind.
 
-# c20 es
+# c20
 @ 2026-03-24 12:10
-> cuánto arroz para paella para 6? y cuánto caldo
-Para 6 personas, 600 g de arroz bomba y 1,8 litros de caldo: 100 g por persona y tres partes de caldo por una de arroz.
+> how much rice for paella for 6? and how much stock
+For 6 people, 600 g of bomba rice and 1.8 litres of stock: 100 g a person and three parts of stock to one of rice.
 
-> y si es marisco del congelador?
-Descongélalo la noche antes en la nevera, sécalo bien y ponlo al final, los últimos 5 o 6 minutos. Usa el agua que suelta para el caldo.
+> and if it's seafood from the freezer?
+Defrost it in the fridge the night before, dry it well and add it at the end, for the last 5 or 6 minutes. Use the water it lets out for the stock.
 
-> me ha quedado un poco pasado
-Prueba con 18 minutos en total y 5 de reposo tapado, y con un poco menos de caldo si la paella es pequeña: evapora menos.
+> it came out a bit overdone
+Try 18 minutes in all and 5 of rest with a lid on, and slightly less stock if the paella is small: it evaporates less.
 
-# c21 en
+# c21
 @ 2026-03-28 22:45
 > do the clocks go forward tonight?
 Yes. At 2:00 the clocks go to 3:00, so you lose an hour of sleep.

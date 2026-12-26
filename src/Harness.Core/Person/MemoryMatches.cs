@@ -294,32 +294,25 @@ public sealed class MemoryMatches(
     }
 
     /// <summary>
-    /// The words an answer to the assistant is made of, in English, Spanish and Catalan, accents folded: thanks, a yes or a no, that
+    /// The words an answer to the assistant is made of, accents folded: thanks, a yes or a no, that
     /// something is well, a goodbye.
     /// </summary>
     private static readonly HashSet<string> AnswerWords = new(StringComparer.Ordinal)
     {
-        // English
         "thanks", "thank", "cheers", "yes", "yeah", "yep", "yup", "no", "nope", "ok", "okay", "sure", "perfect", "great", "good", "nice",
         "lovely", "fine", "cool", "brilliant", "awesome", "excellent", "wonderful", "exactly", "correct", "alright", "nevermind", "bye", "goodbye",
-        // Spanish
-        "gracias", "vale", "si", "claro", "genial", "perfecto", "perfecta", "guay", "estupendo", "bien", "bueno", "acuerdo", "exacto", "correcto", "adios",
-        // Catalan
-        "gracies", "merci", "perfecte", "acord", "entesos", "exacte", "correcte", "fantastic", "adeu",
     };
 
     /// <summary>What stands beside those words and asks for nothing either: how much, and to go on or leave it.</summary>
     private static readonly HashSet<string> AnswerFillers = new(StringComparer.Ordinal)
     {
         "lot", "much", "go", "ahead", "leave", "never", "mind",
-        "muchas", "mil", "hazlo", "dejalo", "igual",
-        "moltes", "molt", "fes", "ho", "deixa", "endavant",
     };
 
     /// <summary>
     /// The words of <paramref name="message"/> that say what it is about: its words of two or more letters, accents
-    /// folded and lower-cased, without bare numbers and without the function words of the languages the assistant is
-    /// spoken to in (<see cref="FunctionWords"/>). Empty when nothing is left. The memory's search drops bare numbers, which
+    /// folded and lower-cased, without bare numbers and without function words
+    /// (<see cref="FunctionWords"/>). Empty when nothing is left. The memory's search drops bare numbers, which
     /// would match nearly any entry; the index of files keeps them (<paramref name="keepNumbers"/>), since a value asked alone
     /// is found only as a word of a file's text.
     /// </summary>
@@ -362,14 +355,13 @@ public sealed class MemoryMatches(
     internal static string Fold(string word) => Accents.Fold(word);
 
     /// <summary>
-    /// The words that carry no subject, in English, Spanish and Catalan, accents folded: articles, pronouns and
+    /// The words that carry no subject, accents folded: articles, pronouns and
     /// possessives, prepositions, conjunctions, auxiliary and modal verbs, question words, the pieces contractions split
     /// into, and the words of asking and politeness. Each would match nearly every entry, and the search ranks by what is
     /// left.
     /// </summary>
     internal static readonly HashSet<string> FunctionWords = new(StringComparer.Ordinal)
     {
-        // English
         "a", "about", "above", "after", "again", "against", "all", "am", "an", "and", "any", "are", "as", "at", "be",
         "because", "been", "before", "being", "below", "between", "both", "but", "by", "can", "could", "did", "do", "does",
         "doing", "down", "during", "each", "few", "for", "from", "further", "had", "has", "have", "having", "he", "her",
@@ -382,23 +374,6 @@ public sealed class MemoryMatches(
         "again", "also", "ever", "else", "get", "got", "let", "please", "thanks", "thank", "tell", "know", "want", "need",
         "like", "ok", "okay", "hey", "hi", "hello", "yes", "yeah", "s", "re", "ve", "ll", "d", "m", "t", "don", "doesn",
         "didn", "isn", "aren", "wasn", "weren", "won", "wouldn", "can", "cant", "couldn", "shouldn", "haven", "hasn", "hadn",
-        // Spanish
-        "el", "la", "los", "las", "lo", "un", "una", "unos", "unas", "de", "del", "al", "en", "con", "por", "para", "sin",
-        "sobre", "entre", "hasta", "desde", "hacia", "contra", "segun", "y", "e", "o", "u", "ni", "pero", "que", "si", "no",
-        "se", "me", "te", "le", "les", "nos", "os", "mi", "mis", "tu", "tus", "su", "sus", "nuestro", "nuestra", "nuestros",
-        "nuestras", "yo", "el", "ella", "ellos", "ellas", "usted", "ustedes", "nosotros", "nosotras", "vosotros", "este",
-        "esta", "estos", "estas", "ese", "esa", "esos", "esas", "aquel", "aquella", "esto", "eso", "es", "son", "era",
-        "eran", "fue", "ser", "estar", "esta", "estan", "estaba", "ha", "han", "he", "has", "hay", "habia", "tengo",
-        "tiene", "tienes", "puedes", "puede", "puedo", "quiero", "necesito", "cual", "cuales", "cuando", "donde", "como",
-        "quien", "quienes", "cuanto", "cuanta", "cuantos", "cuantas", "porque", "muy", "mas", "ya", "tambien", "aqui",
-        "alli", "hola", "gracias", "favor", "dime", "sabes",
-        // Catalan
-        "els", "les", "uns", "unes", "amb", "per", "pel", "pels", "dels", "als", "fins", "cap", "sense", "pero", "ni",
-        "jo", "ell", "ells", "elles", "nosaltres", "vosaltres", "voste", "vostes", "meu", "meva", "meus", "meves", "teu",
-        "teva", "seu", "seva", "seus", "seves", "aquest", "aquesta", "aquests", "aquestes", "aixo", "allo", "es", "son",
-        "era", "eren", "va", "vaig", "ser", "estar", "esta", "he", "ha", "hem", "heu", "han", "tinc", "te", "tens", "pots",
-        "pot", "puc", "vull", "necessito", "quin", "quina", "quins", "quines", "quan", "on", "com", "qui", "quant", "quanta",
-        "quants", "quantes", "perque", "molt", "mes", "ja", "tambe", "aqui", "alla", "hola", "merci", "digues",
     };
 }
 

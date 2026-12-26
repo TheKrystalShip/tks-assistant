@@ -359,9 +359,6 @@ public class VoiceEndpointingTests
     [InlineData("Hmm.")]
     [InlineData("Mm-hmm.")]
     [InlineData("eh")]
-    [InlineData("em")]
-    [InlineData("doncs")]
-    [InlineData("este")]
     [InlineData("euh")]
     [InlineData("ehm")]
     [InlineData("äh")]
@@ -382,9 +379,9 @@ public class VoiceEndpointingTests
     }
 
     [Fact]
-    public void Fillers_are_kept_for_the_languages_of_the_common_set_and_for_dutch_and_german()
+    public void Fillers_are_kept_for_english_dutch_and_german()
     {
-        VoiceFillers.Languages.Should().BeEquivalentTo("en", "es", "ca", "nl", "de");
+        VoiceFillers.Languages.Should().BeEquivalentTo("en", "nl", "de");
     }
 
     [Theory, MemberData(nameof(Sources))]

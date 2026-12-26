@@ -1,27 +1,27 @@
-# c39 ca
+# c39
 @ 2026-07-03 20:55
-> hem llogat una casa a Llançà de l'1 al 15 d'agost, 1.150 euros. la propietària és la senyora Montse
-Quinze dies a 1.150 són uns 77 euros per dia, bon preu per a l'agost. Pregunteu si la Bruna hi pot anar i si hi ha rentadora.
+> we've rented a house in Llançà from 1 to 15 August, 1,150 euros. the owner is a Mrs Montse
+Fifteen days at 1,150 is about 77 euros a day, a good price for August. Ask whether Bruna can come and whether there is a washing machine.
 
-> sí que accepta gossos, i rentadora també. la clau és en una caixeta a la porta, codi 2580
-D'acord. Feu fotos de la casa en arribar, per si després hi ha discussions amb la fiança.
+> yes she takes dogs, and there's a washing machine too. the key is in a little box by the door, code 2580
+All right. Take photos of the house when you arrive, in case there are arguments about the deposit later.
 
-> de fiança 200
-Que us la torni per escrit amb una data: el més normal és en una setmana.
+> the deposit is 200
+Have her put the return of it in writing with a date: within a week is the most usual.
 
-# c40 es
+# c40
 @ 2026-07-08 17:16
-> a Emma se le ha caído el móvil y la pantalla está rota, pero funciona
-Ponle cinta transparente encima para no cortarse y haz copia de seguridad hoy, por si la pantalla deja de responder. Compara el precio de la reparación con lo que vale el móvil.
+> Emma dropped her phone and the screen is broken, but it works
+Put clear tape over it so she doesn't cut herself and make a backup today, in case the screen stops responding. Compare the price of the repair with what the phone is worth.
 
-> en la tienda de la plaza me piden 89 euros, el móvil costó 210 hace un año
-Compensa repararlo. Pregunta si la pantalla es original y qué garantía dan.
+> the shop in the square wants 89 euros, the phone cost 210 a year ago
+It is worth repairing. Ask whether the screen is original and what guarantee they give.
 
 @ 2026-07-09 19:33
-> arreglado, 6 meses de garantía. ahora lleva funda y lo paga ella de su paga jaja
-Lección aprendida. La garantía te cubre hasta el 9 de enero; guarda el tíquet.
+> fixed, 6 months guarantee. now it has a case and she's paying for it out of her pocket money haha
+Lesson learned. The guarantee covers you until 9 January; keep the receipt.
 
-# c41 en
+# c41
 @ 2026-07-14 09:48
 > work question. I have a sheet with orders and another with customers and I want the customer name next to each order
 Use XLOOKUP. If the customer number is in column B of Orders, and Customers has the number in A and the name in B:
@@ -55,38 +55,38 @@ in the Customers sheet, next to each one.
 > Albert is going to think I did a course
 Save a copy as a template before you change anything else.
 
-# c42 es
+# c42
 @ 2026-07-22 18:29
-> la ortodoncista de Emma, Alba Riera, dice que necesita brackets, 24 meses, 2.900 en total. se puede pagar a plazos?
-Casi todas las clínicas lo dejan pagar en mensualidades sin intereses: serían unos 121 al mes durante 24 meses. Pregunta si incluye las revisiones, los retenedores del final y las roturas.
+> Emma's orthodontist, Alba Riera, says she needs braces, 24 months, 2,900 in all. can you pay in instalments?
+Nearly every clinic lets you pay monthly without interest: about 121 a month for 24 months. Ask whether it includes the check-ups, the retainers at the end and breakages.
 
-> incluye todo menos los retenedores
-Pide el precio de los retenedores por escrito ahora, no dentro de dos años.
+> it includes everything but the retainers
+Ask for the price of the retainers in writing now, not in two years.
 
-> primera visita de verdad el 10 de septiembre a las 17
-De acuerdo, 10 de septiembre a las 17:00.
+> the first real visit is on 10 September at 17
+All right, 10 September at 17:00.
 
-# c43 ca
+# c43
 @ 2026-07-28 11:14
-> la mare ja camina només amb un bastó! ha acabat la rehabilitació fa un mes i surt a comprar sola
-Quina bona recuperació per a només dotze setmanes. Que segueixi caminant cada dia i que no baixi de les voreres altes sense el bastó.
+> mum walks with just a stick now! she finished rehab a month ago and goes shopping on her own
+What a good recovery for only twelve weeks. She should keep walking every day, and not step off high kerbs without the stick.
 
-> vol venir a la platja amb nosaltres
-Mireu que la casa no tingui gaires escales i eviteu que camini per sorra tova: cansa molt el maluc. A la vora de l'aigua, amb sorra dura, millor.
+> she wants to come to the beach with us
+Check that the house doesn't have many stairs and keep her off soft sand: it tires the hip a lot. By the water, on hard sand, is better.
 
-# c44 es
+# c44
 @ 2026-08-02 11:41
-> ya estamos en Llançà. el wifi se llama Llanca_Mar y la clave es peix2026, a ver si llega a la terraza
-Si no llega, pon el móvil cerca de la puerta y comparte, o pregunta a la dueña si tiene un repetidor.
+> we're in Llançà. the wifi is called Llanca_Mar and the password is peix2026, let's see if it reaches the terrace
+If it doesn't, put your phone near the door and share from it, or ask the owner whether she has a repeater.
 
-> dónde podemos ir con la perra, en la playa del pueblo no dejan
-En agosto casi todas las playas grandes la prohíben de día. Busca calas pequeñas sin servicio o id antes de las 9 y después de las 20. Pregunta en la oficina de turismo cuál permite perros este verano.
+> where can we go with the dog, they don't let her on the town beach
+In August nearly every big beach bans dogs during the day. Look for small coves without services, or go before 9 and after 20:00. Ask at the tourist office which one allows dogs this summer.
 
 @ 2026-08-04 21:09
-> nos han dicho la cala Rovellada, se puede con perros todo el día. preciosa, 15 minutos andando
-Lleva agua para Bruna y mira que la arena no queme: si no aguantas la mano cinco segundos, quema.
+> they told us about cala Rovellada, dogs are allowed all day. gorgeous, a 15 minute walk
+Take water for Bruna and check that the sand doesn't burn: if you can't keep your hand on it for five seconds, it does.
 
-# c45 en
+# c45
 @ 2026-08-07 16:20
 > Pau got stung by a jellyfish on his arm, crying a lot, what do I do
 Rinse with sea water, never fresh water and don't rub. Lift off any bits with a card. Then a cold pack wrapped in a cloth for 15 minutes. If he has trouble breathing, swelling of the face or vomits, call 112 now.
@@ -98,16 +98,16 @@ Good. Cold for 15 minutes, a break, and again. You can give him his usual dose o
 > much better today, now he shows it to everyone like a war wound
 Good. The mark can itch for a week or two; cover it from the sun or it can stay dark.
 
-# c46 ca
+# c46
 @ 2026-08-16 19:36
-> ja som a casa. crec que m'he deixat les ulleres de sol a Llançà, les bones
-Truca a la senyora Montse avui, abans que hi entrin altres llogaters. Digues-li on les vas fer servir per última vegada.
+> we're home. I think I left my sunglasses in Llançà, the good ones
+Call Mrs Montse today, before other tenants move in. Tell her where you last used them.
 
 @ 2026-08-18 13:44
-> les tenia ella! me les envia per correu, i ens torna els 200 de fiança demà
-Que bé tot plegat. Ofereix-te a pagar l'enviament.
+> she had them! she's posting them to me, and we get the 200 deposit back tomorrow
+It all worked out. Offer to pay the postage.
 
-# c47 en
+# c47
 @ 2026-08-24 21:58
 > we need a series, Tom likes crime and I like landscapes, no gore
 "Shetland" fits both: a detective, an island, very little blood. "Hinterland" is darker, in Wales. "The Detectorists" is not crime, but gentle and beautiful.
@@ -119,15 +119,15 @@ Many people like the third, a single story across the whole season. Watch them i
 > we've watched four seasons already, help
 Then "Hinterland" next, or "Broadchurch" for the coast. Both are slower.
 
-# c48 es
+# c48
 @ 2026-08-30 12:19
-> vuelta al cole: libros 214 euros entre los dos, y material 63. mochila nueva para Emma 45
-Suma 322 euros.
+> back to school: books 214 euros for the two of them, and supplies 63. a new backpack for Emma 45
+That adds up to 322 euros.
 
-> el año pasado fueron 280
-Son 42 más, un 15%. Los libros de lectura los puedes vender o cambiar con las familias del curso anterior.
+> last year it was 280
+It is 42 more, 15%. You can sell the reading books or swap them with families from the year above.
 
-# c49 en
+# c49
 @ 2026-09-05 23:11
 > Tom and I are going away for our anniversary, 18 to 20 September, just us two, to Porto
 Lovely. Two nights is right for Porto: one day for Ribeira and the bridge, one for the port cellars in Gaia and the sea at Foz.
@@ -143,30 +143,30 @@ Leave her:
 - What Bruna eats, and when she goes out
 - What is allowed: screens, bedtime
 
-# c50 es
+# c50
 @ 2026-09-10 19:22
-> venimos de la ortodoncista. si pagamos de golpe nos hace descuento, 2.700 en vez de 2.900
-200 menos por pagar todo ahora. Si no os deja justos, compensa, pero pregunta qué pasa si lo dejáis a medias o cambiáis de ciudad.
+> we're just back from the orthodontist. if we pay it all at once she gives us a discount, 2,700 instead of 2,900
+200 less for paying everything now. If it doesn't leave you short it is worth it, but ask what happens if you stop halfway or move to another city.
 
-> lo pagamos de golpe. se los ponen el 22 de septiembre
-Entonces 2.700 en total. Los primeros días le molestarán: comida blanda y cera para los roces.
+> we're paying it all at once. they go on on 22 September
+Then 2,700 in all. The first days will bother her: soft food, and wax for the sore spots.
 
 @ 2026-09-23 08:17
-> Emma dice que le duele y que parece un robot
-Es normal los tres o cuatro primeros días. Paracetamol si le duele, sopa, tortilla y yogur, y dile que en dos años nadie se acordará.
+> Emma says it hurts and she looks like a robot
+That is normal for the first three or four days. Paracetamol if it hurts, soup, omelette and yoghurt, and tell her that in two years nobody will remember.
 
-# c51 ca
+# c51
 @ 2026-09-15 20:03
-> en Pau deixa el futbol i es passa a l'handbol. entrena dilluns i dimecres a les 18
-Entesos: handbol dilluns i dimecres a les 18:00, i ja no futbol els dimarts i dijous.
+> Pau is giving up football and switching to handball. he trains on Mondays and Wednesdays at 18
+Understood: handball on Mondays and Wednesdays at 18:00, and no more football on Tuesdays and Thursdays.
 
-> necessita res especial?
-Sabatilles de pista coberta amb bona sola, genolleres si vol, i una ampolla d'aigua. Al principi la pilota la posa el club.
+> does he need anything special?
+Indoor shoes with a good sole, knee pads if he wants, and a bottle of water. At first the club provides the ball.
 
-> li farà bé, al futbol s'avorria
-Molts nens s'hi enganxen de seguida, perquè toquen més la pilota.
+> it'll do him good, he was bored at football
+Many children get hooked right away, because they touch the ball more.
 
-# c52 en
+# c52
 @ 2026-09-21 21:27
 > back from Porto! we ate the biggest francesinha at a place called Café Serafim. 34 euros for the two of us with beers
 Then you won't need to eat until Wednesday. Did you get to the cellars?
@@ -177,14 +177,14 @@ A tawny keeps one to two months open, corked and in the fridge or a cool cupboar
 > how much did we spend... hotel 260, flights 118, food 170, cellar 45
 593 for the two of you.
 
-# c53 es
+# c53
 @ 2026-09-28 13:51
-> los neumáticos del coche están gastados. Auto Llobet me pide 312 por los cuatro, montados. y Talleres Prat 365
-Compara la marca y la fecha de fabricación, no solo el precio. Si son equivalentes, 312 montados y equilibrados está bien.
+> the car's tyres are worn. Auto Llobet wants 312 for the four, fitted. and Talleres Prat 365
+Compare the make and the date of manufacture, not only the price. If they are equivalent, 312 fitted and balanced is good.
 
-> son los mismos, Hankook. voy a Llobet
-Pide que revisen la alineación, sobre todo si los de delante estaban gastados por un lado.
+> they're the same, Hankook. I'm going to Llobet
+Ask them to check the alignment, above all if the front ones were worn on one side.
 
 @ 2026-10-01 18:30
-> cambiados. y me han recordado que tengo la ITV el 14 de octubre
-Bien: ITV el 14 de octubre. Mira antes las luces, los limpiaparabrisas y que lleves los papeles del seguro.
+> changed. and they reminded me that the car's inspection is on 14 October
+Good: the inspection on 14 October. Check the lights and the wipers first, and that you have the insurance papers with you.

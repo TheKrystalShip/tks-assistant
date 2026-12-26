@@ -6,7 +6,7 @@ namespace TheKrystalShip.Assistant.PastSearch;
 /// <summary>One turn of a past conversation: what the person wrote and the reply.</summary>
 /// <param name="Id">Its conversation's id and its place there, such as <c>c12.3</c>.</param>
 /// <param name="Before">What the person wrote in the turn before it, in the same conversation.</param>
-internal sealed record Turn(string Id, string Conversation, string Title, string Language, DateTime At, string Said, string Reply, string? Before)
+internal sealed record Turn(string Id, string Conversation, string Title, DateTime At, string Said, string Reply, string? Before)
 {
     public string Day => At.ToString("dddd d MMMM yyyy", CultureInfo.InvariantCulture);
 }
@@ -43,7 +43,7 @@ internal sealed record TestSet(IReadOnlyList<Turn> Turns, IReadOnlyList<Question
 
     private static IEnumerable<Turn> Read(IReadOnlyList<string> lines)
     {
-        string conversation = "", language = "", title = "";
+        string conversation = "", title = "";
         string? said = null, before = null;
         var reply = new List<string>();
         var at = default(DateTime);
@@ -53,7 +53,7 @@ internal sealed record TestSet(IReadOnlyList<Turn> Turns, IReadOnlyList<Question
         {
             if (said is null)
                 return null;
-            var turn = new Turn($"{conversation}.{++count}", conversation, title, language, at, said, string.Join('\n', reply).Trim(), before);
+            var turn = new Turn($"{conversation}.{++count}", conversation, title, at, said, string.Join('\n', reply).Trim(), before);
             (before, said) = (said, null);
             reply.Clear();
             return turn;
@@ -66,7 +66,7 @@ internal sealed record TestSet(IReadOnlyList<Turn> Turns, IReadOnlyList<Question
                 if (Close() is { } last)
                     yield return last;
                 var parts = line.Split(' ');
-                (conversation, language, title, before, count) = (parts[1], parts[2], "", null, 0);
+                (conversation, title, before, count) = (parts[1], "", null, 0);
             }
             else if (line.StartsWith("@ ", StringComparison.Ordinal))
             {

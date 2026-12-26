@@ -30,23 +30,11 @@ internal static partial class PastCards
     /// </summary>
     private static readonly HashSet<string> Telling = new(StringComparer.Ordinal)
     {
-        // English
         "from", "they", "just", "said", "told", "into", "only", "their", "here", "mentioned", "conversation", "conversations",
         "about", "have", "that", "which", "with", "your", "does", "tell", "find", "found", "know", "remember", "sorry", "could", "would", "this",
         "there", "what", "when", "where", "been", "were", "will", "them", "then", "than", "these", "those", "some", "more", "very", "also", "like",
         "want", "need", "please", "nothing", "anything", "something", "information", "record", "records", "looking", "previous", "past", "details",
         "specific", "save", "saved", "memory", "memories", "asked", "says", "short", "write",
-        // Spanish
-        "unos", "unas", "sobre", "tienes", "tenia", "estaba", "estaban", "fueron", "hace", "haces", "hizo", "dije", "dijiste", "dijo", "veces", "solo",
-        "cada", "otra", "otro", "mucho", "todo", "toda", "todos", "todas", "conversacion", "conversaciones", "comentaste", "mencionaste",
-        "pero", "tengo", "encuentro", "encontrado", "encontre", "registrado", "registro", "registros", "recuerdo", "recordar", "ninguna", "ninguno",
-        "informacion", "especifica", "especifico", "anteriores", "nada", "algo", "esta", "este", "esto", "estos", "estas", "esos", "esas", "porque",
-        "tambien", "donde", "quien", "cual", "cuando", "siento", "buen", "buena", "quieres", "puedo", "puedes", "decir", "dime", "dices",
-        "especificaste", "detalle", "detalles", "aparece", "memoria",
-        // Catalan
-        "pels", "unes", "tenir", "vas", "encara", "nomes", "tota", "tots", "totes", "vegades", "conversa", "converses", "dius", "deies",
-        "trobat", "trobo", "informacio", "especific", "anteriors", "recordo", "registrat", "aixo", "aquest", "aquesta", "aquests", "aquestes",
-        "tambe", "molt", "vols", "pots", "digues", "menciona", "mencionar", "apareix", "perque",
     };
 
     /// <summary>The turns <paramref name="reply"/> repeats, best first, by their places in <paramref name="shown"/>.</summary>

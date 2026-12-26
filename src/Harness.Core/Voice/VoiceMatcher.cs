@@ -18,22 +18,17 @@ internal sealed class VoiceMatcher
     public static readonly IReadOnlyList<string> CommonNames = ["close", "stop", "repeat", "cancel", "mute", "unmute"];
 
     /// <summary>
-    /// The common set, in English and the languages the trigger list carries. <c>close</c> ends the session; the matcher reads
+    /// The common set. <c>close</c> ends the session; the matcher reads
     /// it before <c>stop</c>, which is only ever the whole utterance, so "stop listening" is never a stop.
     /// </summary>
     public static IReadOnlyList<VoiceCommand> Common { get; } =
     [
-        new() { Name = "close", Phrases = ["stop listening", "that's all", "that is all", "that will be all", "goodbye", "bye", "bye bye",
-            "deja de escuchar", "para de escuchar", "eso es todo", "adiós", "hasta luego",
-            "deixa d'escoltar", "això és tot", "adéu"] },
-        new() { Name = "stop", Phrases = ["stop", "stop it", "stop that", "stop talking", "para", "para ya", "detente", "basta", "atura", "prou"] },
-        new() { Name = "repeat", Phrases = ["repeat", "repeat that", "say that again", "say it again", "what was that",
-            "repite", "repite eso", "repetir", "repeteix", "repeteix això"] },
-        new() { Name = "cancel", Phrases = ["cancel", "cancel that", "cancela", "cancelar", "cancel·la"] },
-        new() { Name = "mute", Phrases = ["mute", "mute yourself", "mute the microphone", "mute the mic", "mute my mic",
-            "silencia el micrófono", "mutea", "silencia el micròfon"] },
-        new() { Name = "unmute", Phrases = ["unmute", "un-mute", "unmute yourself", "unmute the microphone", "unmute the mic", "unmute my mic",
-            "activa el micrófono", "desmutea", "activa el micròfon"] },
+        new() { Name = "close", Phrases = ["stop listening", "that's all", "that is all", "that will be all", "goodbye", "bye", "bye bye"] },
+        new() { Name = "stop", Phrases = ["stop", "stop it", "stop that", "stop talking"] },
+        new() { Name = "repeat", Phrases = ["repeat", "repeat that", "say that again", "say it again", "what was that"] },
+        new() { Name = "cancel", Phrases = ["cancel", "cancel that"] },
+        new() { Name = "mute", Phrases = ["mute", "mute yourself", "mute the microphone", "mute the mic", "mute my mic"] },
+        new() { Name = "unmute", Phrases = ["unmute", "un-mute", "unmute yourself", "unmute the microphone", "unmute the mic", "unmute my mic"] },
     ];
 
     // What a recogniser writes for a command that is not the word: "Council." for "Cancel." The forms are matched and never
@@ -41,7 +36,7 @@ internal sealed class VoiceMatcher
     private static readonly Dictionary<string, string[]> Misheard = new(StringComparer.Ordinal)
     {
         ["cancel"] = ["council"],
-        ["mute"] = ["mute the microphones", "silencia al micrófono"],
+        ["mute"] = ["mute the microphones"],
         ["unmute"] = ["on mute", "unmute the microphones"],
     };
 

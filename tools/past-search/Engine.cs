@@ -20,15 +20,18 @@ internal static class Forms
     /// <summary>The turn under its title, opened by what the person wrote just before it.</summary>
     public const string Before = "before";
 
+    /// <summary>The turn as the harness keeps it: an item of the engine's own kind for turns, titled as its conversation is.</summary>
+    public const string Kept = "kept";
+
     /// <summary>What the person wrote, under its title, without the reply.</summary>
     public const string Said = "said";
 
-    public static IReadOnlyList<string> All { get; } = [Bare, Titled, Dated, Before, Said];
+    public static IReadOnlyList<string> All { get; } = [Bare, Titled, Dated, Before, Said, Kept];
 
     public static (string Title, string Text) Of(string form, Turn turn) => form switch
     {
         Bare => ("", $"{turn.Said}\n{turn.Reply}"),
-        Titled => (turn.Title, $"{turn.Said}\n{turn.Reply}"),
+        Titled or Kept => (turn.Title, $"{turn.Said}\n{turn.Reply}"),
         Dated => ($"{turn.Day} · {turn.Title}", $"{turn.Said}\n{turn.Reply}"),
         Before => (turn.Title, turn.Before is null ? $"{turn.Said}\n{turn.Reply}" : $"{turn.Before}\n{turn.Said}\n{turn.Reply}"),
         Said => (turn.Title, turn.Said),
@@ -73,33 +76,37 @@ internal sealed class KeptEmbedder(string file, Server? server) : ITextEmbedder
 }
 
 /// <summary>
-/// Way A: the turns as items of the embedding engine, searched by it. A turn is written as a memory entry is, the one kind of
-/// a host's item that is found by words and by meaning, in an engine of its own on a scratch file.
+/// Way A: the turns as items of the embedding engine, searched by it, in an engine of its own on a scratch file. The form
+/// <see cref="Forms.Kept"/> is written as the engine's own kind for turns, whose meaning is searched sentence by sentence; every other form
+/// as a memory entry is, whose meaning is searched in passages under its title.
 /// </summary>
 internal sealed class PastIndex : IDisposable
 {
     private static readonly ItemOwner Owner = new("nora", "past-search");
     private readonly string _folder;
+    private readonly string _kind;
     private readonly EmbeddingEngine _engine;
     private readonly Dictionary<string, DateTime> _days;
 
-    private PastIndex(string folder, EmbeddingEngine engine, Dictionary<string, DateTime> days) => (_folder, _engine, _days) = (folder, engine, days);
+    private PastIndex(string folder, string kind, EmbeddingEngine engine, Dictionary<string, DateTime> days) => (_folder, _kind, _engine, _days) = (folder, kind, engine, days);
 
     public static async Task<PastIndex> BuildAsync(TestSet set, string form, ITextEmbedder? embedder, double floor = 0)
     {
         var folder = Directory.CreateTempSubdirectory("tks-past-search-").FullName;
+        var kind = form == Forms.Kept ? ItemKinds.ConversationTurn : ItemKinds.MemoryEntry;
         var engine = new EmbeddingEngine(new SqliteConnectionFactory(Path.Combine(folder, "index.db")), embedder, new EmbeddingOptions
         {
             PauseBetweenBatches = TimeSpan.Zero,
             EmbedBatchSize = 16,
             QueryTimeout = TimeSpan.FromMinutes(1),
+            KindGates = new Dictionary<string, double> { [ItemKinds.ConversationTurn] = 0 },
             KindFloors = new Dictionary<string, double> { [ItemKinds.MemoryEntry] = floor },
             Floors = new Dictionary<FloorKey, double> { [new FloorKey("embeddinggemma-2/q8_0", 256, ItemKinds.MemoryEntry)] = floor },
         });
         foreach (var turn in set.Turns)
         {
             var (title, text) = Forms.Of(form, turn);
-            await engine.PutItemAsync(new HostItem(ItemKinds.MemoryEntry, Owner, turn.Id, title, text));
+            await engine.PutItemAsync(new HostItem(kind, Owner, turn.Id, title, text) { Subject = turn.Conversation, At = new DateTimeOffset(turn.At, TimeSpan.Zero) });
         }
 
         if (embedder is not null)
@@ -109,7 +116,7 @@ internal sealed class PastIndex : IDisposable
                 throw new InvalidOperationException($"{done.Waiting} passages have no vector: {done.Stopped}");
         }
 
-        return new PastIndex(folder, engine, set.Turns.ToDictionary(t => t.Id, t => t.At, StringComparer.Ordinal));
+        return new PastIndex(folder, kind, engine, set.Turns.ToDictionary(t => t.Id, t => t.At, StringComparer.Ordinal));
     }
 
     /// <summary>
@@ -122,7 +129,7 @@ internal sealed class PastIndex : IDisposable
         // The turns outside the days asked for are set aside before the limit, as the engine sets aside the entries a block shows.
         var outside = from is null && to is null ? aside ?? [] : _days.Where(d => d.Value.Date < (from ?? DateTime.MinValue).Date || d.Value.Date > (to ?? DateTime.MaxValue).Date)
             .Select(d => d.Key).ToList();
-        var request = new HostSearchRequest(ItemKinds.MemoryEntry, caller, Owner, text, limit) { Shown = outside };
+        var request = new HostSearchRequest(_kind, caller, Owner, text, limit) { Shown = outside };
         var watch = Stopwatch.StartNew();
         var hits = (await _engine.SearchItemsAsync(request)).Hits;
         var seconds = watch.Elapsed.TotalSeconds;
@@ -132,7 +139,7 @@ internal sealed class PastIndex : IDisposable
 
     /// <summary>Every turn's cosine to the text.</summary>
     public async Task<IReadOnlyDictionary<string, double>> NearestAsync(string text) =>
-        (await _engine.NearestItemsAsync(new HostSearchRequest(ItemKinds.MemoryEntry, HostSearchCallers.Recall, Owner, text, 4096)))
+        (await _engine.NearestItemsAsync(new HostSearchRequest(_kind, HostSearchCallers.Recall, Owner, text, 4096)))
             .Hits.ToDictionary(h => h.Key, h => h.Similarity, StringComparer.Ordinal);
 
     public void Dispose()
