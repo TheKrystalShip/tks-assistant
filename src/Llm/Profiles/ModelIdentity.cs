@@ -1,4 +1,8 @@
+using System.Collections.Concurrent;
+
 using Microsoft.Extensions.Logging;
+
+using TheKrystalShip.Llm.Backends;
 
 namespace TheKrystalShip.Llm.Profiles;
 
@@ -48,10 +52,9 @@ public sealed record ModelIdentityReport(
     IReadOnlyList<string> Problems);
 
 /// <summary>
-/// Checks the served model against the declared profile and keeps the outcome for the status. The profile itself is
-/// resolved once, at startup (<see cref="ModelProfileSource"/>), because the prompts composed from it and the prompt
-/// families keyed to them are fixed at registration; a served model that changes later is checked again and a mismatch
-/// is reported, and a new profile takes a restart.
+/// Checks each model that is in use against its declared profile and keeps the outcome for the status. The profiles
+/// themselves are resolved once, at startup (<see cref="ModelProfileSource"/>); a file the server serves under a model's name
+/// that changes later is checked again and a mismatch is reported, and a new profile takes a restart.
 /// </summary>
 public sealed class ModelIdentity
 {
@@ -60,8 +63,8 @@ public sealed class ModelIdentity
     private readonly ILogger<ModelIdentity> _logger;
     private readonly TimeProvider _time;
     private readonly SemaphoreSlim _checking = new(1, 1);
-    private ModelIdentityReport _report;
-    private string? _checkedModel;
+    private readonly ConcurrentDictionary<ServedModel, ModelIdentityReport> _reports = new();
+    private readonly Dictionary<ServedModel, string> _checked = [];
 
     public ModelIdentity(ModelProfileSource source, BackendMechanisms mechanisms, IModelDetector detector, ILogger<ModelIdentity> logger)
         : this(source, mechanisms, detector, logger, TimeProvider.System)
@@ -75,20 +78,23 @@ public sealed class ModelIdentity
         _logger = logger;
         _time = time;
 
-        var notInForce = NotInForceOn(source, mechanisms);
-        foreach (var line in notInForce)
-            _logger.LogWarning("Model profile: {NotInForce}", line);
+        foreach (var model in source.Models)
+        {
+            var notInForce = NotInForceOn(model, source.Provider, mechanisms);
+            foreach (var line in notInForce)
+                _logger.LogWarning("Model profile: {NotInForce}", line);
 
-        var profile = source.Profile;
-        _report = new ModelIdentityReport(
-            profile.Family, profile.Variant, profile.BasePrompt,
-            source.Resolution.DeclaredFamily, source.Resolution.DeclaredVariant,
-            mechanisms.TemplateProbe ? ModelDetections.Unchecked : ModelDetections.Unknown, null, null,
-            notInForce, source.Problems);
+            var profile = model.Resolution.Profile;
+            _reports[model] = new ModelIdentityReport(
+                profile.Family, profile.Variant, profile.BasePrompt,
+                model.Resolution.DeclaredFamily, model.Resolution.DeclaredVariant,
+                mechanisms.TemplateProbe ? ModelDetections.Unchecked : ModelDetections.Unknown, null, null,
+                notInForce, model.Problems);
+        }
     }
 
-    /// <summary>The identity as last checked.</summary>
-    public ModelIdentityReport Report => Volatile.Read(ref _report);
+    /// <summary>The identity of the model in use, as last checked.</summary>
+    public ModelIdentityReport Report => _reports[_source.Current];
 
     /// <summary>
     /// Inspects the served model, unless the one last inspected is still served. Logs a mismatch as an error and a
@@ -99,22 +105,23 @@ public sealed class ModelIdentity
         await _checking.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            var model = _source.Current;
             var detection = await _detector.DetectAsync(cancellationToken).ConfigureAwait(false);
-            var current = Report;
+            var current = _reports[model];
 
             // A server that could not be asked tells nothing: a first check stays unknown, and a later one leaves the
             // answer about the model last inspected, which is inspected again once the server answers with another.
             if (!detection.Probed)
             {
                 if (current.Detection == ModelDetections.Unchecked)
-                    Volatile.Write(ref _report, current with { Detection = ModelDetections.Unknown, CheckedAt = _time.GetUtcNow() });
+                    _reports[model] = current with { Detection = ModelDetections.Unknown, CheckedAt = _time.GetUtcNow() };
                 return;
             }
 
-            if (detection.Model is not null && detection.Model == _checkedModel)
+            if (detection.Model is not null && _checked.GetValueOrDefault(model) == detection.Model)
                 return;
 
-            var declared = _source.Resolution.DeclaredFamily;
+            var declared = model.Resolution.DeclaredFamily;
             var outcome = (declared, detection.Family) switch
             {
                 (not null, { } found) when string.Equals(declared, found, StringComparison.OrdinalIgnoreCase) => ModelDetections.Confirmed,
@@ -143,8 +150,9 @@ public sealed class ModelIdentity
                     break;
             }
 
-            _checkedModel = detection.Model;
-            Volatile.Write(ref _report, current with { Detection = outcome, DetectedFamily = detection.Family, CheckedAt = _time.GetUtcNow() });
+            if (detection.Model is not null)
+                _checked[model] = detection.Model;
+            _reports[model] = current with { Detection = outcome, DetectedFamily = detection.Family, CheckedAt = _time.GetUtcNow() };
         }
         finally
         {
@@ -152,23 +160,23 @@ public sealed class ModelIdentity
         }
     }
 
-    private static List<string> NotInForceOn(ModelProfileSource source, BackendMechanisms mechanisms)
+    private static List<string> NotInForceOn(ServedModel model, LlmProvider provider, BackendMechanisms mechanisms)
     {
         var lines = new List<string>();
-        var profile = source.Profile;
-        var dialect = source.Dialect;
+        var profile = model.Resolution.Profile;
+        var dialect = model.Dialect;
 
         if (profile.Family != ModelFamilies.GenericId && !dialect.Registered)
-            lines.Add($"{profile.Family} registers no dialect for {source.Provider}; the generic one is used there.");
+            lines.Add($"{profile.Family} registers no dialect for {provider}; the generic one is used there.");
 
         if (dialect.BarredTokensWithoutThinking.Count > 0 && !mechanisms.LogitBias)
-            lines.Add($"Barring {string.Join(", ", dialect.BarredTokensWithoutThinking)} after the person's message needs logit bias, which {source.Provider} does not carry.");
+            lines.Add($"Barring {string.Join(", ", dialect.BarredTokensWithoutThinking)} after the person's message needs logit bias, which {provider} does not carry.");
 
         if (dialect.BarredTokensWithoutTools.Count > 0 && !mechanisms.LogitBias)
-            lines.Add($"Barring {string.Join(", ", dialect.BarredTokensWithoutTools)} on a request with its tools off needs logit bias, which {source.Provider} does not carry.");
+            lines.Add($"Barring {string.Join(", ", dialect.BarredTokensWithoutTools)} on a request with its tools off needs logit bias, which {provider} does not carry.");
 
         if (dialect.ReasoningReplay == ReasoningReplay.ReasoningContent && !mechanisms.ReasoningContent)
-            lines.Add($"Replaying a tool round's reasoning as reasoning_content needs a backend that sends it, which {source.Provider} is not.");
+            lines.Add($"Replaying a tool round's reasoning as reasoning_content needs a backend that sends it, which {provider} is not.");
 
         return lines;
     }

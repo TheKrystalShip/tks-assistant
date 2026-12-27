@@ -1365,26 +1365,28 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
 
         bool? think = null;
         string? mode = null;
+        string? model = null;
         using var reader = cmd.ExecuteReader();
-        while ((think is null || mode is null) && reader.Read())
+        while ((think is null || mode is null || model is null) && reader.Read())
         {
             var set = JsonSerializer.Deserialize(reader.GetString(0), StoreJsonContext.Default.PreferencePayload);
             think ??= set?.Think;
             mode ??= set?.Mode;
+            model ??= set?.Model;
         }
 
-        return new ConversationPreferences(think, mode);
+        return new ConversationPreferences(think, mode, model);
     }
 
     private void SetPreferences(string plugin, string conversationId, ConversationPreferences delta)
     {
         // An append saying nothing is still an append — and it would sit in the log claiming a switch was
         // touched when none was. Nothing to record is not an error, it is simply no entry.
-        if (delta.Think is null && delta.Mode is null)
+        if (delta.Think is null && delta.Mode is null && delta.Model is null)
             return;
 
         Insert(plugin, conversationId, KindPreference, _clock.GetUtcNow(),
-            JsonSerializer.Serialize(new PreferencePayload(delta.Think, delta.Mode), StoreJsonContext.Default.PreferencePayload));
+            JsonSerializer.Serialize(new PreferencePayload(delta.Think, delta.Mode, delta.Model), StoreJsonContext.Default.PreferencePayload));
     }
 
     private bool CreateConversation(string plugin, string conversationId)

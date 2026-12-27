@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text;
 
 using Microsoft.Extensions.Logging;
@@ -122,9 +123,13 @@ public sealed class PromptComposer
     /// when <paramref name="declareDeferred"/> is false, left out and bridged.
     /// </summary>
     /// <exception cref="AssistantTextUnavailableException">The base prompt file is missing or blank.</exception>
-    public ComposedPrompt Compose(PluginProfile profile, bool declareDeferred)
+    public ComposedPrompt Compose(PluginProfile profile, bool declareDeferred) => Compose(profile, declareDeferred, BasePrompt);
+
+    /// <summary>The base prompt of the model in use.</summary>
+    internal string BasePrompt => _model.Profile.BasePrompt;
+
+    internal ComposedPrompt Compose(PluginProfile profile, bool declareDeferred, string file)
     {
-        var file = _model.Profile.BasePrompt;
         // Hermes's steering note stands with the base prompt's guidance: every profile has tools, so every turn can be steered.
         // The base prompt's wording about the memory stands for an agent with memory and is dropped for one without.
         var memory = profile.Memory != false;
@@ -172,24 +177,23 @@ public sealed class PromptComposer
 
 /// <summary>
 /// The prompt prefix of one registered profile. Its deferred tools are declared or bridged by the window
-/// (<see cref="PromptComposer"/>), so a window that moves them across the share composes the prefix again; on one
-/// window it is the same composition every time.
+/// (<see cref="PromptComposer"/>), so a window that moves them across the share composes the prefix again, and so does another
+/// model in use whose base prompt is another; on one window and one base prompt it is the same composition every time.
 /// </summary>
 public sealed class ProfilePrompt
 {
     private readonly PromptComposer _composer;
     private readonly int _deferredTokens;
     private readonly ILlmContextWindow _window;
-    private readonly Lazy<ComposedPrompt> _declared;
-    private readonly Lazy<ComposedPrompt> _bridged;
+    private readonly PluginProfile _profile;
+    private readonly ConcurrentDictionary<(string BasePrompt, bool Declared), Lazy<ComposedPrompt>> _composed = new();
 
     internal ProfilePrompt(PromptComposer composer, PluginProfile profile, int deferredTokens, ILlmContextWindow window)
     {
         _composer = composer;
         _deferredTokens = deferredTokens;
         _window = window;
-        _declared = new Lazy<ComposedPrompt>(() => composer.Compose(profile, declareDeferred: true));
-        _bridged = new Lazy<ComposedPrompt>(() => composer.Compose(profile, declareDeferred: false));
+        _profile = profile;
     }
 
     /// <summary>The prefix on the window last known.</summary>
@@ -201,5 +205,7 @@ public sealed class ProfilePrompt
 
     /// <summary>The prefix on a window of <paramref name="window"/> tokens.</summary>
     public ComposedPrompt On(int window) =>
-        _composer.DeclaresDeferred(_deferredTokens, window) ? _declared.Value : _bridged.Value;
+        _composed.GetOrAdd(
+            (_composer.BasePrompt, _composer.DeclaresDeferred(_deferredTokens, window)),
+            key => new Lazy<ComposedPrompt>(() => _composer.Compose(_profile, key.Declared, key.BasePrompt))).Value;
 }

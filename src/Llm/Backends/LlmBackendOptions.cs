@@ -97,6 +97,13 @@ public class LlmBackendOptions
     public Profiles.ModelProfileSettings Profile { get; set; } = new();
 
     /// <summary>
+    /// The models a conversation may be answered by beside <see cref="Model"/>, which every conversation begins with. The
+    /// server holds one at a time and loads another when it is asked to (llama-server as a router, a preset for each). llama.cpp
+    /// only.
+    /// </summary>
+    public List<ModelChoiceOptions> Choices { get; set; } = [];
+
+    /// <summary>
     /// Optional RNG seed for sampling. When set, a backend produces reproducible output for an
     /// identical request (same model/options/prompt) — used by the eval harness to isolate a
     /// prompt change's effect from sampling noise. Null (the default) leaves sampling unseeded,
@@ -116,4 +123,20 @@ public class LlmBackendOptions
     /// </para>
     /// </summary>
     public bool Think { get; set; }
+}
+
+/// <summary>A model beside the one conversations begin with. Bound from <c>Llm:Choices</c>.</summary>
+public sealed class ModelChoiceOptions
+{
+    /// <summary>The name the server knows it by.</summary>
+    public string Model { get; set; } = "";
+
+    /// <summary>Its family, as <see cref="LlmBackendOptions.Family"/>.</summary>
+    public string? Family { get; set; }
+
+    /// <summary>Its variant, as <see cref="LlmBackendOptions.Variant"/>.</summary>
+    public string? Variant { get; set; }
+
+    /// <summary>The host's own values for its profile, as <see cref="LlmBackendOptions.Profile"/>.</summary>
+    public Profiles.ModelProfileSettings Profile { get; set; } = new();
 }

@@ -53,6 +53,8 @@ public class GoldenTests
 
     [Theory]
     [InlineData("gemma4", "12b")]
+    [InlineData("gemma4", "26b")]
+    [InlineData("gemma4", "e4b")]
     [InlineData("gemma4", "e2b")]
     [InlineData("qwen3.5", "9b")]
     [InlineData(null, null)]

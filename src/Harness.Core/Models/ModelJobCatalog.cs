@@ -9,6 +9,7 @@ using TheKrystalShip.Harness.Speech;
 using TheKrystalShip.Llm.Agent;
 using TheKrystalShip.Llm.Backends;
 using TheKrystalShip.Llm.Interfaces;
+using TheKrystalShip.Llm.Profiles;
 using ITextEmbedder = TheKrystalShip.Embedding.ITextEmbedder;
 using NoTextEmbedder = TheKrystalShip.Embedding.NoTextEmbedder;
 
@@ -31,7 +32,7 @@ namespace TheKrystalShip.Harness.Models;
 internal sealed class ModelJobCatalog
 {
     private readonly IReadOnlyDictionary<string, ModelJobStatus> _host;
-    private readonly IOptions<LlmBackendOptions> _backend;
+    private readonly ModelProfileSource _models;
     private readonly IBackendTopology _topology;
     private readonly ILlmImageInput _images;
     private readonly ITextEmbedder _embedder;
@@ -44,13 +45,13 @@ internal sealed class ModelJobCatalog
     public ModelJobCatalog(
         IOptions<LlmBackendOptions> backend, IBackendTopology topology, ILlmImageInput images, ITextEmbedder embedder,
         IOptions<ImageOptions> imageOptions, SpeechService speech, IConfiguration configuration, PictureReading pictures,
-        ICardShare card, HostJobs? host = null)
+        ICardShare card, ModelProfileSource models, HostJobs? host = null)
     {
         _card = card;
         _drawingTenant = imageOptions.Value.BrokerTenant;
         _pictures = pictures;
         _host = (host?.Jobs ?? []).Where(j => ModelJobs.All.Contains(j.Job)).ToDictionary(j => j.Job, StringComparer.Ordinal);
-        _backend = backend;
+        _models = models;
         _topology = topology;
         _images = images;
         _embedder = embedder;
@@ -83,7 +84,7 @@ internal sealed class ModelJobCatalog
     public async Task<ModelJobList> ListAsync(CancellationToken cancellationToken)
     {
         var languageRead = _topology.LastReadAt is not null;
-        var languageModel = _backend.Value.Model;
+        var languageModel = _models.Current.Id;
         var reads = await _images.GetAsync(cancellationToken);
         var speech = _speech.Snapshot();
         var embedding = _embedder.Model;

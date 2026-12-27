@@ -36,4 +36,6 @@ namespace TheKrystalShip.Llm.Backends;
 [JsonSerializable(typeof(LlamaCppTokenizeAnswer))]
 [JsonSerializable(typeof(LlamaCppPropsModel))]
 [JsonSerializable(typeof(List<LlamaCppSlot>))]
+[JsonSerializable(typeof(LlamaCppLoadRequest))]
+[JsonSerializable(typeof(LlamaCppModelList))]
 public sealed partial class LlmWireJsonContext : JsonSerializerContext;

@@ -9,6 +9,7 @@ using TheKrystalShip.Llm.Backends.Scheduling;
 using TheKrystalShip.Llm.Context;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
+using TheKrystalShip.Llm.Profiles;
 
 namespace TheKrystalShip.Harness.Conversations;
 
@@ -38,6 +39,7 @@ internal sealed class ConversationWarmer(
     ContextFitter fitter,
     IOptions<SchedulerOptions> scheduling,
     IOptions<LlmBackendOptions> backend,
+    ModelProfileSource models,
     IHostApplicationLifetime lifetime,
     ILogger<ConversationWarmer> logger)
 {
@@ -61,6 +63,9 @@ internal sealed class ConversationWarmer(
 
         var key = ConversationKeys.Of(subject, conversationId);
         var preferences = await store.GetPreferencesAsync(plugin, key, cancellationToken);
+        // Read by another model than the one that answers it, it would find nothing cached.
+        if (models.Find(preferences.Model) != models.Current)
+            return Answer<ConversationWarming>.Of(new ConversationWarming { Warming = false });
         var options = new LlmRequestOptions { Think = preferences.Think ?? backend.Value.Think };
         Start(registered, key, view, options);
         return Answer<ConversationWarming>.Of(new ConversationWarming { Warming = true });

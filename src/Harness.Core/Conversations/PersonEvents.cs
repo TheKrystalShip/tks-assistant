@@ -8,7 +8,7 @@ namespace TheKrystalShip.Harness.Conversations;
 /// <summary>A conversation's switches stand elsewhere now, on whichever surface they were changed.</summary>
 /// <param name="Think">Whether the conversation's next turn reasons first.</param>
 /// <param name="Mode">The mode it is in; null for an agent that offers none.</param>
-internal sealed record SwitchesChanged(string ConversationId, bool Think, string? Mode) : PersonEvent;
+internal sealed record SwitchesChanged(string ConversationId, bool Think, string? Mode, string? Model = null) : PersonEvent;
 
 /// <summary>A conversation's own rules changed, on whichever surface.</summary>
 internal sealed record RulesChanged(string ConversationId, IReadOnlyList<ConversationRule> Rules) : PersonEvent;

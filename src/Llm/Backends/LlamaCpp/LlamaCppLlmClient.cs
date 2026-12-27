@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net.Http.Headers;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -38,8 +39,9 @@ public class LlamaCppLlmClient : ILlmClient
     private const string TokenizePath = "/tokenize";
     private static readonly TimeSpan TokenizeTimeout = TimeSpan.FromSeconds(3);
 
-    private IReadOnlyList<int>? _barredTokens;
-    private IReadOnlyList<int>? _barredWithoutTools;
+    // By the model they are of.
+    private readonly ConcurrentDictionary<ServedModel, IReadOnlyList<int>> _barredTokens = new();
+    private readonly ConcurrentDictionary<ServedModel, IReadOnlyList<int>> _barredWithoutTools = new();
 
     private readonly HttpClient _httpClient;
     private readonly LlmBackendOptions _options;
@@ -116,12 +118,13 @@ public class LlamaCppLlmClient : ILlmClient
         if (options?.Think ?? _options.Think)
             return [];
 
-        if (_barredTokens is { } known)
+        var model = _model.Current;
+        if (_barredTokens.TryGetValue(model, out var known))
             return known;
 
-        var ids = await TokenIdsAsync(_model.Dialect.BarredTokensWithoutThinking, cancellationToken);
+        var ids = await TokenIdsAsync(model.Dialect.BarredTokensWithoutThinking, cancellationToken);
         if (ids is not null)
-            _barredTokens = ids;
+            _barredTokens[model] = ids;
         return ids ?? [];
     }
 
@@ -135,12 +138,13 @@ public class LlamaCppLlmClient : ILlmClient
         if (!string.Equals(options?.ToolChoice, "none", StringComparison.OrdinalIgnoreCase))
             return [];
 
-        if (_barredWithoutTools is { } known)
+        var model = _model.Current;
+        if (_barredWithoutTools.TryGetValue(model, out var known))
             return known;
 
-        var ids = await TokenIdsAsync(_model.Dialect.BarredTokensWithoutTools, cancellationToken);
+        var ids = await TokenIdsAsync(model.Dialect.BarredTokensWithoutTools, cancellationToken);
         if (ids is not null)
-            _barredWithoutTools = ids;
+            _barredWithoutTools[model] = ids;
         return ids ?? [];
     }
 
@@ -155,7 +159,7 @@ public class LlamaCppLlmClient : ILlmClient
         {
             try
             {
-                var body = $$"""{"model":"{{JsonEncodedText.Encode(_options.Model)}}","content":"{{JsonEncodedText.Encode(text)}}","parse_special":true,"add_special":false}""";
+                var body = $$"""{"model":"{{JsonEncodedText.Encode(_model.Current.Id ?? _options.Model)}}","content":"{{JsonEncodedText.Encode(text)}}","parse_special":true,"add_special":false}""";
                 using var content = new StringContent(body, Encoding.UTF8, "application/json");
                 using var response = await _httpClient.PostAsync(TokenizePath, content, token);
                 if (!response.IsSuccessStatusCode)

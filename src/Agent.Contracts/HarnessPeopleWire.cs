@@ -144,6 +144,9 @@ public sealed record ConversationSettings
     /// <summary>The language model that answers it.</summary>
     public ConversationModel Model { get; set; } = new();
 
+    /// <summary>The models it can be answered by, the one a conversation begins with first; <see cref="Model"/> alone where there is no choice.</summary>
+    public IReadOnlyList<ConversationModel> Models { get; set; } = [];
+
     /// <summary>The mode it is in, one of <see cref="Modes"/>; absent for an agent that offers none.</summary>
     public string? Mode { get; set; }
 

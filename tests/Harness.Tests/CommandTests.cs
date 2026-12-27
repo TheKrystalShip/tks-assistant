@@ -87,8 +87,8 @@ public class CommandTests
         Task<ConversationSettings> ReadAsync(string id) => fx.Core.ReadSettingsAsync("kgsm", Una, id, CancellationToken.None);
 
         var model = new ConversationModel { Id = "gemma4:12b", Name = "Gemma 4 12B" };
-        (await ReadAsync("c1")).Should().BeEquivalentTo(new ConversationSettings { Think = true, Model = model });
-        (await ReadAsync("not-begun")).Should().BeEquivalentTo(new ConversationSettings { Think = false, Model = model });
+        (await ReadAsync("c1")).Should().BeEquivalentTo(new ConversationSettings { Think = true, Model = model, Models = [model] });
+        (await ReadAsync("not-begun")).Should().BeEquivalentTo(new ConversationSettings { Think = false, Model = model, Models = [model] });
     }
 
     [Fact]

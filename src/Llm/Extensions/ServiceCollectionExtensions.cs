@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 
 using TheKrystalShip.Llm.Agent;
 using TheKrystalShip.Llm.Backends;
@@ -106,6 +107,18 @@ public static class ServiceCollectionExtensions
 
         // The server is always there, unless the host registers what stops it and brings it back.
         services.TryAddSingleton<IBackendPresence>(AlwaysPresent.Instance);
+
+        // A server that holds one of several models at a time: what puts a turn's in use stands before what says that the
+        // server is there.
+        if (provider == LlmProvider.LlamaCpp && backendSection.GetSection(nameof(LlmBackendOptions.Choices)).GetChildren().Any())
+        {
+            var server = services.Last(d => d.ServiceType == typeof(IBackendPresence));
+            services.Remove(server);
+            services.AddSingleton<IModelLoader, LlamaCppModels>();
+            services.AddSingleton<IBackendPresence>(sp => new ModelSwitch(
+                (IBackendPresence)(server.ImplementationInstance ?? server.ImplementationFactory!(sp)), sp.GetRequiredService<IModelLoader>(),
+                sp.GetRequiredService<ModelProfileSource>(), sp.GetRequiredService<ILogger<ModelSwitch>>(), sp.GetService<TimeProvider>()));
+        }
 
         // The loop and the compactor reach the model through the scheduler, which owns which slot a
         // request runs on and when.

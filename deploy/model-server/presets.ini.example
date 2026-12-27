@@ -41,3 +41,47 @@ spec-type = draft-mtp
 spec-draft-model = /var/lib/llama/models/mtp-gemma-4-12b-q8_0.gguf
 spec-draft-type-k = q8_0
 spec-draft-type-v = q8_0
+
+# More models of the family, for a harness that offers a choice (Llm:Choices, ../harness/tks-assistant.env.example). One is
+# loaded at a time and takes the memory the one above gives back, so each stays within what the card's broker reserves for
+# the model server. Uncomment a section and deploy.sh fetches its files.
+
+# A mixture of experts: 14 GB of weights on a 12 GB card. The experts stay in the host's memory, about 15 GB of it while the model is
+# loaded, and the ones used most have a cache on the card. A miss is computed by the processor (moe-cache-cpu-share), which reads
+# its memory faster than the card can be sent what is not pinned. The cache's size is what keeps the peak at the 12B's: 10,051 MiB,
+# pictures and two slots included. Measured on an RTX 3060: 44 tokens a second in prose and 68 in JSON, against 57 and 65.
+#[gemma4-26b]
+#model = /var/lib/llama/models/gemma-4-26b-it-qat-q4_0.gguf
+#mmproj = /var/lib/llama/models/gemma-4-26b-it-qat-mmproj.gguf
+#image-max-tokens = 1120
+#cpu-moe = true
+#moe-cache-mib = 3850
+#moe-cache-cpu-share = 0.95
+#parallel = 2
+#ctx-size = 69632
+#spec-type = draft-mtp
+#spec-draft-model = /var/lib/llama/models/mtp-gemma-4-26b-q8_0.gguf
+#spec-draft-type-k = q8_0
+#spec-draft-type-v = q8_0
+
+#[gemma4-e4b]
+#model = /var/lib/llama/models/gemma-4-e4b-it-qat-q4_0.gguf
+#mmproj = /var/lib/llama/models/gemma-4-e4b-it-qat-mmproj.gguf
+#image-max-tokens = 1120
+#parallel = 2
+#ctx-size = 69632
+#spec-type = draft-mtp
+#spec-draft-model = /var/lib/llama/models/mtp-gemma-4-e4b-q8_0.gguf
+#spec-draft-type-k = q8_0
+#spec-draft-type-v = q8_0
+
+#[gemma4-e2b]
+#model = /var/lib/llama/models/gemma-4-e2b-it-qat-q4_0.gguf
+#mmproj = /var/lib/llama/models/gemma-4-e2b-it-qat-mmproj.gguf
+#image-max-tokens = 1120
+#parallel = 2
+#ctx-size = 69632
+#spec-type = draft-mtp
+#spec-draft-model = /var/lib/llama/models/mtp-gemma-4-e2b-q8_0.gguf
+#spec-draft-type-k = q8_0
+#spec-draft-type-v = q8_0

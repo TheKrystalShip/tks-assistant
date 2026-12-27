@@ -7,6 +7,7 @@ using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
+using TheKrystalShip.Llm.Profiles;
 
 namespace TheKrystalShip.Llm.Backends.LlamaCpp;
 
@@ -39,19 +40,23 @@ public sealed class LlamaCppImageInput : ILlmImageInput, IDisposable
 
     private readonly LlamaCppContextWindow _window;
     private readonly HttpClient _httpClient;
-    private readonly string _model;
+    private readonly Func<string> _model;
     private readonly ILogger<LlamaCppImageInput> _logger;
     private readonly SemaphoreSlim _measuring = new(1, 1);
 
     private ImageInput _current = ImageInput.None;
-    private long _measuredEpoch = -1;
+    // The restart, and the model, the answer was measured after.
+    private volatile Measurement? _measured;
+
+    private sealed record Measurement(long Epoch, string Model);
 
     public LlamaCppImageInput(
         LlamaCppContextWindow window,
         IOptions<LlmBackendOptions> options,
         IOptions<LlamaCppOptions> llamaCppOptions,
-        ILogger<LlamaCppImageInput> logger)
-        : this(window, options, llamaCppOptions, logger, new HttpClientHandler())
+        ILogger<LlamaCppImageInput> logger,
+        ModelProfileSource? model = null)
+        : this(window, options, llamaCppOptions, logger, new HttpClientHandler(), model)
     {
     }
 
@@ -60,12 +65,13 @@ public sealed class LlamaCppImageInput : ILlmImageInput, IDisposable
         IOptions<LlmBackendOptions> options,
         IOptions<LlamaCppOptions> llamaCppOptions,
         ILogger<LlamaCppImageInput> logger,
-        HttpMessageHandler handler)
+        HttpMessageHandler handler,
+        ModelProfileSource? model = null)
     {
         _window = window;
         _logger = logger;
         // A measurement queues behind whatever the server is generating, so it waits as a turn would.
-        _model = options.Value.Model;
+        _model = () => model?.Current.Id ?? options.Value.Model;
         _httpClient = new HttpClient(handler)
         {
             BaseAddress = new Uri(options.Value.Endpoint),
@@ -84,16 +90,17 @@ public sealed class LlamaCppImageInput : ILlmImageInput, IDisposable
         if (!_window.Vision)
             return _current = ImageInput.None;
 
-        var epoch = _window.Epoch;
-        if (epoch == Interlocked.Read(ref _measuredEpoch) && _current.Accepted)
+        var asked = new Measurement(_window.Epoch, _model());
+        if (IsMeasured(asked))
             return _current;
-        if (!_window.Present)
+        using var here = _window.TryEnter();
+        if (here is null)
             return _current;
 
         await _measuring.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (epoch == Interlocked.Read(ref _measuredEpoch) && _current.Accepted)
+            if (IsMeasured(asked))
                 return _current;
 
             var alone = await PromptTokensAsync(withImage: false, cancellationToken).ConfigureAwait(false);
@@ -101,7 +108,7 @@ public sealed class LlamaCppImageInput : ILlmImageInput, IDisposable
             if (alone is { } a && withImage is { } b && b > a)
             {
                 _current = new ImageInput(true, b - a);
-                Interlocked.Exchange(ref _measuredEpoch, epoch);
+                _measured = asked;
                 _logger.LogInformation("The model reads images; one costs {Tokens} tokens of the window", b - a);
             }
             else
@@ -118,9 +125,11 @@ public sealed class LlamaCppImageInput : ILlmImageInput, IDisposable
         }
     }
 
+    private bool IsMeasured(Measurement asked) => asked == _measured && _current.Accepted;
+
     private async Task<int?> PromptTokensAsync(bool withImage, CancellationToken cancellationToken)
     {
-        var body = new StringBuilder($"{{\"model\":\"{JsonEncodedText.Encode(_model)}\",");
+        var body = new StringBuilder($"{{\"model\":\"{JsonEncodedText.Encode(_model())}\",");
         body.Append("\"messages\":[{\"role\":\"user\",\"content\":");
         body.Append(withImage
             ? "[{\"type\":\"text\",\"text\":\"Hi\"},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64," + LargePng + "\"}}]"

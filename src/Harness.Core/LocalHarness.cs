@@ -85,7 +85,7 @@ public sealed partial class LocalHarness
     private readonly PersonOptions _personLimits;
     private readonly HarnessOptions _options;
     private readonly bool _thinkDefault;
-    private readonly ConversationModel _model;
+    private readonly ModelProfileSource _profiles;
     private readonly ILogger<LocalHarness> _logger;
     private readonly IAgentTools? _agents;
     private readonly ContextBreakdowns _breakdowns;
@@ -139,11 +139,13 @@ public sealed partial class LocalHarness
         _approvals = approvals;
         _options = options.Value;
         _thinkDefault = backend.Value.Think;
-        _model = new ConversationModel { Id = backend.Value.Model, Name = profile.Profile.Title ?? backend.Value.Model };
+        _profiles = profile;
+        _modelId = backend.Value.Model;
         _logger = logger;
         _signals = new HarnessSignals(turns, notices);
     }
 
+    private readonly string _modelId;
     private readonly HarnessSignals _signals;
     private readonly HostCalls? _hostCalls;
 
@@ -721,7 +723,8 @@ public sealed partial class LocalHarness
         return new ConversationSettings
         {
             Think = preferences.Think ?? _thinkDefault,
-            Model = _model,
+            Model = Named(await _turns.ModelAsync(plugin, subject, id, cancellationToken)),
+            Models = [.. _profiles.Models.Select(Named)],
             Mode = (await _turns.ModeAsync(plugin, subject, id, cancellationToken))?.Id,
             Modes = [.. _registry.Modes(plugin).Select(m => new ConversationModeChoice(m.Id, m.Name))],
         };
@@ -743,10 +746,33 @@ public sealed partial class LocalHarness
         foreach (var id in new[] { holder, conversationId }.Distinct(StringComparer.Ordinal))
         {
             var now = await ReadSettingsAsync(plugin, subject, id, cancellationToken);
-            _events.Publish(plugin, subject, new SwitchesChanged(id, now.Think, now.Mode));
+            _events.Publish(plugin, subject, new SwitchesChanged(id, now.Think, now.Mode, now.Model.Id));
         }
 
         await _turns.SettleAllowedAsync(plugin, subject, cancellationToken);
+        return Answer<ConversationSettings>.Of(await ReadSettingsAsync(plugin, subject, conversationId, cancellationToken));
+    }
+
+    private ConversationModel Named(ServedModel model) => new() { Id = model.Id ?? _modelId, Name = model.Name };
+
+    /// <summary>
+    /// Sets the model a conversation is answered by, from its next turn, and tells the person's surfaces. Set in a sub-agent's
+    /// conversation it is its parent's. A model that is none of the harness's is <c>400 bad-request</c>.
+    /// </summary>
+    public async Task<Answer<ConversationSettings>> SetModelAsync(
+        string plugin, string subject, string conversationId, string model, CancellationToken cancellationToken)
+    {
+        if (_profiles.Models.All(m => m.Id != model))
+            return Answer<ConversationSettings>.Refused(HarnessErrors.BadRequest, $"There is no model {model}.");
+
+        var holder = await _turns.ModeHolderAsync(plugin, subject, conversationId, cancellationToken);
+        await _conversations.SetPreferencesAsync(plugin, ConversationKeys.Of(subject, holder), new Llm.Models.ConversationPreferences(null, Model: model), cancellationToken);
+        foreach (var id in new[] { holder, conversationId }.Distinct(StringComparer.Ordinal))
+        {
+            var now = await ReadSettingsAsync(plugin, subject, id, cancellationToken);
+            _events.Publish(plugin, subject, new SwitchesChanged(id, now.Think, now.Mode, now.Model.Id));
+        }
+
         return Answer<ConversationSettings>.Of(await ReadSettingsAsync(plugin, subject, conversationId, cancellationToken));
     }
 

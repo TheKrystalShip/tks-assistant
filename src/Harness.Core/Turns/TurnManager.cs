@@ -31,6 +31,7 @@ using TheKrystalShip.Llm.Files;
 using TheKrystalShip.Llm.Hooks;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
+using TheKrystalShip.Llm.Profiles;
 
 namespace TheKrystalShip.Harness.Turns;
 
@@ -109,6 +110,7 @@ internal sealed class TurnManager : IDisposable
     private readonly Hooks.HookBook? _hooks;
     private readonly IBackendPresence _presence;
     private readonly PastSearch? _past;
+    private readonly ModelProfileSource _models;
 
     private readonly Lock _admit = new();
     private readonly ConcurrentDictionary<string, HarnessTurn> _byId = new(StringComparer.Ordinal);
@@ -154,8 +156,10 @@ internal sealed class TurnManager : IDisposable
         IBackendPresence? presence = null,
         PageBook? pages = null,
         MemoryReading? reading = null,
-        PastSearch? past = null)
+        PastSearch? past = null,
+        ModelProfileSource? models = null)
     {
+        _models = models ?? ModelProfileSource.Generic();
         _past = past;
         _pages = pages;
         _reading = reading;
@@ -1009,7 +1013,16 @@ internal sealed class TurnManager : IDisposable
         return offered.FirstOrDefault(m => m.Id == set) ?? offered[0];
     }
 
-    /// <summary>The conversation whose mode this one is in: its parent for a sub-agent's, itself for any other.</summary>
+    /// <summary>The model a conversation is answered by. A sub-agent has its parent's, and one that is no longer there is the one conversations begin with.</summary>
+    internal async Task<ServedModel> ModelAsync(string plugin, string subject, string conversationId, CancellationToken cancellationToken)
+    {
+        if (_models.Models.Count == 1)
+            return _models.Default;
+        var holder = await ModeHolderAsync(plugin, subject, conversationId, cancellationToken);
+        return _models.Find((await _store.GetPreferencesAsync(plugin, ConversationKeys.Of(subject, holder), cancellationToken)).Model);
+    }
+
+    /// <summary>The conversation whose mode and model this one has: its parent for a sub-agent's, itself for any other.</summary>
     internal async Task<string> ModeHolderAsync(string plugin, string subject, string conversationId, CancellationToken cancellationToken) =>
         (Subagents is null ? null : await Subagents.ParentIdAsync(plugin, subject, ConversationKeys.Of(subject, conversationId), cancellationToken))
         ?? conversationId;
@@ -1051,7 +1064,12 @@ internal sealed class TurnManager : IDisposable
             turn.Running = true;
             // The model is brought back, if it is away, before the turn reads or writes anything: what follows counts tokens
             // and measures the window. It stays for the turn, and for a while after it.
-            using var attended = await _presence.AttendAsync(turn.Attended, turn.Token);
+            // The model that answers the conversation is in use from then on. A sub-agent's turn is one its parent's waits for.
+            var person = turn.Request.Person.Subject;
+            var child = await ModeHolderAsync(turn.Plugin, person, turn.Request.ConversationId, turn.Token) != turn.Request.ConversationId;
+            var model = await ModelAsync(turn.Plugin, person, turn.Request.ConversationId, turn.Token);
+            using var attended = await _presence.AttendAsync(turn.Attended, model.Id, joins: child, turn.Token);
+            turn.Model = attended;
             await ExecuteAsync(turn);
         }
         catch (OperationCanceledException) when (turn.Token.IsCancellationRequested)

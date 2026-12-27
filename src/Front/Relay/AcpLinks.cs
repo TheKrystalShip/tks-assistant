@@ -267,5 +267,6 @@ internal sealed class AcpLinks
         Source = string.IsNullOrWhiteSpace(caller.AgentOptions.SiteName) ? null : caller.AgentOptions.SiteName,
         MayDraw = caller.MayDraw,
         MayManageKnowledge = caller.MaySeeModels,
+        MayPickModel = caller.MaySeeModels,
     };
 }

@@ -102,7 +102,10 @@ public sealed class LlamaCppTokenCounter : ILlmTokenCounter, IDisposable
 
     public async Task<TokenCount?> CountAsync(TokenCountRequest request, CancellationToken cancellationToken = default)
     {
-        if (request.Messages.Count == 0 || !_window.Present)
+        if (request.Messages.Count == 0)
+            return null;
+        using var here = _window.TryEnter();
+        if (here is null)
             return null;
 
         try
@@ -233,7 +236,7 @@ public sealed class LlamaCppTokenCounter : ILlmTokenCounter, IDisposable
                 TemplatePath, template, LlmWireJsonContext.Default.LlamaCppTemplateRequest,
                 LlmWireJsonContext.Default.LlamaCppTemplateAnswer, limit.Token).ConfigureAwait(false);
             var tokens = await PostAsync(
-                TokenizePath, new LlamaCppTokenizeRequest { Model = _options.Model, Content = prompt.Prompt }, LlmWireJsonContext.Default.LlamaCppTokenizeRequest,
+                TokenizePath, new LlamaCppTokenizeRequest { Model = _model.Current.Id ?? _options.Model, Content = prompt.Prompt }, LlmWireJsonContext.Default.LlamaCppTokenizeRequest,
                 LlmWireJsonContext.Default.LlamaCppTokenizeAnswer, limit.Token).ConfigureAwait(false);
             return tokens.Tokens.Count;
         }

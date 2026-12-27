@@ -17,7 +17,8 @@ namespace TheKrystalShip.Llm.Models;
 /// </summary>
 /// <param name="Think">Whether the assistant reasons step by step before answering.</param>
 /// <param name="Mode">What the assistant may do there, as its host names it.</param>
-public sealed record ConversationPreferences(bool? Think, string? Mode = null)
+/// <param name="Model">The model that answers there, by the server's name for it.</param>
+public sealed record ConversationPreferences(bool? Think, string? Mode = null, string? Model = null)
 {
     /// <summary>A conversation that has been told nothing: every switch falls to its default.</summary>
     public static readonly ConversationPreferences Unset = new((bool?)null);

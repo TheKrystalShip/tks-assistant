@@ -1043,7 +1043,9 @@ public sealed class SqliteConversationStoreTests : IDisposable
         store.SetPreferences("web:u:a", new ConversationPreferences(null, "plan"));
         store.SetPreferences("web:u:a", new ConversationPreferences(Think: true));
 
-        store.GetPreferences("web:u:a").Should().Be(new ConversationPreferences(true, "plan"));
+        store.SetPreferences("web:u:a", new ConversationPreferences(null, Model: "big"));
+
+        store.GetPreferences("web:u:a").Should().Be(new ConversationPreferences(true, "plan", "big"));
     }
 
     [Fact]

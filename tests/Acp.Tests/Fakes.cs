@@ -163,6 +163,9 @@ internal sealed class FakeHarness : IPersonHarness
     public Task<ConversationSettings> SettingsAsync(string conversationId, CancellationToken cancellationToken) =>
         Read(() => new ConversationSettings { Think = Thinks, Model = new ConversationModel { Id = "gemma4:12b", Name = "Gemma 4 12B" }, Mode = Mode, Modes = Mode is null ? [] : Modes });
 
+    public Task<ConversationSettings> ModelAsync(string conversationId, string model, CancellationToken cancellationToken) =>
+        Change($"model {model}", "", () => new ConversationSettings { Think = Thinks, Model = new ConversationModel { Id = model, Name = model } });
+
     /// <summary>The conversation's mode; null as for an agent that has none.</summary>
     public string? Mode { get; set; }
 

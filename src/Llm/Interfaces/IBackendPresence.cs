@@ -39,6 +39,39 @@ public interface IBackendPresence
     /// longer than it runs.
     /// </summary>
     Task<IDisposable> AttendAsync(bool used, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The same for a turn that is answered by <paramref name="model"/>, which is in use until the answer is disposed. A turn for
+    /// another model waits until nothing is asked of the one in use. One that <paramref name="joins"/> a turn that runs, as a
+    /// sub-agent's does, waits behind nobody.
+    /// </summary>
+    async Task<IModelHold> AttendAsync(bool used, string? model, bool joins, CancellationToken cancellationToken = default) =>
+        new PlainHold(await AttendAsync(used, cancellationToken).ConfigureAwait(false));
+}
+
+/// <summary>A turn's hold on the model that answers it.</summary>
+public interface IModelHold : IDisposable
+{
+    /// <summary>
+    /// The turn waits for a person, who may take long: until <see cref="ReturnAsync"/>, another turn may put its
+    /// model in use. Several calls of one turn may each step aside; the turn is aside from the first until the last returns.
+    /// </summary>
+    void StepAside();
+
+    /// <summary>Goes on after <see cref="StepAside"/>, once the turn's model is in use.</summary>
+    Task ReturnAsync(CancellationToken cancellationToken = default);
+}
+
+/// <summary>The hold of a server that has one model.</summary>
+internal sealed class PlainHold(IDisposable held) : IModelHold
+{
+    public void StepAside()
+    {
+    }
+
+    public Task ReturnAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+    public void Dispose() => held.Dispose();
 }
 
 /// <summary>A model server that is never stopped.</summary>

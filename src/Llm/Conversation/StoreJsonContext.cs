@@ -67,9 +67,9 @@ internal sealed record ConfirmationPayload(string Handle, string Status, string?
 /// <summary>
 /// The stored shape of a preference entry: a DELTA, so a null field is "this append said nothing about
 /// that switch" rather than "unset it". Resolution takes the newest non-null value per field, which is
-/// what lets the two switches be set independently without either one having to read the other first.
+/// what lets each switch be set without reading the others first.
 /// </summary>
-internal sealed record PreferencePayload(bool? Think, string? Mode = null);
+internal sealed record PreferencePayload(bool? Think, string? Mode = null, string? Model = null);
 
 /// <summary>
 /// The stored shape of a change to one of a conversation's own rules: the permission allowed or taken back, with the

@@ -41,6 +41,8 @@ try
             TimeZone = TimeZoneInfo.Local.Id,
             Source = "an ACP client",
             Folder = Directory.GetCurrentDirectory(),
+            // Whoever may open the harness's socket runs the host's assistant.
+            MayPickModel = true,
         },
         stopping.Token);
 

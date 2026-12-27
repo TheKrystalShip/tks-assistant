@@ -23,6 +23,21 @@ MODELS=(
   "embedding/embeddinggemma-2-q8_0.gguf|$HF/ggml-org/embeddinggemma-2-GGUF/resolve/main/embeddinggemma-2-Q8_0.gguf"
 )
 
+# The rest of the family, tens of gigabytes: each file only where the host's presets name it.
+PRESETS=/etc/tks-model-server/presets.ini
+CHOICES=()
+for size in 26b:26B:26B-A4B e4b:E4B:E4B e2b:E2B:E2B; do
+    IFS=: read -r name file repo <<<"$size"
+    CHOICES+=(
+      "gemma-4-$name-it-qat-q4_0.gguf|$HF/google/gemma-4-$repo-it-qat-q4_0-gguf/resolve/main/gemma-4-${file}_q4_0-it.gguf"
+      "gemma-4-$name-it-qat-mmproj.gguf|$HF/google/gemma-4-$repo-it-qat-q4_0-gguf/resolve/main/gemma-4-$file-it-mmproj.gguf"
+      "mtp-gemma-4-$name-q8_0.gguf|$HF/unsloth/gemma-4-$repo-it-qat-GGUF/resolve/main/MTP/mtp-gemma-4-$repo-it-Q8_0.gguf"
+    )
+done
+for entry in "${CHOICES[@]}"; do
+    grep -qsE "^[^#]*/${entry%%|*}[[:space:]]*$" "$PRESETS" && MODELS+=("$entry")
+done
+
 mkdir -p "$DIR"
 echo "models → $DIR"
 

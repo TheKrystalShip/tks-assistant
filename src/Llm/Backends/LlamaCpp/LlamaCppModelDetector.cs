@@ -39,19 +39,19 @@ public sealed class LlamaCppModelDetector : IModelDetector, IDisposable
     };
 
     private readonly HttpClient _httpClient;
-    private readonly string _model;
+    private readonly Func<string> _model;
     private readonly ILogger<LlamaCppModelDetector> _logger;
 
-    public LlamaCppModelDetector(IOptions<LlmBackendOptions> options, IOptions<LlamaCppOptions> llamaCpp, ILogger<LlamaCppModelDetector> logger)
-        : this(options, llamaCpp, logger, handler: null)
+    public LlamaCppModelDetector(IOptions<LlmBackendOptions> options, IOptions<LlamaCppOptions> llamaCpp, ILogger<LlamaCppModelDetector> logger, ModelProfileSource? model = null)
+        : this(options, llamaCpp, logger, handler: null, model)
     {
     }
 
     internal LlamaCppModelDetector(
-        IOptions<LlmBackendOptions> options, IOptions<LlamaCppOptions> llamaCpp, ILogger<LlamaCppModelDetector> logger, HttpMessageHandler? handler)
+        IOptions<LlmBackendOptions> options, IOptions<LlamaCppOptions> llamaCpp, ILogger<LlamaCppModelDetector> logger, HttpMessageHandler? handler, ModelProfileSource? model = null)
     {
         _logger = logger;
-        _model = options.Value.Model;
+        _model = () => model?.Current.Id ?? options.Value.Model;
         _httpClient = new HttpClient(handler ?? new SocketsHttpHandler { ConnectTimeout = options.Value.ConnectTimeout })
         {
             BaseAddress = new Uri(options.Value.Endpoint),
@@ -66,9 +66,10 @@ public sealed class LlamaCppModelDetector : IModelDetector, IDisposable
     {
         try
         {
-            var props = await _httpClient.GetFromJsonAsync(LlamaCppRoute.Of(PropsPath, _model), LlmWireJsonContext.Default.LlamaCppPropsModel, cancellationToken).ConfigureAwait(false);
+            var model = _model();
+            var props = await _httpClient.GetFromJsonAsync(LlamaCppRoute.Of(PropsPath, model), LlmWireJsonContext.Default.LlamaCppPropsModel, cancellationToken).ConfigureAwait(false);
 
-            using var response = await _httpClient.PostAsJsonAsync(TemplatePath, Probe with { Model = _model }, LlmWireJsonContext.Default.LlamaCppTemplateRequest, cancellationToken)
+            using var response = await _httpClient.PostAsJsonAsync(TemplatePath, Probe with { Model = model }, LlmWireJsonContext.Default.LlamaCppTemplateRequest, cancellationToken)
                 .ConfigureAwait(false);
             response.EnsureSuccessStatusCode();
             var answer = await response.Content.ReadFromJsonAsync(LlmWireJsonContext.Default.LlamaCppTemplateAnswer, cancellationToken).ConfigureAwait(false);

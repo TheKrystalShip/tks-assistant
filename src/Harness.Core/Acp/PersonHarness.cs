@@ -67,6 +67,9 @@ internal interface IPersonHarness
     /// <returns>The settings as they stand after.</returns>
     Task<ConversationSettings> ModeAsync(string conversationId, string mode, CancellationToken cancellationToken);
 
+    /// <returns>The settings as they stand after.</returns>
+    Task<ConversationSettings> ModelAsync(string conversationId, string model, CancellationToken cancellationToken);
+
     /// <summary>What a conversation may be allowed to do without asking, and what it is.</summary>
     Task<IReadOnlyList<ConversationRule>> RulesAsync(string conversationId, CancellationToken cancellationToken);
 
@@ -241,14 +244,21 @@ internal sealed class PersonHarness(LocalHarness harness, string agent, AcpOpeni
 
     // ---- settings and commands ----------------------------------------------------------------
 
-    public Task<ConversationSettings> SettingsAsync(string conversationId, CancellationToken cancellationToken) =>
-        AskAsync(() => harness.ReadSettingsAsync(agent, _subject, conversationId, cancellationToken));
+    public async Task<ConversationSettings> SettingsAsync(string conversationId, CancellationToken cancellationToken) =>
+        Offered(await AskAsync(() => harness.ReadSettingsAsync(agent, _subject, conversationId, cancellationToken)));
+
+    // Who may not pick is shown the model in use as the one there is, and so can choose no other.
+    private ConversationSettings Offered(ConversationSettings settings) =>
+        Opening.MayPickModel ? settings : settings with { Models = [settings.Model] };
 
     public async Task<bool> ThinkAsync(string conversationId, bool on, CancellationToken cancellationToken) =>
         (await RunAsync(BaselineCommands.Think, conversationId, on ? ChatCommandCatalog.On : ChatCommandCatalog.Off, cancellationToken)).State ?? on;
 
     public Task<ConversationSettings> ModeAsync(string conversationId, string mode, CancellationToken cancellationToken) =>
         ValueAsync(() => harness.SetModeAsync(agent, _subject, conversationId, mode, cancellationToken));
+
+    public async Task<ConversationSettings> ModelAsync(string conversationId, string model, CancellationToken cancellationToken) =>
+        Offered(await ValueAsync(() => harness.SetModelAsync(agent, _subject, conversationId, model, cancellationToken)));
 
     public Task<IReadOnlyList<ConversationRule>> RulesAsync(string conversationId, CancellationToken cancellationToken) =>
         AskAsync(async () => (await harness.ListConversationRulesAsync(agent, _subject, conversationId, cancellationToken)).Rules);

@@ -13,6 +13,8 @@ public partial class BasePromptFileTests
     [Theory]
     [InlineData("base.generic.md")]
     [InlineData("base.gemma4-12b.md")]
+    [InlineData("base.gemma4-26b.md")]
+    [InlineData("base.gemma4-e4b.md")]
     [InlineData("base.qwen3.5-9b.md")]
     public void A_base_prompt_names_the_blocks_the_harness_puts_in_front_of_the_model(string file)
     {
@@ -26,6 +28,8 @@ public partial class BasePromptFileTests
     [Theory]
     [InlineData("base.generic.md")]
     [InlineData("base.gemma4-12b.md")]
+    [InlineData("base.gemma4-26b.md")]
+    [InlineData("base.gemma4-e4b.md")]
     [InlineData("base.qwen3.5-9b.md")]
     public void A_base_prompt_steers_grounding_and_acting_in_the_same_response(string file)
     {
@@ -39,6 +43,8 @@ public partial class BasePromptFileTests
     [Theory]
     [InlineData("base.generic.md")]
     [InlineData("base.gemma4-12b.md")]
+    [InlineData("base.gemma4-26b.md")]
+    [InlineData("base.gemma4-e4b.md")]
     [InlineData("base.qwen3.5-9b.md")]
     public void A_base_prompt_has_a_tools_own_words_followed_and_only_what_it_quotes_held_as_data(string file)
     {
@@ -52,6 +58,8 @@ public partial class BasePromptFileTests
     [Theory]
     [InlineData("base.generic.md")]
     [InlineData("base.gemma4-12b.md")]
+    [InlineData("base.gemma4-26b.md")]
+    [InlineData("base.gemma4-e4b.md")]
     [InlineData("base.qwen3.5-9b.md")]
     public void A_base_prompt_holds_no_emoji_and_nothing_that_varies_by_turn(string file)
     {

@@ -124,7 +124,8 @@ public sealed partial class LocalHarness
                 var next = requested ?? !standing;
                 await _conversations.SetPreferencesAsync(plugin, key, new ConversationPreferences(next), cancellationToken);
                 _events.Publish(plugin, subject, new SwitchesChanged(
-                    conversationId, next, (await _turns.ModeAsync(plugin, subject, conversationId, cancellationToken))?.Id));
+                    conversationId, next, (await _turns.ModeAsync(plugin, subject, conversationId, cancellationToken))?.Id,
+                    (await _turns.ModelAsync(plugin, subject, conversationId, cancellationToken)).Id));
                 return Answer<CommandResult>.Of(new CommandResult
                 {
                     Command = command.Name,

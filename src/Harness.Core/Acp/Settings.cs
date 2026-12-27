@@ -45,9 +45,7 @@ internal sealed class Settings(IPersonHarness harness, string conversationId, st
         var (settings, rules) = (await harness.SettingsAsync(conversationId, cancellationToken), await harness.RulesAsync(conversationId, cancellationToken));
         lock (_gate)
         {
-            // The model is chosen from a list that holds the one the harness runs.
-            var model = settings.Model;
-            (_thinks, _model, _rules) = (settings.Think, new(Model, "Model", model.Id, [new ListValue(model.Id, model.Name)], "model"), rules);
+            (_thinks, _model, _rules) = (settings.Think, ModelOf(settings), rules);
             _mode = ModeOf(settings);
         }
 
@@ -76,8 +74,16 @@ internal sealed class Settings(IPersonHarness harness, string conversationId, st
             lock (_gate)
                 _rules = rules;
         }
-        // The model in use is the one there is: choosing it changes nothing.
-        else if (set.ConfigId != Model || set.Value?.Choice is not { } model || model != _model?.CurrentValue)
+        else if (set is { ConfigId: Model, Value.Choice: { } model } && _model?.Options.Any(o => o.Value == model) == true)
+        {
+            if (model != _model.CurrentValue)
+            {
+                var settings = await harness.ModelAsync(conversationId, model, cancellationToken);
+                lock (_gate)
+                    _model = ModelOf(settings);
+            }
+        }
+        else
             return null;
 
         return Options;
@@ -90,9 +96,10 @@ internal sealed class Settings(IPersonHarness harness, string conversationId, st
         lock (_gate)
             switch (changed)
             {
-                case SwitchesChanged switched when switched.Think != _thinks || Moves(switched.Mode):
+                case SwitchesChanged switched when switched.Think != _thinks || Moves(_mode, switched.Mode) || Moves(_model, switched.Model):
                     _thinks = switched.Think;
-                    _mode = Moves(switched.Mode) ? _mode! with { CurrentValue = switched.Mode! } : _mode;
+                    _mode = Moves(_mode, switched.Mode) ? _mode! with { CurrentValue = switched.Mode! } : _mode;
+                    _model = Moves(_model, switched.Model) ? Holding(_model!, switched.Model!) : _model;
                     return true;
                 case RulesChanged ruled when !ruled.Rules.Select(r => r.Allowed).SequenceEqual(_rules.Select(r => r.Allowed)):
                     _rules = ruled.Rules;
@@ -105,7 +112,17 @@ internal sealed class Settings(IPersonHarness harness, string conversationId, st
     private static ListOption? ModeOf(ConversationSettings settings) =>
         settings.Mode is { } mode ? new(Mode, "Mode", mode, [.. settings.Modes.Select(m => new ListValue(m.Id, m.Name))], "mode") : null;
 
-    private bool Moves(string? mode) => mode is not null && _mode is not null && mode != _mode.CurrentValue;
+    private static ListOption ModelOf(ConversationSettings settings)
+    {
+        IReadOnlyList<ConversationModel> models = settings.Models.Count > 0 ? settings.Models : [settings.Model];
+        return new(Model, "Model", settings.Model.Id, [.. models.Select(m => new ListValue(m.Id, m.Name))], "model");
+    }
+
+    // A list of one, as who may not pick has it, holds whichever model the conversation is answered by.
+    private static ListOption Holding(ListOption models, string model) =>
+        models with { CurrentValue = model, Options = models.Options.Any(o => o.Value == model) ? models.Options : [new ListValue(model, model)] };
+
+    private static bool Moves(ListOption? setting, string? value) => value is not null && setting is not null && value != setting.CurrentValue;
 
     /// <summary>A change that names no setting there is, or a value the setting does not take.</summary>
     public static RpcException Refused(SetConfigParams set) => RpcException.InvalidParams(

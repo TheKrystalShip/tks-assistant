@@ -11,7 +11,7 @@ namespace TheKrystalShip.Harness.Status;
 
 /// <summary>Reads the harness's state into the answer of <c>GET /status</c>.</summary>
 internal sealed class StatusReader(
-    IOptions<LlmBackendOptions> backend,
+    ModelProfileSource models,
     IBackendScheduler scheduler,
     IBackendTopology topology,
     ILlmContextWindow window,
@@ -34,7 +34,7 @@ internal sealed class StatusReader(
         {
             Backend = new StatusBackend
             {
-                Model = readAt is null ? null : backend.Value.Model,
+                Model = readAt is null ? null : models.Current.Id,
                 Slots = readAt is null ? null : topology.Slots,
                 SlotWindow = readAt is null ? null : window.Current,
                 ReadAt = readAt,

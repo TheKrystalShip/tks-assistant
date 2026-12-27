@@ -70,7 +70,7 @@ public static class LlamaCppRequestBuilder
 
         return new LlamaCppChatRequest
         {
-            Model = options.Model,
+            Model = model.Current.Id ?? options.Model,
             Stream = stream,
             Temperature = request?.Temperature ?? profile.Temperature,
             Messages = payloads,

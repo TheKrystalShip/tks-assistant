@@ -6,41 +6,57 @@ using TheKrystalShip.Llm.Backends;
 namespace TheKrystalShip.Llm.Profiles;
 
 /// <summary>
-/// The one place the harness's model profile is resolved, once, at startup. Everything that varies by model reads it
-/// from here: the request builders their sampling and dialect, the prompt composer its base prompt.
+/// The models the harness can answer with, each with its profile resolved once, at startup, and the one in use. Everything
+/// that varies by model reads it from here when it needs it: the backend's classes the model they name, the request builders
+/// their sampling and dialect, the prompt composer its base prompt.
 /// </summary>
+/// <remarks>
+/// The one in use changes only while nothing is asked of the server (<see cref="Backends.Scheduling.ModelSwitch"/>), so all that
+/// one turn reads here is of one model. A value kept from one read to the next is kept with the model it is of.
+/// </remarks>
 public sealed class ModelProfileSource
 {
-    /// <summary>Resolves the profile the backend options declare, and logs what the resolution found.</summary>
+    private ServedModel _current;
+
+    /// <summary>Resolves the profiles the backend options declare, and logs what the resolution found.</summary>
     public ModelProfileSource(
         IOptions<LlmBackendOptions> options, IEnumerable<ISchemaProjection> projections, ILogger<ModelProfileSource> logger)
-        : this(options.Value.Provider, ModelProfileResolver.Resolve(options.Value.Family, options.Value.Variant, options.Value.Profile), projections)
+        : this(options.Value.Provider, Declared(options.Value, [.. projections]))
     {
-        foreach (var problem in Problems)
-            logger.LogError("Model profile: {Problem}", problem);
+        foreach (var model in Models)
+        {
+            foreach (var problem in model.Problems)
+                logger.LogError("Model profile of {Model}: {Problem}", model.Id, problem);
 
-        logger.LogInformation(
-            "Model profile {Profile} on {Provider}, declared as {Declared}: base prompt {BasePrompt}, schema projection {Projection}",
-            Profile.Name, Provider, Resolution.DeclaredFamily is null ? "nothing" : $"{Resolution.DeclaredFamily} {Resolution.DeclaredVariant}".Trim(),
-            Profile.BasePrompt, Projection.Name);
+            var (profile, resolution) = (model.Resolution.Profile, model.Resolution);
+            logger.LogInformation(
+                "Model {Model} runs the profile {Profile} on {Provider}, declared as {Declared}: base prompt {BasePrompt}, schema projection {Projection}",
+                model.Id, profile.Name, Provider, resolution.DeclaredFamily is null ? "nothing" : $"{resolution.DeclaredFamily} {resolution.DeclaredVariant}".Trim(),
+                profile.BasePrompt, model.Projection.Name);
+        }
     }
 
-    private ModelProfileSource(LlmProvider provider, ModelProfileResolution resolution, IEnumerable<ISchemaProjection> projections)
+    private ModelProfileSource(LlmProvider provider, IReadOnlyList<ServedModel> models)
     {
         Provider = provider;
-        Resolution = resolution;
-        Dialect = resolution.Profile.DialectFor(provider);
+        Models = models;
+        _current = models[0];
+    }
 
-        var problems = new List<string>(resolution.Problems);
+    private static IReadOnlyList<ServedModel> Declared(LlmBackendOptions options, ISchemaProjection[] projections)
+    {
         // A host's own projections come first; the built-in ones are always known, so a profile that names one resolves
         // the same in a host and in a source made outside one.
-        var named = projections.Concat(BuiltInProjections)
-            .FirstOrDefault(p => string.Equals(p.Name, Dialect.SchemaProjection, StringComparison.Ordinal));
-        if (named is null && Dialect.SchemaProjection != PassthroughSchemaProjection.ProjectionName)
-            problems.Add($"The profile names the schema projection {Dialect.SchemaProjection}, which is not registered; schemas go out as declared.");
-
-        Projection = named ?? PassthroughSchemaProjection.Instance;
-        Problems = problems;
+        ISchemaProjection[] known = [.. projections, .. BuiltInProjections];
+        List<ModelChoiceOptions> choices = options.Provider == LlmProvider.LlamaCpp ? options.Choices : [];
+        if (choices.Any(c => string.IsNullOrWhiteSpace(c.Model)))
+            throw new InvalidOperationException("Every entry of Llm:Choices names its Model.");
+        return
+        [
+            new ServedModel(options.Model, options.Provider, ModelProfileResolver.Resolve(options.Family, options.Variant, options.Profile), known),
+            .. choices.Where(c => c.Model != options.Model).DistinctBy(c => c.Model)
+                .Select(c => new ServedModel(c.Model, options.Provider, ModelProfileResolver.Resolve(c.Family, c.Variant, c.Profile), known)),
+        ];
     }
 
     /// <summary>The projections every source knows, whether or not a host registered them.</summary>
@@ -49,30 +65,45 @@ public sealed class ModelProfileSource
 
     /// <summary>A source for <paramref name="resolution"/> on <paramref name="provider"/>, for a host or test that resolved it itself.</summary>
     public static ModelProfileSource Of(ModelProfileResolution resolution, LlmProvider provider = LlmProvider.LlamaCpp, params ISchemaProjection[] projections) =>
-        new(provider, resolution, projections);
+        new(provider, [new ServedModel(null, provider, resolution, [.. projections, .. BuiltInProjections])]);
 
     /// <summary>A source for the declared family and variant on <paramref name="provider"/>.</summary>
     public static ModelProfileSource Declared(string? family, string? variant, LlmProvider provider = LlmProvider.LlamaCpp, params ISchemaProjection[] projections) =>
-        new(provider, ModelProfileResolver.Resolve(family, variant, null), projections);
+        Of(ModelProfileResolver.Resolve(family, variant, null), provider, projections);
 
     /// <summary>The generic profile on <paramref name="provider"/>.</summary>
     public static ModelProfileSource Generic(LlmProvider provider = LlmProvider.LlamaCpp) => Declared(null, null, provider);
 
-    /// <summary>The backend the profile runs on.</summary>
+    /// <summary>The backend the profiles run on.</summary>
     public LlmProvider Provider { get; }
 
-    /// <summary>The resolution: the profile and what was declared.</summary>
-    public ModelProfileResolution Resolution { get; }
+    /// <summary>Every model a conversation can be answered by; the first is the one it begins with.</summary>
+    public IReadOnlyList<ServedModel> Models { get; }
 
-    /// <summary>The profile.</summary>
-    public ModelProfile Profile => Resolution.Profile;
+    /// <summary>The model in use.</summary>
+    public ServedModel Current => Volatile.Read(ref _current);
 
-    /// <summary>How the backend renders the family.</summary>
-    public Dialect Dialect { get; }
+    /// <summary>The model a conversation begins with.</summary>
+    public ServedModel Default => Models[0];
 
-    /// <summary>The schema projection the dialect names.</summary>
-    public ISchemaProjection Projection { get; }
+    /// <summary>The model named <paramref name="id"/>, or the one a conversation begins with when there is none of that name.</summary>
+    public ServedModel Find(string? id) => Models.FirstOrDefault(m => m.Id == id) ?? Default;
 
-    /// <summary>Each way the declaration could not be followed.</summary>
-    public IReadOnlyList<string> Problems { get; }
+    /// <summary>Puts another of <see cref="Models"/> in use.</summary>
+    internal void Use(ServedModel model) => Volatile.Write(ref _current, model);
+
+    /// <summary>The resolution of the model in use.</summary>
+    public ModelProfileResolution Resolution => Current.Resolution;
+
+    /// <summary>The profile of the model in use.</summary>
+    public ModelProfile Profile => Current.Resolution.Profile;
+
+    /// <summary>How the backend renders the family of the model in use.</summary>
+    public Dialect Dialect => Current.Dialect;
+
+    /// <summary>The schema projection of the model in use.</summary>
+    public ISchemaProjection Projection => Current.Projection;
+
+    /// <summary>Each way the declaration of the model in use could not be followed.</summary>
+    public IReadOnlyList<string> Problems => Current.Problems;
 }

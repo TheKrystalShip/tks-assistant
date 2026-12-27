@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net.Http.Headers;
 using System.Text.Json;
 
@@ -5,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Llm.Interfaces;
+using TheKrystalShip.Llm.Profiles;
 
 namespace TheKrystalShip.Llm.Backends.LlamaCpp;
 
@@ -36,6 +38,10 @@ namespace TheKrystalShip.Llm.Backends.LlamaCpp;
 /// A server its host has stopped for a while (<see cref="IBackendPresence"/>) is not asked, and its return is no restart:
 /// it is the same server with the same model, so what was measured of it stands.
 /// </para>
+/// <para>
+/// What the server says is kept by the model it says it of, and another model in use (<see cref="ModelProfileSource"/>) is
+/// asked about at once. That one took the other's place is no restart.
+/// </para>
 /// </remarks>
 public sealed class LlamaCppContextWindow : ILlmContextWindow, IBackendTopology, IDisposable
 {
@@ -46,16 +52,16 @@ public sealed class LlamaCppContextWindow : ILlmContextWindow, IBackendTopology,
     private static readonly TimeSpan AskTimeout = TimeSpan.FromSeconds(3);
 
     private readonly HttpClient _httpClient;
-    private readonly string _props;
+    private readonly Func<string> _model;
     private readonly int _configured;
     private readonly TimeProvider _time;
     private readonly IBackendPresence _presence;
     private readonly ILogger<LlamaCppContextWindow> _logger;
     private readonly SemaphoreSlim _asking = new(1, 1);
 
-    private int? _reported;
-    private int _slots;
-    private volatile bool _vision;
+    // By the model they are of.
+    private readonly ConcurrentDictionary<string, Served> _served = new(StringComparer.Ordinal);
+    private volatile string? _askedOf;
     private DateTimeOffset _askAgainAt = DateTimeOffset.MinValue;
     private volatile bool _failing;
     private volatile bool _askNow;
@@ -67,8 +73,9 @@ public sealed class LlamaCppContextWindow : ILlmContextWindow, IBackendTopology,
         IOptions<LlmBackendOptions> options,
         IOptions<LlamaCppOptions> llamaCppOptions,
         ILogger<LlamaCppContextWindow> logger,
-        IBackendPresence? presence = null)
-        : this(options, llamaCppOptions, logger, new HttpClientHandler(), TimeProvider.System, presence)
+        IBackendPresence? presence = null,
+        ModelProfileSource? model = null)
+        : this(options, llamaCppOptions, logger, new HttpClientHandler(), TimeProvider.System, presence, model)
     {
     }
 
@@ -78,10 +85,11 @@ public sealed class LlamaCppContextWindow : ILlmContextWindow, IBackendTopology,
         ILogger<LlamaCppContextWindow> logger,
         HttpMessageHandler handler,
         TimeProvider time,
-        IBackendPresence? presence = null)
+        IBackendPresence? presence = null,
+        ModelProfileSource? model = null)
     {
         _presence = presence ?? AlwaysPresent.Instance;
-        _props = LlamaCppRoute.Of(PropsPath, options.Value.Model);
+        _model = () => model?.Current.Id ?? options.Value.Model;
         _configured = options.Value.ContextWindow;
         _time = time;
         _logger = logger;
@@ -96,15 +104,20 @@ public sealed class LlamaCppContextWindow : ILlmContextWindow, IBackendTopology,
                 new AuthenticationHeaderValue("Bearer", llamaCppOptions.Value.ApiKey);
     }
 
-    public int Current => _reported ?? _configured;
+    // What a request has, how many are served at once and whether pictures are read.
+    private sealed record Served(int Window, int Slots, bool Vision);
 
-    public int Slots => Volatile.Read(ref _slots);
+    private Served? Known => _served.GetValueOrDefault(_model());
+
+    public int Current => Known?.Window ?? _configured;
+
+    public int Slots => Known?.Slots ?? 0;
 
     /// <summary>
     /// Whether the server said its model reads images (<c>modalities.vision</c>, a vision projector
     /// loaded); false until it has answered.
     /// </summary>
-    public bool Vision => _vision;
+    public bool Vision => Known?.Vision ?? false;
 
     public long Epoch => Interlocked.Read(ref _epoch);
 
@@ -125,11 +138,16 @@ public sealed class LlamaCppContextWindow : ILlmContextWindow, IBackendTopology,
     /// <summary>Whether the server is there to be asked.</summary>
     internal bool Present => _presence.Present;
 
+    /// <summary>Keeps the server, and the model in use, until the answer is disposed; null when the server is away.</summary>
+    internal IDisposable? TryEnter() => _presence.TryEnter();
+
     public async Task RefreshAsync(bool force, CancellationToken cancellationToken = default)
     {
-        if (!Present)
+        if (!force && !Due(_time.GetUtcNow()))
             return;
-        if (!force && !_askNow && _time.GetUtcNow() < _askAgainAt)
+        // Held while it is asked, so that another model does not take this one's place under the question.
+        using var here = _presence.TryEnter();
+        if (here is null)
             return;
 
         await _asking.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -137,17 +155,19 @@ public sealed class LlamaCppContextWindow : ILlmContextWindow, IBackendTopology,
         {
             // Another caller may have asked while this one waited its turn.
             var now = _time.GetUtcNow();
-            if (!force && !_askNow && now < _askAgainAt)
+            if (!force && !Due(now))
                 return;
             _askNow = false;
 
-            var answer = await AskAsync(cancellationToken).ConfigureAwait(false);
+            var model = _model();
+            _askedOf = model;
+            var answer = await AskAsync(model, cancellationToken).ConfigureAwait(false);
             // Stopped while it was being asked: its silence says nothing.
             if (answer is null && !Present)
                 return;
             if (answer is { } props)
             {
-                Accept(props, now);
+                Accept(model, props, now);
                 _askAgainAt = now + RefreshAfter;
             }
             else
@@ -167,12 +187,14 @@ public sealed class LlamaCppContextWindow : ILlmContextWindow, IBackendTopology,
         }
     }
 
-    private void Accept((int Window, int Slots, bool Vision) props, DateTimeOffset now)
-    {
-        var previousWindow = _reported;
-        var previousSlots = _slots;
+    // The last answer has aged, a request failed since, or it was of another model.
+    private bool Due(DateTimeOffset now) => _askNow || now >= _askAgainAt || _askedOf != _model();
 
-        if (props.Window != previousWindow)
+    private void Accept(string model, Served props, DateTimeOffset now)
+    {
+        var before = _served.GetValueOrDefault(model);
+
+        if (props.Window != before?.Window)
         {
             if (props.Window != _configured)
                 _logger.LogInformation(
@@ -182,8 +204,7 @@ public sealed class LlamaCppContextWindow : ILlmContextWindow, IBackendTopology,
                 _logger.LogInformation("The model server gives a request {Window} tokens", props.Window);
         }
 
-        var changed = previousWindow is not null
-                      && (props.Window != previousWindow || props.Slots != previousSlots);
+        var changed = before is not null && (props.Window != before.Window || props.Slots != before.Slots);
         if (_failing)
             _logger.LogInformation("The model server answers again");
 
@@ -193,18 +214,16 @@ public sealed class LlamaCppContextWindow : ILlmContextWindow, IBackendTopology,
             Interlocked.Increment(ref _epoch);
         }
 
-        _reported = props.Window;
-        Volatile.Write(ref _slots, props.Slots);
-        _vision = props.Vision;
+        _served[model] = props;
         _lastRead = now;
         _failing = false;
     }
 
-    private async Task<(int Window, int Slots, bool Vision)?> AskAsync(CancellationToken cancellationToken)
+    private async Task<Served?> AskAsync(string model, CancellationToken cancellationToken)
     {
         try
         {
-            using var response = await _httpClient.GetAsync(_props, cancellationToken).ConfigureAwait(false);
+            using var response = await _httpClient.GetAsync(LlamaCppRoute.Of(PropsPath, model), cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
                 return null;
 
@@ -225,7 +244,7 @@ public sealed class LlamaCppContextWindow : ILlmContextWindow, IBackendTopology,
             var vision = root.TryGetProperty("modalities", out var modalities)
                          && modalities.TryGetProperty("vision", out var reads)
                          && reads.ValueKind == JsonValueKind.True;
-            return (window, slots, vision);
+            return new Served(window, slots, vision);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

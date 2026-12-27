@@ -8,6 +8,7 @@ using TheKrystalShip.Harness.Permissions;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Harness.Shell;
 using TheKrystalShip.Harness.Tools;
+using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 
 namespace TheKrystalShip.Harness.Turns;
@@ -185,6 +186,9 @@ internal sealed class HarnessTurn : IDisposable
 
     /// <summary>Whether the turn has the conversation: it is being answered, not waiting behind another.</summary>
     public volatile bool Running;
+
+    /// <summary>Its hold on the model that answers it; null until it has one.</summary>
+    public volatile IModelHold? Model;
 
     /// <summary>
     /// Whether the turn takes no more steered messages: it found its inbox empty as it wrote its reply, or it ended. A

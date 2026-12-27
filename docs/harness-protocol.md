@@ -1227,7 +1227,7 @@ A person sees the commands and stops one:
 `GET /acp`, upgraded to a websocket, is the harness as an agent of the Agent Client Protocol, version 2. What each of the protocol's messages is here, and what stands in
 `_meta` for a surface of ours, is `kgsm-docs/systems/assistant/acp.md`. The agent is the request's `X-Assistant-Agent`, as on every route.
 
-- **What is binary is the opener's own word,** an `AcpOpening`: `{ subject, displayName, surface, timeZone?, source?, mayDraw, mayManageKnowledge, watches, folder? }`. The first message
+- **What is binary is the opener's own word,** an `AcpOpening`: `{ subject, displayName, surface, timeZone?, source?, mayDraw, mayManageKnowledge, mayPickModel, watches, folder? }`. The first message
   is one, and a connection that begins with anything else, or names nobody, is closed (`1008`).
 - **What is text is the client's,** one JSON-RPC message each. An opener passes a client's messages on as text whatever they came as, so no client can say whose it is.
 - **Said again, an opening replaces what stood** from the client's next message on: the time zone, the source of an answer (§6.2), whether they may draw and manage the

@@ -17,7 +17,8 @@ internal static class AssistantApplication
     public const string Draw = Namespace + ":images";
 
     /// <summary>
-    /// Seeing the assistant's models: what does each job, whether it can now, and how the card is shared. The host's operators
+    /// Seeing the assistant's models (what does each job, whether it can now, and how the card is shared) and picking the one a
+    /// conversation of one's own is answered by. The host's operators
     /// hold it; an Owner holds it until an administrator maps it to a role.
     /// </summary>
     public const string Models = Namespace + ":models";
@@ -25,7 +26,7 @@ internal static class AssistantApplication
     private static readonly ManifestAction[] Actions =
     [
         new("images", "Draw pictures with the assistant", "execute", "cluster", null),
-        new("models", "See the assistant's models and the card they share", "read", "cluster", null),
+        new("models", "See the assistant's models and pick the one that answers", "read", "cluster", null),
     ];
 
     /// <summary>The manifest the provider reads: every action, sorted, with no requirements.</summary>

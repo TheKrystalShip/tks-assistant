@@ -3,6 +3,15 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness 24.1.0, Front 6.1.0, Harness.Native 18.1.0, Agent.Contracts 17.1.0, Llm 43.1.0, tks-acp 0.7.0, tks-model-server 1.8.0: a conversation picks its model
+
+- **`Llm:Choices` names models beside the one conversations begin with,** and the setting `model` of the Agent Client Protocol offers them. A pick is kept with the conversation and holds from its next
+  turn. Holders of `assistant:models` may pick on a site, and whoever opens the socket through `tks-acp`; anybody else is shown the model that answers them.
+- **`ModelSwitch` puts a turn's model in use** on a server that holds one at a time: it waits for the turns and requests that run, turns for different models take turns, and a turn that waits for a
+  person's answer steps aside.
+- What the harness learns of a model (its window, what a picture costs, the characters of a token, the tokens to bar, whether its template is the declared family's) is kept by the model.
+- Gemma 4 26B and E4B are registered, on the 12B's prompt. The model server's presets have a section for each of the family, and `fetch-models.sh` fetches the files of those a host names.
+
 ## The box
 
 - **A place where a program nobody has vetted can run** (`deploy/box`): a view of the disk, a network, a disk and limits of its own, and a firewall rule that keeps it from everything of the house. `tks-box try <file>` proves a game's

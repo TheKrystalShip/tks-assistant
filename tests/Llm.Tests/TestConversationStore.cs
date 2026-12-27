@@ -313,11 +313,11 @@ internal sealed class TestConversationStore : IConversationStore
     {
         // Mirror the real store: the write is a DELTA, so a null field leaves what stands rather than
         // clearing it.
-        if (delta.Think is null)
+        if (delta is { Think: null, Model: null })
             return;
 
         var standing = await GetPreferencesAsync(plugin, conversationId, cancellationToken);
-        Preferences[conversationId] = new ConversationPreferences(delta.Think ?? standing.Think);
+        Preferences[conversationId] = new ConversationPreferences(delta.Think ?? standing.Think, Model: delta.Model ?? standing.Model);
     }
 
     private readonly List<(string Plugin, string Key, MemoryReviewRecord Review)> _reviews = [];

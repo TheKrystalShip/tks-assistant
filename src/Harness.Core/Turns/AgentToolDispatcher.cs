@@ -622,8 +622,17 @@ internal sealed class AgentToolDispatcher(
             // The person decides; the turn's end settles the ask as a rejection, so the wait always ends.
             if (turn.ReplyTo(decision.RequestId) is not { } waiting)
                 return PermissionReplies.Reject;
-            var settled = await waiting.WaitAsync(cancellationToken);
-            return settled.Reply;
+            // A person may take long, and another conversation's model need not wait for them.
+            turn.Model?.StepAside();
+            try
+            {
+                return (await waiting.WaitAsync(cancellationToken)).Reply;
+            }
+            finally
+            {
+                if (turn.Model is { } model)
+                    await model.ReturnAsync(cancellationToken);
+            }
         }
     }
 }

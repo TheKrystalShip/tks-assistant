@@ -137,6 +137,10 @@ owns that loop and nothing about what the tools do:
 - **Per-call options.** `LlmRequestOptions` carries what one request chooses (think, temperature,
   top-p, top-k, tool choice, a token cap, a llama.cpp slot). An unset field leaves the model
   profile's value standing, and one the profile leaves unset is the server's own.
+- **A choice of model.** `Llm:Choices` names models beside `Llm:Model`, each with its family and variant, for a llama-server that
+  is a router. `ModelProfileSource` holds them and the one in use; a class that keeps something it learned of a model keeps it by
+  the model. `ModelSwitch` stands before `IBackendPresence` and changes the one in use while nothing is asked of the server
+  (`kgsm-docs/systems/assistant/harness.md`, "A choice of model").
 - **The model profile.** `Llm:Family` and `Llm:Variant` declare the model the server runs, and
   `ModelProfileSource` resolves them once, at startup, into the values everything that varies by model
   reads: what people call the model, the base prompt, sampling, and how the backend renders the family (its dialect: the schema
