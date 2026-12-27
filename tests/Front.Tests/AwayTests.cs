@@ -412,41 +412,4 @@ public class AwayTests
         (await actions.RedeemAsync("una", "always", "galley|t1|r1", CancellationToken.None)).Ok.Should().BeFalse("a button never says always");
         fx.Harness.Calls.Count(c => c.PathOnly.Contains("/permissions/")).Should().Be(1);
     }
-
-    [Fact]
-    public async Task An_answer_from_the_chat_names_the_site_as_its_source_and_a_second_answer_is_refused()
-    {
-        var (fx, _, _) = Start();
-        await using var _ = fx;
-        var answered = false;
-        fx.Harness.Answer("POST", "/people/una/turns/t1/permissions/r1", _ =>
-        {
-            var was = answered;
-            answered = true;
-            return was
-                ? new HttpResponseMessage(HttpStatusCode.Conflict) { Content = new StringContent("""{"error":"permission-replied"}""") }
-                : new HttpResponseMessage(HttpStatusCode.NoContent);
-        });
-        var client = fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience));
-
-        (await client.PostAsync("/turns/t1/permissions/r1", RelayTests.Json("""{"reply":"once"}"""))).StatusCode.Should().Be(HttpStatusCode.NoContent);
-        (await client.PostAsync("/turns/t1/permissions/r1", RelayTests.Json("""{"reply":"reject"}"""))).StatusCode.Should().Be(HttpStatusCode.NotFound);
-
-        fx.Harness.Calls.First(c => c.PathOnly == "/people/una/turns/t1/permissions/r1").Body.Should().Be("""{"reply":"once","source":"Galley Site"}""");
-    }
-}
-
-public class SiteSourceTests
-{
-    [Fact]
-    public async Task A_site_with_no_name_records_no_source()
-    {
-        await using var fx = new FrontFixture();
-        fx.Harness.Answer("POST", "/people/kai/turns/t1/permissions/r1", 204, "");
-
-        var client = fx.Client(fx.Auth.Site("kai", FrontFixture.KgsmAudience));
-        (await client.PostAsync("/turns/t1/permissions/r1", RelayTests.Json("""{"reply":"once"}"""))).StatusCode.Should().Be(HttpStatusCode.NoContent);
-
-        fx.Harness.Calls.Single(c => c.PathOnly == "/people/kai/turns/t1/permissions/r1").Body.Should().Be("""{"reply":"once"}""");
-    }
 }

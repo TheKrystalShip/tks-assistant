@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Assistant.Front.Presence;
+using TheKrystalShip.Assistant.Front.Push;
 using TheKrystalShip.Notifications;
 
 namespace TheKrystalShip.Assistant.Front.Tests;
@@ -75,14 +76,12 @@ public class HoldingsTests
     public async Task What_was_told_of_a_chat_goes_with_it()
     {
         await using var fx = Front();
-        fx.Harness.Answer("DELETE", "/people/una/conversations/c1", 204);
         await TellAsync(fx, "galley", "c1", "the eggs");
         await TellAsync(fx, "galley", "c2", "the ham");
-        var una = Person(fx, mayUse: true);
 
-        (await una.DeleteAsync("/conversations/c1")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        await fx.Services.GetRequiredService<Away>().HandleAsync("galley", "una", new ConversationDeletedEvent { ConversationId = "c1" }, CancellationToken.None);
 
-        (await una.GetStringAsync("/notifications")).Should().Contain("the ham").And.NotContain("the eggs");
+        (await Person(fx, mayUse: true).GetStringAsync("/notifications")).Should().Contain("the ham").And.NotContain("the eggs");
     }
 
     [Fact]

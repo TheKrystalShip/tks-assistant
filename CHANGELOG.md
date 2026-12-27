@@ -3,6 +3,17 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Front 5.0.0: a conversation is held over the Agent Client Protocol alone
+
+- **The front's turn routes are gone:** `POST /turn`, `GET /turns/{turnId}/events`, `DELETE /turns/{turnId}` and `POST /turns/{turnId}/permissions/{requestId}`, with the
+  form that answered a turn as one object. A page holds its conversations over `/acp`. `GET /turns`, which lists what runs, stays, as does everything a page reads or
+  decides beside a conversation.
+- **What the protocol has a message for has no route:** a conversation is named and deleted, a command is stopped, and what is allowed in a conversation is read and set
+  over `/acp`. A deleted conversation takes its notifications with it, on whichever surface it was deleted.
+- A page needs `krystal-chat` 31.0.1.
+- The page a local front serves is on `krystal-chat` 31.0.1.
+- The wire contract is version 6.0.
+
 ## Front 4.10.0, tks-acp 0.5.0, Harness 22.4.0, Llm 42.4.0, Agent.Contracts 15.4.0: a conversation names its model
 
 - **The model is a setting of a conversation over the Agent Client Protocol** (`model`, type `select`, category `model`), for a site's page and for a client of `tks-acp`. The

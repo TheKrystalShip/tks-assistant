@@ -43,8 +43,8 @@ done
 root="$(mktemp -d "${TMPDIR:-/tmp}/tks-standalone-check.XXXXXX")"
 home="$root/home"
 mkdir -p "$home" "$root/site" "$root/other" "$root/logs"
-cp "$here/page.html" "$root/site/page.html"
-cp "$here/page.html" "$root/other/page.html"
+cp "$here/page.html" "$here/ask.js" "$root/site/"
+cp "$here/page.html" "$here/ask.js" "$root/other/"
 
 harness="http://127.0.0.1:$harness_port"
 front="http://127.0.0.1:$front_port"
@@ -161,7 +161,7 @@ for key in sys.argv[2].split("."):
 print("" if value is None else value)' "$result" "$1"
 }
 check "the turn is answered (200)" test "$(field turn.status)" = 200
-reply="$(field turn.body.text)"
+reply="$(field turn.text)"
 echo "    reply: $reply"
 check "the reply names the machine's owner, $person" grep -qi -- "$person" <<<"$reply"
 conversation="$(curl -s -H 'X-Assistant-Agent: local' "$harness/people/local/conversations/standalone-check")"
@@ -170,11 +170,11 @@ check "the page cannot reach the harness itself" test -n "$(field siteToHarness.
 check "the page cannot post to the harness itself" test -n "$(field siteToHarnessPost.rejected)"
 
 echo "A page of another site:"
-check "its turn does not complete" test -n "$(field otherToFront.rejected)"
+check "it opens no connection" test -n "$(field otherToFront.rejected)"
 check "its read does not complete" test -n "$(field otherToFrontRead.rejected)"
 conversations="$(curl -s -H 'X-Assistant-Agent: local' "$harness/people/local/conversations")"
-check "no turn of it reached the harness, beside the site's own" \
-    bash -c 'grep -q standalone-check <<<"$1" && ! grep -q other-site <<<"$1"' _ "$conversations"
+check "the harness holds the site's own conversation and no other" \
+    python3 -c 'import json, sys; sys.exit([c["id"] for c in json.loads(sys.argv[1])["conversations"]] != ["standalone-check"])' "$conversations"
 
 echo "The guards, asked directly:"
 check "the front refuses another origin (403)" test "$(status -H 'Origin: https://evil.example' "$front/conversations")" = 403
@@ -195,7 +195,7 @@ check "a harness killed outright leaves no program behind" until_true 20 gone
 start_harness
 up() { curl -sf "$harness/health" >/dev/null; }
 until_true 60 up || { fail "the harness started again"; exit 1; }
-again="$(curl -s -H 'Content-Type: application/json' -d '{"prompt":"Whose machine is this? Find out with your tools.","conversationId":"standalone-again","messageId":"m1"}' "$front/turn")"
+again="$(node "$here/ask.js" "$front" standalone-again "Whose machine is this? Find out with your tools.")"
 check "a program that names no site reaches the front's only agent, and is answered" grep -qi -- "$person" <<<"$again"
 second="$(child)"
 check "the program was started again" test -n "$second" -a "$second" != "$first"

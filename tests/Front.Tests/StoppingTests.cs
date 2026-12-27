@@ -98,28 +98,4 @@ public class StoppingTests
 
         (await site.NextAsync()).Should().BeNull("nothing more can come on it, so the site is told and opens another");
     }
-
-    [Fact]
-    public async Task A_running_turn_reaches_its_reader_to_the_end_before_the_front_stops()
-    {
-        await using var fx = new FrontFixture(listening: true);
-        SiteEvents(fx);
-        var turn = new Pipe();
-        fx.Harness.Answer("POST", "/turns", _ => Streamed(turn));
-        async Task WriteAsync(HarnessFrame frame) => await turn.Writer.WriteAsync(Encoding.UTF8.GetBytes(SurfaceStream.Encode(frame)));
-        var client = fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience));
-        await using var asked = await SiteStream.OpenAsync(
-            client, new HttpRequestMessage(HttpMethod.Post, "/turn") { Content = RelayTests.Json("""{"prompt":"hello","conversationId":"c1"}""") });
-        await WriteAsync(new TextDeltaFrame { Seq = 1, Text = "Done " });
-        (await asked.NextAsync())!.Event.Should().Be(FrameTypes.TextDelta);
-        await using var events = await SiteStream.OpenAsync(client);
-
-        var stopped = fx.App.StopAsync();
-        (await events.NextAsync()).Should().BeNull();
-
-        stopped.IsCompleted.Should().BeFalse("the turn still runs, and its reader is there");
-        await WriteAsync(new TurnFinalFrame { Seq = 2, Text = "Done in time." });
-        (await asked.NextAsync())!.Data.Should().Contain("Done in time.");
-        await stopped.WaitAsync(Eventually.Ceiling);
-    }
 }

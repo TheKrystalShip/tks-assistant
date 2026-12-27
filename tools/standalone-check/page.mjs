@@ -12,14 +12,16 @@ try {
   const page = await browser.newPage();
 
   await page.goto(sitePage);
-  result.turn = await page.evaluate(([f]) => window.ask(f, "Whose machine is this? Find out with your tools, then say their name."), [front]);
+  await page.waitForFunction(() => window.ask);
+  result.turn = await page.evaluate(([f]) => window.ask(f, "standalone-check", "Whose machine is this? Find out with your tools, then say their name."), [front]);
   result.siteToHarness = await page.evaluate(([h]) => window.reach(h + "/health"), [harness]);
   result.siteToHarnessPost = await page.evaluate(
     ([h]) => window.reach(h + "/turns", { method: "POST", headers: { "Content-Type": "text/plain" }, body: "{}" }), [harness]);
 
   await page.goto(otherPage);
+  await page.waitForFunction(() => window.ask);
   result.otherToFront = await page.evaluate(
-    ([f]) => window.reach(f + "/turn", { method: "POST", headers: { "Content-Type": "text/plain" }, body: '{"prompt":"from another site","conversationId":"other-site"}' }),
+    ([f]) => window.reach(f + "/acp", { method: "POST", headers: { "Content-Type": "text/plain" }, body: "{}" }),
     [front]);
   result.otherToFrontRead = await page.evaluate(([f]) => window.reach(f + "/conversations"), [front]);
 } finally {

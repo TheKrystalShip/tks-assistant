@@ -9,7 +9,6 @@ using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Assistant.Front.Harness;
@@ -27,7 +26,6 @@ namespace TheKrystalShip.Assistant.Front.Relay;
 internal sealed class FrontRelay(
     ICallers callers,
     HarnessClient harness,
-    IOptions<FrontOptions> options,
     PersonWatcher watcher,
     Notices notices,
     PresenceBook presence,
@@ -37,8 +35,6 @@ internal sealed class FrontRelay(
     TimeProvider clock,
     ILogger<FrontRelay> logger)
 {
-    private const string DefaultConversation = "default";
-
     /// <summary>How long a stream may be silent before it carries a comment line, so no idle reaper drops the socket.</summary>
     private static readonly TimeSpan Keepalive = TimeSpan.FromSeconds(15);
 
@@ -55,10 +51,6 @@ internal sealed class FrontRelay(
         Map(routes, "GET", "/agent", AgentAsync);
         routes.MapMethods("/holdings", ["GET"], AuthedBy(callers.SignInForHoldingsAsync, HoldingsAsync));
         routes.MapMethods("/holdings", ["DELETE"], AuthedBy(callers.SignInForHoldingsAsync, DeleteHoldingsAsync));
-        Map(routes, "POST", "/turn", TurnAsync);
-        Map(routes, "GET", "/turns/{turnId}/events", TurnEventsAsync);
-        Map(routes, "DELETE", "/turns/{turnId}", CancelTurnAsync);
-        Map(routes, "POST", "/turns/{turnId}/permissions/{requestId}", ReplyPermissionAsync);
         Map(routes, "POST", "/confirm", ConfirmAsync);
         Map(routes, "GET", "/events", PersonEventsAsync);
         Map(routes, "POST", "/acp", AcpOpenAsync);
@@ -229,15 +221,8 @@ internal sealed class FrontRelay(
         var query = http.Request.QueryString.Value;
         await ForwardAsync(
             http,
-            async () =>
-            {
-                var reply = await harness.ForwardAsync(agent, new HttpMethod(route.Method), path + query, body, contentType, http.RequestAborted,
-                    route.Gate == Gate.Models ? caller.Subject : null);
-                // What was told of a conversation goes with it.
-                if (reply.IsSuccess && route is { Method: "DELETE", Pattern: "/conversations/{id}" })
-                    notices.Forget(agent, caller.Subject, http.Request.RouteValues["id"]!.ToString());
-                return reply;
-            },
+            () => harness.ForwardAsync(
+                agent, new HttpMethod(route.Method), path + query, body, contentType, http.RequestAborted, route.Gate == Gate.Models ? caller.Subject : null),
             file: route.Shape == Shape.Download);
 
         // The knowledge, the tool switches and the hooks reach every person's conversations with the agent, so who changed them is in
@@ -273,152 +258,6 @@ internal sealed class FrontRelay(
         return path.ToString();
     }
 
-    // ---- turns --------------------------------------------------------------------------------
-
-    private async Task TurnAsync(HttpContext http, Caller caller)
-    {
-        var body = await ReadAsync(http, FrontJsonContext.Default.TurnBody);
-        var resume = body?.Resume == true;
-        var continuing = body?.Continue == true;
-        if (body is null || (resume && continuing))
-        {
-            await Refusals.WriteAsync(
-                http.Response, StatusCodes.Status400BadRequest, "a turn either resumes or continues, not both.", HarnessErrors.BadRequest);
-            return;
-        }
-
-        var bare = resume || continuing;
-        if (bare
-                ? !string.IsNullOrWhiteSpace(body.Prompt) || body.Answers is { Count: > 0 } || body.Attachments is { Count: > 0 }
-                : string.IsNullOrWhiteSpace(body.Prompt) && body.Answers is not { Count: > 0 } && body.Attachments is not { Count: > 0 })
-        {
-            await Refusals.WriteAsync(
-                http.Response, StatusCodes.Status400BadRequest,
-                bare
-                    ? "a resume or a continuation carries no prompt, answers or attachments: the turn has its own."
-                    : "prompt is required unless answers or attachments are given.",
-                HarnessErrors.BadRequest);
-            return;
-        }
-
-        if (body.Delivery is { } delivery && (!InputDeliveries.IsKnown(delivery) || bare))
-        {
-            await Refusals.WriteAsync(
-                http.Response, StatusCodes.Status400BadRequest,
-                bare ? "a resume or continuation is delivered as it is." : "delivery is steer or queue.", HarnessErrors.BadRequest);
-            return;
-        }
-
-        if (body.RewindThrough is { } through && (through < 0 || bare))
-        {
-            await Refusals.WriteAsync(
-                http.Response, StatusCodes.Status400BadRequest,
-                bare ? "a resume or continuation is not a rewind." : "rewindThrough is the recordId of the last turn kept, or 0 to keep none.",
-                HarnessErrors.BadRequest);
-            return;
-        }
-
-        var wantsStream = WantsStream(http);
-        var request = new TurnRequest
-        {
-            MessageId = string.IsNullOrWhiteSpace(body.MessageId) ? Guid.NewGuid().ToString("N") : body.MessageId,
-            ConversationId = string.IsNullOrWhiteSpace(body.ConversationId) ? DefaultConversation : body.ConversationId,
-            Person = new TurnPerson { Subject = caller.Subject, DisplayName = caller.DisplayName },
-            Prompt = body.Prompt ?? "",
-            Resume = resume,
-            Continue = continuing,
-            Answers = body.Answers,
-            Attachments = body.Attachments,
-            Switches = new TurnSwitches { VoiceStyle = string.Equals(body.Style, "voice", StringComparison.OrdinalIgnoreCase) ? true : null },
-
-            // Audio travels as frames, so only a caller reading the stream can be read to.
-            Speak = body.Speak == true && wantsStream,
-            SpeechFormat = SpeechFormats.IsKnown(body.SpeechFormat) ? body.SpeechFormat! : SpeechFormats.Wav,
-            MayDraw = caller.MayDraw,
-            MayManageKnowledge = caller.MaySeeModels,
-            TimeZone = TimeZoneOf(http),
-            Delivery = body.Delivery,
-            RewindThrough = body.RewindThrough,
-        };
-
-        var stream = await harness.OpenTurnAsync(caller.Agent, request, http.RequestAborted);
-        await using (stream)
-        {
-            using var present = presence.Enter(caller.Agent, caller.Subject);
-            if (wantsStream)
-            {
-                await SurfaceStream.WriteAsync(http, stream);
-                return;
-            }
-
-            await AnswerBufferedAsync(http, caller, stream);
-        }
-    }
-
-    // A caller that cannot stream waits for the reply. If it goes away its turn goes on.
-    private async Task AnswerBufferedAsync(HttpContext http, Caller caller, HarnessFrameStream stream)
-    {
-        try
-        {
-            await foreach (var frame in stream.ReadAsync(http.RequestAborted))
-            {
-                switch (frame)
-                {
-
-                    case InputHeldFrame held:
-                        await WriteJsonAsync(http.Response, StatusCodes.Status202Accepted, held, Contracts.InputHeldFrame);
-                        return;
-
-                    case TurnFinalFrame final:
-                        await WriteJsonAsync(
-                            http.Response, StatusCodes.Status200OK,
-                            new TurnAnswerBody { Text = final.Text, CompletedAt = clock.GetUtcNow(), Usage = final.Usage, TurnId = final.RecordId },
-                            FrontJsonContext.Default.TurnAnswerBody);
-                        return;
-
-                    case TurnErrorFrame { Code: "cancelled" }:
-                        await Refusals.WriteAsync(http.Response, StatusCodes.Status409Conflict, "The turn was cancelled.", "cancelled");
-                        return;
-
-                    case TurnErrorFrame error:
-                        await Refusals.WriteAsync(http.Response, StatusCodes.Status502BadGateway, error.Message, error.Code);
-                        return;
-                }
-            }
-
-            await Refusals.WriteAsync(
-                http.Response, StatusCodes.Status502BadGateway, "The connection to the assistant was lost.", "assistant_failed");
-        }
-        catch (OperationCanceledException) when (http.RequestAborted.IsCancellationRequested)
-        {
-            // A buffered caller that goes away leaves its turn running (decisions/0133): the work goes on, and the
-            // person finds its answer in the conversation.
-        }
-    }
-
-    private async Task TurnEventsAsync(HttpContext http, Caller caller)
-    {
-        using var present = presence.Enter(caller.Agent, caller.Subject);
-        var stream = await harness.FollowTurnAsync(
-            caller.Agent, caller.Subject, Value(http, "turnId"), AfterOf(http), http.RequestAborted);
-        await using (stream)
-            await SurfaceStream.WriteAsync(http, stream);
-    }
-
-    private async Task CancelTurnAsync(HttpContext http, Caller caller)
-    {
-        await harness.CancelTurnAsync(caller.Agent, caller.Subject, Value(http, "turnId"), http.RequestAborted);
-        http.Response.StatusCode = StatusCodes.Status204NoContent;
-    }
-
-    private static string? TimeZoneOf(HttpContext http) =>
-        http.Request.Headers["X-Time-Zone"].ToString().Trim() is { Length: > 0 and <= 64 } id && TimeZoneInfo.TryFindSystemTimeZoneById(id, out _) ? id : null;
-
-    private static long AfterOf(HttpContext http) =>
-        Math.Max(0, http.Request.Query.TryGetValue("after", out var query) && long.TryParse(query, out var fromQuery)
-            ? fromQuery
-            : long.TryParse(http.Request.Headers["Last-Event-ID"].ToString(), out var fromHeader) ? fromHeader : 0);
-
     // ---- the agent client protocol ------------------------------------------------------------
 
     private async Task AcpOpenAsync(HttpContext http, Caller caller)
@@ -433,35 +272,6 @@ internal sealed class FrontRelay(
         await WriteJsonAsync(
             http.Response, StatusCodes.Status200OK,
             await acp.OpenAsync(caller, body, TimeZoneOf(http), http.Request.Headers.Origin.ToString()), FrontJsonContext.Default.AcpOpened);
-    }
-
-    // ---- asks ---------------------------------------------------------------------------------
-
-    private async Task ReplyPermissionAsync(HttpContext http, Caller caller)
-    {
-        var turnId = Value(http, "turnId");
-        var requestId = Value(http, "requestId");
-        var body = await ReadAsync(http, FrontJsonContext.Default.PermissionReplyBody);
-        var reply = body?.Reply?.Trim().ToLowerInvariant();
-        if (reply is null || !PermissionReplies.All.Contains(reply))
-        {
-            await Refusals.WriteAsync(
-                http.Response, StatusCodes.Status400BadRequest, "An answer is required: once, always or reject.", HarnessErrors.BadRequest);
-            return;
-        }
-
-        // The harness refuses an ask that is not the person's or was answered; the answer records the site it came through.
-        var site = options.Value.Agents[caller.Agent].SiteName;
-        await harness.ReplyPermissionAsync(
-            caller.Agent, caller.Subject, turnId, requestId,
-            new PermissionReplyPost
-            {
-                Reply = reply,
-                Message = string.IsNullOrWhiteSpace(body!.Message) ? null : body.Message.Trim(),
-                Source = string.IsNullOrWhiteSpace(site) ? null : site,
-            },
-            http.RequestAborted);
-        http.Response.StatusCode = StatusCodes.Status204NoContent;
     }
 
     // ---- changes ------------------------------------------------------------------------------
@@ -577,7 +387,7 @@ internal sealed class FrontRelay(
             using var follower = hub.Follow(caller.Agent, caller.Subject);
 
             // A person's events have no end, so the stream ends with the first that goes: its reader, the harness's stream, or the
-            // front, whose server would wait for it. The reader opens another from the last id it saw. A turn's stream is waited for.
+            // front, whose server would wait for it. The reader opens another from the last id it saw.
             using var ending = CancellationTokenSource.CreateLinkedTokenSource(ct, lifetime.ApplicationStopping);
 
             // Each item is a block ready to write; null is a comment line. The harness's events and the front's own meet
@@ -725,6 +535,14 @@ internal sealed class FrontRelay(
     }
 
     // ---- shared -------------------------------------------------------------------------------
+
+    private static string? TimeZoneOf(HttpContext http) =>
+        http.Request.Headers["X-Time-Zone"].ToString().Trim() is { Length: > 0 and <= 64 } id && TimeZoneInfo.TryFindSystemTimeZoneById(id, out _) ? id : null;
+
+    private static long AfterOf(HttpContext http) =>
+        Math.Max(0, http.Request.Query.TryGetValue("after", out var query) && long.TryParse(query, out var fromQuery)
+            ? fromQuery
+            : long.TryParse(http.Request.Headers["Last-Event-ID"].ToString(), out var fromHeader) ? fromHeader : 0);
 
     private static string Value(HttpContext http, string name) => http.Request.RouteValues[name]?.ToString() ?? "";
 

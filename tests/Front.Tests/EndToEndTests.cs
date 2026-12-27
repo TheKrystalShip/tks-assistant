@@ -236,7 +236,7 @@ public class EndToEndTests
     }
 
     [Fact]
-    public async Task A_turn_is_relayed_from_a_sites_token_through_the_front_to_the_harness_and_back()
+    public async Task A_message_goes_from_a_site_s_page_through_the_front_to_the_harness_and_its_answer_comes_back()
     {
         await using var harness = new InProcessHarness();
         await using var fx = new FrontFixture(
@@ -251,17 +251,11 @@ public class EndToEndTests
 
         // The page asks for another agent in every way it can; the site's token decides.
         galley.DefaultRequestHeaders.Add("X-Assistant-Agent", "kgsm");
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/turn?agent=kgsm")
-        {
-            Content = RelayTests.Json("""{"prompt":"hello there","conversationId":"c1","messageId":"m1"}"""),
-        };
-        request.Headers.Accept.ParseAdd("text/event-stream");
-        var response = await galley.SendAsync(request);
-
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
-        var stream = await response.Content.ReadAsStringAsync();
-        stream.Should().Contain("event: turn.admitted").And.Contain("event: text.delta").And.Contain("Hello from the galley assistant.");
-        stream.Should().Contain("event: turn.final");
+        using var page = await SitePage.OpenAsync(fx, galley, null);
+        await page.AskAsync("session/resume", """{"sessionId":"c1","cwd":"/","mcpServers":[]}""");
+        await page.AskAsync("session/prompt", """{"sessionId":"c1","prompt":[{"type":"text","text":"hello there"}]}""");
+        await page.UntilAsync("Hello from the galley assistant.");
+        await page.UntilAsync("\"idle\"");
         harness.Model.Requests.Should().ContainSingle();
 
         // The harness filed the conversation under the galley agent and the person; the kgsm agent holds none of it.
@@ -274,25 +268,5 @@ public class EndToEndTests
 
         // The grant was started on first sight, so the front holds it.
         fx.Services.GetRequiredService<GrantBook>().Holds("una").Should().BeTrue();
-    }
-
-    [Fact]
-    public async Task A_buffered_turn_is_answered_with_the_reply()
-    {
-        await using var harness = new InProcessHarness();
-        await using var fx = new FrontFixture(
-            null,
-            builder =>
-            {
-                builder.Services.RemoveAll<HarnessClient>();
-                builder.Services.AddSingleton(harness.Client());
-            });
-        harness.Model.Reply = "Four.";
-
-        var answer = await fx.Client(fx.Auth.Site("una", FrontFixture.KgsmAudience))
-            .PostAsync("/turn", RelayTests.Json("""{"prompt":"2+2?"}"""));
-
-        answer.StatusCode.Should().Be(HttpStatusCode.OK);
-        (await answer.Content.ReadFromJsonAsync(FrontJsonContext.Default.TurnAnswerBody))!.Text.Should().Be("Four.");
     }
 }

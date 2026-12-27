@@ -1,6 +1,6 @@
 # The assistant wire contract
 
-**Contract version 5.0.**
+**Contract version 6.0.**
 
 The HTTP contract the assistant's front service serves to a browser or bot client. Clients consume it
 on deploy cadences of their own, so the shapes here are the compatibility boundary: additive changes
@@ -8,10 +8,9 @@ are free, anything else is a version bump.
 
 The **front** (`tks-assistant-front`, `src/Front`) is the one service every person's chat talks to, at one
 address of its own; the paths here are relative to it. It signs the caller in, opens the one agent the caller's
-site belongs to, and relays to the harness for that person (`harness-protocol.md`). **The frames are the
-harness's own**: a turn's stream and a person's event stream carry the frames `harness-protocol.md` writes in §5,
-"The stream", and §9.1, under the same names with the same fields, so a surface reads the same frames
-whichever transport carries them. A product's own additions to a tool's card are documented by that product
+site belongs to, and relays to the harness for that person (`harness-protocol.md`). **A conversation is held over the Agent
+Client Protocol** (§2), and everything a person reads or decides beside it is a request of its own. **The event stream's frames are
+the harness's own** (`harness-protocol.md` §9.1), under the same names with the same fields. A product's own additions to a tool's card are documented by that product
 beside its code and are additive to this contract by the rules of §13.
 
 **How a caller authenticates.** Every route here, except `GET /health` and the anonymous `POST /push/actions/{handle}`
@@ -49,114 +48,83 @@ failed) left out. `memory` is written only as `false`, for an agent whose defini
 chat offers no memory page for it, or one with the switch of §5.3 alone. `pastConversations` is written only as `false`, where the assistant
 searches no past conversations and there is no such switch. While the harness serves no such agent it answers `503`.
 
-This document covers the **turn** (`POST /turn`) with its **attachments**, **cancel** and **reattach**, the
-**conversations**, **memory**, the person's **profile**, the **commands**, what a person does when the assistant
-asks before it acts (**answering an ask**, `/turns/{turnId}/permissions/{requestId}`, and the **saved approvals**,
-`/permissions`) and about a change it made (**keeping or undoing it**, `POST /confirm`), **notifications** (`/notifications`, `/push/*`) and
+This document covers **holding a conversation** (`/acp`) with its **questions**, **attachments** and **pictures**, the turns
+that run and the **messages that wait**, the **conversations**, **memory**, the person's **profile**, the **commands**, what a
+person does when the assistant asks before it acts (**an ask**, and the **saved approvals**, `/permissions`) and about a change it
+made (**keeping or undoing it**, `POST /confirm`), **notifications** (`/notifications`, `/push/*`) and
 the **event stream** that keeps a person's surfaces in step (`GET /events`), and **speech**: a reply
 read aloud, a recording heard, a window scanned, a line said (`/speech/*`), and **review**: reading
 conversations across people, for the people whose site token allows it (`/review/*`, §12).
 
 ---
 
-## 1 · Framing
+## 1 · Bodies and event streams
 
-The turn speaks Server-Sent Events when the caller sends `Accept: text/event-stream`, and plain JSON
-otherwise. A streaming caller gets the richer contract; a buffered caller (a CLI, a script) gets one
-terminal object.
+Bodies are JSON in camelCase. **An absent optional field is omitted, never `null`:** a client tests presence, not nullity. An
+unknown field is ignored, never fatal, which is what makes an additive change safe to deploy ahead of its clients.
 
-Every SSE frame carries **both** the SSE `event:` name and an in-band `type` field with the same value,
-and an SSE `id:` equal to the in-band `seq`:
+`GET /events` (§9) answers Server-Sent Events, and `POST /confirm` does when asked to (§7.2). Every frame of the event stream
+carries **both** the SSE `event:` name and an in-band `type` field with the same value, and an SSE `id:` equal to the in-band `seq`:
 
 ```
 id: 3
-event: text.delta
-data: {"type":"text.delta","text":"Checking that for you…","seq":3}
+event: conversation.updated
+data: {"type":"conversation.updated","conversationId":"c1","change":"turn","seq":3}
 ```
 
-Rules that hold for every frame on every stream:
-
-- **An absent optional field is omitted, never `null`.** A client tests presence, not nullity.
-- **Unknown frames and unknown fields are ignored, never fatal.** This is what makes an additive
-  change safe to deploy ahead of its clients.
-- **The response commits `200` on the first byte.** A failure after that is an in-band `turn.error` frame,
-  never a status code. A failure before it is an ordinary 4xx/5xx with a JSON body (§11).
-- **A line beginning `:` is a keep-alive comment** carrying no data. Standard SSE parsers drop it. The
-  harness's `heartbeat` frame is the same thing and travels as one: the front writes it as a comment line.
-- **`seq` is the frame's position in its turn.** It ascends but is not contiguous: the front shows a
-  client fewer frames than the turn has (heartbeats and an in-process host's `tool.called` are not shown). A client keeps the `seq` of the last frame it received and
-  reattaches from it (§3).
+- **Unknown frames are ignored, never fatal.**
+- **A line beginning `:` is a keep-alive comment** carrying no data. Standard SSE parsers drop it.
 - **What a surface is not shown, it never receives.** A change's `payload`, the agent's own record of how
-  to reverse it, is removed from `tool.confirmation` and `confirmation.pending`.
-- Frames and bodies are camelCase.
+  to reverse it, is removed wherever a change is told.
 
 ---
 
-## 2 · The turn: `POST /turn`
+## 2 · Holding a conversation: `/acp`
 
-Request body:
+A page holds its conversations over the Agent Client Protocol, version 2, on one websocket: `POST /acp` gives a ticket and
+`GET /acp?ticket=…` opens the socket. How a page comes to it and comes back is
+`kgsm-docs/reference/assistant-wire-contract.md`, "The agent client protocol". What each message is, and what
+stands in `_meta` where the protocol has no word, is `kgsm-docs/systems/assistant/acp.md`, "A site's page". This section says
+what the words mean that a message and a turn carry.
+
+A session is a conversation, by the page's own id for it: at most 200 characters, and no `/`. The id carries no identity: a
+conversation is always the caller's, so two people who use one id have two conversations.
+
+**A message** (`session/prompt`) holds its words, and links to the uploads it carries (§2.2) in the order they were attached. Its
+`idempotencyKey` makes it safe to send again: a key the caller already used starts no second turn, and is answered with the first
+one's. Beside the words, `_meta`'s `message` has:
 
 | Field | Meaning |
 |---|---|
-| `prompt` | required unless `answers` or `attachments` is given |
-| `answers` | the person's answers to the questions the previous turn asked (§2.1): one entry per question, each `{ header?, question, labels, text? }`. A turn with none of `prompt`, `answers` and `attachments` is `400` |
-| `attachments` | the ids of the caller's uploads the message carries (§2.2), in the order they were attached |
-| `conversationId` | the caller's own id for the conversation; absent is `default`. At most 200 characters, and no `/`. It carries no identity: a conversation is always the caller's, so two people who use one id have two conversations |
-| `messageId` | optional; makes the request idempotent. A message id the caller already used does not start a second turn: the response is the first turn's stream, replayed from the start |
-| `style` | how the reply will be delivered: `"voice"` for one about to be read aloud, absent for the full written answer |
-| `speak` | `true` to have the reply read aloud as it is written: the stream carries `audio.delta` frames (§10). Honoured only for a caller reading the stream; a buffered request is never read to |
-| `speechFormat` | `"wav"` (the default; a browser decodes it as it is) or `"pcm"` (24 kHz mono signed 16-bit, for a voice channel). Any other value reads as `"wav"` |
-| `delivery` | `"queue"` (the default) or `"steer"`: how the message reaches a conversation a turn runs on, below. Any other value, or one on a resume or a continuation, is `400` |
-| `rewindThrough` | takes the conversation back to one of its turns before this turn starts (§4.3): the `recordId` of the last turn it keeps, or `0` to keep none. A value that names no turn the conversation shows is `400 rewind-unknown`; a negative one, or one on a resume or a continuation, is `400 bad-request`. A rewind's message is never held in a running turn's inbox: the turns running on the conversation are stopped and this one begins |
+| `answers` | the person's answers to the questions the previous turn asked (§2.1): one entry per question, each `{ header?, question, labels, text? }` |
+| `delivery` | `queue` (the default) or `steer`: how the message reaches a conversation a turn runs on (§3) |
+| `rewindThrough` | takes the conversation back to one of its turns before this turn starts (§4.3): the `recordId` of the last turn it keeps, or `0` to keep none. A rewind's message is never held: the turns running on the conversation are stopped and this one begins |
+| `style` | how the reply will be delivered: `voice` for one about to be read aloud, absent for the full written answer |
+| `speak` | `true` to have the reply read aloud as it is written: sound comes as parts of the answer (§10) |
+| `speechFormat` | `wav` (the default; a browser decodes it as it is) or `pcm` (24 kHz mono signed 16-bit). Any other value reads as `wav` |
+| `resume`, `continue` | goes on with the conversation's unfinished turn, or with its interrupted one. Such a message carries nothing of its own |
 
-**`style` describes the surface, not the person**: one assistant serves both, and a bot sends `"voice"`
-from a voice channel and nothing from a text channel under the same identity. It fails open: an
-unrecognised value reads as the written answer, and a misspelt style is never a `400`. It reaches the
+A message has words, files or answers, unless it goes on with a turn. One that breaks a rule here is refused, and nothing of it is kept.
+
+**`style` describes the surface, not the person.** It reaches the
 system prompt only; the tools offered and the caller's authority are identical in every style.
 
-**Thinking is not a turn field.** It is a switch the conversation carries, set by the `think` command
-(§6) and read when the turn runs, so two surfaces looking at one conversation cannot disagree about
-what it is set to.
+**Thinking belongs to the conversation, not to a message.** It is one of the conversation's settings, moved by
+`session/set_config_option` or the `think` command (§6) and read when the turn runs, so two surfaces looking at one conversation
+cannot disagree about what it is set to.
 
-**Whether the person may draw is the front's to say.** The front tells the harness per turn, from the
-`assistant` token's `assistant:images` action, and the model is offered `generate_image` only when it is set.
-A body field naming a profile, context blocks, rules or switches is not read.
+**What the person may do is the front's to say.** The front tells the harness whether they may draw, from the
+`assistant` token's `assistant:images` action, and the model is offered `generate_image` only then. Nothing a page
+sends names a profile, context blocks, rules or switches.
 
-A conversation runs **one turn at a time**, and every message reaches it through its inbox
-(`harness-protocol.md` §5.7). A message sent while a turn runs there, or while reports of its sub-agents wait to be told
-(§4.2), is held: the answer is one `input.held` frame
-(`inputId`, `delivery`, `conversationId`, `turnId`) and nothing more, or `202` with that object for a buffered caller.
-A **steer** reaches the running turn before its next step, shown on that turn's stream as `input.delivered` at that
-point, and the turn's reply answers it; a **queued** message waits for the turn to end and the harness then starts a
-turn of its own for it, as the person, announced by `turn.started` like any other. A message with attachments or
-answers is queued whatever `delivery` says. Past what the inbox holds the answer is `409 queue-full`.
+**A page that leaves ends nothing:** the turn runs on, and is told from its beginning to the page that opens its conversation.
 
-### Frames
+### A tool's call
 
-The turn's stream carries the harness's frames as they are, from `turn.admitted` to the one `turn.final` or
-`turn.error` that ends it: `harness-protocol.md` §5 ("The stream") lists them with their fields. The ones a
-surface draws are `turn.admitted`, `text.delta`, `text.reset`, `audio.delta`, `thinking.delta`,
-`context.compacting`, `step.ended`, `tool.started`, `tool.progress`, `tool.success`, `tool.failed`,
-`tool.confirmation`, `permission.asked`, `permission.replied`, `question`, `input.delivered`, `turn.gated`,
-`turn.resumed`, `turn.preparing` (the model is on its way back: "Getting ready"), the `image.*` frames and `log.gap`. A surface ignores a frame it does not draw.
-
-A turn ends with exactly one `turn.final` or one `turn.error`; no frame follows it. If the front loses its
-connection to the harness mid-turn the stream ends with a `turn.error` whose `code` is `assistant_failed`.
-`seq` is the harness's; the frame the front writes itself for that loss takes the next one.
-
-A turn that opens while another is still ending on its conversation shows `turn.admitted` with `queuedBehind` and
-`ahead`, and nothing more until that one ends.
-
-A client that leaves a stream ends nothing: the turn runs on and can be reattached to.
-
-### A tool's frames
-
-`callId` pairs a call's frames. `tool.started` carries `arguments`, the JSON object the model sent, untouched.
-Every call has one, then a `tool.success` or a `tool.failed`: the assistant's own tools (`remember`, `forget`,
-`webfetch`, `web_search`, `question`, `read`, `write`, `edit`, `grep`, `glob`, `todowrite`, `skill`,
-`tool_search`) start like any other. A step a running tool reports is a `tool.progress`
-with the step's words in `text`, announced when it begins; there is no per-step completion frame, and the
-tool's own `tool.success` or `tool.failed` ends the series.
+A call is told as it starts, as it says what it does, and as it ends: completed, or failed. The assistant's own tools (`remember`,
+`forget`, `webfetch`, `web_search`, `question`, `read`, `write`, `edit`, `grep`, `glob`, `todowrite`, `skill`,
+`tool_search`) are told like any other, with the JSON object the model sent, untouched. A step a running tool reports is
+announced when it begins; the call's own end is the end of its last step. A conversation's history (§4) holds each call with the same fields.
 
 `title` is the call as a person reads it: the tool's own title pattern filled from `arguments`
 (`Console of DeepCave, run 0`, `Web search "core keeper datapath"`, `Skill troubleshoot`). It is absent
@@ -164,37 +132,35 @@ when the tool declares no title, or when an argument the title needs is missing;
 call from `tool`. `class` is the tool's class,
 `read`, `search`, `fetch`, `write` or `reversible`, which a client counts calls by.
 
-`text` is always present on `tool.success` and `tool.failed`: what the model was given. `tool.failed` means
-the call failed, was refused, or was not answered in time; `text` then says why, and `refused` is true on a call
+An ended call always has its text: what the model was given. A failed one
+failed, was refused, or was not answered in time; its text then says why, and `refused` is true on a call
 that was refused on a rule and did not fail. `outcome`, when present, is
 one line the tool wrote for a person on what came of the call (`212 lines`, `stopped since 14:02`, `5
-results`); the model never read it, and a client shows it beside the title, with `text` behind it.
+results`); the model never read it, and a client shows it beside the title, with the text behind it.
 
 `card` is present **only when the tool has a structured source**, and is omitted otherwise. This is
 the never-fabricate rule at the wire: a tool whose output is plain text is text-only, and a tool
 whose read failed or came back empty stays text-only rather than emitting a hollow card. `card` is
 opaque JSON whose shape belongs to the product and its tool, except the memory card the assistant's own
 `remember` and `forget` carry (§5); a client keys on `tool` to pick a renderer
-and **falls back to `text` for a tool it does not recognise**. That fallback is load-bearing: it is
+and **falls back to the text for a tool it does not recognise**. That fallback is load-bearing: it is
 what lets a product light a card on a new tool without waiting for any client to ship.
 
-### 2.1 Questions: `question` and `answers`
+### 2.1 Questions and `answers`
 
 The assistant asks when the person must choose between real alternatives: a preference, a survey a
 skill runs. The turn **ends** after asking: no turn is held open while the person thinks, and the
-answer is their next `POST /turn`.
+answer is their next message. The call that asked carries `questions`, one to four, in the order to show them:
 
+```json
+[{"question":"Which kind of film tonight?","header":"Genre","multiple":false,"custom":true,
+  "options":[{"label":"Thriller (Recommended)","description":"Tense, short."},{"label":"Comedy"}]}]
 ```
-event: question
-data: {"type":"question","seq":4,"callId":"tc_0","questions":[
-  {"question":"Which kind of film tonight?","header":"Genre","multiple":false,"custom":true,
-   "options":[{"label":"Thriller (Recommended)","description":"Tense, short."},{"label":"Comedy"}]}]}
-```
+
+The person's answers to an agent's tool's question go to that tool, not through the model.
 
 | Field | Meaning |
 |---|---|
-| `callId` | the `question` call, or the agent tool's call, that asked; it also has a `tool.success`. The person's answers to a tool's question go to that tool, not through the model |
-| `questions` | one to four, in the order to show them |
 | `question` | the question's text |
 | `header` | a short label (at most 30 characters) for a tab or chip; absent when there is none |
 | `options` | two to six `{ label, description? }`, or none for a question answered in the person's own words; the recommended one is first, its label ending `(Recommended)` |
@@ -203,27 +169,22 @@ data: {"type":"question","seq":4,"callId":"tc_0","questions":[
 
 A client draws each question with its options, if any, as tappable choices (a single choice for `multiple:
 false`, toggles for `true`), a text field when `custom` is true, and a way to send once every question
-has an answer. It sends them as the next turn, in the same conversation, with an empty or absent
-`prompt`:
+has an answer. It sends them as the next message of the same conversation, with empty words:
 
 ```json
-{ "conversationId": "c1", "answers": [
-  { "header": "Genre", "question": "Which kind of film tonight?", "labels": ["Thriller (Recommended)"], "text": "nothing gory" } ] }
+[{ "header": "Genre", "question": "Which kind of film tonight?", "labels": ["Thriller (Recommended)"], "text": "nothing gory" }]
 ```
 
-`labels` are the options picked, exactly as sent in the frame and in the order shown; `text` is what
+`labels` are the options picked, exactly as sent and in the order shown; `text` is what
 they wrote and is absent when they wrote nothing. Each entry names its question by `question`, and by
 `header` when the question had one. An entry with neither a label nor text, or more than four entries,
-is `400`. A person who types a message instead of answering sends a plain `prompt`, and the questions
-are left unanswered. Both may be sent together: the `prompt` leads the message.
-
-The `question` frame appears only on a stream. A buffered caller (no `Accept: text/event-stream`) gets
-the turn's `text`, which is empty.
+is refused. A person who types a message instead of answering sends their words alone, and the questions
+are left unanswered. Both may be sent together: the words lead the message.
 
 ### 2.2 Attachments
 
-A person attaches pictures, text files and PDFs to a message. Each file is uploaded first, and the turn names
-the ids the uploads answered.
+A person attaches pictures, text files and PDFs to a message. Each file is uploaded first, and the message links
+to the uploads by the ids they answered (`tks-file:<id>`).
 
 | Route | Takes → answers |
 |---|---|
@@ -257,9 +218,9 @@ what the model and the transcript call it.
 
 **A turn names its uploads.** An upload is the caller's alone, and once a turn names it, it belongs to
 that turn's conversation. A turn of a branch (§4.1) may name an upload of a conversation it is made from,
-which stays tied to that conversation. A turn that names an id that is not the caller's upload, one of
-another conversation, or one twice is `400 bad-request`; one whose files together are more than a message
-carries is `400 attachment-refused`. Nothing is taken from a refused turn, so its uploads can be sent
+which stays tied to that conversation. A message that names an id that is not the caller's upload, one of
+another conversation, or one twice is `bad-request`; one whose files together are more than a message
+carries is `attachment-refused`. Nothing is taken from a refused turn, so its uploads can be sent
 again. A message may be its attachments alone. An upload no turn names is removed after an hour.
 
 The model reads a text file as part of the message and each picture beside it. It reads a PDF as its text, the
@@ -311,34 +272,28 @@ deletes it at once. `conversationId` is the picture's home conversation, which a
 addressed to. The bytes never change under their address and are cached `private, immutable`; a client fetches them
 with the caller's credential, as it does an attachment.
 
-**In the thread**, a call of the assistant's `generate_image` tool carries the picture as its `card` (on the live
-`tool.success` and in the history), and so does a job the person submitted, which is recorded as a turn whose one call is
+**In the thread**, a call of the assistant's `generate_image` tool carries the picture as its `card` (as it ends
+and in the history), and so does a job the person submitted, which is recorded as a turn whose one call is
 `generate_image`. The card names the job; whether its picture still exists is what `GET /conversations/{id}/images`
 answers, and a picture that is not there is shown as the job with a placeholder. `image.kept` and `image.discarded` on
 the event stream (§9) keep every surface of the person in step.
 
-### `turn.final` and `turn.error`
+### How a turn ends
 
-`turn.final` carries the assembled reply in `text`, optional `usage`
-(`{ promptTokens, cachedTokens?, responseTokens, usedTokens, contextWindow, remainingTokens }`) and
-`recordId`. `recordId` is the id the turn was recorded under in its conversation, so a client can
-rate it (§4) without inferring which turn was the last; it is not the `turnId` of `turn.admitted`, which
-addresses the live turn; it is **`0` when the turn could not be recorded**, which a client reads as "not
-addressable" and offers no action on. `text` is empty when the turn ended on a tool result that asked
-to end it and wrote nothing. `outcome` is `ok`, `capHit` when the turn stopped itself (the loop guard or its step
-limit ended it, and `text` says why) or `empty` when the model wrote nothing. `past` lists the turns of past conversations the reply
-drew on, at most three and one for a conversation, each a `PastTurn` (§5.3) a chat shows a card for under the reply; it is empty when
-the reply drew on none.
+A turn ends once, with what it came to: its `usage`
+(`{ promptTokens, cachedTokens?, responseTokens, usedTokens, contextWindow, remainingTokens }`), its `outcome`, its
+`recordId`, and its `text` where that differs from what was written. `recordId` is the id the turn was recorded under in its
+conversation, so a client can
+rate it (§4) without inferring which turn was the last; it is not the `turnId` that names the turn while it runs; it is
+**`0` when the turn could not be recorded**, which a client reads as "not
+addressable" and offers no action on. `outcome` is `ok`, `capHit` when the turn stopped itself (the loop guard or its step
+limit ended it, and the reply says why) or `empty` when the model wrote nothing. `past` lists the turns of past conversations the reply
+drew on, at most three and one for a conversation, each a `PastTurn` (§5.3) a chat shows a card for under the reply.
 
-`turn.error.code` is a coarse closed bucket; `message` carries the detail:
-
-| Code | Meaning |
-|---|---|
-| `assistant_failed` | the loop or the model failed, or the connection to the assistant was lost |
-| `cancelled` | the turn was cancelled (§3) |
-
-A code is never narrowed to something that overstates what is known. A client that meets an
-unrecognised code renders `message`.
+A turn that failed has a `code`, a coarse closed bucket, and a message with the detail: `assistant_failed` when the loop or the
+model failed or the connection to the assistant was lost, `interrupted` when it was cut off, `cancelled` when it was stopped. A
+client that meets an unrecognised code shows the message. A stopped turn is recorded with the text it had already written, so a
+surface that watched it and one that reads the conversation back describe it the same way.
 
 ### A reply that was reviewed
 
@@ -346,11 +301,10 @@ The harness checks a reply before the turn ends: a promise or an offer to look s
 of looking, an offer to act instead of acting, and a run of four or more digits that appears nowhere in what the
 turn was given. A reply that fails is written again, at most twice a turn:
 
-- the rejected attempt's `text.delta` frames have been sent, followed by a line in italics that says it is
+- the rejected attempt has been written, followed by a line in italics that says it is
   being checked again (`*(Correction — that reply named something no tool returned. Checking again.)*`),
-  then a `text.reset` frame, whose `hook` names the check that asked (`title` is for the person). A client clears the reply it has drawn, and the next attempt's text follows,
-  often after tool frames of its own. `turn.final`'s `text` and the conversation's record hold only the last attempt,
-  so a client that does not know `text.reset` still ends on it when it draws `turn.final`'s `text`;
+  and the reply is then emptied, with the `hook` that asked (`title` is for the person). A client clears the reply it has drawn, and
+  the next attempt's text follows, often after calls of its own. The conversation's record holds only the last attempt;
 - when the second attempt has the same fault the reply ends with a bold `**Correction — ...**` paragraph
   naming what was unsupported (`**Correction — not from any tool result in this turn: 2024.**
   Treat those as unverified.`), drawn as ordinary text.
@@ -358,68 +312,35 @@ turn was given. A reply that fails is written again, at most twice a turn:
 A reply read aloud has already spoken the sentences of the first attempt it completed; the sentence it
 was still writing is dropped.
 
-### The buffered form
-
-Without `Accept: text/event-stream` the answer is one object once the turn ends:
-
-```json
-{ "text": "Terraria is running.", "completedAt": "2026-10-09T14:03:00Z", "usage": { }, "turnId": 412 }
-```
-
-A turn that fails is `502` with `{ "error": "<message>", "code": "assistant_failed" }`, and one that was
-cancelled is `409` with code `cancelled`. A buffered caller that goes away leaves its turn running.
-
 ---
 
-## 3 · Reattach and cancel
+## 3 · Turns that run, and messages that wait
 
-A turn is addressed by the `turnId` of its `turn.admitted` frame, and only the person who opened it can
-reach it: another person's turn answers exactly as an unknown one does.
+A person can have the assistant open in several places, and a turn begun in one is visible in the rest. A page that has a
+conversation open is told every turn of it, whoever began it.
 
-```
-GET    /turns/{turnId}/events?after=<seq>     → the turn's stream, from the frames after <seq>
-DELETE /turns/{turnId}                        → 204
-```
-
-**Reattach** answers the same stream as `POST /turn`, beginning with the frames whose `seq` is greater
-than `after`, then following the turn until it ends. `after` absent or `0` replays everything; a
-`Last-Event-ID` header is read as `after` when the query has none, so a standard `EventSource`
-reconnect resumes where it stopped. A reader keeps the `seq` of the last frame it received.
-
-The turn's frames are kept in a bounded log, and for a while after the turn ends. When `after` is older
-than the oldest frame still held, the stream opens with `log.gap { firstSeq }` and continues from
-`firstSeq`: the reader has missed the frames between and takes the `turn.final` text as the whole reply. A
-turn past its retention is `404 turn-unknown`.
-
-**Cancel** ends the turn: the stream finishes with a `turn.error` whose `code` is `cancelled`, and any tool the turn is running
-is cancelled. It is a call rather than a disconnect, because a surface that is only watching holds no
-connection to abort. Cancelling a finished turn is `204`; an unknown turn, or another person's, is
-`404 turn-unknown`. A stopped turn is recorded with the text it had already streamed, so a surface that
-watched it and one that reads the conversation back describe it the same way.
-
-### 3.1 A turn running on another surface
-
-A person can have the assistant open in several places, and a turn opened in one is visible in the rest.
-
-- The **event stream** (§9) carries `turn.started` and `turn.ended`. A surface that sees a `turn.started` it
-  did not open (its `turnId` is not one of its own) shows the conversation busy, with the prompt and who
-  sent it, and follows the turn by its `turnId` as below. `turn.ended` clears it.
+- The **event stream** (§9) carries `turn.started` and `turn.ended`, so a surface shows a conversation busy that it does not have open.
 - A surface that opens after the turn began lists what has not ended with `GET /turns`: `{ turns: [{
   turnId, conversationId, prompt, startedBy, startedAt, state, queuedBehind? }] }`, oldest first, `state`
   being `running` or `queued`.
-- **Following** is `GET /turns/{turnId}/events?after=<seq>`, the same stream the opening surface reads,
-  replayed from `after` (0 for all of it), so the second surface draws the reply frame by frame from
-  wherever it joined. It works for a turn opened before the front restarted, too. `DELETE /turns/{turnId}`
-  cancels it from any surface. Both are the person's own turns only; another person's answers `404
-  turn-unknown`.
-- A message sent to a conversation that is already answering a turn **is held in its inbox**, and every surface
-  sees it there: the event stream carries `inbox.updated` with the whole inbox whenever it changes, and
-  `GET /conversations/{id}/inbox` answers `{ inputs: [{ inputId, delivery, text, messageId, attachments, createdAt }] }`,
-  oldest first. `PATCH /conversations/{id}/inbox/{inputId}` with `{ delivery }` switches one between steer and queue
-  (one with attachments or answers stays queued), and `DELETE` cancels it; both answer `204`, and cancelling what is
-  no longer held changes nothing. A row with a `source` of kind `subagent-report` is a sub-agent's report that waits for the
-  others (§4.2), which both leave as it is: a surface offers neither for it. Stopping the running turn leaves the inbox as it is. A delivered steer is in the
-  turn's record as `steers` (§4), drawn as the person's message within the answer it reached.
+- **Stopping** is `session/cancel` with the turn's `turnId`: that turn ends, and any tool it is running is cancelled. It works from
+  any surface, on the person's own turns. A page that goes away stops nothing.
+
+A conversation runs **one turn at a time**, and every message reaches it through its inbox
+(`harness-protocol.md` §5.7). A message sent while a turn runs there, or while reports of its sub-agents wait to be told
+(§4.2), is **held**, and the answer to it says so. A **steer** reaches the running turn before its next step, is shown in that
+turn at that point, and the turn's reply answers it; a **queued** message waits for the turn to end and the harness then starts a
+turn of its own for it, as the person. A message with attachments or
+answers is queued whatever `delivery` says. Past what the inbox holds the answer is `queue-full`.
+
+Every surface sees what is held: the event stream carries `inbox.updated` with the whole inbox whenever it changes, and
+`GET /conversations/{id}/inbox` answers `{ inputs: [{ inputId, delivery, text, messageId, attachments, createdAt }] }`,
+oldest first. `PATCH /conversations/{id}/inbox/{inputId}` with `{ delivery }` switches one between steer and queue
+(one with attachments or answers stays queued), and `DELETE` cancels it; both answer `204`, and cancelling what is
+no longer held changes nothing. A row with a `source` of kind `subagent-report` is a sub-agent's report that waits for the
+others (§4.2), which both leave as it is: a surface offers neither for it. Stopping the running turn leaves the inbox as it is. A
+delivered steer is in the
+turn's record as `steers` (§4), drawn as the person's message within the answer it reached.
 
 ---
 
@@ -437,8 +358,8 @@ route of this contract is `404 not-found`, whoever asks.
 | `POST /conversations` | `{ conversationId? }` → `ConversationInfo`; `201` when created, `200` when the caller already had it. Without an id one is minted |
 | `GET /conversations/{id}` | → `{ id, think, entries: [..], branchedFrom?, branches: [..], subagent?, subagents: [..] }`, oldest first (§4.2) |
 | `POST /conversations/{id}/branches` | `{ conversationId?, throughRecordId? }` → `ConversationInfo` of the branch; `201` when created, `200` when the id already is that branch cut at the same turn. Without an id one is minted. `400` when `throughRecordId` is not a turn the conversation holds, or the id names another conversation; `404 not-found` for an unknown conversation |
-| `PATCH /conversations/{id}` | `{ title }` → `204`: names it. The name stands as its title until a blank one takes it back. `404 not-found` for an unknown conversation |
-| `DELETE /conversations/{id}` | → `204`. Ends what the conversation has going, its monitors included, and takes it from the list, with what was told of it in the notifications. For an agent whose host erases what is deleted it is gone, with its files, its sub-agents and its monitors; for any other every turn stays recorded, and a later turn in it brings it back |
+| `session/set_title` (§2) | names it, and answers the name as it is kept, which stands as its title |
+| `session/delete` (§2) | ends what the conversation has going, its monitors included, and takes it from the list, with what was told of it in the notifications. For an agent whose host erases what is deleted it is gone, with its files, its sub-agents and its monitors; for any other every turn stays recorded, and a later turn in it brings it back |
 | `POST /conversations/{id}/turns/{recordId}/feedback` | `{ rating?: "up"\|"down", note? }` → `204`. No rating withdraws a verdict; a note is kept on `down` only. `404 not-found` when the turn is not in that conversation or one it inherits (§4.1) |
 | `GET /conversations/{id}/context` | → `{ countAvailable, lines: [{ key, tokens, count? }], tokens?, windowTokens, reserveTokens, freeTokens?, running, measured? }`. What is in the conversation's context window now, itemized. `lines` holds every key, in this order: `system-prompt`, `product-instructions`, `base-tools`, `product-tools` (the deferred ones included), `skills` (the catalog and the skills loaded), `memory`, `summary`, `messages`, `replies`, `tool-calls` (every tool round trip but a skill's, calls and results) and `images` (`count` is how many). Every line is counted by the model's own tokenizer over the prompt its chat template renders, template wrapping included, so the lines add up to `tokens`, the size of the request the model reads, which is what the context fitter decides from; the images are the backend's per-image cost. A backend that cannot count (`countAvailable` false) gives `lines` empty and no `tokens` or `freeTokens`. `running` says the figures are those of the request the conversation's running turn is working on, its tool results so far included; otherwise they are the request its next turn would open with, before that turn's own prompt. `reserveTokens` is the window's share kept for the reply, and `freeTokens` is the window less the reserve less `tokens`, never below 0. `measured` is the backend's own count of the latest request (`TurnUsage`), absent when it has counted none. `503 agent-unavailable` when the agent has served no definition yet |
 | `POST /conversations/{id}/compact` | `{}` → `{ compacted, messagesCompacted, summary }`. Summarises the conversation in place to free context, under the agent's current profile. A conversation with too little history is `compacted: false`; a model that fails is `503` and the history is untouched |
@@ -456,8 +377,8 @@ because a null is a word each surface has to invent and they invent different on
 A history entry is `{ kind, createdAt, startedAt?, recordId, conversationId?, turn?, edited?, checkpointSummary?, review?, rule?, feedback? }`:
 
 - `kind` is `turn`, `checkpoint` (a compaction wrote it), `review` (what a memory review of the
-  conversation remembered and forgot, §5) or `rule` (a change of the conversation's own rules, §7.1). `recordId` is the id a `turn.final`
-  frame reports as its `turnId`, and what the feedback route names; it is `0` on a checkpoint, a review and a rule.
+  conversation remembered and forgot, §5) or `rule` (a change of the conversation's own rules, §7.1). `recordId` is the id a turn's end
+  reports, and what the feedback route names; it is `0` on a checkpoint, a review and a rule.
 - A `rule` entry carries `rule: { permission, title, allowed }`: the permission the conversation allowed here (`allowed` true) or took
   back, `title` as it was offered (empty with `permission` `*`, every ask). `createdAt` is when it changed. A surface draws one
   among the turns as an event line ("Allowed here: restarts · 8:20 PM", "No longer allowed here: restarts · 8:21 PM"). Every change is
@@ -466,7 +387,7 @@ A history entry is `{ kind, createdAt, startedAt?, recordId, conversationId?, tu
   and `from` the memory source `{ kind, at, recordId?, messageId?, title? }` (§5). `createdAt` is when the review ended. A review that wrote
   nothing leaves no entry. A surface draws one as an event line ("Remembered 3 things and forgot 1") that opens the lines with their sources.
 - A turn is `{ prompt, attachments, final?, think, thinking?, tools: [{ tool, arguments, title?, class?, summary, outcome?, card?, isError, refused, durationMs, confirmation?, permission?, questions? }], usage?, outcome, unattended?, source?, silent?, memories, pastFound: [PastTurn], past: [PastTurn], steers: [{ text, messageId?, at, after, replyAt? }], gates: [{ gate, open, after, at }], resumes: [{ after, at }] }`, where `steers` lists the messages the person steered into the turn while it ran (§2), `after` being how many of `tools` had answered when each reached it and `replyAt`, on one taken while the reply was written, how many characters of `final` stood before it; `gates` the times a stop gate sent the reply back (`gate` is `todo`, `open` the todo items still open), and `resumes` the times the turn picked up after a restart.
-  `pastFound` is what the turn's `past.found` frame carried and `past` what its `turn.final` did (§5.3), as the conversations they name stand now.
+  `pastFound` is what the turn was given of past conversations before it answered, and `past` what its reply drew on (§5.3), as the conversations they name stand now.
   `attachments` is the files the message carried, `[{ id, kind, name, mimeType, size }]` in the order
   attached and empty when there were none; each reads back by its `id` (§2.2).
   A tool carries the field names of the live frames, with the tool's `result` as `card`. A tool that
@@ -491,7 +412,7 @@ A history entry is `{ kind, createdAt, startedAt?, recordId, conversationId?, tu
 
 A branch is a conversation made from another, holding the original's turns through a **cut** and
 continuing from there. A person who forks a conversation at a message branches it there and sends what
-they send next to the branch as an ordinary turn (`POST /turn` with the branch's `conversationId`). The
+they send next to the branch as an ordinary message. The
 original stays exactly as it was.
 
 - `throughRecordId` is the `recordId` of the last turn the branch keeps, one the conversation holds, its
@@ -514,7 +435,7 @@ original stays exactly as it was.
 ### 4.3 Rewinds
 
 An edit or a retry takes the conversation itself back to a message and sends again, with no second conversation:
-`POST /turn` with `rewindThrough` (§2). The assistant stops the turns running on the conversation, then records the
+a message with `rewindThrough` (§2). The assistant stops the turns running on the conversation, then records the
 rewind as the new turn begins, and the turn is the first after it.
 
 - What came after the cut leaves the history, the replay and the model's context, as a branch's reads stop at its cut;
@@ -539,9 +460,8 @@ The assistant hands part of its work to a sub-agent: a conversation of the same 
 of its parent, with the parent's rules, one level deep and at most ten working at once. The call returns at once; each
 time the sub-agent goes idle its parent is sent its whole last answer as a report. Reports wait in the parent's inbox until
 none of its sub-agents works any more, ten minutes at the most, and then start one turn that answers them all. A message
-the person sends meanwhile has that turn start at once and is held behind it: its answer is `input.held`, though no turn ran
-when it was sent, with that turn's `turnId`. A sub-agent is a conversation like any other: the person opens it, messages it and stops it
-(`DELETE /turns/{turnId}`); stopping its parent's turn stops it too.
+the person sends meanwhile has that turn start at once and is held behind it, though no turn ran
+when it was sent. A sub-agent is a conversation like any other: the person opens it, messages it and stops it; stopping its parent's turn stops it too.
 
 A sub-agent is a `SubagentInfo`:
 
@@ -568,7 +488,7 @@ A sub-agent is a `SubagentInfo`:
   `reported`, `partial` (with `limit`, and `steps` as above), `failed` (with `reason`) or `stopped`, `text` is the sub-agent's whole last answer or
   what it had written when it failed (absent on one that was stopped, or failed before it wrote anything), and `told` is what the person
   wrote to the sub-agent since its last report, each message as they wrote it. An inbox row carries the same `source` with its
-  one report; the `source` of `turn.admitted`, `turn.started` and the history turn holds every report the turn was started by.
+  one report; the `source` of the turn, of `turn.started` and of the history turn holds every report the turn was started by.
 - The end of background commands is a turn with `source: { kind: "shell", title, attended?, reports }`, each report being
   `{ id, title, text }`: the command's id, the command on one line, and how it ended with its output.
 - A sub-agent's own turns carry `source: { kind: "subagent", id, title, text }`, `id` being the parent's conversation id and
@@ -638,11 +558,10 @@ core profile (§5.1) is the one thing the agents share.
   `docs/native-interface.md`).
 - **The limits describe the assistant**, so an editor reads its counters from here rather than
   restating them.
-- **A memory the assistant writes or forgets is seen where it happens.** The `tool.success` of a
-  `remember` or `forget` that changed the memory carries
-  `result: { kind: "memory", action, key, summary }`, `action` being `remembered` or `forgotten` and
-  `summary` the memory's line as written or as it stood. The conversation's history keeps it as the
-  call's `card`. A call that was refused, and a `forget` whose words no single line holds, carry none.
+- **A memory the assistant writes or forgets is seen where it happens.** The end of a
+  `remember` or `forget` that changed the memory carries the
+  `card` `{ kind: "memory", action, key, summary }`, `action` being `remembered` or `forgotten` and
+  `summary` the memory's line as written or as it stood. The conversation's history keeps it. A call that was refused, and a `forget` whose words no single line holds, carry none.
 
 ### 5.1 · The person's profile: `/profile`
 
@@ -762,17 +681,17 @@ hook as it stands in a form about a call or an answer that never happened, and k
 
 An action that changes something reaches the person in one of two ways.
 
-### 7.1 An ask: `POST /turns/{turnId}/permissions/{requestId}`
+### 7.1 An ask
 
 A call that would act asks first, from inside the turn, as OpenCode's tools do (kgsm-docs decisions 0110 and
 0114). The agent's rules for the person, their saved approvals and the agent's defaults decide whether the
-call runs without asking, is refused, or asks the person; the turn's stream then carries `permission.asked`
-and the call waits, for as long as the turn lasts, until the person answers. The frame's `request` is:
+call runs without asking, is refused, or asks the person: the page is asked (`session/request_permission`), the event stream
+carries `permission.asked`, and the call waits, for as long as the turn lasts, until the person answers. The ask is:
 
 | Field | Meaning |
 |---|---|
-| `callId` | the call that asks, as in `tool.started` |
-| `requestId` | names the ask; what the answer's route takes |
+| `callId` | the call that asks |
+| `requestId` | names the ask |
 | `tool` | that tool's name |
 | `permission` | what is asked for, by convention the tool's name |
 | `patterns` | what the call acts on (a server, a file); empty for the tool as a whole |
@@ -784,14 +703,14 @@ and the call waits, for as long as the turn lasts, until the person answers. The
 | `reasked` | `true` when the ask is put again because what the person was shown changed since they answered it, so a surface says so |
 | `rule` | on a command that always asks, which rule it met: `push`, `download`, `source`, `delete`, `disk`, `publish` or `unclear`; `always` is then empty and `summary` is the whole command. A surface says that it always asks, and offers no Always allow |
 
-`POST /turns/{turnId}/permissions/{requestId}` takes `{ reply, message? }` and answers `204`. The front adds where the answer came
-from, which a caller does not send (`source`, below):
+The person's answer is one of these. The front adds where it came
+from, which a page does not send (`source`, below):
 
 - `once` lets the call go on, as the person who answered: the harness acts for them under their grant, and the
   agent's server checks what they may do then.
 - `always` does the same and saves an allow rule for the ask's `always` patterns, kept for the person under the
   agent until they remove it; another ask of theirs that it now allows goes on too.
-- `reject` refuses the call, and every other ask the turn waits on. `message` is feedback the assistant reads in
+- `reject` refuses the call, and every other ask the turn waits on. What the person writes with it is feedback the assistant reads in
   place of the call's result, and the turn goes on; without one the turn ends after the round.
 
 **What leaves is shown first.** Each web search and page fetch asks once the assistant has opened a memory entry whole in the conversation. In one the
@@ -799,16 +718,16 @@ person gave a file, each search asks, and a page whose address only the assistan
 outside (a page, results, a tool of the agent's). `permission` is `web_search` with the query as its pattern (titled `Search the web for "…"`), or `webfetch` with the
 address (titled `Open …`), and `summary` says why. An `always` allows that exact query or address from then on, in any conversation; any other still asks.
 
-Only the person whose turn asked may answer: anybody else, an unknown ask and an answered one are
-`404 permission-unknown` (an ask answered a moment before on another surface is the same), and a reply that is not one of the three is `400`. The turn's stream and the person's
-event stream carry `permission.replied` whichever surface answered; on the person's stream it also names the
+Only the person whose turn asked may answer, on any page of theirs that has its conversation open. **An ask a page leaves is not
+answered for the person:** it stands for the others. An ask answered on one surface is withdrawn from the rest, and the person's
+event stream carries `permission.replied` whichever surface answered, naming the
 conversation and the turn. An ask still waiting when its turn ends
 (it was cancelled, or the harness restarted) is rejected, and its `permission.replied` carries `lapsed: true`.
 
 **Where an answer came from.** The harness records, with each answer, `source` and `repliedAt`: the surface the answer
 came from as a person reads it, and when it arrived. The front names the source: the site's name, `Front:Agents:<id>:SiteName` ("Cinema"; none when it is blank),
 or `a notification` for a button of a push notification. Both are on the answer's
-`permission.replied` frames and on the history tool's `permission`, `{ request, reply, message?, source?, repliedAt? }`, and are absent on
+`permission.replied` frame and on the history tool's `permission`, `{ request, reply, message?, source?, repliedAt? }`, and are absent on
 a call the conversation's rules allowed and on an answer recorded before the fields. A surface draws a closed ask as "Allowed once · from
 Cinema · 8:20 PM".
 
@@ -818,11 +737,9 @@ with `action` `allow`, `ask` or `deny`; on a host with a shell the commands that
 the person does not hold). A rule with a `folder` may be switched off there: `PUT /permissions/always/{rule}` with `{ asks }` answers `204`, and `400` for a rule
 that always holds.
 
-`GET /conversations/{id}/rules` answers `{ rules }`, the conversation's own rules: each `{ permission, title, allowed,
-changedAt? }`, a permission the agent asks about by default under the title a person reads, then `*`, every ask of
-the conversation, with an empty title. `POST` the same route with `{ permission, allowed }` allows one, for every turn
-of that conversation alone, or takes it back, and answers the list; another permission is `400`. An ask a rule now
-allows goes on. A recorded call the conversation's rules allowed carries `permission.reply` `here`.
+A conversation's own rules are among its settings (§2): a switch of the category `_allow` for each permission the agent asks about by
+default, `allow:<permission>` under the title a person reads, then `allow:*`, every ask of the conversation. One that is on holds for every turn
+of that conversation alone. An ask a rule now allows goes on. A recorded call the conversation's rules allowed carries `permission.reply` `here`.
 
 `GET /monitors` answers `{ monitors }`, every standing monitor of the person's, soonest first, then those that ended in
 the last day; `GET /conversations/{id}/monitors` a conversation's, ended ones included; `DELETE /monitors/{monitorId}`
@@ -835,13 +752,13 @@ event type and `arguments` its argument values as text; `until` the text it wait
 `lastCheck` `{ at, saw, failed }`. Each change arrives as `monitors.updated`.
 
 `GET /conversations/{id}/shell` answers `{ commands }`, the commands that run in a conversation and those of its background that ended lately;
-`GET /conversations/{id}/shell/{commandId}?after=<byte>` answers `{ text, skipped, next, running }`, what one printed from that byte on; `DELETE` of
-the same stops it (`204`; `404` when it does not run). A command is `{ id, command, turnId?, callId?, background, startedAt, endedAt?, end?,
+`GET /conversations/{id}/shell/{commandId}?after=<byte>` answers `{ text, skipped, next, running }`, what one printed from that byte on. `terminal/cancel`
+with the command's id stops it. A command is `{ id, command, turnId?, callId?, background, startedAt, endedAt?, end?,
 exitCode? }` (`harness-protocol.md` §5.11). A surface draws one under the call that `turnId` and `callId` name, asks for its output while it is
 looked at, and starts each request at the `next` of the last. A command that went to the background is the `card` of its call. Each start, move and
 end arrives as `shell.updated`.
 
-A monitor's wake is a turn nobody started: its `turn.admitted`, `turn.started` and history turn carry `unattended: true`
+A monitor's wake is a turn nobody started: the turn, its `turn.started` and its history turn carry `unattended: true`
 and `source: { kind: "monitor", id, title, times?, unread? }`, `title` being the monitor's description, `times` how many times
 it fired in all when the wake tells more than one, and `unread` how many of those are counted and not in the quote. The first
 `<quoted>` block of the wake's text then holds `times - unread` occurrences, oldest first, one empty line between two, and none
@@ -853,13 +770,12 @@ turn may carry a `source` of a kind this contract does not name, which a surface
 ### 7.2 A change: `POST /confirm`
 
 A change is an action with a clean undo that disturbs nobody, done at once (a server started, a list item
-added). It reaches the person as a `tool.confirmation` frame whose `confirmation` has `kind: "change"`, and they keep it or undo it, and
+added). It reaches the person as the `confirmation` of the call that made it, with `kind: "change"`, and they keep it or undo it, and
 undoing it reverses it. **A change never expires.** It waits for the person's decision however long they take,
 across conversations, reloads and restarts: what reverses it is a record the agent's tool attached, kept with the
 harness's conversation.
 
-The frame is `{ callId, tool, confirmation }`: `callId` is the call that made it, as in `tool.started`, and `tool`
-that tool's name. It follows that call's `tool.success`. The `confirmation` is:
+The `confirmation` follows that call's end. It is:
 
 | Field | Meaning |
 |---|---|
@@ -934,7 +850,7 @@ site's service worker and page are among the origins CORS allows.
 **Presence and who is told.** The front follows each signed-in person's event stream at the harness, one per agent,
 for as long as it has seen them within `Front:WatchRetention`, and so learns of an ask that waits and of a turn that
 ends even when no surface is open. A person is **present** at an agent while any stream the front serves them under
-that agent is open (a turn's stream, a reattached turn, the event stream) and for `Front:Push:PresenceGraceSeconds`
+that agent is open (the event stream, or the socket of §2) and for `Front:Push:PresenceGraceSeconds`
 after the last one closes.
 
 ### The ask kind
@@ -943,8 +859,8 @@ The first kind is `proposal` ("Actions waiting on you"; switchable, on by defaul
 is strict:** an ask the person was shown and that is still waiting once they have left every surface
 becomes one row, whether or not they have a device; a person who switched the kind off has neither the
 row nor the push. The trigger is presence at the moment the notice is due. A person is present while any stream of theirs is
-open (a turn's stream, the event stream) and for a grace period after the last one closes, and every
-stream shows an ask inline. An ask that is due while its person is present was seen: it is recorded told with no row and no
+open (the event stream, or the socket of §2) and for a grace period after the last one closes, and every
+surface shows an ask. An ask that is due while its person is present was seen: it is recorded told with no row and no
 push, and is not pushed later when they leave. It is told once, to the person it is waiting on and nobody else.
 Opening the notification opens the conversation at the agent's own path on its product's
 site (`Front:Agents:<id>:ConversationPath`).
@@ -1027,9 +943,9 @@ treats the stream as an optimisation: a surface with none is correct, only slowe
 
 | Frame | Payload | Meaning |
 |---|---|---|
-| `turn.started` | `{ conversationId, turnId, prompt, startedBy, startedAt, queuedBehind?, unattended?, source? }` | a turn of the person's was opened, from this surface or another (§3.1). `prompt` is the message as the assistant read it, answers to questions included; `queuedBehind` is the turn ahead when this one waits; `unattended` is `true` on a turn nobody started, and `source` (`{ kind, id, title }`) is what started it. The turn's own stream opens with `turn.admitted` |
+| `turn.started` | `{ conversationId, turnId, prompt, startedBy, startedAt, queuedBehind?, unattended?, source? }` | a turn of the person's was opened, from this surface or another (§3). `prompt` is the message as the assistant read it, answers to questions included; `queuedBehind` is the turn ahead when this one waits; `unattended` is `true` on a turn nobody started, and `source` (`{ kind, id, title }`) is what started it. |
 | `turn.ended` | `{ conversationId, turnId, outcome, silent?, notifyAfter? }` | that turn ended; `outcome` is `ok`, `error`, `cancelled` or `interrupted` (a tool call got no answer on a profile that interrupts, and the turn ends unfinished). `silent` is `true` on a turn nobody started whose whole reply was `[SILENT]`, which tells the person nothing; `notifyAfter` is when a notification of the end may be sent, the end of the person's quiet hours, on a turn nobody started that ended inside them. It comes before the turn behind it begins |
-| `inbox.updated` | `{ conversationId, inputs }` | what a conversation's inbox holds changed: a message was held, switched, cancelled or delivered. `inputs` is the whole inbox, as `GET /conversations/{id}/inbox` answers it (§3.1) |
+| `inbox.updated` | `{ conversationId, inputs }` | what a conversation's inbox holds changed: a message was held, switched, cancelled or delivered. `inputs` is the whole inbox, as `GET /conversations/{id}/inbox` answers it (§3) |
 | `conversation.started` | `{ conversationId, branchedFrom? }` | a conversation exists and is listable; a branch carries `branchedFrom` (§4.1) |
 | `conversation.updated` | `{ conversationId, change }` | its log grew or changed; `change` is `turn` (a turn was recorded, so the title, count and activity time may have moved), `compacted`, `feedback`, `reviewed` (a memory review wrote something, so the conversation holds a `review` entry), `rewound` (the conversation was taken back to an earlier turn, §4.3) or `named` (the person named it). A client re-reads the conversation |
 | `conversation.deleted` | `{ conversationId }` | it was hidden and leaves the list |
@@ -1038,12 +954,12 @@ treats the stream as an optimisation: a surface with none is correct, only slowe
 | `monitors.updated` | `{ conversationId, monitors }` | a conversation's monitors as they now stand, after a change, a look, a wake or an end |
 | `shell.updated` | `{ conversationId, commands }` | a conversation's commands as they now stand, and one the assistant waited for once more as it ended |
 | `subagents.updated` | `{ conversationId, subagents }` | a conversation's sub-agents as they now stand, after one started, took a step, asked, was answered, went idle or was stopped; `conversationId` is the parent (§4.2) |
-| `permission.asked` | `{ request, conversationId, turnId, notifyAfter? }` | a call of one of the person's turns asks them (§7.1); `request` is the ask as on a turn's stream, `reasked` included. A surface not on the turn answers it by `turnId` and `request.requestId`; `notifyAfter` is when a notification of the ask may be sent, the end of the person's quiet hours, for an ask of a turn nobody started that came inside them |
+| `permission.asked` | `{ request, conversationId, turnId, notifyAfter? }` | a call of one of the person's turns asks them (§7.1); `request` is the ask of §7.1, `reasked` included; `notifyAfter` is when a notification of the ask may be sent, the end of the person's quiet hours, for an ask of a turn nobody started that came inside them |
 | `permission.replied` | `{ requestId, callId, reply, message?, source?, repliedAt?, lapsed?, conversationId, turnId }` | the ask was answered `once`, `always` or `reject`, or ended with its turn; `message` is what the person wrote with a rejection |
-| `confirmation.pending` | `{ conversationId, confirmation }` | a change was made (§7.2); `confirmation` is the change as on a turn's `tool.confirmation`, without its payload |
+| `confirmation.pending` | `{ conversationId, confirmation }` | a change was made (§7.2); `confirmation` is the change, without its payload |
 | `confirmation.running` | `{ conversationId, handle }` | the person undid it and the undo has started. The one frame here the front writes itself, with no `seq`, because only the front sees the undo start |
 | `confirmation.resolved` | `{ conversationId, handle, resolution }` | it was decided: `resolution` is `{ status, result?, at }` and `status` is `kept`, `undone` or `failed` |
-| `image.queued`, `image.progress`, `image.ready`, `image.failed` | as on a turn's stream | a picture job the person submitted with the form (§2.3) is waiting, drawing, drawn or failed. A job the assistant started in a turn reports on that turn's stream instead |
+| `image.queued`, `image.progress`, `image.ready`, `image.failed` | `{ imageId, … }` | a picture job the person submitted with the form (§2.3) is waiting, drawing, drawn or failed. A job the assistant started in a turn is told in that turn instead |
 | `image.kept` | `{ imageId, conversationId }` | the person kept a picture, here or on another surface |
 | `image.discarded` | `{ imageId, conversationId }` | a picture was deleted: the person discarded it, or its days ran out |
 | `voice.opened` | `{ session }` | the person's voice session opened, or moved here (§10.1) |
@@ -1101,8 +1017,8 @@ activity, the end of a turn and playback; the harness decides what each utteranc
 | `POST /voice/utterances` | `Content-Type: audio/L16; rate=16000` (raw 16 kHz mono 16-bit little-endian PCM, with `X-Speech-Vocabulary` as `POST /speech/transcribe` takes it, and `X-Voice-Muted: 1` while the page is muted by voice) or `{ text?, language?, continues?, endOfTurn?, audioMs?, unheard?, muted? }` | `VoiceOutcome` `{ utteranceId, heard, became, turnId?, inputId?, requestId?, command?: { name, args }, say?, provisional? }` |
 
 - `became` is one of `empty`, `close`, `stop`, `repeat`, `cancel`, `mute`, `unmute`, `muted`, `command`, `answer`, `unclear`, `question`, `steer`,
-  `turn`, `pending`, `settled`. A `turn`, `question` or `steer` names the turn (`turnId`), which the page follows with
-  `GET /turns/{turnId}/events`; `command` carries the agent's command and its arguments (numbers as JSON numbers, texts as
+  `turn`, `pending`, `settled`. A `turn`, `question` or `steer` names the turn (`turnId`), which the page is
+  told by having the conversation open (§2); `command` carries the agent's command and its arguments (numbers as JSON numbers, texts as
   strings) for the page to carry out; `say` is a short line to say aloud, such as the line that asks again for an
   `unclear` answer.
 - `{ unheard: true }`, with nothing else, says the page heard speech and its recogniser returned no words. Where an answer is
@@ -1119,9 +1035,10 @@ activity, the end of a turn and playback; the harness decides what each utteranc
 
 ## 11 · Refusals
 
-A refusal before the first byte of a stream is a 4xx or 5xx whose body is
+A refusal is a 4xx or 5xx whose body is
 `{ "error": "<sentence>", "code": "<code>" }`: `error` is written for the person reading it, which a
-client shows as given, and `code` is what a client acts on.
+client shows as given, and `code` is what a client acts on. A refusal on the connection of §2 is an error of the protocol's with
+the same status and code in its `data`.
 
 | Code | Status | Meaning |
 |---|---|---|
@@ -1133,12 +1050,10 @@ client shows as given, and `code` is what a client acts on.
 | `agent-unknown` | 400 | a front that signs nobody in serves several agents, and the request names no site to choose one by |
 | `upstream-unavailable` | 502 | the identity provider could not be asked who is calling (checked before a token is judged bad) |
 | `not-found` | 404 | the conversation, turn record or command does not exist for this caller, or the address is not a route of the assistant |
-| `turn-unknown` | 404 | no such turn for this caller, or it is past its retention |
 | `confirmation-unknown` | 404 | no change waits under that handle (§7.2) |
 | `confirmation-handled` | 409 | the change was already decided (§7.2) |
 | `confirmation-foreign` | 403 | the change is somebody else's to decide (§7.2) |
-| `permission-unknown` | 404 | nothing of the caller's waits on that answer: an unknown ask, one answered a moment before on another surface, or another person's (§7.1) |
-| `input-unknown` | 404 | the conversation's inbox holds no such message (§3.1) |
+| `input-unknown` | 404 | the conversation's inbox holds no such message (§3) |
 | `queue-full` | 409 | too many turns already wait on the conversation |
 | `rewind-unknown` | 400 | `rewindThrough` names no turn the conversation shows (§4.3) |
 | `turn-running` | 409 | a turn is running on the conversation, so what needs it idle waits for it to end or is cancelled |
@@ -1147,14 +1062,12 @@ client shows as given, and `code` is what a client acts on.
 | `attachment-refused` | 400, 413 | a file cannot be attached, or the files of a message are more than it carries (§2.2) |
 | `images-unavailable` | 503 | this host has no image daemon, so there is nothing to draw with (§2.3) |
 | `grant-ended` | 409 | the identity provider ended the front's grant for the person: the assistant cannot act for them until they sign in again |
-| `cancelled` | 409 | the buffered form of a turn that was cancelled |
 | `push-unavailable` | 503 | the front keeps no push subscriptions (§8) |
 | `speech-unavailable` | 503 | there is no speech engine, model or card to do what a speech route asked (§10) |
 | `speech-failed` | 502 | the speech engine was asked and could not do it (§10) |
 | `past-conversations-off` | 409 | this assistant searches no past conversations, so there is nothing to switch (§5.3) |
 | `voice-closed` | 409 | no voice session is open: it was closed, moved, ended as gone, or the assistant restarted; open it again (§10.1). `GET /voice` answers `404` |
 | `assistant-unavailable` | 503 | the assistant cannot be used now: the harness is down or unreachable, the agent's server has served no definition, or there is no model to answer with |
-| `assistant_failed` | 502 | the buffered form of a turn that failed |
 
 A client that meets an unrecognised code shows `error`.
 
@@ -1226,7 +1139,7 @@ means; rewording a refusal a client matches on.
 Two rules are load-bearing enough to call out separately, because breaking either produces a client
 that looks fine against a stale assistant and fails against a current one:
 
-- **`callId` on the tool frames is a correlation handle**, meaningful only within its own turn. Nothing
+- **A call's `callId` is a correlation handle**, meaningful only within its own turn. Nothing
   persists it or treats it as a resource identifier.
 - **`seq` is a cursor, not a count.** A client resumes from the last one it saw and never infers a
   missing frame from a gap in the numbers.

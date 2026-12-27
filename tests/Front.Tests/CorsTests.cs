@@ -4,7 +4,7 @@ namespace TheKrystalShip.Assistant.Front.Tests;
 
 public class CorsTests
 {
-    private static HttpRequestMessage Preflight(string origin, string path = "/turn", string method = "POST")
+    private static HttpRequestMessage Preflight(string origin, string path = "/acp", string method = "POST")
     {
         var request = new HttpRequestMessage(HttpMethod.Options, path);
         request.Headers.Add("Origin", origin);
