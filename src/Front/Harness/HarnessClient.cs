@@ -1,10 +1,11 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Net.WebSockets;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 
-
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Hosting;
 
 namespace TheKrystalShip.Assistant.Front.Harness;
 
@@ -14,7 +15,11 @@ namespace TheKrystalShip.Assistant.Front.Harness;
 /// <see cref="HarnessException"/> carrying the harness's error code.
 /// </summary>
 /// <remarks>No request body, header or query is logged.</remarks>
-internal sealed class HarnessClient(HttpClient http)
+/// <param name="http">A client whose base address is the harness's.</param>
+/// <param name="connect">
+/// Opens the websocket of the Agent Client Protocol for the agent it is given; over <paramref name="http"/> when there is none.
+/// </param>
+internal sealed class HarnessClient(HttpClient http, Func<string, CancellationToken, Task<WebSocket>>? connect = null)
 {
     /// <summary>The header that names the agent a request acts for.</summary>
     public const string AgentHeader = "X-Assistant-Agent";
@@ -24,6 +29,21 @@ internal sealed class HarnessClient(HttpClient http)
     /// <summary>Opens a turn and returns its stream: <c>turn.admitted</c> first, or <c>input.held</c> alone.</summary>
     public Task<HarnessFrameStream> OpenTurnAsync(string agent, TurnRequest turn, CancellationToken cancellationToken) =>
         OpenStreamAsync(Request(agent, HttpMethod.Post, HarnessRoutes.Turns, JsonContent.Create(turn, Contracts.TurnRequest)), cancellationToken);
+
+    /// <summary>Opens a connection of the Agent Client Protocol for the person <paramref name="opening"/> names.</summary>
+    public async Task<AcpSocket> OpenAcpAsync(string agent, AcpOpening opening, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var socket = new AcpSocket(await (connect is null ? AcpSocket.ConnectAsync(http, agent, cancellationToken) : connect(agent, cancellationToken)));
+            await socket.OpenAsync(opening, cancellationToken);
+            return socket;
+        }
+        catch (WebSocketException ex)
+        {
+            throw new HarnessException(0, HarnessException.Unreachable, "the harness could not be reached", inner: ex);
+        }
+    }
 
     /// <summary>Follows one of the person's turns, replaying the frames after <paramref name="after"/>.</summary>
     public Task<HarnessFrameStream> FollowTurnAsync(string agent, string subject, string turnId, long after, CancellationToken cancellationToken) =>
