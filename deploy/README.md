@@ -88,7 +88,7 @@ re-reads its prompt once.
 ```bash
 curl -s --unix-socket /run/tks-assistant/harness.sock http://localhost/health   # 200 when it serves
 journalctl -u tks-assistant -n 30                                                 # the agents read, the backend seen
-curl -s --unix-socket /run/tks-assistant/harness.sock http://localhost/status
+curl -s --unix-socket /run/tks-assistant/harness.sock -H 'X-Assistant-Agent: <id>' http://localhost/status   # as one of its agents
 ```
 
 `/status` reports the backend as the model server answers it (model, slots, per-slot window), the

@@ -29,6 +29,9 @@ internal static class PersonRefusals
         HarnessErrors.TurnRunning => (409, "A turn is running on this conversation. Wait for it to end, or cancel it.", error),
         HarnessErrors.BadRequest => (400, problems is { Count: > 0 } ? string.Join("; ", problems) : message ?? "The request is not valid.", error),
         HarnessErrors.Conflict => (409, message ?? "That already exists.", error),
+        HarnessErrors.StorageFull => (409, message ?? "Your files here take as much as they may. Delete a chat or something remembered with a file first.", error),
+        HarnessErrors.MemoryOff => (409, "This assistant remembers nothing about you, so nothing was saved.", error),
+        HarnessErrors.PastConversationsOff => (409, message ?? "This assistant searches no past conversations.", error),
         HarnessErrors.AttachmentRefused => (given == 413 ? 413 : 400, message ?? "That file cannot be attached.", error),
         HarnessErrors.ImagesUnavailable => (503, message ?? "Pictures are not available.", error),
         // A read of the session answers 404 when none stands; an utterance or a keep-alive to none is a conflict.

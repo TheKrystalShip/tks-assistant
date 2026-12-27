@@ -7,14 +7,12 @@ namespace TheKrystalShip.Llm.Models;
 /// </summary>
 /// <param name="Nudge">
 /// Model-facing instruction that runs the turn for another round with this reply and the nudge
-/// appended to the working list. The loop honours one retry per turn; a second request to retry is
-/// treated as an amendment, so a host cannot spin the loop on a model that keeps making the same
-/// reply.
+/// appended to the working list, taking the reply back. A turn is sent back so
+/// <see cref="Hooks.ITurnHook.MaxSendBacks"/> times at most; past it the reply stands as written, so a host cannot spin the
+/// loop on a model that keeps making the same reply.
 /// </param>
 /// <param name="Amendment">
-/// User-facing text appended to the reply — shown, recorded, and part of the turn's final text. The
-/// reply is already on a screen by the time it is reviewed, so a verdict that contradicts it can
-/// only add to it, never take it back.
+/// User-facing text appended to the reply — shown, recorded, and part of the turn's final text.
 /// </param>
 public sealed record ReplyReview(string? Nudge = null, string? Amendment = null)
 {

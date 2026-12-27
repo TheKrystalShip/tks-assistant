@@ -374,8 +374,8 @@ public sealed partial class LocalHarness
                 }));
 
     /// <summary>
-    /// Follows a turn's frames from after <paramref name="after"/>. The reader keeps the turn alive until it is
-    /// disposed, as an open stream does; null for a turn that is not <paramref name="plugin"/>'s.
+    /// Follows a turn's frames from after <paramref name="after"/>. The turn runs on whoever reads it, and counts
+    /// as followed until the reader is disposed; null for a turn that is not <paramref name="plugin"/>'s.
     /// </summary>
     public TurnReader? Follow(string plugin, string turnId, long after) =>
         _turns.Find(plugin, turnId) is { } turn ? new TurnReader(turn, after) : null;
@@ -766,10 +766,14 @@ public sealed partial class LocalHarness
     // The longest what a person had going is waited for before it is erased.
     private static readonly TimeSpan StopsWithin = TimeSpan.FromSeconds(30);
 
+    // Whether a subject names a person. The agents' drafts of knowledge stand in the memory store under an owner of their own, whom no
+    // call that is a person's reaches.
+    private static bool IsPerson(string subject) => !string.IsNullOrWhiteSpace(subject) && !Llm.Models.MemoryOwners.IsKnowledge(subject);
+
     /// <summary>What is kept of a person under the agent, or null for a host that keeps no count.</summary>
     public async Task<Answer<PersonHoldings>> HoldingsAsync(string plugin, string subject, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(subject) || Llm.Models.MemoryOwners.IsKnowledge(subject) || _holdings is not { } holdings)
+        if (!IsPerson(subject) || _holdings is not { } holdings)
             return Answer<PersonHoldings>.Refused(HarnessErrors.BadRequest, "The person's subject is required.");
         var listed = await _conversations.ListConversationsAsync(plugin, ConversationKeys.ScopeOf(subject), cancellationToken: cancellationToken);
         return Answer<PersonHoldings>.Of(holdings.Of(plugin, subject, listed.Count) with { LimitBytes = _holdingRules.LimitOf(plugin) });
@@ -781,7 +785,7 @@ public sealed partial class LocalHarness
     /// </summary>
     public async Task<Answer<PersonHoldings>> EraseHoldingsAsync(string plugin, string subject, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(subject) || Llm.Models.MemoryOwners.IsKnowledge(subject) || _holdings is not { } holdings)
+        if (!IsPerson(subject) || _holdings is not { } holdings)
             return Answer<PersonHoldings>.Refused(HarnessErrors.BadRequest, "The person's subject is required.");
 
         var going = (await _conversations.ListConversationsAsync(plugin, ConversationKeys.ScopeOf(subject), includeDeleted: true, cancellationToken: cancellationToken))
@@ -1096,7 +1100,7 @@ public sealed partial class LocalHarness
     /// <summary>What the person's memory holds for <paramref name="plugin"/>: the lines that agent wrote.</summary>
     public async Task<Answer<MemoryList>> ListMemoriesAsync(string plugin, string subject, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(subject) || Llm.Models.MemoryOwners.IsKnowledge(subject))
+        if (!IsPerson(subject))
             return Answer<MemoryList>.Refused(HarnessErrors.BadRequest, "The person's subject is required.");
         var standing = await _memories.ListAsync(subject, plugin, cancellationToken);
         var (today, mayHold) = (DateOnly.FromDateTime(_turns.Now.UtcDateTime), PastMayHold(plugin, subject));
@@ -1111,7 +1115,7 @@ public sealed partial class LocalHarness
     public async Task<Answer<MemoryEntry>> WriteMemoryAsync(
         string plugin, string subject, string key, MemoryWrite write, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(subject) || Llm.Models.MemoryOwners.IsKnowledge(subject))
+        if (!IsPerson(subject))
             return Answer<MemoryEntry>.Refused(HarnessErrors.BadRequest, "The person's subject is required.");
         if (_registry.Current(plugin)?.Profile.Memory == false)
             return Answer<MemoryEntry>.Refused(
@@ -1354,7 +1358,7 @@ public sealed partial class LocalHarness
     /// </summary>
     public async Task<Answer<MemoryEntry>> ReadMemoryAsync(string plugin, string subject, string key, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(subject) || MemoryKey.Sanitize(key) is not { } sanitized)
+        if (!IsPerson(subject) || MemoryKey.Sanitize(key) is not { } sanitized)
             return Answer<MemoryEntry>.Refused(HarnessErrors.BadRequest, "A memory's person and key are required.");
         var family = _registry.Current(plugin)?.Family;
         var read = await _reading.ReadAsync(plugin, subject, sanitized, family, cancellationToken);
@@ -1370,7 +1374,7 @@ public sealed partial class LocalHarness
     public async Task<Answer<MemoryEntry>> AnswerMemoryProposalAsync(
         string plugin, string subject, string key, MemoryProposalAnswer answer, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(subject) || MemoryKey.Sanitize(key) is not { } sanitized)
+        if (!IsPerson(subject) || MemoryKey.Sanitize(key) is not { } sanitized)
             return Answer<MemoryEntry>.Refused(HarnessErrors.BadRequest, "A memory's person and key are required.");
         DateOnly? day = null;
         if (!string.IsNullOrWhiteSpace(answer.Day))
@@ -1392,7 +1396,7 @@ public sealed partial class LocalHarness
     /// </summary>
     public async Task<Answer<MemoryEntry>> EndMemoryAsync(string plugin, string subject, string key, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(subject) || MemoryKey.Sanitize(key) is not { } sanitized)
+        if (!IsPerson(subject) || MemoryKey.Sanitize(key) is not { } sanitized)
             return Answer<MemoryEntry>.Refused(HarnessErrors.BadRequest, "A memory's person and key are required.");
         var ended = await _proposals.EndTodayAsync(plugin, subject, sanitized, cancellationToken);
         return ended.Refusal is { } refusal
@@ -1404,7 +1408,7 @@ public sealed partial class LocalHarness
     public async Task<Answer<MemoryFileContent>> ReadMemoryFileAsync(
         string plugin, string subject, string key, string fileId, CancellationToken cancellationToken)
     {
-        if (MemoryKey.Sanitize(key) is { } sanitized
+        if (IsPerson(subject) && MemoryKey.Sanitize(key) is { } sanitized
             && await _memories.GetAsync(subject, plugin, sanitized, cancellationToken) is { Files: { } files }
             && files.FirstOrDefault(f => f.Id == fileId) is { } file
             && await _memories.ReadFileAsync(subject, plugin, sanitized, fileId, cancellationToken) is { } bytes)
@@ -1456,7 +1460,7 @@ public sealed partial class LocalHarness
     /// </summary>
     public async Task<Answer<MemoryEmbedding>> EmbedMemoriesAsync(string plugin, string subject, int limit, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(subject))
+        if (!IsPerson(subject))
             return Answer<MemoryEmbedding>.Refused(HarnessErrors.BadRequest, "The person's subject is required.");
         var (embedded, waiting) = await _person.Search.EmbedWaitingAsync(subject, plugin, limit, cancellationToken);
         return Answer<MemoryEmbedding>.Of(new MemoryEmbedding(embedded, waiting));
@@ -1468,7 +1472,7 @@ public sealed partial class LocalHarness
     /// <summary>Forgets a memory of <paramref name="plugin"/>'s; forgetting what is already forgotten is the state asked for.</summary>
     public async Task<HarnessError?> ForgetMemoryAsync(string plugin, string subject, string key, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(subject) || Llm.Models.MemoryOwners.IsKnowledge(subject))
+        if (!IsPerson(subject))
             return Error(HarnessErrors.BadRequest, "The person's subject is required.");
         // A memory is the agent's own: a key it holds no line under is already forgotten.
         if (MemoryKey.Sanitize(key) is { } sanitized)

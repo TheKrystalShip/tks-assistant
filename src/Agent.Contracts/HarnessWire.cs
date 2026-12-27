@@ -10,7 +10,7 @@ namespace TheKrystalShip.Agent.Contracts;
 /// <summary>The paths of the harness's routes, so the front's client and the harness cannot disagree on one.</summary>
 public static class HarnessRoutes
 {
-    /// <summary><c>GET</c>: whether the harness is up. The one route that needs no key.</summary>
+    /// <summary><c>GET</c>: whether the harness is up. It names no agent.</summary>
     public const string Health = "/health";
 
     /// <summary><c>POST</c>: opens a turn and answers with its event stream.</summary>

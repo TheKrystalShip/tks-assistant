@@ -90,7 +90,7 @@ public interface IConversationStore
     /// The messages the model should replay as context: the latest checkpoint's summary (if any) as a
     /// leading assistant message behind its lead-in, then the turns the checkpoint keeps and every turn
     /// after it (or the whole conversation when there is no checkpoint), each projected by <see cref="Conversation.ModelContextProjection"/> — prompt, tool
-    /// calls, reply. A past call's output and the model's thinking are never replayed. The unfinished turn this harness
+    /// calls with their results as the model read them, reply. The model's thinking is never replayed. The unfinished turn this harness
     /// runs or resumes is not part of it (<see cref="GetUnfinishedAsync"/>); any other unfinished turn is, as it stands
     /// (<see cref="GetReplayAsync"/>).
     /// <para>

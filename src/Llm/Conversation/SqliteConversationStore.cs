@@ -1892,8 +1892,8 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
                 or KindSubagent or KindSubagentReport or KindReview)
             {
                 // Neither is a thing that was said. They carry their own payload shapes, so they must
-                // not reach the turn deserializer in the else-branch below, which would read one as a
-                // turn with every field defaulted and put an empty bubble in the transcript.
+                // not reach the turn deserializer in the else-branch below, which would
+                // fail on one and leave the conversation unreadable.
                 continue;
             }
             if (kind == KindStep || kind == KindResult)

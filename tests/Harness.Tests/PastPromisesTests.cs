@@ -1468,13 +1468,13 @@ public class PastPromisesTests
         before.Should().Contain(Secret);
 
         // The act fails at its last step, as when the machine stops in the middle of it.
-        w.Sql("CREATE TRIGGER fails BEFORE UPDATE ON notices BEGIN SELECT RAISE(ABORT, 'stopped'); END");
+        w.Sql("CREATE TRIGGER fails BEFORE DELETE ON notices BEGIN SELECT RAISE(ABORT, 'stopped'); END");
         await FluentActions.Awaiting(() => w.Harness.ForgetMemoryAsync(Kgsm, Una, "gate", CancellationToken.None)).Should().ThrowAsync<SqliteException>();
         Kept().Should().Be(before);
 
         w.Sql("DROP TRIGGER fails");
         await w.ForgetAsync("gate");
-        w.Rows("SELECT settled_at FROM notices WHERE settled_at IS NOT NULL").Should().ContainSingle();
+        w.Rows("SELECT id FROM notices WHERE kind = 'reminder'").Should().BeEmpty("a reminder holds the entry's line");
         w.Rows("SELECT payload FROM memory_entries").Should().NotContain(p => p.Contains(Secret, StringComparison.Ordinal));
         (await w.FoundAsync()).Should().NotContain(Secret);
     }

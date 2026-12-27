@@ -51,7 +51,7 @@ public enum TurnOutcome
 /// <see cref="ToolOutput.Outcome"/>); null when the tool gave none.
 /// <see cref="Question"/> marks a call that asked the person on behalf of its tool, or delivered their
 /// answers to it.
-/// <see cref="CallId"/> is the id the model read the call under, unique in its conversation, and what
+/// <see cref="CallId"/> is the id the model read the call under, which a later call may bear again once a checkpoint folded this one, and what
 /// the path of its result under <c>/conversation/results</c> names it by. <see cref="Read"/> is the text the model read of the result, when it differs
 /// from <see cref="Summary"/> (cut to <see cref="ResultLimit"/>, or carrying the loop guard's notes); a later turn
 /// replays it as read. <see cref="Round"/> is the index of the model response that made the call among the turn's

@@ -136,8 +136,8 @@ public sealed record LlamaCppToolCallFunction
 /// </summary>
 /// <remarks>
 /// The OpenAI format spells one field two ways. A turn carrying only words is a plain string; a
-/// turn carrying pictures is an array of typed parts, the text first and each image after it as a
-/// <c>data:</c> URL. Both are the same <c>content</c> field, so the shape is chosen when the value
+/// turn carrying pictures is an array of typed parts, each image as a <c>data:</c> URL and the
+/// text after them. Both are the same <c>content</c> field, so the shape is chosen when the value
 /// is written rather than by which property was set, and a message with no images serializes to the
 /// string every request built before images existed already sent.
 /// </remarks>

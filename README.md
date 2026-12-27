@@ -33,9 +33,9 @@ Two contracts:
 - **`docs/harness-protocol.md`** is the contract between the harness and its caller: who reaches it, agents and the
   headers of their calls, turns, the frames of a turn's stream, permission and asks, changes, replay and cancellation, and the
   per-person event stream.
-- **`docs/wire-contract.md`** is the contract the front serves to a browser or bot: the turn stream (the harness's own
-  frames, relayed as they are) and its reattach, conversations, memory, the person's profile, commands, answering an
-  ask and the saved approvals, keeping or undoing a change, notifications, the event stream, speech and review.
+- **`docs/wire-contract.md`** is the contract the front serves to a page: the connection its conversations are held over
+  (the Agent Client Protocol), what it reads and decides beside them, memory, the person's profile, commands, the saved
+  approvals, keeping or undoing a change, notifications, the event stream, speech and review.
 
 ## Deploying
 
@@ -74,7 +74,8 @@ owns that loop and nothing about what the tools do:
   `FailureTolerant` keeps a tool whose failure is a finding from ending a turn. With hard stops on
   (`ToolLoopOptions.HardStop`, or `AgentTurn.HardStop`), the guard refuses a call that failed five times
   unchanged or answered the same five times, and ends the turn with Hermes's fixed reply when a streak or
-  cycle reaches five laps or a tool fails eight times; they are off for a turn a person attends.
+  cycle reaches five laps or a tool fails eight times; they are off for a turn a person attends. There, a call that would come out the same for the fifth time is not run
+  either, and the model is asked once more with its tools off.
 - **A bad call is a result, not a failure.** A tool name differing from an offered tool's only in case
   is mapped to it, and the arguments are coerced against the tool's schema (`"42"` to 42, `"true"` to
   true, a JSON-encoded string to its array or object, a scalar into a one-element array), keeping what
@@ -170,15 +171,16 @@ owns that loop and nothing about what the tools do:
   conversations. `AgentTurn.Plugin` says whose a turn is.
 - **Memory belongs to a person and an agent.** `SqliteMemoryStore` keys an entry by an opaque subject string, the
   agent that wrote it and its key. An agent reads only the entries its own id wrote, and the same key under two agents
-  is two entries. Nothing caps how many a person holds or how long one is; a full-text index (FTS5, accents folded,
-  words matched as prefixes) answers `SearchAsync`, and forgetting erases what a key ever said.
+  is two entries. Nothing caps how many a person holds or how long one is, and forgetting erases what a key ever
+  said. The search of them is the host's index (`IMemoryIndex`), which is told of every write in the write's own transaction.
 - **What a person set about themselves.** `SqlitePersonStore` keeps a person's profile fields (one value or a
   list of entries per key), append-only and latest-wins per key, in the same file. What a field means is the
   host's.
 - **A preamble.** `AgentTurn.Preamble` is a system message between the system prompt and the history, never
   recorded; a summary of the history replaces what follows the leading system messages and leaves them standing.
-- **The stores' file carries a schema version** (`PRAGMA user_version`). A file written by another
-  schema is refused with an error that names it and is left unmodified; nothing is migrated.
+- **The stores' file carries a schema version** (`PRAGMA user_version`). A file of the versions `StoreSchema`
+  knows how to bring forward is, each step in one transaction that only appends. Any other is refused with an error that
+  names it and is left unmodified.
 - **Ahead-of-time ready.** The package builds with the trim and AOT analyzers at zero: stored and
   wire JSON go through source-generated contexts, and options bind through the configuration binding
   generator.
@@ -363,8 +365,7 @@ Everything in `AgentTurn` is policy, and all of it is the host's (the harness, f
 | `Reminder` | What is true right now, appended to the latest user message after a blank line. The turn's record keeps it beside the prompt, and the history replays the prompt with it. |
 | `Dispatcher` | Runs this turn's calls in place of the registered dispatcher, for a host whose tools are reached through the turn itself. |
 | `Files` | Runs this turn's file tools over the host's mounts, beside the conversation's tool results the loop holds and hands it. |
-| `Gate` | Evaluated before each call is dispatched: allow it, or hand the model a refusal instead. |
-| `ReviewReply` | Evaluated on the finished reply: accept it, append to it, or re-prompt it, at most twice a turn, with a note the model reads inside `<reply-review>`. |
+| `Hooks` | Code that runs at fixed points of the turn (`ITurnHook`): before a call, which it may hold or refuse; after one, where it may add a note; and before the end, where it accepts the reply, appends to it, or sends the turn back, at most `MaxSendBacks` times. `ReplyReviewHook` makes a hook of a review of the reply. |
 
 **Where live state goes decides what a turn costs.** A backend reuses the computed prefix of a
 request up to the first token that differs from the last one. The system prompt comes before the
@@ -391,7 +392,7 @@ who may do what, no surface. Those stay with the host, which is where the loop a
 | Namespace | What it holds |
 |---|---|
 | `Prompts` | `PromptDirectory`: prompt text read from disk on every call, blank counted as absent, with an optional variant subdirectory that answers first. |
-| `Replies` | The checks a reply is held to before a turn ends on it, `ReplyGuard`, which composes them into `AgentTurn.ReviewReply`, and `MeasuringToolDispatcher`, which feeds every tool result to the figures check. |
+| `Replies` | The checks a reply is held to before a turn ends on it, `ReplyGuard`, which composes them into the review a `ReplyReviewHook` holds the reply to, and `MeasuringToolDispatcher`, which feeds every tool result to the figures check. |
 | `Profiles` | `ProfileValidator` and `ProfileReplyReview`: an agent's profile checked, and turned into the reply review of a turn. |
 | `Skills` | `SkillCatalog`, the `<available_skills>` prompt block, and `SkillTools`, the base tool `skill`. |
 | `Memory` | `MemoryTools`: `remember` and `forget`, lines of free text over the loop's memory store, for a host to compose into its dispatcher, and `MemoryOwner`, the ambient owner a turn's memory belongs to. |
@@ -441,7 +442,7 @@ using var given = MeasuredValues.BeginTurn(prompt, systemPrompt, context);
 var turn = new AgentTurn
 {
     // ...
-    ReviewReply = ReplyGuard.Review([ReplyChecks.DeferredLook(), ReplyChecks.FabricatedFigures()]),
+    Hooks = [new ReplyReviewHook(ReplyGuard.Review([ReplyChecks.DeferredLook(), ReplyChecks.FabricatedFigures()]))],
 };
 ```
 
@@ -484,9 +485,9 @@ the names:
 ```
 
 - **`ProfileValidator`** returns every problem, each naming the tool or skill at fault.
-- **`ProfileReplyReview`** builds `AgentTurn.ReviewReply` from `guards`: the figures check over `MeasuredValues`
-  (fed by wrapping the dispatcher in `MeasuringToolDispatcher`), and the unmade-change check for an agent with a
-  `write` or `reversible` tool or a writable mount.
+- **`ProfileReplyReview`** builds the review of a turn's reply: the figures check over `MeasuredValues`, by `guards` (fed by
+  wrapping the dispatcher in `MeasuringToolDispatcher`), and the unmade-change check for an agent with the person's memory,
+  a `write` or `reversible` tool or a writable mount.
 - **`mount`** is where the agent's own files stand among the file tools' mounts, read and changed through the hidden
   storage tools its server answers (`files_read`, `files_content`, `files_write`, `files_glob`, `files_grep`).
 - **Skills** follow [agentskills.io](https://agentskills.io/specification). `SkillCatalog.Render`
@@ -570,7 +571,7 @@ in process, and maps each refusal's code to its status. The harness holds:
   are read by that agent alone, and the chat's settings set them.
 - **Base tools** the harness runs itself, in the standard names and shapes of the open harnesses, described tersely
   by what they do: the memory tools, `webfetch` (http and https text only, never a private or loopback address, with
-  byte and time caps and a head-and-tail window on a long page), `web_search` (through the ordered
+  byte and time caps; a long page is cut after its first lines, and `read` reaches the rest), `web_search` (through the ordered
   providers of `WebSearch:Providers`, Tavily by key and SearXNG by address, each the next one's fallback and each
   under its own daily budget that survives a restart; offered while one is usable),
   `generate_image` and `view_image` (offered with `Images:SocketPath`, and `generate_image` only on a turn whose
@@ -665,12 +666,12 @@ serves the routes of `docs/wire-contract.md`, and reaches the harness on this ma
   stops it at start-up, so a front that loses its provider's address does not serve everyone as one person.
 - **Actions.** Review of other people's conversations needs `<application>:assistant.review` in the site's token;
   drawing needs `assistant:images` in the `assistant` token, and a turn tells the harness (`mayDraw`).
-- **Relay.** Every route of the contract is a relay of the harness's route for the signed-in person and agent: the turn
-  and its stream, reattach and cancel, conversations, memory, the person's profile, commands, asks, changes, uploads,
-  pictures, speech, review and the event stream, with what a person is not shown (a change's payload, an in-process
-  host's `tool.called`) dropped by type.
+- **Relay.** A page's conversations are held over `/acp`, whose messages the front carries to the harness and does not
+  read (`src/Front/Relay/AcpLinks.cs`). Every other route of the contract is a relay of the harness's route for the signed-in
+  person and agent: conversations, memory, the person's profile, commands, changes, uploads, pictures, speech, review and the
+  event stream, from which what a person is not shown (a change's payload, a notice that is due) is dropped by type.
 - **CORS.** Each agent's `Origin` is allowed, with `Authorization`, `Content-Type`, `X-Time-Zone`,
-  `X-Assistant-Origin`, `Last-Event-ID` and `Accept`; no cookie is read and no credentialed request is allowed.
+  `X-Assistant-Origin`, `Last-Event-ID`, `Accept`, `X-Speech-Vocabulary`, `X-Voice-Continues` and `X-Voice-Muted`; no cookie is read and no credentialed request is allowed.
 - **Presence and push.** The front follows each person's event stream at the harness, per agent, for as long as it has
   seen them within `Front:WatchRetention` (the people followed are kept in `Front:DataDirectory`). A person is present
   at an agent while any stream the front serves them under it is open, and for `Front:Push:PresenceGraceSeconds` after.

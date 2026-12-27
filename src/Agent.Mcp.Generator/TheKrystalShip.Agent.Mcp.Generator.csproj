@@ -1,11 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- The source generator the MCP package ships as an analyzer: from a tool's attribute, description and
+  <!-- The source generator the MCP packages carry as an analyzer: from a tool's attribute, description and
        argument record it writes the tool's constructor, annotations and settings and the registration
        AddGeneratedTools(), and it fails the build on a tool without a description, a duplicate name, a type that
-       cannot take the generated members, a skill named as the harness's own, and a skill that names a tool
+       cannot take the generated members, and a skill that names a tool
        nobody declares. It is not packed on its
-       own; TheKrystalShip.Agent.Mcp carries it under analyzers/. -->
+       own; TheKrystalShip.Agent.Mcp.Core carries it under analyzers/. -->
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
     <LangVersion>latest</LangVersion>

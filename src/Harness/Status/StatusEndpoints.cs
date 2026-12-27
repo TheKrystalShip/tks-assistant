@@ -7,7 +7,7 @@ using TheKrystalShip.Agent.Contracts;
 
 namespace TheKrystalShip.Harness.Status;
 
-/// <summary>The harness's status routes, its own and its models' jobs: any valid front key may read them.</summary>
+/// <summary>The harness's status routes, its own and its models' jobs, read for any agent it serves.</summary>
 internal static class StatusEndpoints
 {
     public static void MapStatus(this IEndpointRouteBuilder routes)

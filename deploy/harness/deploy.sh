@@ -14,7 +14,7 @@
 #   * the service is stopped for the swap and started again on the new build,
 #   * the deploy is verified by an actual 200 from GET /health.
 #
-# Neither the front key file nor the env file is touched: they hold secrets and live in
+# The env file is not touched: it holds secrets and lives in
 # /etc/tks-assistant. The conversation store lives in the unit's state directory, which a deploy never
 # writes.
 #
@@ -63,7 +63,7 @@ sysctl_do stop "$SERVICE" || true
 STOPPED=1
 
 # --delete prunes what a previous build emitted and this one does not. The prefix holds nothing but
-# the publish tree: the keys, the env file and the conversation store all live elsewhere. The base
+# the publish tree: the env file and the conversation store all live elsewhere. The base
 # prompts are part of the tree, so a prompt tuned in place on the host is replaced by the repo's.
 log "syncing publish tree → ${PREFIX}"
 rsync -a --delete --exclude='*.pdb' --exclude='*.dbg' --exclude='*.xml' "$PUBLISH_DIR/" "$PREFIX/"

@@ -1,8 +1,8 @@
 namespace TheKrystalShip.Agent.Contracts;
 
 // The review routes: what a plugin's reviewers read across every person of the plugin. They are scoped to
-// the calling plugin by its key, like every harness route. The harness decides nothing about who may
-// review; the plugin does, in front of its relay of them.
+// the agent the request names. The harness decides nothing about who may review; the front does, before it
+// relays them.
 
 /// <summary>Whether a review listing holds the conversations a person hid.</summary>
 public static class ReviewDeleted

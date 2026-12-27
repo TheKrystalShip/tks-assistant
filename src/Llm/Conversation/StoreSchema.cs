@@ -8,8 +8,8 @@ namespace TheKrystalShip.Llm.Conversation;
 /// </summary>
 /// <remarks>
 /// The marker is SQLite's <c>user_version</c> pragma. A file that carries the current version is read as it
-/// stands. An empty file is stamped with it. A file one version behind is migrated in one transaction, which
-/// only appends. A file that holds either store's table but no marker, or a version these stores do not know,
+/// stands. An empty file is stamped with it. A file of one of the versions just before is brought forward a step at a
+/// time, each in one transaction that only appends. A file that holds either store's table but no marker, or a version these stores do not know,
 /// was written by a schema they do not read and is refused with an error that says so rather than modified: a
 /// store that quietly rewrote a file it did not make would destroy the only copy of it.
 /// </remarks>

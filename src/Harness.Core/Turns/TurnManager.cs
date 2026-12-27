@@ -69,8 +69,8 @@ internal readonly record struct Admission(HarnessTurn? Turn, bool Created, bool 
 /// to <see cref="HarnessOptions.MaxQueuedTurnsPerConversation"/> of them; past that a new turn is refused.
 /// </para>
 /// <para>
-/// A turn runs on its own, whether or not a stream is attached; it is cancelled when asked to be, or when
-/// its stream has been gone for the disconnect grace.
+/// A turn runs on its own to its end, whether or not anybody reads its stream; it is cancelled when asked to be, or when the
+/// harness stops.
 /// </para>
 /// </remarks>
 internal sealed class TurnManager : IDisposable
@@ -93,7 +93,6 @@ internal sealed class TurnManager : IDisposable
     private readonly PersonEvents _events;
     private readonly SpeechService _speech;
     private readonly ImageService _images;
-    private readonly IImageStore _imageStore;
     private readonly PictureReading _imageInput;
     private readonly PageBook? _pages;
     private readonly MemoryReading? _reading;
@@ -139,7 +138,6 @@ internal sealed class TurnManager : IDisposable
         PersonEvents events,
         SpeechService speech,
         ImageService images,
-        IImageStore imageStore,
         PictureReading imageInput,
         IApprovalStore approvals,
         InboxStore inbox,
@@ -174,7 +172,6 @@ internal sealed class TurnManager : IDisposable
         _clock = clock;
         _speech = speech;
         _images = images;
-        _imageStore = imageStore;
         _imageInput = imageInput;
         _events = events;
         _options = options.Value;
@@ -1385,12 +1382,12 @@ internal sealed class TurnManager : IDisposable
                 turn.Source is null && resumed is null && continued is null ? request.Prompt : null, replayed, resumed?.Entry.Turn, token);
         if (past?.Section is { } quoted)
         {
-            reminder = reminder.Replace("</system-reminder>", Enclosed.In("system-reminder", quoted) + "\n</system-reminder>", StringComparison.Ordinal);
+            reminder = TurnReminder.With(reminder, quoted);
             turn.Publish(new PastFoundFrame { Turns = past.Shown(past.Found) });
         }
 
         if (await beside is { } lines)
-            reminder = reminder.Replace("</system-reminder>", Enclosed.In("system-reminder", lines) + "\n</system-reminder>", StringComparison.Ordinal);
+            reminder = TurnReminder.With(reminder, lines);
 
         // A branch is told what happened in the conversation it was made from after its cut, and a conversation taken back to an
         // earlier message what happened after that cut; a branch that was taken back is told both, each under its own lead.
@@ -1420,10 +1417,10 @@ internal sealed class TurnManager : IDisposable
 
         var mode = await ModeAsync(turn.Plugin, request.Person.Subject, request.ConversationId, token);
         if (ConversationMode.NoteFor(mode, replayed, child: parentId is not null) is { } allowed)
-            reminder = reminder.Replace("</system-reminder>", allowed + "\n</system-reminder>", StringComparison.Ordinal);
+            reminder = TurnReminder.With(reminder, allowed);
 
         if (DecisionsSince.Block(replayed, conversation, cuts) is { } decided)
-            reminder = reminder.Replace("</system-reminder>", decided + "\n</system-reminder>", StringComparison.Ordinal);
+            reminder = TurnReminder.With(reminder, decided);
         // A monitor's wake the person asked to hear (its time came, what it waited for happened, its time ran out) always has
         // something to tell; only a wake on any change of a result may have nothing yet.
         var awaited = turn.Source is { Kind: InputSources.Monitor } woke && Monitors is not null
@@ -1432,14 +1429,14 @@ internal sealed class TurnManager : IDisposable
         awaited |= turn.FromWork && Monitors is { } followed
             && await followed.TellsAsync(turn.Plugin, request.Person.Subject, request.ConversationId, turn.AnswersMessage, token);
         if (!turn.Attended && turn.Source?.Kind != InputSources.Subagent && !awaited)
-            reminder = reminder.Replace("</system-reminder>", SilentReply.Note + "\n</system-reminder>", StringComparison.Ordinal);
+            reminder = TurnReminder.With(reminder, SilentReply.Note);
         if (Monitors is not null
             && await Monitors.ReminderAsync(turn.Plugin, request.Person.Subject, request.ConversationId, zone, token) is { } watching)
-            reminder = reminder.Replace("</system-reminder>", watching + "\n</system-reminder>", StringComparison.Ordinal);
+            reminder = TurnReminder.With(reminder, watching);
         // A person's message has how the conversation's work stands beside it; a wake's own text says it.
         if (Monitors is not null && turn.Source is null && !request.Resume && !request.Continue
             && await Monitors.BesideMessageAsync(turn.Plugin, request.Person.Subject, request.ConversationId, turn.AnswersMessage, token) is { } work)
-            reminder = reminder.Replace("</system-reminder>", work + "\n</system-reminder>", StringComparison.Ordinal);
+            reminder = TurnReminder.With(reminder, work);
         // The prefix on the window the model has now: its deferred tools are declared, or bridged past the window's share.
         var prompt = await registered.Prompts.CurrentAsync(token);
         // The search of past conversations is each person's to switch off, and is then not in their tools.
@@ -1458,13 +1455,13 @@ internal sealed class TurnManager : IDisposable
             turn.Plugin, request.Person.Subject, request.Person.DisplayName, request.ConversationId, registered.Hash, zone.Id,
             turn.Attended, parentId);
         if (prompt.Tools.Any(t => t.Name == BaseTools.Shell) && Shell?.ChangedDirectory(scope) is { } directory)
-            reminder = reminder.Replace("</system-reminder>", $"Working directory: {directory}\n</system-reminder>", StringComparison.Ordinal);
+            reminder = TurnReminder.With(reminder, $"Working directory: {directory}");
         if (Shell?.TakeStopped(scope) is { Count: > 0 } stopped)
-            reminder = reminder.Replace("</system-reminder>", $"{string.Join('\n', stopped)}\n</system-reminder>", StringComparison.Ordinal);
+            reminder = TurnReminder.With(reminder, string.Join('\n', stopped));
         var baseTools = new BaseToolHost(
             turn.Plugin, registered.Profile, request.Person.Subject, request.ConversationId, _memories, _memoryOptions,
             _personStore, _person, _personLimits, _fetcher, _search, skills, deferred, _options,
-            _images, _imageStore, _imageInput,
+            _images, _imageInput,
             new ImageContext(turn.Plugin, request.Person.Subject, request.ConversationId, request.Person.DisplayName),
             request.MayDraw
                 && PermissionRules.Evaluate(PermissionRules.GenerateImage, [], registered.Profile.Permissions).Effect != PermissionActions.Deny,
@@ -1508,7 +1505,7 @@ internal sealed class TurnManager : IDisposable
             }
             else
             {
-                reminder = reminder.Replace("</system-reminder>", ToolResume.LapsedNote(asked) + "\n</system-reminder>", StringComparison.Ordinal);
+                reminder = TurnReminder.With(reminder, ToolResume.LapsedNote(asked));
             }
         }
 

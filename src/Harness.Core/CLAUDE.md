@@ -28,10 +28,10 @@ and read again next turn: `TurnFacts.Held` and `MarksOf` take the turn out of th
 
 ## Text from outside
 
-**What anybody else wrote goes through `Enclosed.In("system-reminder", …)` before it enters the reminder.**
-`TurnManager` adds each block before the closing tag it finds, so text that holds the tag ends the block, and what
-follows reads as the harness speaking. The past turns and the agent's own lines are added so. The same method guards
-every other element that quotes.
+**Text enters the reminder through `TurnReminder.With` alone.** It escapes the block's closing tag in what it adds,
+with `Enclosed.In`. Text put in by hand that holds the tag ends the block, and what follows reads as the harness
+speaking. Every other element that quotes takes its text through `Enclosed.In` with its own name, as `DecisionsSince`
+does.
 
 ## A new base tool
 
@@ -58,13 +58,13 @@ conversation again. The refusal sets `ToolOutput.Refused`, or the loop guard cou
 ## What is kept of a person
 
 - **`HoldingsList` says of every table what becomes of it.** The test behind it sees only the tables a harness with
-  default options creates: a table behind an option, or one created late, is entered by hand.
+  default options creates. Create a table whatever its option says, as `OutdatedLines` does, or the test does not see
+  it and it has to be entered by hand.
 - **What lies outside the database is erased by `LocalHarness.StopAsync`,** as the shell's files are. No test asks.
 - **What can start a turn or put an input in an inbox is ended in `LocalHarness.StopTurnsAsync`.** Deleting only marks
   a conversation: a wake that comes after it is a turn there and brings it back into the person's list.
-- **`@knowledge` is an owner in the memory store and no person.** A method that takes a subject has to refuse
-  `MemoryOwners.IsKnowledge`, and a sweep over the owners to pass it by, or drafts are read and changed as somebody's
-  memory.
+- **`@knowledge` is an owner in the memory store and no person.** A method of `LocalHarness` that takes a subject asks
+  `IsPerson` first, and a sweep over the owners passes it by, or drafts are read and changed as somebody's memory.
 
 ## Wiring
 

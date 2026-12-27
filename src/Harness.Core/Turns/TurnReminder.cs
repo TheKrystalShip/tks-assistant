@@ -40,6 +40,15 @@ public sealed record ReminderRequest(
 public sealed class TurnReminder(
     IOptions<HarnessOptions> options, TimeProvider clock, MemoryMatches matches)
 {
+    private const string Closing = "</system-reminder>";
+
+    /// <summary>
+    /// <paramref name="reminder"/> with <paramref name="text"/> as its last lines. What the text holds of outside (an agent's
+    /// words, a title, a folder's name) cannot end the block, after which the model would read it as the person's or the harness's.
+    /// </summary>
+    internal static string With(string reminder, string text) =>
+        $"{reminder[..^Closing.Length]}{Enclosed.In("system-reminder", text)}\n{Closing}";
+
     public async Task<ComposedReminder> ComposeAsync(ReminderRequest turn, CancellationToken cancellationToken)
     {
         var text = new StringBuilder("<system-reminder>\n");
@@ -64,7 +73,7 @@ public sealed class TurnReminder(
         if (found.Section is { } section)
             text.Append(Enclosed.In("system-reminder", section)).Append('\n');
 
-        return new ComposedReminder(text.Append("</system-reminder>").ToString(), found.Used);
+        return new ComposedReminder(text.Append(Closing).ToString(), found.Used);
     }
 
     /// <summary>

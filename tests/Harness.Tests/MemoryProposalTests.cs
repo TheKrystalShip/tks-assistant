@@ -220,6 +220,31 @@ public class MemoryProposalTests
     }
 
     [Fact]
+    public async Task Forgetting_an_entry_takes_the_reminder_of_it_that_was_told_already()
+    {
+        var (fx, _) = await ReadAsync("Hotel\nIt is: a booking.\nDay: 2026-10-20");
+        await using var __ = fx;
+        (await AnswerAsync(fx, accept: true)).StatusCode.Should().Be(HttpStatusCode.OK);
+        fx.Clock.Advance(TimeSpan.FromDays(10.5));
+        using var client = fx.Client();
+        (await client.PutAsync(HarnessRoutes.NoticeTold(Una, (await DueAsync(fx)).Single().Id), null)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        Kept().Should().Be(1);
+
+        (await client.DeleteAsync(HarnessRoutes.Memory(Una, "pass"))).StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        Kept().Should().Be(0, "it holds the entry's line");
+
+        long Kept()
+        {
+            using var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={Path.Combine(fx.Root, "state.db")};Mode=ReadOnly");
+            connection.Open();
+            using var count = connection.CreateCommand();
+            count.CommandText = "SELECT COUNT(*) FROM notices";
+            return (long)count.ExecuteScalar()!;
+        }
+    }
+
+    [Fact]
     public async Task Declining_leaves_the_entry_as_it_was_and_reminds_of_nothing()
     {
         var (fx, _) = await ReadAsync("Hotel\nIt is: a booking.\nDay: 2026-10-20");

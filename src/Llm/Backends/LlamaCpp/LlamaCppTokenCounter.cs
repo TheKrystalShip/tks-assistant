@@ -142,9 +142,26 @@ public sealed class LlamaCppTokenCounter : ILlmTokenCounter, IDisposable
             return new TokenCount(total, [], [], []);
 
         var bare = new Chain(Config(built, [], epoch), built.Messages);
-        var cumulative = new Task<int>[built.Messages.Count];
+        // A line for each message, one that was joined into the first included: its prefix is that payload without what came after.
+        var joined = LlamaCppRequestBuilder.Joined(messages, built.Messages);
+        var cumulative = new Task<int>[messages.Count];
         for (var i = 0; i < cumulative.Length; i++)
-            cumulative[i] = CountPrefixAsync(bare, i + 1, cancellationToken);
+        {
+            // The server renders no prompt that ends on a call: it takes the message for one to go on writing. What a call adds is
+            // counted with its first result.
+            if (i > 0 && messages[i].ToolCalls is { Count: > 0 })
+            {
+                cumulative[i] = cumulative[i - 1];
+                continue;
+            }
+
+            cumulative[i] = i >= joined
+                ? CountPrefixAsync(bare, i - joined + 1, cancellationToken)
+                : CountPrefixAsync(
+                    new Chain(bare.Config, LlamaCppRequestBuilder.Build(
+                        _options, _llamaCpp, [.. messages.Take(i + 1)], null, stream: false, request.Options, _model).Messages),
+                    1, cancellationToken);
+        }
 
         // The first message alone, rendered with no tools and then with one more of them each time.
         var first = built.Messages.Take(1).ToList();

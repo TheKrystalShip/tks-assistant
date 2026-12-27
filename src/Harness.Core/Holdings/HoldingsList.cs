@@ -29,6 +29,7 @@ internal static class HoldingsList
         new("approval_entries", null, "plugin = $plugin AND person = $subject", "An answer given for good holds in every conversation"),
         new("memory_files", null, "plugin = $plugin AND person = $subject", "What was remembered from a conversation stays"),
         new("memory_entries", null, "plugin = $plugin AND person = $subject", "What was remembered from a conversation stays"),
+        new("memory_changes", null, "plugin = $plugin AND person = $subject", "What was remembered from a conversation stays, and its question with it"),
         // After the turns: what is not to be found is remembered as long as its turn is kept, for a fork of the conversation.
         new("past_out", $"plugin = $plugin AND conversation_id = $key AND {NoTurn}", "plugin = $plugin AND substr(conversation_id, 1, length($prefix)) = $prefix"),
         new("past_read", "plugin = $plugin AND conversation_id = $key", "plugin = $plugin AND (conversation_id = $scope OR substr(conversation_id, 1, length($prefix)) = $prefix)"),

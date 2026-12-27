@@ -13,8 +13,9 @@ server {
     ssl_certificate     /etc/letsencrypt/live/@HOST@/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/@HOST@/privkey.pem;
 
-    # An attachment is a picture or a file the person sends with a message; the front takes at most 8 MB of one.
-    client_max_body_size 10m;
+    # The largest body the front takes is a document of the knowledge (KnowledgeUploads.MaxBytes, 32 MB). One that is larger is the
+    # front's to refuse, in words.
+    client_max_body_size 33m;
 
     # A page's websocket for the Agent Client Protocol, and the request that gives it its ticket. The front asks a quiet
     # page every twenty seconds whether it is there, so the socket is never idle for long.

@@ -56,7 +56,8 @@ public enum TokenCountBasis
 /// <param name="Total">The whole prompt: chat-template wrapping, every message and every tool definition.</param>
 /// <param name="Messages">
 /// The tokens each message adds, template wrapping included. The first message also carries what the template writes
-/// around the whole prompt (its opening and the prompt that invites the reply). Empty unless itemized.
+/// around the whole prompt (its opening and the prompt that invites the reply). A backend that renders no prompt ending on a
+/// tool call gives the call nothing and its first result the tokens of both. Empty unless itemized.
 /// </param>
 /// <param name="Tools">The tokens each tool definition adds. Empty unless itemized, and when no tool is offered.</param>
 /// <param name="SystemPrefixes">

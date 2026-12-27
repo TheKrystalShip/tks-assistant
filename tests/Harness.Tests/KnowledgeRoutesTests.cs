@@ -362,6 +362,33 @@ public sealed class KnowledgeRoutesTests : IDisposable
     // ---- the move ---------------------------------------------------------------------------------
 
     [Fact]
+    public async Task A_draft_of_the_knowledge_is_nobodys_memory()
+    {
+        await using var fx = new HarnessFixture();
+        await fx.RegisterAsync(Profiles.Kgsm());
+        await fx.Services.GetRequiredService<IMemoryStore>().WriteAsync(
+            MemoryOwners.Knowledge,
+            new MemoryRecord("kn-draft", "Valheim: draft", "Not yet.", fx.Clock.GetUtcNow(), null, "kgsm", Always: false)
+            {
+                ProposedDay = new DateOnly(2026, 10, 20),
+                Knowledge = new KnowledgeInfo(true, null, "Notes", null, null, null, false, null, KnowledgeWriters.Person, null),
+            });
+        using var client = fx.Client();
+        const string Nobody = MemoryOwners.Knowledge;
+
+        foreach (var asked in new[]
+        {
+            await client.GetAsync(HarnessRoutes.Memories(Nobody)),
+            await client.PostAsync(HarnessRoutes.Memory(Nobody, "kn-draft") + "/read", null),
+            await client.PostAsJsonAsync(HarnessRoutes.MemoryProposal(Nobody, "kn-draft"), new MemoryProposalAnswer { Accept = true }, Json.MemoryProposalAnswer),
+            await client.PostAsync(HarnessRoutes.MemoryEnd(Nobody, "kn-draft"), null),
+        })
+            asked.StatusCode.Should().Be(HttpStatusCode.BadRequest, asked.RequestMessage!.RequestUri!.PathAndQuery);
+
+        (await fx.Services.GetRequiredService<IMemoryStore>().GetAsync(Nobody, "kgsm", "kn-draft"))!.Until.Should().BeNull();
+    }
+
+    [Fact]
     public async Task Confirmed_sections_of_an_earlier_version_move_once_into_documents_per_subject_and_kind_and_drafts_stay()
     {
         var root = Path.Combine(Path.GetTempPath(), "move-" + Guid.NewGuid().ToString("N"));

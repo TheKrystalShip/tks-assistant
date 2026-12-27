@@ -14,7 +14,7 @@ namespace TheKrystalShip.Agent.Mcp.Generator;
 /// <summary>
 /// From each <c>[AgentTool]</c> type and its <c>[Description]</c>, writes the tool's constructor and declaration
 /// and the registration <c>AddGeneratedTools()</c>; fails the build on a tool without a description, a duplicate
-/// name, a type that cannot take the generated members, a skill named as the harness's own, and a skill whose
+/// name, a type that cannot take the generated members, and a skill whose
 /// <c>allowed-tools</c> names no declared tool.
 /// </summary>
 [Generator(LanguageNames.CSharp)]

@@ -365,6 +365,7 @@ public class AwayTests
             ("reminder", "reminder:reminder_1", "Tomorrow: Cinema ticket: Dune Part Three, 20:30", "Monday 14 December"));
         draft.Url.Should().Be("https://galley.test/?memory=ticket");
         draft.Buttons!.Select(b => (b.Title, b.Name, b.Argument)).Should().Equal(("Done with it", "end", "galley|ticket"));
+        draft.Data!["agent"]!.GetValue<string>().Should().Be("galley", "deleting everything an agent told finds it by this");
         fx.Harness.Told.Should().Equal("reminder_1");
     }
 

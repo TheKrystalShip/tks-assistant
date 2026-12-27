@@ -3,6 +3,23 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness 23.2.1, Front 5.1.1, Llm 42.5.1, Harness.Native 16.2.1: what a person missed, and what stayed after it was forgotten
+
+- **A person's other pages hear of a changed rule and of their voice session.** The front passes on `conversation.rules`, `voice.opened`, `voice.closed` and `voice.heard`, which it
+  dropped. A test holds what it reads to the contract's frames.
+- **A refusal says why.** `storage-full`, `memory-off` and `past-conversations-off` reach a page as `409` with their sentence, and not as `502 "The assistant could not do that."`
+- **Gemma reads its reasoning between tool calls for a person with a memory or a profile too.** What is known of the person joins the first system message, which moved every
+  later message by one: the reasoning was looked for in the wrong ones. The context breakdown, which failed for the same people, has a line for each message. It has figures in a conversation that used
+  a tool too: a call is counted with its result, since llama-server renders no prompt that ends on a call.
+- **Nothing in the reminder can end it.** An agent's account of its work, the name of a change, a monitor or a folder that holds the reminder's closing tag is escaped, as
+  the memory and the past turns were.
+- **Forgetting an entry removes its reminders,** those told already included. Deleting everything takes the reminders among a person's notifications, told from this version on, and
+  the lines that wait in `memory_changes`.
+- **`view_image` shows, in a branch, a picture of the conversation it was made from.**
+- **A document of the knowledge may be as large as the front takes:** nginx's `client_max_body_size` is above `KnowledgeUploads.MaxBytes`. `deploy/front/setup.sh` installs it.
+- **No call that is a person's reaches the drafts of the knowledge,** which the memory store keeps under `@knowledge`.
+- `docs/harness-openapi.json` describes no key, since no route takes one.
+
 ## Harness 23.2.0, Agent.Mcp.Core 1.11.0: an agent on this machine hears that a turn is over
 
 - **An agent that is a program of the harness's machine is told when a turn that called it has ended,** however it did, by an MCP notification on the connection its tools have

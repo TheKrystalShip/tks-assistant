@@ -1,5 +1,6 @@
 using System.Globalization;
 
+using TheKrystalShip.Llm.Files;
 using TheKrystalShip.Llm.Models;
 using TheKrystalShip.Llm.Profiles;
 
@@ -176,7 +177,7 @@ public static class LlamaCppRequestBuilder
                     payloads.Add(new LlamaCppMessage
                     {
                         Role = "user",
-                        Content = new LlamaCppContent($"<system-reminder>\n{message.Content}\n</system-reminder>", null),
+                        Content = new LlamaCppContent($"<system-reminder>\n{Enclosed.In("system-reminder", message.Content ?? string.Empty)}\n</system-reminder>", null),
                     });
                     break;
 
@@ -219,21 +220,27 @@ public static class LlamaCppRequestBuilder
     /// <summary>
     /// Sends the reasoning of each tool round after the person's last message as that round's <c>reasoning_content</c>,
     /// where a template that renders it reads it (Gemma 4's and Qwen 3.5's render it only there). The reasoning of a
-    /// round before that message goes nowhere. Each message builds one payload, so a payload's index is its message's;
-    /// the person's last message is the last payload in the user role, a later system message sent as a reminder among
+    /// round before that message goes nowhere. The person's last message is the last payload in the user role, a later system message sent as a reminder among
     /// them. The pictures a tool showed are no message of the person's where the template can keep reasoning past them.
     /// </summary>
     private static void ReplayReasoning(IReadOnlyList<LlmMessage> messages, List<LlamaCppMessage> payloads, bool pastPictures)
     {
+        var joined = Joined(messages, payloads);
         var lastUser = payloads.Count - 1;
-        while (lastUser >= 0 && (payloads[lastUser].Role != "user" || (pastPictures && messages[lastUser].FromTool)))
+        while (lastUser >= 0 && (payloads[lastUser].Role != "user" || (pastPictures && messages[lastUser + joined].FromTool)))
             lastUser--;
         for (var i = lastUser + 1; i < payloads.Count; i++)
         {
-            if (payloads[i].ToolCalls is { Count: > 0 } && !string.IsNullOrEmpty(messages[i].Reasoning))
-                payloads[i] = payloads[i] with { ReasoningContent = messages[i].Reasoning };
+            if (payloads[i].ToolCalls is { Count: > 0 } && !string.IsNullOrEmpty(messages[i + joined].Reasoning))
+                payloads[i] = payloads[i] with { ReasoningContent = messages[i + joined].Reasoning };
         }
     }
+
+    /// <summary>
+    /// How many system messages went into the first payload beside its own (<see cref="LaterSystemMessages.JoinFirst"/>). They
+    /// stand right behind the first message, so every payload after the first is of the message this many places on.
+    /// </summary>
+    internal static int Joined(IReadOnlyList<LlmMessage> messages, IReadOnlyList<LlamaCppMessage> payloads) => messages.Count - payloads.Count;
 
     /// <summary>
     /// The id a result is sent under. A result that names its call keeps that id, and the call it

@@ -82,7 +82,7 @@ public sealed record AgentTurn
     /// It follows the system prompt rather than joining it, so the system prompt and the tools a template writes
     /// after it stay the same bytes for every person, and it precedes the history, so it is the same bytes for
     /// every turn of the conversation while it holds. A summary of the history replaces what follows it and
-    /// leaves it standing. Like <see cref="Reminder"/>, it is never recorded.
+    /// leaves it standing. It is never recorded.
     /// </remarks>
     public string? Preamble { get; init; }
 
@@ -91,10 +91,10 @@ public sealed record AgentTurn
     /// a host's live blocks. Null appends nothing.
     /// </summary>
     /// <remarks>
-    /// It follows the replayed history so the cached prefix survives, and it
-    /// is never recorded: the turn is stored with <see cref="UserPrompt"/> as written, so a later turn
-    /// does not replay a reading that stopped being true. It travels in the user message and not in
-    /// a system message, for chat templates that accept a system message only first.
+    /// It follows the replayed history so the cached prefix survives. The turn is recorded with it beside
+    /// <see cref="UserPrompt"/> as written, and a later turn replays the message with it, as the model read it, so that its
+    /// request goes on from this one's. It travels in the user message and not in a system message, for chat templates that
+    /// accept a system message only first.
     /// </remarks>
     public string? Reminder { get; init; }
 
@@ -221,7 +221,7 @@ public sealed record AgentTurn
     /// When true, enables the model's thinking/reasoning mode for this turn. The model
     /// generates an internal chain-of-thought before producing its final answer.
     /// Defaults to false (no thinking); the host resolves this from the client's request
-    /// or falls back to the server-wide <c>Ollama:Think</c> config default.
+    /// or falls back to the server-wide <c>Llm:Think</c> config default.
     /// </summary>
     public bool Think { get; init; }
 

@@ -11,7 +11,7 @@ using TheKrystalShip.Voice;
 namespace TheKrystalShip.Harness.Speech;
 
 /// <summary>
-/// The speech routes (<c>docs/harness-protocol.md</c>). Each acts for the plugin its key names, and
+/// The speech routes (<c>docs/harness-protocol.md</c>). Each acts for the agent the request names, and
 /// answers with an absence rather than a failure when the host has no daemon, model or card.
 /// </summary>
 internal static class SpeechEndpoints

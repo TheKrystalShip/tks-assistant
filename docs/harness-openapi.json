@@ -23,8 +23,7 @@
               }
             }
           }
-        },
-        "security": []
+        }
       }
     },
     "/turns": {
@@ -14087,20 +14086,8 @@
         },
         "description": "The body of \u0060POST /people/{subject}/voice/utterances\u0060 when the utterance is text: from an on-device recogniser, or a client that already holds a transcript. The same route takes the recording itself as \u0060audio/L16; rate=16000\u0060, with the utterance it carries on in voiceContinuesHeader. Text with no \u0060endOfTurn\u0060 is typed, and always a complete utterance; text with one is a spoken segment the client judged, in a session opened with \u0060client-verdict\u0060; \u0060unheard\u0060 with no text is speech the client\u0027s recogniser put into no words."
       }
-    },
-    "securitySchemes": {
-      "pluginKey": {
-        "type": "http",
-        "description": "A plugin\u0027s key.",
-        "scheme": "bearer"
-      }
     }
   },
-  "security": [
-    {
-      "pluginKey": []
-    }
-  ],
   "tags": [
     {
       "name": "service"

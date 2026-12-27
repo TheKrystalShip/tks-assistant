@@ -570,6 +570,29 @@ public sealed class ImageTests
     }
 
     [Fact]
+    public async Task The_model_looks_in_a_branch_at_a_picture_of_the_conversation_it_was_made_from()
+    {
+        await using var fx = Fixture(new FakeImageBackend());
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        await using (var said = await DrawAsync(fx, hash, messageId: "m0"))
+            await said.ReadToEndAsync();
+        var accepted = await AcceptedAsync(fx, Roll());
+        await Eventually.Holds(async () => (await ListAsync(fx)).Images.Count == 1, "the picture is drawn");
+        using var branched = await fx.Client().PostAsync(
+            HarnessRoutes.Branches(Subject, "c1"),
+            JsonContent.Create(
+                new BranchConversationRequest { ConversationId = "c2" },
+                AgentContractsJsonContext.Default.BranchConversationRequest));
+        branched.EnsureSuccessStatusCode();
+        fx.Scheduler.Enqueue(Steps.Call(("view_image", $$"""{"id":"{{accepted.ImageId}}"}""")), Steps.Say("It looks right."));
+
+        await using var stream = await DrawAsync(fx, hash, conversation: "c2");
+        await stream.ReadToEndAsync();
+
+        fx.Scheduler.Requests.Last().Messages.Last(m => m.Role == LlmRole.User).Images.Should().ContainSingle().Which.Bytes.Should().Equal(FakeImageBackend.Picture);
+    }
+
+    [Fact]
     public async Task A_model_that_reads_no_pictures_is_told_to_work_from_the_job()
     {
         await using var fx = Fixture(new FakeImageBackend());

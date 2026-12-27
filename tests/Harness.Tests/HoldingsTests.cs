@@ -118,6 +118,15 @@ public class HoldingsTests
         using (var called = await fx.Client().PutAsJsonAsync(HarnessRoutes.PersonFact(Una, "name"), new PersonFactWrite { Value = "Una" }, Json.Default.PersonFactWrite))
             called.StatusCode.Should().Be(HttpStatusCode.OK, await called.Content.ReadAsStringAsync());
 
+        // A saved line that waits to be held against the others, as a host with Harness:MemoryChanges writes it.
+        using (var connection = new SqliteConnection($"Data Source={Path.Combine(fx.Root, "state.db")}"))
+        {
+            connection.Open();
+            using var waits = connection.CreateCommand();
+            waits.CommandText = $"INSERT INTO memory_changes (person, plugin, memory_key, zone, saved_at) VALUES ('{Una}', 'kgsm', '{Beside}', 'UTC', 0)";
+            waits.ExecuteNonQuery();
+        }
+
         var held = await HeldAsync(fx);
         held.Should().BeEquivalentTo(new PersonHoldings { Conversations = 1, Attachments = 2, Memories = 1, MemoryFiles = 1, Monitors = 1 }, o => o.Excluding(h => h.Bytes));
         held.Bytes.Should().BeGreaterThan(0);

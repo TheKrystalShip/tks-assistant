@@ -40,7 +40,6 @@ internal sealed class BaseToolHost : IToolDispatcher
     private readonly HarnessOptions _options;
     private readonly Func<HarnessFrame, long> _publish;
     private readonly ImageService _images;
-    private readonly IImageStore _imageStore;
     private readonly PictureReading _imageInput;
     private readonly ImageContext _imageContext;
     private readonly bool _mayDraw;
@@ -81,7 +80,6 @@ internal sealed class BaseToolHost : IToolDispatcher
         DeferredTools deferred,
         HarnessOptions options,
         ImageService images,
-        IImageStore imageStore,
         PictureReading imageInput,
         ImageContext imageContext,
         bool mayDraw,
@@ -107,7 +105,6 @@ internal sealed class BaseToolHost : IToolDispatcher
         _subagents = subagents;
         _subagentScope = subagentScope;
         _images = images;
-        _imageStore = imageStore;
         _imageInput = imageInput;
         _imageContext = imageContext;
         _mayDraw = mayDraw;
@@ -212,7 +209,7 @@ internal sealed class BaseToolHost : IToolDispatcher
                     call, _images, _imageContext, _mayDraw, frame => _publish(frame), cancellationToken);
 
             case BaseTools.ViewImage:
-                return await ImageTools.ViewAsync(call, _imageStore, _imageInput, _imageContext, cancellationToken);
+                return await ImageTools.ViewAsync(call, _images, _imageInput, _imageContext, cancellationToken);
 
             case WriteKnowledgeTool.Name:
                 return await _writeKnowledge.RunAsync(call, cancellationToken);

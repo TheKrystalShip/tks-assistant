@@ -257,7 +257,7 @@ checks need. A profile is static between turns.
   the agent, the command and why; the other commands and the profile stand.
 - `beside` names the hidden tool whose text stands beside a person's message, in its reminder. The harness calls it before a
   turn a message starts, for an agent whose tools it runs itself, and waits a second at most. The model never reads the name.
-- It is stored in memory under its **content hash**: a SHA-256 of its canonical JSON without `voiceCommands`, `knowledge` and `beside`, the same
+- It is stored in memory under its **content hash**: a SHA-256 of its canonical JSON without `voiceCommands`, `knowledge`, `beside` and `modes`, the same
   for the same profile whatever the property order or spacing. A definition that has not changed has the hash it had.
 - The agent keeps its most recently used profiles (`Harness:MaxProfilesPerAgent`); the one registered last is its
   current profile. A turn, a completion or a compaction names a hash, or names none and runs under the current
@@ -954,9 +954,9 @@ result, and the turn ends as `interrupted` without a further request to the mode
 harness under the turn's key, so the turn replays as a turn that ended without a reply, and the stream's last frame is
 `turn.error` with `code` `interrupted`. A continuation picks it up.
 
-The harness resumes an unfinished turn itself as the person (§7.1), and the front relays either request
-from its own turn route. Both transports take the same request: `turns.start` of the native interface
-(`docs/native-interface.md`) carries the `TurnRequest` with `resume` or `continue`.
+The harness resumes an unfinished turn itself as the person (§7.1). A page asks for either over the Agent Client
+Protocol, as facts of its message (`GET /acp`, §5.12), and an app with `turns.start` of the native interface
+(`docs/native-interface.md`), which carries the `TurnRequest` with `resume` or `continue`.
 
 **A message** on a conversation that holds an unfinished turn this harness started resumes that turn, the message
 steered into it (§5.7): the turn goes on from its steps as a resume does, and the message is delivered before its next
@@ -1478,7 +1478,7 @@ the turn.
 - **The loop guard** (`LlmAgent:LoopGuard`). It counts, per turn, a call that fails again with the same
   arguments, one tool that fails whatever its arguments, and an idempotent call (a tool of class `read`,
   `search` or `fetch`) that answers the same again. A result that crosses a warning threshold ends with
-  `[Tool loop warning: <code>; count=<n>; <guidance>]`: `ExactFailureWarnAfter` (2),
+  `[note: <guidance>]`: `ExactFailureWarnAfter` (2),
   `SameToolFailureWarnAfter` (2) and `NoProgressWarnAfter` (2). Three identical calls in a row with
   identical results, and a cycle of two to four such calls run three times, add a note to the result; a
   tool the profile declares `repeatable` is exempt. From the second identical result on, a result of 512
@@ -1492,6 +1492,8 @@ the turn.
   five, or in which one tool failed `SameToolFailureHaltAfter` (8) times, unless the profile declares it
   `failureTolerant`. The turn then ends with no further request on the fixed reply "I stopped retrying
   because I kept running <tool> <count> times without making progress…", recorded as `capHit`.
+  With hard stops off, the same two calls are not run either: the result says so, and the model is asked once more with its
+  tools disabled.
 - **The step limit.** A profile's `steps` caps the requests of a turn. The last one keeps the tools, is sent
   with `tool_choice: none` and ends on `LlmAgent:MaxStepsNote`; its text is the reply, or
   `LlmAgent:MaxStepsReply` when it writes none, recorded as `capHit`. With `budgetWarningRatio`, the newest
@@ -1870,8 +1872,8 @@ has passed. A notice stands until it is told, or settled:
   person end with the process);
 - an ask or an end is settled when the person opens its conversation: a read of its history
   (`GET .../conversations/{id}`), or a message they send into it, as a turn or held in its inbox;
-- a reminder is settled when its entry is forgotten, when the entry's last day changes (a new reminder follows the new
-  day), or when the entry is ended today.
+- a reminder is settled when its entry's last day changes (a new reminder follows the new day), or when the entry is ended
+  today. Forgetting the entry removes its reminders, those already told included, since each holds the entry's line.
 
 | Route | Body → answer |
 |---|---|
@@ -1963,8 +1965,8 @@ with leaves the log and the search index, its files are deleted, and the log kee
 and when. Every `recall` result that showed the entry, in every conversation of the person's under the agent, reads
 "A memory entry stood here; the person has since had it forgotten." from then on, in the turn's record and in the
 result recorded as the call answered; where the entry stood beside a message, it leaves without a word, from a turn that is
-running as soon as that ends. Both name each entry they show by `key <key>: `, which is how it is found. A
-reminder of the entry not yet told is settled. The turns that hold what it said leave the search of the past conversations
+running as soon as that ends. Both name each entry they show by `key <key>: `, which is how it is found. Every
+reminder of the entry is removed. The turns that hold what it said leave the search of the past conversations
 (§10.5); `pastMayHold` is true on an entry whose turns the harness does not all know, and a surface says before the person
 confirms that a past conversation may still hold it. A `remember`
 or `forget` that changed the memory finishes with `card: { kind: "memory", action, key, summary }` on its
@@ -2555,7 +2557,7 @@ as it clears any picture and the model asks again.
 
 ## 14 · Status
 
-`GET /status`, for any valid key and agent, answers:
+`GET /status`, for any agent the harness serves, answers:
 
 - `backend`: `model`, `slots`, `slotWindow` (the tokens one request has), `readAt` and
   `lastRestartSeen`. The harness looks at the backend once when it starts and then on a timer. `model`,
@@ -2580,7 +2582,7 @@ as it clears any picture and the model asks again.
 
 ### 14.1 The models' jobs
 
-`GET /models`, for any valid key and with no agent named, being the harness's own, answers `{ jobs, card? }`, one `ModelJobStatus` per job in this order:
+`GET /models`, with no agent named, being the harness's own, answers `{ jobs, card? }`, one `ModelJobStatus` per job in this order:
 `language`, `embedding`, `image-reader`, `image-generator`, `speech-recognition`, `voice`, `music-generator`
 (`ModelJobs`). Each names its `plugin`: the language model's provider (`llama.cpp`, `ollama`, `litert-lm`); `host`
 for the embedding model an app gives (`docs/native-interface.md`, The embedder) or a host's embedding router; `language-model` for the image

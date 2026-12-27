@@ -13,9 +13,9 @@ namespace TheKrystalShip.Harness.Person;
 /// transaction. A person's entry is a memory entry owned by the person and the agent. A private entry is indexed by its
 /// summary alone. The agent's drafts of knowledge (<see cref="MemoryOwners.Knowledge"/>) are kept but never indexed: what
 /// the agent knows is the documents of its collections. What an entry said leaves what the conversations were shown of it and
-/// the search of them (<see cref="PastIndex"/>) with it, and a reminder of it that was not told is settled.
+/// the search of them (<see cref="PastIndex"/>) with it, and so does every reminder of it.
 /// </summary>
-internal sealed class MemoryIndex(EmbeddingEngine engine, PastIndex past, NoticeStore notices, TimeProvider clock) : IMemoryIndex
+internal sealed class MemoryIndex(EmbeddingEngine engine, PastIndex past, NoticeStore notices) : IMemoryIndex
 {
     private sealed class Held(SemaphoreSlim gate) : IDisposable
     {
@@ -36,7 +36,7 @@ internal sealed class MemoryIndex(EmbeddingEngine engine, PastIndex past, Notice
     public void Forget(SqliteConnection connection, SqliteTransaction transaction, string person, string agent, string key)
     {
         engine.ForgetItem(connection, transaction, Kind(person), new ItemOwner(person, agent), key);
-        notices.SettleReminders(connection, agent, person, key, clock.GetUtcNow());
+        notices.ForgetReminders(connection, agent, person, key);
     }
 
     public void Left(SqliteConnection connection, SqliteTransaction transaction, string person, string agent, MemoryLeft entry)

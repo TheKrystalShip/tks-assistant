@@ -109,14 +109,6 @@ public class OpenApiDocumentTests
         };
 
         document.Components ??= new OpenApiComponents();
-        document.Components.SecuritySchemes = new Dictionary<string, IOpenApiSecurityScheme>
-        {
-            ["pluginKey"] = new OpenApiSecurityScheme { Type = SecuritySchemeType.Http, Scheme = "bearer", Description = "A plugin's key." },
-        };
-        document.Security =
-        [
-            new OpenApiSecurityRequirement { [new OpenApiSecuritySchemeReference("pluginKey", document)] = [] },
-        ];
 
         var frames = typeof(HarnessFrame).Assembly.GetTypes()
             .Where(t => !t.IsAbstract && typeof(HarnessFrame).IsAssignableFrom(t))
@@ -147,9 +139,6 @@ public class OpenApiDocumentTests
                     ok.Description = "Server-Sent Events: each event is named by its frame type and carries that frame as JSON.";
                 }
             }
-
-        if (document.Paths.TryGetValue("/health", out var health))
-            health.Operations![HttpMethod.Get].Security = [];
     }
 
     [Fact]

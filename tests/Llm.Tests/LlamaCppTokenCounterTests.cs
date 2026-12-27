@@ -31,6 +31,7 @@ public sealed record FakeTemplateMessage
 {
     [JsonPropertyName("role")] public string Role { get; init; } = "";
     [JsonPropertyName("content")] public string Content { get; init; } = "";
+    [JsonPropertyName("tool_calls")] public List<FakeTemplateTool>? Calls { get; init; }
 }
 
 public sealed record FakeTemplateTool
@@ -97,6 +98,8 @@ public sealed class LlamaCppTokenCounterTests
             for (var i = 0; i < body.Messages.Count; i++)
             {
                 text.Append($"<|{body.Messages[i].Role}|>{body.Messages[i].Content}");
+                foreach (var call in body.Messages[i].Calls ?? [])
+                    text.Append("<|call|>").Append(call.Function.Name);
                 if ((i == 0 || (toolsPerUserMessage && body.Messages[i].Role == "user")) && body.Tools is { Count: > 0 } tools)
                     text.Append("<|tools|>").Append(string.Join(' ', tools.Select(t => t.Function.Name)));
                 text.Append("<|end|>");
@@ -125,6 +128,9 @@ public sealed class LlamaCppTokenCounterTests
             if (path == "/apply-template")
             {
                 var body = JsonSerializer.Deserialize(text, FakeServerJson.Default.FakeTemplateBody)!;
+                // As llama-server answers: "Cannot continue an assistant message that contains tool calls."
+                if (body.Messages[^1].Calls is { Count: > 0 })
+                    return new HttpResponseMessage(HttpStatusCode.BadRequest);
                 return Json(JsonSerializer.Serialize(new FakeRendered { Prompt = Render(body, ToolsPerUserMessage) }, FakeServerJson.Default.FakeRendered));
             }
 
@@ -203,6 +209,38 @@ public sealed class LlamaCppTokenCounterTests
         count.Messages[3].Should().Be(1 + 2 + 1);
         count.Messages[0].Should().Be(1 + 1 + 6 + 1 + 2);
         count.Tools.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_system_message_joined_into_the_first_has_a_line_of_its_own()
+    {
+        var messages = Conversation();
+        messages.Insert(1, LlmMessage.System("Una likes tea"));
+        using var counter = Counter(ModelProfileSource.Declared("gemma4", "12b"));
+
+        var count = (await counter.CountAsync(new TokenCountRequest(messages, [ToolOf("get_status")], NoThinking, Itemized: true)))!;
+
+        count.Messages.Should().Equal(1 + 1 + 6 + 1 + 2, 3, 1 + 3 + 1, 1 + 2 + 1, 1 + 2 + 1);
+        (count.Messages.Sum() + count.Tools.Sum()).Should().Be(count.Total);
+    }
+
+    [Fact]
+    public async Task A_call_is_counted_with_its_result_since_no_prompt_ends_on_one()
+    {
+        List<LlmMessage> messages =
+        [
+            .. Conversation(),
+            LlmMessage.AssistantToolCalls([new LlmToolCall(new Tool("recall"), ToolArguments.Of(("query", "boat")), "tc_1")]),
+            LlmMessage.Tool(new Tool("recall"), "Meltemi", "tc_1"),
+            LlmMessage.Assistant("It is Meltemi"),
+        ];
+        using var counter = Counter();
+
+        var count = (await counter.CountAsync(new TokenCountRequest(messages, null, NoThinking, Itemized: true)))!;
+
+        // The call's two markers, its own and its name; then the result's two markers and its word.
+        count.Messages.Skip(4).Should().Equal(0, 1 + 1 + 1 + 1 + (1 + 1 + 1), 1 + 3 + 1);
+        count.Messages.Sum().Should().Be(count.Total);
     }
 
     [Fact]

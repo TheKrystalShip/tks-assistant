@@ -1,5 +1,6 @@
 using System.Text;
 
+using TheKrystalShip.Llm.Files;
 using TheKrystalShip.Llm.Models;
 
 namespace TheKrystalShip.Harness.Turns;
@@ -93,7 +94,7 @@ internal static class DecisionsSince
             }
         }
 
-        return lines.Length == 0 ? null : $"<since_your_last_reply>\n{lines}</since_your_last_reply>";
+        return lines.Length == 0 ? null : $"<since_your_last_reply>\n{Enclosed.In("since_your_last_reply", lines.ToString())}</since_your_last_reply>";
     }
 
     // A change of the conversation a branch was made from, made after the cut, that still holds: one not

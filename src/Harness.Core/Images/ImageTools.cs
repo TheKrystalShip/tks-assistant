@@ -58,16 +58,15 @@ internal static class ImageTools
         });
     }
 
-    /// <summary>Shows the model one of the conversation's pictures.</summary>
+    /// <summary>Shows the model one of the pictures the conversation holds, those of the one it is branched from included.</summary>
     public static async Task<ToolOutput> ViewAsync(
-        LlmToolCall call, IImageStore store, PictureReading pictures, ImageContext context, CancellationToken cancellationToken)
+        LlmToolCall call, ImageService images, PictureReading pictures, ImageContext context, CancellationToken cancellationToken)
     {
         var id = call.GetString("id")?.Trim();
         if (string.IsNullOrEmpty(id))
             return Failed($"{BaseTools.ViewImage} needs an id: the picture's id from {BaseTools.GenerateImage}'s result.");
 
-        var stored = await store.GetAsync(context.Plugin, id, cancellationToken);
-        if (stored is null || stored.Owner != context.Owner || stored.ConversationId != context.ConversationKey)
+        if (await images.HeldAsync(context.Plugin, context.Subject, context.ConversationId, id, cancellationToken) is not { } stored)
             return Failed($"This conversation holds no picture with the id {id}; it may have been discarded or have expired. "
                 + $"A picture the person attached is read with {BaseTools.Read}, under {FileTools.AttachmentsPath}.");
 

@@ -414,6 +414,19 @@ public class RelayTests
     }
 
     [Fact]
+    public async Task A_person_whose_files_take_all_they_may_reads_what_to_delete()
+    {
+        await using var fx = new FrontFixture();
+        var client = fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience));
+        fx.Harness.Answer("PUT", "/people/una/memories/lease", 409, """{"error":"storage-full","message":"Your files here take 50 MB, the most they may. Delete a chat first."}""");
+
+        var full = await client.PutAsync("/memories/lease", Json("""{"summary":"The lease"}"""));
+
+        full.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await full.Content.ReadAsStringAsync()).Should().Contain("Your files here take 50 MB, the most they may. Delete a chat first.").And.Contain("\"code\":\"storage-full\"");
+    }
+
+    [Fact]
     public async Task A_person_whose_site_token_lacks_the_agents_use_action_is_refused_on_every_signed_in_route()
     {
         await using var fx = new FrontFixture();

@@ -138,6 +138,15 @@ public class ReasoningReplayTests
     }
 
     [Fact]
+    public void What_is_known_of_the_person_joins_the_first_message_and_moves_no_reasoning()
+    {
+        IReadOnlyList<LlmMessage> messages = [Conversation[0], LlmMessage.System("<person>Cristian</person>"), .. Conversation.Skip(1)];
+
+        Sent(Build(messages, Replaying(), think: true)).Should().Equal(
+            null, null, null, null, null, null, "The person wants Ketchup started.", null, "Confirm it came up.", null);
+    }
+
+    [Fact]
     public void Nothing_is_sent_with_reasoning_off()
     {
         Sent(Build(Conversation, Replaying(), think: false)).Should().AllSatisfy(r => r.Should().BeNull());

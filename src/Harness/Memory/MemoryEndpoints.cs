@@ -13,15 +13,14 @@ using TheKrystalShip.Llm.Models;
 namespace TheKrystalShip.Harness.Memory;
 
 /// <summary>
-/// What the assistant remembers about a person, as the plugin relays it to them: listing it, writing one
+/// What the assistant remembers about a person, as the front relays it to them: listing it, writing one
 /// memory by hand, reading one's pictures and answering the day the reading proposed, dropping one, and the bounds a
 /// memory is written within.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>One memory per person, shared by every plugin.</b> The person is the subject in the route. Any
-/// plugin may list, write and delete a person's memories; a write records the plugin that made it, and a
-/// listing says which plugin wrote each one.
+/// <b>A memory belongs to a person and an agent.</b> The person is the subject in the route, and the agent the one the request
+/// names: its own entries are all it lists, writes and deletes.
 /// </para>
 /// <para>
 /// A write is refused in the same words the <c>remember</c> tool refuses the model with, because a person

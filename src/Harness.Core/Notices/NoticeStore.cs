@@ -159,19 +159,18 @@ internal sealed class NoticeStore
         Settle("plugin = $plugin AND id = $id", at, ("$plugin", plugin), ("$id", id));
 
     /// <summary>
-    /// Settles the person's reminders of the memory entry <paramref name="key"/> that were not told, in the transaction
-    /// <paramref name="connection"/> is in: the entry goes with them.
+    /// Removes the person's reminders of the memory entry <paramref name="key"/>, told or not, in the transaction
+    /// <paramref name="connection"/> is in: each holds the entry's line, which goes with the entry.
     /// </summary>
-    public void SettleReminders(SqliteConnection connection, string plugin, string subject, string key, DateTimeOffset at)
+    public void ForgetReminders(SqliteConnection connection, string plugin, string subject, string key)
     {
         using var cmd = connection.CreateCommand();
         cmd.CommandText =
             """
-            UPDATE notices SET settled_at = $at
-            WHERE plugin = $plugin AND subject = $subject AND kind = $kind AND told_at IS NULL AND settled_at IS NULL
+            DELETE FROM notices
+            WHERE plugin = $plugin AND subject = $subject AND kind = $kind
               AND json_extract(body, '$.reminder.key') = $key;
             """;
-        cmd.Parameters.AddWithValue("$at", Text(at));
         cmd.Parameters.AddWithValue("$plugin", plugin);
         cmd.Parameters.AddWithValue("$subject", subject);
         cmd.Parameters.AddWithValue("$kind", NoticeKinds.Reminder);

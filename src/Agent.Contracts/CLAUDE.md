@@ -5,7 +5,7 @@ edit that compiles can still be lost in any of them.
 
 ## A new frame or event
 
-The build does not tell which of these is missing:
+The build does not tell which of these is missing, and a test only where one is named:
 
 1. The record, named `*Frame` for a turn's and `*Event` for a person's, its name in `FrameTypes` (`HarnessWire.cs`),
    and its `[JsonSerializable]` line in `AgentContractsJsonContext`: without that line publishing it throws inside the
@@ -13,7 +13,8 @@ The build does not tell which of these is missing:
 2. For something the loop reports: a case in `TurnManager.FrameOf` (`src/Harness.Core/Turns`), which drops an event
    kind it does not know without a word.
 3. For a person's event: a case in `HarnessFrameStream.Decode` (`src/Front/Harness`). Its default is null, so without
-   one no site hears the event and nothing is logged. `SurfaceStream.Project` takes out what a page may not see.
+   one no site hears the event and nothing is logged; `HarnessFrameStreamTests` asks for it. `SurfaceStream.Project`
+   takes out what a page may not see.
 4. For a turn's frame: `SurfaceTurn` and `ShownTurn` (`src/Harness.Core/Acp/CLAUDE.md`).
 5. `docs/harness-protocol.md`, `docs/wire-contract.md`, and `docs/harness-openapi.json` written again.
 
@@ -21,7 +22,8 @@ The build does not tell which of these is missing:
 
 A code of `HarnessErrors` has two tables besides the documents: `HarnessEndpoints.StatusOf` (`src/Harness`), whose
 default is 400, and `PersonRefusals.Of` (`src/Shared`), whose default is a 502 that throws the harness's sentence
-away. The second is what a person reads, on the front's routes and over ACP. No test compares either with the list.
+away. The second is what a person reads, on the front's routes and over ACP. `HarnessFrameStreamTests` holds the
+second to the list, and nothing holds the first.
 
 ## A setting of an agent: in the profile's hash or out of it
 

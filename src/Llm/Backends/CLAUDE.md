@@ -9,8 +9,9 @@
   `LlamaCppTemplateRequest` from chosen fields. One added to `LlamaCppChatRequest` alone is sent and not counted, and
   a warning after the call is all that says so.
 - **A message's index in the request is not its payload's.** For Gemma, `LlamaCppRequestBuilder` joins a second system
-  message, what is known of the person, into the first, so every later payload is one place down. Test a change here
-  with a second system message.
+  message, what is known of the person, into the first, so every later payload is one place down.
+  `LlamaCppRequestBuilder.Joined` says by how many, and whatever pairs a payload with its message adds it. Test a
+  change here with a second system message.
 - **What is measured of the server is kept under `IBackendTopology.Epoch`,** and work that asks it goes through
   `IBackendPresence`: `EnterAsync` brings the model back, `TryEnter` and `Present` are for what can wait. A poll
   without it takes a lent card for a failure and the return for a restart: every count is thrown away and every family
@@ -22,3 +23,5 @@
 - **What crosses to the LiteRT-LM engine is parsed in tks-pocket** (`../tks-pocket/core/harness`), which ignores a key
   it does not know. A new field in `LiteRtLm/` is optional, its absence means what was done before it, and
   `docs/native-interface.md`, "The engine", says what it does. No test here sees an app that does not know the field.
+- **llama-server renders no prompt that ends on a tool call:** `/apply-template` answers 400. The counter takes a call
+  together with its first result.

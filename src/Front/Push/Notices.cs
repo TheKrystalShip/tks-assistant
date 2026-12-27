@@ -218,6 +218,7 @@ internal sealed class Notices(INotifier notifier, IOptions<FrontOptions> options
                     Key = ReminderNotice.Key(notice.Id),
                     Text = ReminderNotice.Text(reminder),
                     Detail = ReminderNotice.Detail(reminder),
+                    Data = new() { ["agent"] = notice.Agent },
                     Url = site.MemoryUrl(reminder.Key),
                     Buttons =
                     [

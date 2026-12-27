@@ -71,9 +71,6 @@ internal sealed partial class OutdatedLines : IDisposable
             Mode = SqliteOpenMode.ReadWriteCreate,
             DefaultTimeout = 5,
         }.ToString();
-        if (!_options.MemoryChanges)
-            return;
-
         Directory.CreateDirectory(state.Directory);
         Run(
             """
@@ -88,7 +85,8 @@ internal sealed partial class OutdatedLines : IDisposable
             );
             """);
         // What the last run of the harness left waiting.
-        Work();
+        if (_options.MemoryChanges)
+            Work();
     }
 
     /// <summary>One saved line that waits to be held against the others.</summary>

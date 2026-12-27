@@ -35,7 +35,7 @@ A browser client names the person's time zone on every call as `X-Time-Zone`, an
 (`Europe/Madrid`), absent where the browser names none. A zone the front does not know is no zone.
 
 **CORS.** Each product site's origin is configured at the front and is the only origin allowed, with the request
-headers `Authorization`, `Content-Type`, `X-Time-Zone`, `X-Assistant-Origin`, `Last-Event-ID` and `Accept`, on every
+headers `Authorization`, `Content-Type`, `X-Time-Zone`, `X-Assistant-Origin`, `Last-Event-ID`, `Accept`, `X-Speech-Vocabulary`, `X-Voice-Continues` and `X-Voice-Muted`, on every
 route. A bearer token is the only credential: no cookie is read, and no credentialed request is allowed.
 
 `GET /health` takes no credential and answers `{ status, registered, agents }`: `registered` is true while the
@@ -1066,6 +1066,8 @@ the same status and code in its `data`.
 | `speech-unavailable` | 503 | there is no speech engine, model or card to do what a speech route asked (§10) |
 | `speech-failed` | 502 | the speech engine was asked and could not do it (§10) |
 | `past-conversations-off` | 409 | this assistant searches no past conversations, so there is nothing to switch (§5.3) |
+| `storage-full` | 409 | the person's files take as much as they may under the assistant; `error` says what to delete (§5.2) |
+| `memory-off` | 409 | this assistant keeps no memory of a person, so nothing was saved |
 | `voice-closed` | 409 | no voice session is open: it was closed, moved, ended as gone, or the assistant restarted; open it again (§10.1). `GET /voice` answers `404` |
 | `assistant-unavailable` | 503 | the assistant cannot be used now: the harness is down or unreachable, the agent's server has served no definition, or there is no model to answer with |
 

@@ -21,7 +21,7 @@ What fails here fails in a browser, behind nginx or as something that never arri
   front's own reader of a person's events passes `watch: true`, so that the harness does not take it for the person.
 - **A stream without an end of its own also ends with `IHostApplicationLifetime.ApplicationStopping`.** The server
   waits for open requests as it stops, so every deploy would wait for its timeout.
-- **A notification carries `agent` and `conversationId` in its `Data`,** as `Notices.DataOf` writes them. Deleting
-  finds notifications by these alone.
+- **A notification carries `agent` in its `Data`, and `conversationId` when it is about a conversation.** Deleting
+  finds notifications by these alone, so one without them outlives what it tells of.
 - **`AcpLinks.Kept` is the harness's `HarnessOptions.LogRetention`,** set in two projects. With a longer one here, a
   page comes back to a link whose turn is gone.
