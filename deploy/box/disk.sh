@@ -18,13 +18,15 @@ case "${1:-}" in
         mountpoint -q "$AT" && exit 0
         # A disk that was cut off is repaired by its own journal. One that cannot be is made anew: it holds nothing but downloads.
         if [[ ! -s "$IMAGE" ]] || { e2fsck -p "$IMAGE" >/dev/null; (( $? > 1 )); }; then make "${2:?a size}"; fi
-        # discard gives what a job deletes back to the host's disk.
-        mount -o loop,nosuid,nodev,noatime,discard "$IMAGE" "$AT"
+        mount -o loop,nosuid,nodev,noatime "$IMAGE" "$AT"
         chown tks-box:tks-box "$AT"
         chmod 0700 "$AT"
         ;;
     unmount)
-        if mountpoint -q "$AT"; then umount "$AT" || umount --lazy "$AT"; fi
+        mountpoint -q "$AT" || exit 0
+        # What the job deleted goes back to the host's disk.
+        fstrim "$AT" || true
+        umount "$AT" || umount --lazy "$AT"
         ;;
     *) echo "disk.sh mount <size> | unmount" >&2; exit 2 ;;
 esac
