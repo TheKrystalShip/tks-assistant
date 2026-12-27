@@ -2,16 +2,9 @@
 <html>
 <head><meta charset="utf-8"><title>Standalone check</title></head>
 <body>
-<script>
-// What a site's chat does, with no sign-in: a turn sent to the local front, answered as one JSON object once it ends.
-window.ask = async (front, prompt) => {
-  const response = await fetch(front + "/turn", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ prompt, conversationId: "standalone-check", messageId: "m" + Date.now() }),
-  });
-  return { status: response.status, body: await response.json() };
-};
+<script type="module">
+import { ask } from "./ask.js";
+window.ask = ask;
 
 // A request the browser must not complete: it rejects, or answers a status the page may read.
 window.reach = async (address, init) => {

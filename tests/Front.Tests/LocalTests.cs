@@ -39,20 +39,17 @@ public class LocalTests
     private static FrontFixture GalleyFront() => new(Local(), configure: builder =>
         builder.Services.PostConfigure<FrontOptions>(o => o.Agents.Remove("kgsm")));
 
-    private static List<TurnRequest> Turns(FrontFixture fx) =>
-        [.. fx.Harness.Calls.Where(c => c.Method == "POST" && c.Path == "/turns")
-            .Select(c => JsonSerializer.Deserialize(c.Body, AgentContractsJsonContext.Default.TurnRequest)!)];
-
     [Fact]
     public async Task A_request_from_an_agent_s_site_opens_that_agent_as_the_person_with_every_action()
     {
         await using var fx = new FrontFixture(Local());
 
-        await fx.Client(origin: FrontFixture.KgsmOrigin).PostAsync("/turn", Json("""{"prompt":"hi"}"""));
+        await fx.Client(origin: FrontFixture.KgsmOrigin).PutAsync("/voice", Json("""{"conversationId":"c1","opener":"button"}"""));
 
-        var turn = Turns(fx).Single();
-        (turn.Person.Subject, turn.Person.DisplayName, turn.MayDraw, turn.MayManageKnowledge).Should().Be(("owner", "Owen", true, true));
-        fx.Harness.Calls.Single(c => c.Path == "/turns").Agent.Should().Be("kgsm");
+        var call = fx.Harness.Calls.Single(c => c.PathOnly == "/people/owner/voice");
+        call.Agent.Should().Be("kgsm");
+        var voice = JsonSerializer.Deserialize(call.Body, AgentContractsJsonContext.Default.VoiceOpen)!;
+        (voice.DisplayName, voice.MayDraw, voice.MayManageKnowledge).Should().Be(("Owen", true, true));
     }
 
     [Fact]
@@ -72,10 +69,20 @@ public class LocalTests
     {
         await using var fx = new FrontFixture(Local());
 
-        await fx.Client(origin: FrontFixture.GalleyOrigin).PostAsync("/turn", Json("""{"prompt":"hi"}"""));
+        (await fx.Client(origin: FrontFixture.GalleyOrigin).GetAsync("/conversations")).StatusCode.Should().Be(HttpStatusCode.OK);
 
         (fx.Auth.Exchanges, fx.Auth.Starts, fx.Auth.ProductTokens, fx.Auth.ClientTokens).Should().Be((0, 0, 0, 0));
         fx.Harness.Calls.Should().NotContain(c => c.PathOnly.EndsWith("/resume"));
+    }
+
+    [Fact]
+    public async Task A_page_of_an_agent_s_site_opens_a_connection_with_no_sign_in()
+    {
+        await using var fx = new FrontFixture(Local());
+
+        using var page = await SitePage.OpenAsync(fx, fx.Client(origin: FrontFixture.GalleyOrigin), FrontFixture.GalleyOrigin);
+
+        (await page.AskAsync("no/such", "{}")).Should().Contain("-32601", "the agent answers on it");
     }
 
     [Fact]
@@ -83,9 +90,9 @@ public class LocalTests
     {
         await using var fx = GalleyFront();
 
-        await fx.Client().PostAsync("/turn", Json("""{"prompt":"hi"}"""));
+        await fx.Client().GetAsync("/conversations");
 
-        fx.Harness.Calls.Single(c => c.Path == "/turns").Agent.Should().Be("galley");
+        fx.Harness.Calls.Single(c => c.PathOnly == "/people/owner/conversations").Agent.Should().Be("galley");
     }
 
     [Fact]
@@ -93,11 +100,11 @@ public class LocalTests
     {
         await using var fx = new FrontFixture(Local());
 
-        var response = await fx.Client().PostAsync("/turn", Json("""{"prompt":"hi"}"""));
+        var response = await fx.Client().GetAsync("/conversations");
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await response.Content.ReadAsStringAsync()).Should().Contain(HarnessErrors.AgentUnknown);
-        fx.Harness.Calls.Should().NotContain(c => c.Path == "/turns");
+        fx.Harness.Calls.Should().NotContain(c => c.PathOnly.EndsWith("/conversations"));
     }
 
     [Theory]
@@ -113,12 +120,12 @@ public class LocalTests
         {
             await client.GetAsync("/health"),
             await client.GetAsync("/conversations"),
-            await client.PostAsync("/turn", Json("""{"prompt":"hi"}""")),
+            await client.PostAsync("/acp", Json("{}")),
         };
 
         responses.Should().OnlyContain(r => r.StatusCode == HttpStatusCode.Forbidden);
         (await responses[1].Content.ReadAsStringAsync()).Should().Contain(HarnessErrors.NotLocal);
-        fx.Harness.Calls.Should().NotContain(c => c.Path == "/turns" || c.PathOnly.EndsWith("/conversations"));
+        fx.Harness.Calls.Should().NotContain(c => c.PathOnly.EndsWith("/conversations"));
     }
 
     [Theory]
@@ -226,12 +233,12 @@ public class LocalTests
 
             var index = await fx.Client().SendAsync(opened);
             var script = await fx.Client().SendAsync(asset);
-            await fx.Client(origin: "http://localhost").PostAsync("/turn", Json("""{"prompt":"hi"}"""));
+            await fx.Client(origin: "http://localhost").GetAsync("/conversations");
 
             index.StatusCode.Should().Be(HttpStatusCode.OK);
             (await index.Content.ReadAsStringAsync()).Should().Contain("the chat");
             script.StatusCode.Should().Be(HttpStatusCode.OK);
-            fx.Harness.Calls.Single(c => c.Path == "/turns").Agent.Should().Be("galley");
+            fx.Harness.Calls.Single(c => c.PathOnly.EndsWith("/conversations")).Agent.Should().Be("galley");
             // The voice detector's model, without which a page never hears that the person talks over the assistant.
             (await fx.Client().GetAsync("/assets/silero_vad.onnx")).StatusCode.Should().Be(HttpStatusCode.OK);
             (await fx.Client().GetAsync("/no-such-file.js")).StatusCode.Should().Be(HttpStatusCode.NotFound);

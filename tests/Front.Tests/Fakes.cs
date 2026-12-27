@@ -489,7 +489,7 @@ internal sealed class FrontFixture : IAsyncDisposable
     {
         var client = _app.GetTestServer().CreateWebSocketClient();
         client.ConfigureRequest = request => request.Headers.Origin = origin;
-        return client.ConnectAsync(new Uri("ws://front.test" + pathAndQuery), CancellationToken.None);
+        return client.ConnectAsync(new Uri("ws://localhost" + pathAndQuery), CancellationToken.None);
     }
 
     public async ValueTask DisposeAsync()

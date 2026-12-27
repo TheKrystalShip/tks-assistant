@@ -80,6 +80,11 @@ internal sealed class Away(
             case PermissionRepliedFrame replied when notices.Active:
                 await notices.SettledAsync(subject, replied);
                 break;
+
+            // What was told of a conversation goes with it.
+            case ConversationDeletedEvent deleted:
+                notices.Forget(agent, subject, deleted.ConversationId);
+                break;
         }
     }
 

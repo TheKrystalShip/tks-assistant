@@ -15,17 +15,6 @@ public class RelayTests
 {
     internal static StringContent Json(string json) => new(json, Encoding.UTF8, "application/json");
 
-    // What the harness answers a turn with: the frames a turn writes, as SSE.
-    internal static HttpResponseMessage Turn(string reply) => new()
-    {
-        Content = new StringContent(
-            string.Concat(
-                SurfaceStream.Encode(new TurnAdmittedFrame { Seq = 1, TurnId = "t1", ConversationId = "c1" }),
-                SurfaceStream.Encode(new TextDeltaFrame { Seq = 2, Text = reply }),
-                SurfaceStream.Encode(new TurnFinalFrame { Seq = 3, Text = reply, RecordId = 7 })),
-            Encoding.UTF8, "text/event-stream"),
-    };
-
     [Fact]
     public async Task A_request_with_no_token_is_refused_and_asks_the_harness_nothing()
     {
@@ -183,11 +172,10 @@ public class RelayTests
     }
 
     [Fact]
-    public async Task Drawing_takes_the_assistant_token_s_images_action_and_a_turn_says_whether_the_person_may()
+    public async Task Drawing_takes_the_assistant_token_s_images_action()
     {
         await using var fx = new FrontFixture();
         fx.Auth.AssistantActions = subject => subject == "rae" ? ["assistant:images"] : [];
-        fx.Harness.Answer("POST", "/turns", _ => Turn("hello"));
         var una = fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience));
         var rae = fx.Client(fx.Auth.Site("rae", FrontFixture.GalleyAudience));
 
@@ -201,12 +189,6 @@ public class RelayTests
 
         // Reading the pictures they hold is open to everybody signed in.
         (await una.GetAsync("/conversations/c1/images")).StatusCode.Should().Be(HttpStatusCode.OK);
-
-        await una.PostAsync("/turn", Json("""{"prompt":"hi"}"""));
-        await rae.PostAsync("/turn", Json("""{"prompt":"hi"}"""));
-        var turns = fx.Harness.Calls.Where(c => c.Method == "POST" && c.Path == "/turns")
-            .Select(c => JsonSerializer.Deserialize(c.Body, AgentContractsJsonContext.Default.TurnRequest)!).ToList();
-        turns.Select(t => (t.Person.Subject, t.MayDraw)).Should().Equal(("una", false), ("rae", true));
     }
 
     [Fact]
@@ -282,7 +264,6 @@ public class RelayTests
     public async Task The_whole_knowledge_takes_the_assistant_token_s_models_action_reading_included()
     {
         await using var fx = new FrontFixture();
-        fx.Harness.Answer("POST", "/turns", _ => Turn("hello"));
         fx.Auth.AssistantActions = subject => subject == "rae" ? ["assistant:models"] : [];
         var plain = fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience));
         var legacyAction = fx.Client(fx.Auth.Site("kai", FrontFixture.GalleyAudience, ["galley:assistant.knowledge"]));
@@ -325,12 +306,6 @@ public class RelayTests
         fx.Harness.Calls.Where(c => c.PathOnly.StartsWith("/knowledge")).Should().OnlyContain(
             c => c.Operator == "rae", "every knowledge route is sent marked with the operator who made it");
         fx.Harness.Calls.Where(c => !c.PathOnly.StartsWith("/knowledge")).Should().OnlyContain(c => c.Operator == null);
-
-        await plain.PostAsync("/turn", Json("""{"prompt":"hi"}"""));
-        await operators.PostAsync("/turn", Json("""{"prompt":"hi"}"""));
-        var turns = fx.Harness.Calls.Where(c => c.Method == "POST" && c.Path == "/turns")
-            .Select(c => JsonSerializer.Deserialize(c.Body, AgentContractsJsonContext.Default.TurnRequest)!).ToList();
-        turns.Select(t => (t.Person.Subject, t.MayManageKnowledge)).Should().Equal(("una", false), ("rae", true));
     }
 
     [Fact]
@@ -389,79 +364,6 @@ public class RelayTests
             ("POST", "/people/una/memories/ticket/end"),
         ]);
         fx.Harness.Calls.Single(c => c.PathOnly.EndsWith("/proposal")).Body.Should().Contain("2026-12-20");
-    }
-
-    [Fact]
-    public async Task A_turn_is_opened_for_the_signed_in_person_and_answered_buffered_or_as_a_stream()
-    {
-        await using var fx = new FrontFixture();
-        fx.Harness.Answer("POST", "/turns", _ => Turn("Hi Una"));
-        var client = fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience));
-        client.DefaultRequestHeaders.Add("X-Time-Zone", "Europe/Madrid");
-
-        var buffered = await client.PostAsync("/turn", Json("""{"prompt":"hello","conversationId":"c1","messageId":"m1","style":"voice"}"""));
-        buffered.StatusCode.Should().Be(HttpStatusCode.OK);
-        var answer = await buffered.Content.ReadFromJsonAsync(FrontJsonContext.Default.TurnAnswerBody);
-        (answer!.Text, answer.TurnId).Should().Be(("Hi Una", 7));
-
-        var request = JsonSerializer.Deserialize(
-            fx.Harness.Calls.Single(c => c.Path == "/turns").Body, AgentContractsJsonContext.Default.TurnRequest)!;
-        (request.Person.Subject, request.Person.DisplayName, request.ConversationId, request.MessageId, request.Prompt, request.TimeZone)
-            .Should().Be(("una", "Person una", "c1", "m1", "hello", "Europe/Madrid"));
-        request.Switches.VoiceStyle.Should().BeTrue();
-        request.ProfileHash.Should().BeEmpty("the turn runs under the agent's current profile");
-
-        using var streamed = new HttpRequestMessage(HttpMethod.Post, "/turn") { Content = Json("""{"prompt":"hello"}""") };
-        streamed.Headers.Accept.ParseAdd("text/event-stream");
-        var response = await client.SendAsync(streamed);
-        response.Content.Headers.ContentType!.MediaType.Should().Be("text/event-stream");
-        var text = await response.Content.ReadAsStringAsync();
-        text.Should().Contain("event: turn.admitted").And.Contain("event: text.delta").And.Contain("event: turn.final");
-    }
-
-    [Fact]
-    public async Task A_turn_needs_a_prompt_unless_answers_or_attachments_carry_the_message()
-    {
-        await using var fx = new FrontFixture();
-        var client = fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience));
-
-        (await client.PostAsync("/turn", Json("{}"))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await client.PostAsync("/turn", Json("""{"prompt":"x","resume":true}"""))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await client.PostAsync("/turn", Json("""{"prompt":"x","delivery":"later"}"""))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        fx.Harness.Calls.Should().NotContain(c => c.Path == "/turns");
-    }
-
-    [Fact]
-    public async Task A_rewind_reaches_the_harness_with_the_turn_and_is_refused_on_a_resume_or_below_zero()
-    {
-        await using var fx = new FrontFixture();
-        fx.Harness.Answer("POST", "/turns", _ => Turn("Done"));
-        var client = fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience));
-
-        (await client.PostAsync("/turn", Json("""{"prompt":"again","rewindThrough":0}"""))).StatusCode.Should().Be(HttpStatusCode.OK);
-        (await client.PostAsync("/turn", Json("""{"prompt":"again","rewindThrough":-1}"""))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await client.PostAsync("/turn", Json("""{"resume":true,"rewindThrough":4}"""))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
-
-        var sent = fx.Harness.Calls.Where(c => c.Path == "/turns").ToList();
-        sent.Should().ContainSingle();
-        JsonSerializer.Deserialize(sent[0].Body, AgentContractsJsonContext.Default.TurnRequest)!.RewindThrough.Should().Be(0);
-    }
-
-    [Fact]
-    public async Task A_message_the_inbox_holds_is_answered_accepted_to_a_buffered_caller()
-    {
-        await using var fx = new FrontFixture();
-        fx.Harness.Answer("POST", "/turns", _ => new HttpResponseMessage
-        {
-            Content = new StringContent(
-                SurfaceStream.Encode(new InputHeldFrame { Seq = 1, InputId = "i1", Delivery = "queue", ConversationId = "c1", TurnId = "t1" }),
-                Encoding.UTF8, "text/event-stream"),
-        });
-
-        var response = await fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience)).PostAsync("/turn", Json("""{"prompt":"more"}"""));
-
-        response.StatusCode.Should().Be(HttpStatusCode.Accepted);
-        (await response.Content.ReadAsStringAsync()).Should().Contain("\"inputId\":\"i1\"");
     }
 
     [Fact]
@@ -528,10 +430,7 @@ public class RelayTests
             await client.GetAsync("/speech"),
             await client.PostAsync("/speech/say", Json("{}")),
             await client.GetAsync("/review/people"),
-            await client.PostAsync("/turn", Json("""{"prompt":"hi"}""")),
-            await client.GetAsync("/turns/t1/events"),
-            await client.DeleteAsync("/turns/t1"),
-            await client.PostAsync("/turns/t1/permissions/r1", Json("""{"reply":"once"}""")),
+            await client.PostAsync("/acp", Json("{}")),
             await client.PostAsync("/confirm", Json("""{"handle":"h","decision":"keep","conversationId":"c1"}""")),
             await client.GetAsync("/events"),
             await client.GetAsync("/notifications"),
@@ -590,19 +489,6 @@ public class RelayTests
         tools.Should().Contain("list_recipes").And.Contain("\"class\":\"search\"");
         skills.Should().Contain("weeknight-dinners");
         fx.Harness.Calls.Where(c => c.PathOnly is "/tools" or "/skills").Should().OnlyContain(c => c.Agent == "galley");
-    }
-
-    [Fact]
-    public async Task An_answer_to_an_ask_goes_to_the_harness_as_the_person()
-    {
-        await using var fx = new FrontFixture();
-        var client = fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience));
-        fx.Harness.Answer("POST", "/people/una/turns/t1/permissions/r1", 204, "");
-
-        (await client.PostAsync("/turns/t1/permissions/r1", Json("""{"reply":"once"}"""))).StatusCode.Should().Be(HttpStatusCode.NoContent);
-        (await client.PostAsync("/turns/t1/permissions/r1", Json("""{"reply":"sometimes"}"""))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
-
-        fx.Harness.Calls.Single(c => c.PathOnly == "/people/una/turns/t1/permissions/r1").Body.Should().Contain("\"reply\":\"once\"");
     }
 
     [Fact]

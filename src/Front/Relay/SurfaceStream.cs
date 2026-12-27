@@ -11,7 +11,7 @@ using TheKrystalShip.Assistant.Front.Harness;
 namespace TheKrystalShip.Assistant.Front.Relay;
 
 /// <summary>
-/// Writes the harness's frames to a person's surface as Server-Sent Events, as the harness wrote them: the same names, the
+/// Writes a person's events to their surface as Server-Sent Events, as the harness wrote them: the same names, the
 /// same fields, the same <c>seq</c>. What a surface is not shown is dropped by type here (<see cref="Project"/>), never renamed.
 /// </summary>
 internal static class SurfaceStream
@@ -20,21 +20,17 @@ internal static class SurfaceStream
 
     /// <summary>What a surface is shown of <paramref name="frame"/>; null for a frame it is not shown.</summary>
     /// <remarks>
-    /// A <c>tool.called</c> is an in-process host's instruction to run a call and means nothing to a surface. A change's
+    /// A <c>notice.due</c> is for the front alone. A change's
     /// <c>payload</c> is the agent's own record of how to reverse it and never leaves the harness. A <c>heartbeat</c> is a
     /// keep-alive the writers turn into a comment line.
     /// </remarks>
     public static HarnessFrame? Project(HarnessFrame frame) => frame switch
     {
         HeartbeatFrame => null,
-        ToolCalledFrame => null,
         NoticeDueEvent => null,
-        ToolConfirmationFrame held => held with { Confirmation = Public(held.Confirmation) },
-        ConfirmationPendingEvent pending => pending with { Confirmation = Public(pending.Confirmation) },
+        ConfirmationPendingEvent pending => pending with { Confirmation = pending.Confirmation with { Payload = null } },
         _ => frame,
     };
-
-    private static PendingConfirmation Public(PendingConfirmation confirmation) => confirmation with { Payload = null };
 
     /// <summary>Starts an event-stream response: the status, the headers a proxy must not buffer under, and the first flush.</summary>
     public static async Task StartAsync(HttpContext http)
@@ -47,56 +43,6 @@ internal static class SurfaceStream
         http.Features.Get<IHttpResponseBodyFeature>()?.DisableBuffering();
         await response.StartAsync(http.RequestAborted);
         await response.Body.FlushAsync(http.RequestAborted);
-    }
-
-    /// <summary>
-    /// Writes <paramref name="stream"/> to the response until a terminal frame, the reader goes away, or the stream ends
-    /// without one. A heartbeat becomes a comment line. Leaving ends nothing: the turn belongs to the harness.
-    /// </summary>
-    public static async Task WriteAsync(HttpContext http, HarnessFrameStream stream)
-    {
-        var ct = http.RequestAborted;
-        var response = http.Response;
-
-        try
-        {
-            await StartAsync(http);
-
-            var ended = false;
-            long last = 0;
-            await foreach (var frame in stream.ReadAsync(ct))
-            {
-                if (frame is HeartbeatFrame)
-                {
-                    await WriteTextAsync(response, ": keepalive\n\n", ct);
-                    continue;
-                }
-
-                if (frame is not LogGapFrame)
-                    last = Math.Max(last, frame.Seq);
-                if (Project(frame) is not { } shown)
-                    continue;
-
-                await WriteTextAsync(response, Encode(shown), ct);
-                if (shown is TurnFinalFrame or TurnErrorFrame or InputHeldFrame)
-                {
-                    ended = true;
-                    break;
-                }
-            }
-
-            if (!ended)
-                await WriteTextAsync(
-                    response,
-                    Encode(new TurnErrorFrame { Seq = last + 1, Code = "assistant_failed", Message = "The connection to the assistant was lost." }),
-                    ct);
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        catch (IOException)
-        {
-        }
     }
 
     /// <summary>A harness frame as an SSE block: its <c>seq</c> as the <c>id:</c>, its type as the <c>event:</c>, itself as the data.</summary>
