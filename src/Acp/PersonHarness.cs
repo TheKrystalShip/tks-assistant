@@ -7,22 +7,32 @@ using TheKrystalShip.Assistant.Front.Harness;
 
 namespace TheKrystalShip.Acp;
 
+/// <summary>What goes with a person's messages and answers, which may change while they are connected.</summary>
+/// <param name="TimeZone">The zone they are in.</param>
+/// <param name="Source">Where an answer to an ask says it was given.</param>
+/// <param name="MayDraw">Whether they may have pictures drawn.</param>
+/// <param name="MayManageKnowledge">Whether they may change what the agent knows.</param>
+internal sealed record PersonTerms(string? TimeZone, string? Source, bool MayDraw = false, bool MayManageKnowledge = false);
+
 /// <summary>The harness, as one person of one agent.</summary>
 internal sealed class PersonHarness(HarnessClient harness, string agent, string subject, string name)
 {
     private static readonly AgentContractsJsonContext Contracts = AgentContractsJsonContext.Default;
-    private static readonly string TimeZone = TimeZoneInfo.Local.Id;
 
-    /// <summary>What an answer to an ask says of where it was given.</summary>
-    private const string Source = "an ACP client";
+    /// <summary>What goes with the person's next message or answer.</summary>
+    public PersonTerms Terms { get; set; } = new(TimeZoneInfo.Local.Id, "an ACP client");
 
     /// <summary>The person's conversations: none that is hidden, and none of a sub-agent.</summary>
     public async Task<IReadOnlyList<ConversationInfo>> ConversationsAsync(CancellationToken cancellationToken) =>
         [.. (await ReadAsync(HttpMethod.Get, HarnessRoutes.Conversations(subject), Contracts.ConversationList, cancellationToken))
             .Conversations.Where(c => !c.Hidden && c.Subagent is null)];
 
-    public Task<ConversationInfo> StartConversationAsync(CancellationToken cancellationToken) =>
-        ReadAsync(HttpMethod.Post, HarnessRoutes.Conversations(subject), Contracts.ConversationInfo, cancellationToken);
+    /// <summary>Begins a conversation, under <paramref name="conversationId"/> when the client named it.</summary>
+    public Task<ConversationInfo> StartConversationAsync(string? conversationId, CancellationToken cancellationToken) =>
+        ReadAsync(
+            HttpMethod.Post, HarnessRoutes.Conversations(subject), Contracts.ConversationInfo, cancellationToken,
+            conversationId is null ? null : JsonSerializer.SerializeToUtf8Bytes(
+                new StartConversationRequest { ConversationId = conversationId }, Contracts.StartConversationRequest));
 
     /// <summary>Deletes a conversation. One that is not there is left so.</summary>
     public async Task DeleteConversationAsync(string conversationId, CancellationToken cancellationToken)
@@ -162,7 +172,9 @@ internal sealed class PersonHarness(HarnessClient harness, string agent, string 
             Prompt = answers is null ? text : "",
             Attachments = attachments.Count == 0 ? null : attachments,
             Answers = answers,
-            TimeZone = TimeZone,
+            TimeZone = Terms.TimeZone,
+            MayDraw = Terms.MayDraw,
+            MayManageKnowledge = Terms.MayManageKnowledge,
         };
         await using var stream = await harness.OpenTurnAsync(agent, turn, cancellationToken);
         await foreach (var frame in stream.ReadAsync(cancellationToken))
@@ -197,7 +209,7 @@ internal sealed class PersonHarness(HarnessClient harness, string agent, string 
 
     public Task ReplyAsync(string turnId, string requestId, string reply, CancellationToken cancellationToken) =>
         harness.ReplyPermissionAsync(
-            agent, subject, turnId, requestId, new PermissionReplyPost { Reply = reply, Source = Source }, cancellationToken);
+            agent, subject, turnId, requestId, new PermissionReplyPost { Reply = reply, Source = Terms.Source }, cancellationToken);
 
     /// <summary>The frames of a turn from its first to its last, whatever happens to the connection.</summary>
     /// <remarks>They end without a terminal frame when the harness holds the turn no longer.</remarks>

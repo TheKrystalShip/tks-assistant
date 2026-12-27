@@ -3,6 +3,17 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Front 4.8.0, tks-acp 0.4.0: a site's page holds a conversation over the Agent Client Protocol
+
+- **`/acp` on the front** is the harness as an agent of ACP version 2, on a websocket. A page asks for a ticket with its bearer (`POST /acp`), which opens one
+  socket within 30 seconds, from the page it was given to. Behind it stands an agent that is that person's, at their site's agent alone.
+- **A connection that breaks loses nothing.** Each side counts the messages it was given; a page that comes back within ten minutes is given what it missed and
+  sends again what never arrived. The front closes the socket when the person's sign-in lapses, and the page goes on with a new one the same way.
+- **What our own chat and the agent say beside the protocol** stands in `_meta`: the chat's name for a conversation it begins, the harness's names of a turn and an
+  ask, the message a steer reached, and files as links to those the front's routes hold. Any other client is told and asked nothing by it.
+- `tks-acp` is the same code on standard input and output.
+- A host's nginx needs the vhost's new `/acp` location, which `deploy/front/setup.sh` installs.
+
 ## tks-model-server 1.7.0, Llm 42.3.0, Harness 22.3.1: the model server is a router
 
 - **`tks-model-server` runs llama.cpp's router,** with one model at a time on the card. What a model is loaded with (its files, context, slots, image budget,

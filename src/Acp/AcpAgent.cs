@@ -11,6 +11,8 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
 {
     private const int Version = 2;
 
+    private static readonly AssemblyName Program = typeof(AcpAgent).Assembly.GetName();
+
     private static readonly AcpJsonContext Json = AcpJsonContext.Default;
 
     private readonly ConcurrentDictionary<string, Session> _sessions = new();
@@ -22,6 +24,7 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
     private readonly ConcurrentDictionary<string, Session> _children = new();
     private readonly Lock _announcing = new();
     private bool _forms;
+    private bool _files;
     private bool _initialized;
     private bool _used;
 
@@ -75,7 +78,7 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
         ? RpcException.InvalidParams("The session is a sub-agent's. Its parent's assistant gives it its work.")
         : RpcException.UnknownSession(id);
 
-    private Session NewSession(string id) => new(harness, client, id, stopping, _forms)
+    private Session NewSession(string id) => new(harness, client, id, stopping, _forms, _files)
     {
         ChildStarted = child =>
         {
@@ -94,7 +97,7 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
                 if (!_children.TryGetValue(info.Id, out var child))
                 {
                     parent.Announce(info);
-                    _children[info.Id] = child = new Session(harness, client, info.Id, stopping, parent: parent);
+                    _children[info.Id] = child = new Session(harness, client, info.Id, stopping, files: _files, parent: parent);
                     child.Start();
                     _ = BeginAsync(child);
                 }
@@ -189,7 +192,7 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
         {
             case "session/new":
                 var start = Setup(line);
-                Run(id, () => NewAsync(id, start.Cwd!, Chosen(start)));
+                Run(id, () => NewAsync(id, start.Meta?.SessionId, start.Cwd!, Chosen(start)));
                 break;
 
             case "session/options":
@@ -283,13 +286,14 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
         if (about is { Info: not { Name: not null, Version: not null } })
             throw RpcException.InvalidParams("info names the client and its version.");
         _forms = about?.Capabilities?.Elicitation?.Form is not null;
+        _files = about?.Meta?.Files == true;
 
         _initialized = true;
         client.Answer(
             id,
             new InitializeResult(
                 Version,
-                new Implementation("tks-acp", agent, typeof(AcpAgent).Assembly.GetName().Version!.ToString(3)),
+                new Implementation(Program.Name!, agent, Program.Version!.ToString(3)),
                 new AgentCapabilities(new SessionCapabilities(new PromptCapabilities(new Empty(), new Empty()), new Empty(), new Empty(), new Empty()))),
             Json.AnswerInitializeResult);
     }
@@ -326,10 +330,12 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
         return options;
     }
 
-    private async Task NewAsync(RequestId id, string cwd, IReadOnlyList<SetConfigParams> settings)
+    private async Task NewAsync(RequestId id, string? named, string cwd, IReadOnlyList<SetConfigParams> settings)
     {
+        if (Find(named) is not null)
+            throw RpcException.InvalidParams("A session of that id is open.");
         // The session is known before its first event can come.
-        var opened = await harness.StartConversationAsync(stopping);
+        var opened = await harness.StartConversationAsync(named, stopping);
         _folders[opened.Id] = cwd;
         var session = _sessions[opened.Id] = NewSession(opened.Id);
         await session.Work.OpenAsync(stopping);
@@ -468,6 +474,7 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
             switch (block)
             {
                 case TextBlock { Text: { } text }: parts.Add(text); break;
+                case LinkBlock { Name: not null, Uri: not null } link when PromptFile.Of(link) is { } kept: files.Add(kept); break;
                 case LinkBlock { Name: { } name, Uri: { } uri }: parts.Add($"[{name}]({uri})"); break;
                 case ImageBlock { MimeType: not null } image: files.Add(PromptFile.Of(image)); break;
                 case ResourceBlock { Resource: { } file }: files.Add(PromptFile.Of(file)); break;

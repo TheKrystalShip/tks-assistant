@@ -30,6 +30,9 @@ internal sealed class Caller
     /// </summary>
     public string? AssistantToken { get; init; }
 
+    /// <summary>When the sign-in lapses; null for the person of a front that signs nobody in.</summary>
+    public DateTimeOffset? Until { get; init; }
+
     /// <summary>Whether the person may draw pictures.</summary>
     public required bool MayDraw { get; init; }
 
@@ -163,6 +166,7 @@ internal sealed class SignIns(AuthClient auth, IOptions<FrontOptions> options, T
                 Agent = agent.Key,
                 AgentOptions = agent.Value,
                 AssistantToken = exchanged.AssistantToken,
+                Until = until,
                 MayDraw = assistantActions.Contains(AssistantApplication.Draw),
                 MaySeeModels = assistantActions.Contains(AssistantApplication.Models),
                 MayReview = siteActions.Contains(agent.Value.ReviewAction),

@@ -8,6 +8,19 @@ namespace TheKrystalShip.Acp;
 /// <param name="Shown">How the message shows it: a picture as it is, any other file by its name.</param>
 internal sealed record PromptFile(string Name, byte[] Bytes, ContentBlock Shown)
 {
+    private const string Kept = "tks-file:";
+
+    /// <summary>What the harness calls the file, when it already holds it.</summary>
+    public string? Id { get; init; }
+
+    /// <summary>The address of a file by what the harness calls it, for a client that gives and takes files beside the connection.</summary>
+    public static string UriOfKept(string id) => Kept + Uri.EscapeDataString(id);
+
+    /// <summary>The file a link names, when it names one that the harness holds.</summary>
+    public static PromptFile? Of(LinkBlock link) => link.Uri.StartsWith(Kept, StringComparison.Ordinal)
+        ? new PromptFile(link.Name, [], link) { Id = Uri.UnescapeDataString(link.Uri[Kept.Length..]) }
+        : null;
+
     /// <summary>The address of a file that has only a name.</summary>
     public static string UriOf(string name) => $"attachment:{Uri.EscapeDataString(name)}";
 

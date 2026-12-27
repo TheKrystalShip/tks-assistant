@@ -18,7 +18,7 @@
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
     <InvariantGlobalization>true</InvariantGlobalization>
 
-    <Version>4.7.0</Version>
+    <Version>4.8.0</Version>
     <Authors>Heisenberg</Authors>
     <NeutralLanguage>en</NeutralLanguage>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
@@ -26,6 +26,8 @@
 
   <ItemGroup>
     <Compile Include="..\Shared\LocalAddress.cs" Link="Shared\LocalAddress.cs" />
+    <!-- The agent of the Agent Client Protocol, which tks-acp serves on its standard streams and the front on a websocket. -->
+    <Compile Include="..\Acp\*.cs" Exclude="..\Acp\Program.cs" LinkBase="Acp" />
   </ItemGroup>
 
   <ItemGroup>

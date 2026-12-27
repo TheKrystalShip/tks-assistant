@@ -32,6 +32,7 @@ internal sealed class FrontRelay(
     Notices notices,
     PresenceBook presence,
     FrontEventHub hub,
+    AcpLinks acp,
     IHostApplicationLifetime lifetime,
     TimeProvider clock,
     ILogger<FrontRelay> logger)
@@ -60,6 +61,9 @@ internal sealed class FrontRelay(
         Map(routes, "POST", "/turns/{turnId}/permissions/{requestId}", ReplyPermissionAsync);
         Map(routes, "POST", "/confirm", ConfirmAsync);
         Map(routes, "GET", "/events", PersonEventsAsync);
+        Map(routes, "POST", "/acp", AcpOpenAsync);
+        // Signed by the ticket in its address, and answered by the same path.
+        routes.MapMethods("/acp", ["GET"], acp.ServeAsync);
         Map(routes, "POST", "/commands/{name}", CommandAsync);
         Map(routes, "PUT", "/voice", VoiceOpenAsync);
         Map(routes, "POST", "/voice/utterances", VoiceUtteranceAsync);
@@ -414,6 +418,22 @@ internal sealed class FrontRelay(
         Math.Max(0, http.Request.Query.TryGetValue("after", out var query) && long.TryParse(query, out var fromQuery)
             ? fromQuery
             : long.TryParse(http.Request.Headers["Last-Event-ID"].ToString(), out var fromHeader) ? fromHeader : 0);
+
+    // ---- the agent client protocol ------------------------------------------------------------
+
+    private async Task AcpOpenAsync(HttpContext http, Caller caller)
+    {
+        if (await ReadAsync(http, FrontJsonContext.Default.AcpOpenBody) is not { Received: >= 0 } body)
+        {
+            await Refusals.WriteAsync(
+                http.Response, StatusCodes.Status400BadRequest, "The body names a link and the messages received on it.", HarnessErrors.BadRequest);
+            return;
+        }
+
+        await WriteJsonAsync(
+            http.Response, StatusCodes.Status200OK,
+            await acp.OpenAsync(caller, body, TimeZoneOf(http), http.Request.Headers.Origin.ToString()), FrontJsonContext.Default.AcpOpened);
+    }
 
     // ---- asks ---------------------------------------------------------------------------------
 

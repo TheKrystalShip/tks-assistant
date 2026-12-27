@@ -1,7 +1,10 @@
 namespace TheKrystalShip.Acp;
 
-/// <summary>What the program did, on standard error: standard output carries the protocol alone. No line holds what was said.</summary>
+/// <summary>
+/// What was done, on standard error unless the host has a log of its own: standard output carries the protocol alone. No line holds
+/// what was said.
+/// </summary>
 internal static class Log
 {
-    public static void Write(string line) => Console.Error.WriteLine($"tks-acp: {line}");
+    public static Action<string> Write { get; set; } = line => Console.Error.WriteLine($"tks-acp: {line}");
 }

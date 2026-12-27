@@ -707,7 +707,8 @@ tools/suite/alone.sh tools/acp-check/check.sh                   # the protocol's
 
 The last line is a chat in the terminal on the protocol's own library, which talks to any agent of that version.
 
-- **`Connection`** reads and writes the messages, one a line. Standard error says what the program did, never what was said.
+- **`Connection`** reads and writes the messages, over an `IMessageLink`: `LineLink` has one a line on the standard streams, and the front's
+  `AcpLink` one a frame on a websocket. Standard error says what the program did, never what was said.
 - **`AcpAgent`** answers the client's methods. It offers sessions and nothing else: a method, a tool server or a system prompt it
   does not offer is refused.
 - **`Session`** is one conversation. It shows each turn by following it at the harness, one after another, so a turn that another
@@ -717,6 +718,9 @@ The last line is a chat in the terminal on the protocol's own library, which tal
   restart too.
 - **A conversation has no folder at the harness.** It is listed under the folder the client opened it in, and any other under the
   folder the program was started in.
+
+**The front serves the same agent to the pages of the sites** (`src/Front/Relay/AcpLinks.cs`, which compiles these files in), for the person a
+page is signed in as. `AcpLink` keeps what it sent, so a page that lost its socket is given what it missed on the next one.
 
 What crosses it is in `../kgsm-docs/systems/assistant/acp.md`.
 

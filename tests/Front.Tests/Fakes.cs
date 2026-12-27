@@ -1,6 +1,7 @@
 using System.IO.Pipelines;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -481,6 +482,14 @@ internal sealed class FrontFixture : IAsyncDisposable
         if (origin is not null)
             client.DefaultRequestHeaders.Add("Origin", origin);
         return client;
+    }
+
+    /// <summary>A page's websocket to the front.</summary>
+    public Task<WebSocket> SocketAsync(string pathAndQuery, string? origin = null)
+    {
+        var client = _app.GetTestServer().CreateWebSocketClient();
+        client.ConfigureRequest = request => request.Headers.Origin = origin;
+        return client.ConnectAsync(new Uri("ws://front.test" + pathAndQuery), CancellationToken.None);
     }
 
     public async ValueTask DisposeAsync()

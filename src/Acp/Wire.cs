@@ -58,7 +58,35 @@ internal sealed record Empty;
 
 internal sealed record VersionParams(long? ProtocolVersion);
 
-internal sealed record ClientParams(Implementation? Info, ClientCapabilities? Capabilities);
+internal sealed record ClientParams(
+    Implementation? Info, ClientCapabilities? Capabilities, [property: JsonPropertyName("_meta")] Meta? Meta = null);
+
+/// <summary>What our own chat and this agent say beside the protocol. A client that reads none of it loses nothing of the protocol's.</summary>
+internal sealed record Meta
+{
+    /// <summary>What the client calls the session it begins, which becomes its id.</summary>
+    [JsonPropertyName("thekrystalship.com/sessionId")]
+    public string? SessionId { get; init; }
+
+    /// <summary>
+    /// That the client gives and takes files and pictures at the front's own routes: they are links here, and a picture the
+    /// assistant drew is not told of.
+    /// </summary>
+    [JsonPropertyName("thekrystalship.com/files")]
+    public bool? Files { get; init; }
+
+    /// <summary>What the harness calls the turn that a message opened, or that the session works on.</summary>
+    [JsonPropertyName("thekrystalship.com/turnId")]
+    public string? TurnId { get; init; }
+
+    /// <summary>On a message that reached a turn at work: the message that opened that turn.</summary>
+    [JsonPropertyName("thekrystalship.com/steers")]
+    public string? Steers { get; init; }
+
+    /// <summary>What the harness calls an ask.</summary>
+    [JsonPropertyName("thekrystalship.com/requestId")]
+    public string? RequestId { get; init; }
+}
 
 /// <summary>What the client can do, as far as this adapter uses it.</summary>
 internal sealed record ClientCapabilities(ElicitationCapabilities? Elicitation);
@@ -81,7 +109,7 @@ internal sealed record PromptCapabilities(Empty Image, Empty EmbeddedContext);
 /// <summary>The parameters of <c>session/new</c> and <c>session/resume</c>.</summary>
 internal sealed record SetupParams(
     string? SessionId, string? Cwd, IReadOnlyList<Unsupported>? McpServers, Unsupported? SystemPrompt, ReplayFrom? ReplayFrom,
-    IReadOnlyList<SetConfigParams>? ConfigOptions);
+    IReadOnlyList<SetConfigParams>? ConfigOptions, [property: JsonPropertyName("_meta")] Meta? Meta = null);
 
 /// <summary>Something of which only that it was sent matters.</summary>
 internal sealed record Unsupported;
@@ -194,7 +222,8 @@ internal sealed record UpdateParams(string SessionId, SessionUpdate Update);
 [JsonDerivedType(typeof(SessionMessage), "session_message")]
 internal abstract record SessionUpdate;
 
-internal sealed record UserMessage(string MessageId, IReadOnlyList<ContentBlock> Content) : SessionUpdate;
+internal sealed record UserMessage(
+    string MessageId, IReadOnlyList<ContentBlock> Content, [property: JsonPropertyName("_meta")] Meta? Meta = null) : SessionUpdate;
 
 /// <summary>The whole of a message of the assistant, in place of what the client holds of it.</summary>
 internal sealed record AgentMessage(string MessageId, IReadOnlyList<ContentBlock> Content) : SessionUpdate;
@@ -261,6 +290,9 @@ internal sealed record StateUpdate(string State, string? StopReason = null, RpcE
 {
     /// <summary>All that runs beside the turn. A session tells it with its every state.</summary>
     public IReadOnlyList<BackgroundWork>? Background { get; init; }
+
+    [JsonPropertyName("_meta")]
+    public Meta? Meta { get; init; }
 
     public const string Running = "running";
     public const string RequiresAction = "requires_action";
@@ -341,7 +373,9 @@ internal sealed record CompactionUpdate(
 
 // ---- permission -------------------------------------------------------------------------------
 
-internal sealed record PermissionParams(string SessionId, string Title, string? Description, ToolCallSubject Subject, IReadOnlyList<PermissionOption> Options);
+internal sealed record PermissionParams(
+    string SessionId, string Title, string? Description, ToolCallSubject Subject, IReadOnlyList<PermissionOption> Options,
+    [property: JsonPropertyName("_meta")] Meta? Meta = null);
 
 internal sealed record ToolCallSubject(SubjectCall ToolCall)
 {

@@ -83,6 +83,7 @@ public static class FrontHost
         services.AddSingleton<PersonWatcher>();
         services.AddHostedService(provider => provider.GetRequiredService<PersonWatcher>());
         services.AddHostedService<AskPushWorker>();
+        services.AddSingleton<AcpLinks>();
         services.AddSingleton<FrontRelay>();
         services.AddSingleton<INotificationActionHandler, NoticeActions>();
         AddNotifications(services);
@@ -98,6 +99,8 @@ public static class FrontHost
 
         app.UseMiddleware<LocalGuard>();
         app.UseMiddleware<Cors>();
+        // A phone that sleeps says nothing: its socket is given up when it no longer answers.
+        app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(20), KeepAliveTimeout = TimeSpan.FromSeconds(20) });
         if (options.PageDirectory.Length > 0)
         {
             // The page is files alone: a path that is no file goes on to the routes, and one that is neither is a 404.

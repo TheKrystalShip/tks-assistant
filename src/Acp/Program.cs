@@ -28,7 +28,7 @@ if (args.Length % 2 != 0
 using var http = LocalAddress.Client(given.GetValueOrDefault("--harness", "unix:/run/tks-assistant/harness.sock"), Timeout.InfiniteTimeSpan);
 using var stopping = new CancellationTokenSource();
 var harness = new PersonHarness(new HarnessClient(http), agent, person, given.GetValueOrDefault("--name", person));
-var client = new Connection(Console.OpenStandardInput(), Console.OpenStandardOutput());
+var client = new Connection(new LineLink(Console.OpenStandardInput(), Console.OpenStandardOutput()));
 var served = new AcpAgent(harness, client, agent, Directory.GetCurrentDirectory(), stopping.Token);
 
 var following = served.FollowAsync();

@@ -202,7 +202,7 @@ internal sealed class FakeClient : IAsyncDisposable
     public FakeClient()
     {
         var harness = new PersonHarness(new HarnessClient(new HttpClient(Harness) { BaseAddress = new Uri("http://harness/") }), "local", "me", "Me");
-        var connection = new Connection(_in.Reader.AsStream(), _out.Writer.AsStream());
+        var connection = new Connection(new LineLink(_in.Reader.AsStream(), _out.Writer.AsStream()));
         var agent = new AcpAgent(harness, connection, "local", "/home/me", _stopping.Token);
         _reader = new StreamReader(_out.Reader.AsStream());
         _served = Task.WhenAll(agent.FollowAsync(), connection.ReadAsync(agent, _stopping.Token));

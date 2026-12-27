@@ -116,6 +116,8 @@ internal sealed record HealthBody(string Status, bool Registered, IReadOnlyDicti
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(ConfirmationRunningFrame))]
 [JsonSerializable(typeof(ConfirmResultFrame))]
+[JsonSerializable(typeof(AcpOpenBody))]
+[JsonSerializable(typeof(AcpOpened))]
 [JsonSerializable(typeof(ConfirmBody))]
 [JsonSerializable(typeof(PermissionReplyBody))]
 [JsonSerializable(typeof(TurnAnswerBody))]

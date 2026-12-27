@@ -17,9 +17,11 @@ namespace TheKrystalShip.Acp;
 /// <param name="id">The conversation's id, which is the session's.</param>
 /// <param name="stopping">The end of the program.</param>
 /// <param name="forms">Whether the client asks the person by a form.</param>
+/// <param name="files">Whether the client gives and takes files beside the connection.</param>
 /// <param name="parent">The session whose assistant gave this one its work, on a sub-agent's.</param>
 internal sealed class Session(
-    PersonHarness harness, Connection client, string id, CancellationToken stopping, bool forms = false, Session? parent = null)
+    PersonHarness harness, Connection client, string id, CancellationToken stopping, bool forms = false, bool files = false,
+    Session? parent = null)
 {
     // How long a closing session waits for its work to say that it stopped.
     private static readonly TimeSpan StopsWithin = TimeSpan.FromSeconds(10);
@@ -154,7 +156,7 @@ internal sealed class Session(
         _toAsk = forms && running.Count == 0 && questions is not null ? (null, questions) : null;
         if (replay)
         {
-            var pictures = new Queue<ConversationImage>(await harness.PicturesAsync(id, cancellationToken));
+            var pictures = new Queue<ConversationImage>(files ? [] : await harness.PicturesAsync(id, cancellationToken));
             for (var i = 0; i < past.Count; i++)
             {
                 while (pictures.TryPeek(out var drawn) && drawn.CreatedAt < past[i].At)
@@ -242,7 +244,7 @@ internal sealed class Session(
             var asked = prompt.Text.Length <= 2000 ? Interlocked.Exchange(ref _asked, null) : null;
             var uploads = new List<string>();
             foreach (var file in prompt.Files)
-                uploads.Add(await harness.UploadAsync(file.Name, file.Bytes, stopping));
+                uploads.Add(file.Id ?? await harness.UploadAsync(file.Name, file.Bytes, stopping));
             var answers = prompt.Answers ?? (asked is null ? null : [PersonHarness.Answer(asked, prompt.Text)]);
             var turnId = await harness.SendAsync(id, prompt.MessageId, prompt.Text, uploads, answers, stopping);
             if (turnId is not null)
@@ -471,22 +473,25 @@ internal sealed class Session(
                 TellState(end);
     }
 
-    // What the person attached to a turn of the history: a picture as it is, any other file by its name.
+    // What the person attached to a turn of the history: a picture as it is, any other file by its name, and each by its address
+    // for a client that takes files beside the connection.
     private async Task<IReadOnlyList<ContentBlock>> FilesAsync(HistoryTurn turn, CancellationToken cancellationToken)
     {
-        var files = new List<ContentBlock>();
+        if (files)
+            return [.. turn.Attachments.Select(f => new LinkBlock(f.Name, PromptFile.UriOfKept(f.Id), f.MimeType))];
+        var shown = new List<ContentBlock>();
         foreach (var file in turn.Attachments)
-            files.Add(file.MimeType.StartsWith("image/", StringComparison.Ordinal)
+            shown.Add(file.MimeType.StartsWith("image/", StringComparison.Ordinal)
                 && await harness.AttachmentAsync(id, file.Id, cancellationToken) is { } bytes
                     ? new ImageBlock(Convert.ToBase64String(bytes), file.MimeType, PromptFile.UriOf(file.Name))
                     : new LinkBlock(file.Name, PromptFile.UriOf(file.Name), file.MimeType));
-        return files;
+        return shown;
     }
 
     // A picture the assistant drew is a message of its own: it is ready when the turn that asked for it may be long over.
     private async Task PictureAsync(string imageId, CancellationToken cancellationToken)
     {
-        if (await harness.PictureAsync(id, imageId, cancellationToken) is not { } picture)
+        if (files || await harness.PictureAsync(id, imageId, cancellationToken) is not { } picture)
             return;
         lock (_gate)
             if (!_closing)
@@ -673,14 +678,14 @@ internal sealed class Session(
     private async Task ShowTurnAsync(TurnStartedEvent turn, CancellationToken ct)
     {
         string message;
-        IReadOnlyList<ContentBlock>? files;
+        IReadOnlyList<ContentBlock>? attached;
         bool answers;
         lock (_gate)
         {
             if (!_messageOf.TryGetValue(turn.TurnId, out message!))
                 _messageOf[turn.TurnId] = message = turn.TurnId;
             _inserted.Add(message);
-            _filesOf.Remove(message, out files);
+            _filesOf.Remove(message, out attached);
             TakeBackForm();
             answers = _answers.Remove(message);
         }
@@ -689,8 +694,8 @@ internal sealed class Session(
         if (parent is not null && turn.Source?.Kind == InputSources.Subagent)
             Tell(new SessionMessage(message, parent.Id, id, [new TextBlock(turn.Prompt)]));
         else if (turn.Source is null && !answers)
-            shown.User(turn.Prompt, files: files);
-        TellState(new StateUpdate(StateUpdate.Running));
+            shown.User(turn.Prompt, files: attached);
+        TellState(new StateUpdate(StateUpdate.Running) { Meta = new Meta { TurnId = turn.TurnId } });
 
         var end = Failed("The assistant was restarted and the turn was cut off.");
         var asks = new Dictionary<string, long>();
@@ -762,7 +767,8 @@ internal sealed class Session(
         options.Add(new(PermissionReplies.Reject, "Reject", "reject_once"));
 
         return client.Ask(
-            new PermissionParams(id, request.Title, request.Summary, new ToolCallSubject(new SubjectCall(shown.CallId(request.CallId), ShownTurn.Diff(request.Edits))), options),
+            new PermissionParams(id, request.Title, request.Summary, new ToolCallSubject(new SubjectCall(shown.CallId(request.CallId), ShownTurn.Diff(request.Edits))), options,
+                new Meta { RequestId = request.RequestId }),
             chosen =>
             {
                 // Only an option that was offered allows anything.

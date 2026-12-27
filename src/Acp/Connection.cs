@@ -27,10 +27,41 @@ internal interface IMessages
     void Take(Envelope message, byte[] line);
 }
 
-/// <summary>
-/// JSON-RPC over two streams, one message a line. Nothing but messages is written to the output.
-/// </summary>
-internal sealed class Connection(Stream input, Stream output)
+/// <summary>Carries whole messages to and from the client.</summary>
+internal interface IMessageLink
+{
+    /// <summary>The client's next message; null when it is gone for good.</summary>
+    ValueTask<byte[]?> ReadAsync(CancellationToken cancellationToken);
+
+    /// <summary>Takes a message for the client. Called for one at a time. One the client can no longer be given is dropped.</summary>
+    void Write(byte[] message);
+}
+
+/// <summary>Messages over two streams, one a line. Nothing but messages is written to the output.</summary>
+internal sealed class LineLink(Stream input, Stream output) : IMessageLink
+{
+    private readonly StreamReader _reader = new(input, new UTF8Encoding(false));
+
+    public async ValueTask<byte[]?> ReadAsync(CancellationToken cancellationToken) =>
+        await _reader.ReadLineAsync(cancellationToken) is { } text ? Encoding.UTF8.GetBytes(text) : null;
+
+    public void Write(byte[] message)
+    {
+        try
+        {
+            output.Write(message);
+            output.WriteByte((byte)'\n');
+            output.Flush();
+        }
+        catch (IOException)
+        {
+            // The client is gone. Its input ends as well, which ends the program.
+        }
+    }
+}
+
+/// <summary>JSON-RPC with the client, over whatever carries the messages.</summary>
+internal sealed class Connection(IMessageLink link)
 {
     private static readonly AcpJsonContext Json = AcpJsonContext.Default;
 
@@ -38,16 +69,14 @@ internal sealed class Connection(Stream input, Stream output)
     private readonly ConcurrentDictionary<long, Action<byte[]>> _asked = new();
     private long _lastId;
 
-    /// <summary>Reads until the client closes the input.</summary>
+    /// <summary>Reads until the client is gone.</summary>
     public async Task ReadAsync(IMessages messages, CancellationToken cancellationToken)
     {
-        using var reader = new StreamReader(input, new UTF8Encoding(false));
-        while (await reader.ReadLineAsync(cancellationToken) is { } text)
+        while (await link.ReadAsync(cancellationToken) is { } line)
         {
-            if (string.IsNullOrWhiteSpace(text))
+            if (line.AsSpan().Trim(" \t\r"u8).IsEmpty)
                 continue;
 
-            var line = Encoding.UTF8.GetBytes(text);
             Envelope? message = null;
             try
             {
@@ -156,17 +185,6 @@ internal sealed class Connection(Stream input, Stream output)
     {
         var bytes = JsonSerializer.SerializeToUtf8Bytes(message, type);
         lock (_writing)
-        {
-            try
-            {
-                output.Write(bytes);
-                output.WriteByte((byte)'\n');
-                output.Flush();
-            }
-            catch (IOException)
-            {
-                // The client is gone. Its input ends as well, which ends the program.
-            }
-        }
+            link.Write(bytes);
     }
 }
