@@ -51,17 +51,15 @@ public sealed record SuiteSummary(
 
 // The record of one case as its file holds it.
 
-public sealed record FrameRecord(string Event, double At, RawJson Data);
-
 public sealed record TurnRecord(
     string Say, string Reply, string? Error, double Seconds, int? PromptTokens, int? CachedTokens, int? ResponseTokens,
-    IReadOnlyList<FrameRecord> Frames);
+    IReadOnlyList<RecordedMessage> Messages);
 
 public sealed record CaseRecord(
     string Id, string Group, string Title, bool Passed, bool? ToolChoice, IReadOnlyList<string> Failures,
     IReadOnlyList<WorldChange> Changes, Transcript Transcript, IReadOnlyList<TurnRecord> Turns, IReadOnlyList<string> NotOffered);
 
-/// <summary>Writes a run: a file per case with its transcript and every frame, and the report a person reads.</summary>
+/// <summary>Writes a run: a file per case with its transcript and every message, and the report a person reads.</summary>
 public static class SuiteReport
 {
     // A record is read by a person in an editor: quotes and non-ASCII letters stay as they are.
@@ -103,7 +101,7 @@ public static class SuiteReport
             outcome.Transcript(),
             [.. outcome.Turns.Select(t => new TurnRecord(
                 t.Say, t.Reply, t.Error, t.Seconds, t.PromptTokens, t.CachedTokens, t.ResponseTokens,
-                [.. t.Frames.Select(f => new FrameRecord(f.Event, f.At, f.Data))]))],
+                t.Messages))],
             outcome.NotOffered);
 
     private static string Markdown(

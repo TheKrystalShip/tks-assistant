@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
+using TheKrystalShip.Agent.Contracts;
+
 namespace TheKrystalShip.Harness.Acp;
 
 // The shapes of the Agent Client Protocol, version 2, that the harness reads and writes. A field it does not read is not
@@ -469,4 +471,13 @@ internal sealed class FormValueConverter : JsonConverter<FormValue>
 [JsonSerializable(typeof(Outgoing<UpdateParams>))]
 [JsonSerializable(typeof(Outgoing<PermissionParams>))]
 [JsonSerializable(typeof(Outgoing<CancelRequestParams>))]
+[JsonSerializable(typeof(Answer<PersonStanding>))]
+[JsonSerializable(typeof(Outgoing<PersonHappened>))]
+[JsonSerializable(typeof(Incoming<VoiceOpen>))]
+[JsonSerializable(typeof(Incoming<VoiceUtterance>))]
+[JsonSerializable(typeof(Incoming<AskAnswer>))]
+[JsonSerializable(typeof(Incoming<ChangeDecision>))]
+[JsonSerializable(typeof(Answer<ConfirmationResolution>))]
+[JsonSerializable(typeof(Answer<VoiceSession>))]
+[JsonSerializable(typeof(Answer<VoiceOutcome>))]
 internal sealed partial class AcpJsonContext : JsonSerializerContext;

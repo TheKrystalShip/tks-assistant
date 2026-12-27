@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging;
 
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Turns;
 
 namespace TheKrystalShip.Harness.Acp;
 
@@ -22,13 +23,13 @@ internal sealed class SurfaceTurn(IPersonHarness harness, Connection client, str
     private string Reply => $"{turnId}/reply";
     private string Thought => $"{turnId}/thought";
 
-    /// <summary>Follows the turn from its first frame to its end.</summary>
+    /// <summary>Follows the turn from its opening to its end.</summary>
     public async Task ShowAsync()
     {
         try
         {
-            await foreach (var frame in harness.FollowTurnAsync(turnId, stopping))
-                Show(frame);
+            await foreach (var did in harness.FollowTurnAsync(turnId, stopping))
+                Show(did);
             if (!_ended)
                 End(StopReasons.Error, new TurnFacts { Code = "assistant_failed" }, "The assistant was restarted and the turn was cut off.");
         }
@@ -39,112 +40,102 @@ internal sealed class SurfaceTurn(IPersonHarness harness, Connection client, str
         }
     }
 
-    private void Show(HarnessFrame frame)
+    private void Show(TurnEvent did)
     {
-        if (frame is not CompactingFrame && _compaction is { } made)
+        if (did is not MakingRoom && _compaction is { } made)
         {
             Tell(new CompactionUpdate(made, CompactionStatus.Completed));
             _compaction = null;
         }
 
-        switch (frame)
+        switch (did)
         {
-            case TurnAdmittedFrame admitted:
-                Also(new TurnFacts { Unattended = admitted.Unattended, Source = admitted.Source });
+            case TurnAdmitted admitted:
+                Also(new TurnFacts { Unattended = True(admitted.Unattended), Source = admitted.Source });
                 break;
 
             // ---- what is written ----
-            case TextDeltaFrame { Text.Length: > 0 } text:
+            case TextWritten { Text.Length: > 0 } text:
                 _written.Append(text.Text);
                 Tell(new AgentMessageChunk(Reply, new TextBlock(text.Text)));
                 break;
-            case TextResetFrame reset:
+            case TextTakenBack reset:
                 _written.Clear();
                 Tell(new AgentMessage(Reply, [], reset.Hook is null ? null : new Meta { Hook = reset.Hook }));
                 break;
-            case AudioDeltaFrame audio:
+            case SentenceSpoken audio:
                 Tell(new AgentMessageChunk(Reply, new AudioBlock(audio.Data, audio.Mime)));
                 break;
-            case ThinkingDeltaFrame { Text.Length: > 0 } thinking:
+            case ThoughtWritten { Text.Length: > 0 } thinking:
                 Tell(new AgentThoughtChunk(Thought, new TextBlock(thinking.Text)));
                 break;
-            case InputDeliveredFrame delivered:
+            case InputDelivered delivered:
                 Tell(new UserMessage(delivered.MessageId ?? delivered.InputId, [new TextBlock(delivered.Text)], new Meta { InputId = delivered.InputId }));
                 break;
 
             // ---- what goes on in it ----
-            case CompactingFrame compacting:
+            case MakingRoom compacting:
                 Tell(new CompactionUpdate(
                     _compaction ??= $"{turnId}/compaction/{++_compactions}", CompactionStatus.InProgress, Meta: new Meta { Stage = compacting.Stage }));
                 break;
-            case MemoryUsedFrame used:
+            case MemoryUsed used:
                 Also(new TurnFacts { Memories = used.Entries });
                 break;
-            case PastFoundFrame found:
+            case PastFound found:
                 Also(new TurnFacts { PastFound = found.Turns });
                 break;
-            case TurnGatedFrame gated:
+            case TurnGated gated:
                 Also(new TurnFacts { Gate = new GateFacts(gated.Gate, gated.Open) });
                 break;
-            case TurnResumedFrame resumed:
+            case TurnResumed resumed:
                 Also(new TurnFacts { Resumed = resumed.After });
                 break;
-            case ImageQueuedFrame queued:
-                Also(new TurnFacts { Picture = new PictureFacts("queued", queued.ImageId) { Place = queued.Place } });
+            case PictureCourse { Course: var course }:
+                Also(new TurnFacts { Picture = PictureOf(course) });
                 break;
-            case ImageProgressFrame drawing:
-                Also(new TurnFacts { Picture = new PictureFacts("progress", drawing.ImageId) { Step = drawing.Step, Of = drawing.Of } });
-                break;
-            case ImageReadyFrame ready:
-                Also(new TurnFacts { Picture = new PictureFacts("ready", ready.ImageId) { Image = ready.Image } });
-                break;
-            case ImageFailedFrame failed:
-                Also(new TurnFacts { Picture = new PictureFacts("failed", failed.ImageId) { Reason = failed.Reason, Message = failed.Message } });
-                break;
-            case StepEndedFrame { Usage.ContextWindow: > 0 } step:
+            case StepEnded { Usage.ContextWindow: > 0 } step:
                 Tell(new UsageUpdate(step.Usage.UsedTokens, step.Usage.ContextWindow));
                 break;
 
             // ---- its calls ----
-            case ToolStartedFrame started:
+            case CallStarted started:
                 Tell(new ToolCallUpdate(
                     CallId(started.CallId), started.Tool, started.Title, ShownTurn.KindOf(started.Class), ToolStatus.InProgress,
                     RawInput: started.Arguments.ValueKind == JsonValueKind.Undefined ? null : started.Arguments,
                     Meta: Of(new CallFacts { CallId = started.CallId, Class = started.Class })));
                 break;
-            case ToolProgressFrame progress:
+            case CallProgressed progress:
                 Call(progress.CallId, new CallFacts { Progress = progress.Text });
                 break;
-            case ToolSuccessFrame done:
+            case CallSucceeded done:
                 Tell(new ToolCallUpdate(CallId(done.CallId), done.Tool, Status: ToolStatus.Completed, Content: Words(done.Text), Meta: Of(new CallFacts
                 {
                     CallId = done.CallId, Card = done.Card, Outcome = done.Outcome, DurationMs = done.DurationMs, AllowedHere = True(done.AllowedHere),
                 })));
                 break;
-            case ToolFailedFrame failed:
+            case CallFailed failed:
                 Tell(new ToolCallUpdate(CallId(failed.CallId), failed.Tool, Status: ToolStatus.Failed, Content: Words(failed.Text), Meta: Of(new CallFacts
                 {
                     CallId = failed.CallId, Card = failed.Card, Outcome = failed.Outcome, DurationMs = failed.DurationMs, AllowedHere = True(failed.AllowedHere),
                     Refused = True(failed.Refused), Hook = failed.Hook,
                 })));
                 break;
-            case ToolConfirmationFrame changed:
-                // How a change is reversed is the agent's own record, and never leaves the assistant.
+            case ChangeMade changed:
                 Call(changed.CallId, new CallFacts { Confirmation = changed.Confirmation with { Payload = null } });
                 break;
-            case QuestionFrame asked:
+            case QuestionsAsked asked:
                 Call(asked.CallId, new CallFacts { Questions = asked.Questions });
                 break;
 
             // ---- what waits on the person ----
-            case PermissionAskedFrame asked:
+            case AskPut asked:
                 Tell(new StateUpdate(StateUpdate.RequiresAction) { Meta = new Meta { TurnId = turnId } });
-                _asks[asked.Request.RequestId] = Ask(asked);
+                _asks[asked.Request.RequestId] = Ask(asked.Request);
                 break;
-            case PermissionRepliedFrame replied:
+            case AskAnswered replied:
                 Call(replied.CallId, new CallFacts
                 {
-                    Reply = new ReplyFacts(replied.RequestId, replied.Reply, replied.Message, replied.Source, replied.RepliedAt, replied.Lapsed),
+                    Reply = new ReplyFacts(replied.RequestId, replied.Reply, replied.Message, replied.Source, replied.RepliedAt),
                 });
                 if (_asks.Remove(replied.RequestId, out var ask))
                     client.Withdraw(ask);
@@ -152,7 +143,7 @@ internal sealed class SurfaceTurn(IPersonHarness harness, Connection client, str
                     Tell(new StateUpdate(StateUpdate.Running) { Meta = new Meta { TurnId = turnId } });
                 break;
 
-            case TurnFinalFrame final:
+            case TurnReplied final:
                 End(
                     final.Outcome == "capHit" ? StopReasons.MaxTurnRequests : StopReasons.EndTurn,
                     new TurnFacts
@@ -161,7 +152,7 @@ internal sealed class SurfaceTurn(IPersonHarness harness, Connection client, str
                         Text = final.Text == _written.ToString() ? null : final.Text,
                     });
                 break;
-            case TurnErrorFrame error:
+            case TurnFailed error:
                 End(
                     error.Code == TurnEndOutcomes.Cancelled ? StopReasons.Cancelled : StopReasons.Error,
                     new TurnFacts { Code = error.Code, Hook = error.Hook }, error.Message);
@@ -169,14 +160,22 @@ internal sealed class SurfaceTurn(IPersonHarness harness, Connection client, str
         }
     }
 
-    private long Ask(PermissionAskedFrame asked)
+    private static PictureFacts? PictureOf(PersonEvent course) => course switch
     {
-        var request = asked.Request;
+        ImageQueuedEvent queued => new("queued", queued.ImageId) { Place = queued.Place },
+        ImageProgressEvent drawing => new("progress", drawing.ImageId) { Step = drawing.Step, Of = drawing.Of },
+        ImageReadyEvent ready => new("ready", ready.ImageId) { Image = ready.Image },
+        ImageFailedEvent failed => new("failed", failed.ImageId) { Reason = failed.Reason, Message = failed.Message },
+        _ => null,
+    };
+
+    private long Ask(PermissionRequest request)
+    {
         var options = Session.OptionsOf(request);
         return client.Ask(
             new PermissionParams(
                 sessionId, request.Title, request.Summary, new ToolCallSubject(new SubjectCall(CallId(request.CallId), ShownTurn.Diff(request.Edits))), options,
-                new Meta { TurnId = turnId, Ask = new AskFacts(request, asked.NotifyAfter) }),
+                new Meta { TurnId = turnId, Ask = new AskFacts(request) }),
             answer =>
             {
                 // A surface that leaves the ask leaves it for the others: only an option that was offered is the person's answer.

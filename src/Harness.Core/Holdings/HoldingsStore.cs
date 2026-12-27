@@ -4,6 +4,7 @@ using Microsoft.Data.Sqlite;
 
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Conversations;
+using TheKrystalShip.Llm.Conversation;
 using TheKrystalShip.Llm.Interfaces;
 
 namespace TheKrystalShip.Harness.Holdings;
@@ -139,22 +140,16 @@ internal sealed class HoldingsStore(HarnessState state, IMemoryIndex index, ITur
         using var held = index.Hold();
         using var connection = Open();
         index.Prepare(connection);
-        Run(connection, null, "PRAGMA secure_delete = ON", "", "");
         using (var transaction = connection.BeginTransaction(deferred: false))
         {
             work(connection, transaction);
             transaction.Commit();
         }
 
-        Run(connection, null, "PRAGMA wal_checkpoint(TRUNCATE)", "", "");
+        index.Checkpoint(connection);
     }
 
-    private SqliteConnection Open()
-    {
-        var connection = new SqliteConnection(_connectionString);
-        connection.Open();
-        return connection;
-    }
+    private SqliteConnection Open() => ConversationDatabase.Open(_connectionString);
 
     private static List<string> Texts(SqliteCommand command)
     {

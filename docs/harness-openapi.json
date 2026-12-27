@@ -26,414 +26,6 @@
         }
       }
     },
-    "/turns": {
-      "post": {
-        "tags": [
-          "turns"
-        ],
-        "operationId": "openTurn",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TurnRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Server-Sent Events: each event is named by its frame type and carries that frame as JSON.",
-            "content": {
-              "text/event-stream": {
-                "schema": {
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/AudioDeltaFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/CompactingFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ConfirmationPendingEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ConfirmationResolvedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ConversationDeletedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ConversationRulesEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ConversationStartedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ConversationSwitchesEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ConversationUpdatedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/HeartbeatFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ImageDiscardedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ImageFailedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ImageKeptFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ImageProgressFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ImageQueuedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ImageReadyFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/InboxUpdatedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/InputDeliveredFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/InputHeldFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/LogGapFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/MemoryOpenFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/MemoryUsedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/MonitorsUpdatedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/NoticeDueEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/PastFoundFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/PermissionAskedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/PermissionRepliedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/QuestionFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ShellUpdatedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/StepEndedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/SubagentsUpdatedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TextDeltaFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TextResetFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ThinkingDeltaFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ToolCalledFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ToolConfirmationFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ToolFailedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ToolProgressFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ToolStartedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ToolSuccessFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TurnAdmittedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TurnEndedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TurnErrorFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TurnFinalFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TurnGatedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TurnPreparingFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TurnResumedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TurnStartedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/VoiceClosedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/VoiceHeardEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/VoiceOpenedEvent"
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/turns/{turnId}/events": {
-      "get": {
-        "tags": [
-          "turns"
-        ],
-        "operationId": "turnEvents",
-        "parameters": [
-          {
-            "name": "turnId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Server-Sent Events: each event is named by its frame type and carries that frame as JSON.",
-            "content": {
-              "text/event-stream": {
-                "schema": {
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/AudioDeltaFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/CompactingFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ConfirmationPendingEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ConfirmationResolvedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ConversationDeletedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ConversationRulesEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ConversationStartedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ConversationSwitchesEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ConversationUpdatedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/HeartbeatFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ImageDiscardedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ImageFailedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ImageKeptFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ImageProgressFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ImageQueuedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ImageReadyFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/InboxUpdatedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/InputDeliveredFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/InputHeldFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/LogGapFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/MemoryOpenFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/MemoryUsedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/MonitorsUpdatedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/NoticeDueEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/PastFoundFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/PermissionAskedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/PermissionRepliedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/QuestionFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ShellUpdatedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/StepEndedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/SubagentsUpdatedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TextDeltaFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TextResetFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ThinkingDeltaFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ToolCalledFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ToolConfirmationFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ToolFailedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ToolProgressFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ToolStartedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ToolSuccessFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TurnAdmittedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TurnEndedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TurnErrorFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TurnFinalFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TurnGatedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TurnPreparingFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TurnResumedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TurnStartedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/VoiceClosedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/VoiceHeardEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/VoiceOpenedEvent"
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/halt": {
       "post": {
         "tags": [
@@ -443,109 +35,6 @@
         "responses": {
           "204": {
             "description": "No Content"
-          }
-        }
-      }
-    },
-    "/turns/{turnId}": {
-      "delete": {
-        "tags": [
-          "turns"
-        ],
-        "operationId": "cancelTurn",
-        "parameters": [
-          {
-            "name": "turnId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/complete": {
-      "post": {
-        "tags": [
-          "completion"
-        ],
-        "operationId": "complete",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CompleteRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CompleteResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
           }
         }
       }
@@ -1063,85 +552,6 @@
         }
       }
     },
-    "/people/{subject}/conversations/{id}/confirmations/{handle}": {
-      "post": {
-        "tags": [
-          "conversations"
-        ],
-        "operationId": "recordConfirmation",
-        "parameters": [
-          {
-            "name": "subject",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "handle",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ConfirmationOutcomePost"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ConfirmationResolution"
-                }
-              }
-            }
-          },
-          "204": {
-            "description": "No Content"
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/people/{subject}/conversations/{id}/changes": {
       "get": {
         "tags": [
@@ -1173,200 +583,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HeldChanges"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/people/{subject}/events": {
-      "get": {
-        "tags": [
-          "events"
-        ],
-        "operationId": "personEvents",
-        "parameters": [
-          {
-            "name": "subject",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Server-Sent Events: each event is named by its frame type and carries that frame as JSON.",
-            "content": {
-              "text/event-stream": {
-                "schema": {
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/AudioDeltaFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/CompactingFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ConfirmationPendingEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ConfirmationResolvedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ConversationDeletedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ConversationRulesEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ConversationStartedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ConversationSwitchesEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ConversationUpdatedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/HeartbeatFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ImageDiscardedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ImageFailedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ImageKeptFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ImageProgressFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ImageQueuedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ImageReadyFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/InboxUpdatedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/InputDeliveredFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/InputHeldFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/LogGapFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/MemoryOpenFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/MemoryUsedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/MonitorsUpdatedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/NoticeDueEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/PastFoundFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/PermissionAskedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/PermissionRepliedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/QuestionFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ShellUpdatedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/StepEndedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/SubagentsUpdatedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TextDeltaFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TextResetFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ThinkingDeltaFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ToolCalledFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ToolConfirmationFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ToolFailedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ToolProgressFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ToolStartedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ToolSuccessFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TurnAdmittedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TurnEndedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TurnErrorFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TurnFinalFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TurnGatedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TurnPreparingFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TurnResumedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TurnStartedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/VoiceClosedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/VoiceHeardEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/VoiceOpenedEvent"
-                    }
-                  ]
                 }
               }
             }
@@ -1451,248 +667,6 @@
           },
           "503": {
             "description": "Service Unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/people/{subject}/turns": {
-      "get": {
-        "tags": [
-          "turns"
-        ],
-        "operationId": "personTurns",
-        "parameters": [
-          {
-            "name": "subject",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RunningTurns"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/people/{subject}/turns/{turnId}/events": {
-      "get": {
-        "tags": [
-          "turns"
-        ],
-        "operationId": "personTurnEvents",
-        "parameters": [
-          {
-            "name": "subject",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "turnId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Server-Sent Events: each event is named by its frame type and carries that frame as JSON.",
-            "content": {
-              "text/event-stream": {
-                "schema": {
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/AudioDeltaFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/CompactingFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ConfirmationPendingEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ConfirmationResolvedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ConversationDeletedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ConversationRulesEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ConversationStartedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ConversationSwitchesEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ConversationUpdatedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/HeartbeatFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ImageDiscardedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ImageFailedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ImageKeptFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ImageProgressFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ImageQueuedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ImageReadyFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/InboxUpdatedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/InputDeliveredFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/InputHeldFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/LogGapFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/MemoryOpenFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/MemoryUsedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/MonitorsUpdatedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/NoticeDueEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/PastFoundFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/PermissionAskedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/PermissionRepliedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/QuestionFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ShellUpdatedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/StepEndedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/SubagentsUpdatedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TextDeltaFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TextResetFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ThinkingDeltaFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ToolCalledFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ToolConfirmationFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ToolFailedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ToolProgressFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ToolStartedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ToolSuccessFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TurnAdmittedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TurnEndedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TurnErrorFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TurnFinalFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TurnGatedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TurnPreparingFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TurnResumedFrame"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TurnStartedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/VoiceClosedEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/VoiceHeardEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/VoiceOpenedEvent"
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
             "content": {
               "application/json": {
                 "schema": {
@@ -3060,259 +2034,6 @@
         }
       }
     },
-    "/people/{subject}/voice": {
-      "put": {
-        "tags": [
-          "voice"
-        ],
-        "operationId": "openVoice",
-        "parameters": [
-          {
-            "name": "subject",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/VoiceOpen"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/VoiceSession"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "get": {
-        "tags": [
-          "voice"
-        ],
-        "operationId": "readVoice",
-        "parameters": [
-          {
-            "name": "subject",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/VoiceSession"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "voice"
-        ],
-        "operationId": "closeVoice",
-        "parameters": [
-          {
-            "name": "subject",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          }
-        }
-      }
-    },
-    "/people/{subject}/voice/alive": {
-      "post": {
-        "tags": [
-          "voice"
-        ],
-        "operationId": "keepVoiceAlive",
-        "parameters": [
-          {
-            "name": "subject",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/people/{subject}/voice/utterances": {
-      "post": {
-        "tags": [
-          "voice"
-        ],
-        "operationId": "hearVoice",
-        "parameters": [
-          {
-            "name": "subject",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "X-Speech-Vocabulary",
-            "in": "header",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "X-Voice-Continues",
-            "in": "header",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "X-Voice-Muted",
-            "in": "header",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "*/*": {
-              "schema": {
-                "$ref": "#/components/schemas/VoiceUtterance"
-              }
-            },
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/VoiceUtterance"
-              }
-            },
-            "audio/L16": {
-              "schema": {
-                "$ref": "#/components/schemas/VoiceUtterance"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/VoiceOutcome"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          },
-          "502": {
-            "description": "Bad Gateway",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/attachments/limits": {
       "get": {
         "tags": [
@@ -3835,85 +2556,6 @@
           },
           "404": {
             "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/people/{subject}/turns/{turnId}/permissions/{requestId}": {
-      "post": {
-        "tags": [
-          "permissions"
-        ],
-        "operationId": "replyPermission",
-        "parameters": [
-          {
-            "name": "subject",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "turnId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "requestId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PermissionReplyPost"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessError"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -5757,6 +4399,32 @@
         },
         "description": "The body of \u0060PUT /people/{subject}/permissions/always/{rule}\u0060: whether a rule with an string? AlwaysAsk.Folder asks in it."
       },
+      "AskAnswer": {
+        "type": "object",
+        "properties": {
+          "turnId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "reply": {
+            "type": "string",
+            "description": "One of PermissionReplies."
+          },
+          "message": {
+            "type": "string",
+            "description": "What the person wrote with a rejection.",
+            "nullable": true
+          },
+          "source": {
+            "type": "string",
+            "description": "Where it was given (string? PermissionReplyPost.Source); absent, where the connection\u0027s opening says.",
+            "nullable": true
+          }
+        },
+        "description": "The person\u0027s answer to an ask, given where its turn is not shown: on a notification."
+      },
       "AskedQuestion": {
         "type": "object",
         "properties": {
@@ -5873,31 +4541,6 @@
         },
         "description": "What a message may carry: the answer of \u0060GET /attachments/limits\u0060, which a surface offers its person what to attach by and checks a file against before it uploads it."
       },
-      "AudioDeltaFrame": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "enum": [
-              "audio.delta"
-            ],
-            "type": "string"
-          },
-          "mime": {
-            "type": "string",
-            "description": "The media type of data (SpeechMimeTypes)."
-          },
-          "data": {
-            "type": "string",
-            "description": "The audio, base64."
-          },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
-          }
-        },
-        "description": "\u0060audio.delta\u0060 \u2014 one spoken sentence of a turn that asked to be read aloud. The frames come in the order the sentences were written, their seq in the same log as every other frame, and the last one precedes \u0060turn.final\u0060."
-      },
       "BranchConversationRequest": {
         "type": "object",
         "properties": {
@@ -5954,6 +4597,23 @@
           }
         },
         "description": "The conversation a branch was made from and the last turn it keeps (its cut). The parent\u0027s conversationId and title are empty when the parent is deleted, and deleted says so."
+      },
+      "ChangeDecision": {
+        "type": "object",
+        "properties": {
+          "conversationId": {
+            "type": "string"
+          },
+          "handle": {
+            "type": "string",
+            "description": "The change\u0027s handle."
+          },
+          "decision": {
+            "type": "string",
+            "description": "One of ConfirmationDecisions."
+          }
+        },
+        "description": "What the person decided of a change."
       },
       "ChangeEdit": {
         "type": "object",
@@ -6145,26 +4805,6 @@
         },
         "description": "The body of the request that compacts a conversation."
       },
-      "CompactingFrame": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "enum": [
-              "context.compacting"
-            ],
-            "type": "string"
-          },
-          "stage": {
-            "type": "string"
-          },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
-          }
-        },
-        "description": "\u0060context.compacting\u0060 \u2014 the context is being reduced to fit the window: \u0060clearing\u0060 (old tool outputs replaced with a placeholder) or \u0060summarizing\u0060 (a model call, announced before it runs)."
-      },
       "CompactionResult": {
         "type": "object",
         "properties": {
@@ -6182,104 +4822,9 @@
         },
         "description": "What compacting a conversation did."
       },
-      "CompleteMessage": {
-        "type": "object",
-        "properties": {
-          "role": {
-            "type": "string",
-            "description": "\u0060system\u0060, \u0060user\u0060 or \u0060assistant\u0060."
-          },
-          "content": {
-            "type": "string"
-          }
-        },
-        "description": "One message of a completion request."
-      },
-      "CompleteRequest": {
-        "type": "object",
-        "properties": {
-          "profileHash": {
-            "type": "string",
-            "description": "The profile whose prompt family serves the request."
-          },
-          "messages": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CompleteMessage"
-            }
-          },
-          "subject": {
-            "type": "string",
-            "description": "The person the completion is for, when it is for one: the harness completes only for a person who holds the agent\u0027s product. Absent for the front\u0027s own needs.",
-            "nullable": true
-          },
-          "maxTokens": {
-            "type": "integer",
-            "description": "The most tokens the reply may run to; absent leaves it unbounded.",
-            "format": "int32",
-            "nullable": true
-          },
-          "temperature": {
-            "type": "number",
-            "description": "Sampling temperature; absent uses the model\u0027s own.",
-            "format": "double",
-            "nullable": true
-          }
-        },
-        "description": "The body of \u0060POST /complete\u0060."
-      },
-      "CompleteResponse": {
-        "type": "object",
-        "properties": {
-          "text": {
-            "type": "string"
-          },
-          "usage": {
-            "type": "object",
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/TurnUsage"
-              }
-            ],
-            "nullable": true
-          }
-        },
-        "description": "The answer to \u0060POST /complete\u0060."
-      },
-      "ConfirmationOutcomePost": {
-        "type": "object",
-        "properties": {
-          "decision": {
-            "type": "string",
-            "description": "One of ConfirmationDecisions: the harness acts on the person\u0027s decision and answers the resolution. Absent, status records an outcome the caller already brought about.",
-            "nullable": true
-          },
-          "timeZone": {
-            "type": "string",
-            "description": "The deciding person\u0027s IANA time zone, which an undo runs in; blank is UTC.",
-            "nullable": true
-          },
-          "status": {
-            "type": "string",
-            "description": "One of ConfirmationStatuses; read only when string? ConfirmationOutcomePost.Decision is absent."
-          },
-          "result": {
-            "type": "string",
-            "description": "What running the action came to; absent when it never ran.",
-            "nullable": true
-          }
-        },
-        "description": "The body of the request that decides a change, or records how an app embedding the harness decided it."
-      },
       "ConfirmationPendingEvent": {
         "type": "object",
         "properties": {
-          "type": {
-            "enum": [
-              "confirmation.pending"
-            ],
-            "type": "string"
-          },
           "conversationId": {
             "type": "string"
           },
@@ -6369,10 +4914,11 @@
             },
             "description": "A change a tool made, which the person may undo. The harness records the descriptor and its payload with the call that made it; the plugin reverses it from the payload when the person undoes it."
           },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
+          "type": {
+            "enum": [
+              "confirmation.pending"
+            ],
+            "type": "string"
           }
         },
         "description": "\u0060confirmation.pending\u0060 \u2014 a change waits on the person\u0027s decision, in the named conversation."
@@ -6400,12 +4946,6 @@
       "ConfirmationResolvedEvent": {
         "type": "object",
         "properties": {
-          "type": {
-            "enum": [
-              "confirmation.resolved"
-            ],
-            "type": "string"
-          },
           "conversationId": {
             "type": "string"
           },
@@ -6433,13 +4973,33 @@
             },
             "description": "How a change ended."
           },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
+          "type": {
+            "enum": [
+              "confirmation.resolved"
+            ],
+            "type": "string"
           }
         },
         "description": "\u0060confirmation.resolved\u0060 \u2014 a change was kept or undone."
+      },
+      "ConfirmationRunningEvent": {
+        "type": "object",
+        "properties": {
+          "conversationId": {
+            "type": "string"
+          },
+          "handle": {
+            "type": "string",
+            "description": "The change\u0027s handle."
+          },
+          "type": {
+            "enum": [
+              "confirmation.running"
+            ],
+            "type": "string"
+          }
+        },
+        "description": "\u0060confirmation.running\u0060 \u2014 the person takes a change back, and that is being done."
       },
       "ContextBreakdown": {
         "type": "object",
@@ -6517,19 +5077,14 @@
       "ConversationDeletedEvent": {
         "type": "object",
         "properties": {
+          "conversationId": {
+            "type": "string"
+          },
           "type": {
             "enum": [
               "conversation.deleted"
             ],
             "type": "string"
-          },
-          "conversationId": {
-            "type": "string"
-          },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
           }
         },
         "description": "\u0060conversation.deleted\u0060 \u2014 a conversation was hidden and leaves the list."
@@ -6712,63 +5267,9 @@
         },
         "description": "The answer to listing a person\u0027s conversations, most recently active first."
       },
-      "ConversationRulesEvent": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "enum": [
-              "conversation.rules"
-            ],
-            "type": "string"
-          },
-          "conversationId": {
-            "type": "string"
-          },
-          "rules": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "permission": {
-                  "type": "string",
-                  "description": "The permission, or everyAsk."
-                },
-                "title": {
-                  "type": "string",
-                  "description": "How a person reads it, the profile\u0027s title; empty for everyAsk."
-                },
-                "allowed": {
-                  "type": "boolean",
-                  "description": "Whether the conversation allows it."
-                },
-                "changedAt": {
-                  "type": "string",
-                  "description": "When it was last allowed or taken back; absent when it never was.",
-                  "format": "date-time",
-                  "nullable": true
-                }
-              },
-              "description": "A rule of one conversation: a permission the profile\u0027s defaults ask about, which the person allows in this conversation alone, on every turn of it, attended or not. everyAsk as the permission allows every ask of the conversation."
-            },
-            "description": "The conversation\u0027s rules as they now stand."
-          },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
-          }
-        },
-        "description": "\u0060conversation.rules\u0060 \u2014 on a person\u0027s event stream: a conversation\u0027s own rules changed, on whichever surface."
-      },
       "ConversationStartedEvent": {
         "type": "object",
         "properties": {
-          "type": {
-            "enum": [
-              "conversation.started"
-            ],
-            "type": "string"
-          },
           "conversationId": {
             "type": "string"
           },
@@ -6793,52 +5294,18 @@
             },
             "description": "The conversation a branch was made from and the last turn it keeps (its cut). The parent\u0027s conversationId and title are empty when the parent is deleted, and deleted says so."
           },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
+          "type": {
+            "enum": [
+              "conversation.started"
+            ],
+            "type": "string"
           }
         },
         "description": "\u0060conversation.started\u0060 \u2014 a conversation exists and is listable."
       },
-      "ConversationSwitchesEvent": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "enum": [
-              "conversation.switches"
-            ],
-            "type": "string"
-          },
-          "conversationId": {
-            "type": "string"
-          },
-          "think": {
-            "type": "boolean",
-            "description": "Whether the conversation\u0027s next turn reasons first."
-          },
-          "mode": {
-            "type": "string",
-            "description": "The mode it is in, one of ConversationModes; absent for an agent that offers none.",
-            "nullable": true
-          },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
-          }
-        },
-        "description": "\u0060conversation.switches\u0060 \u2014 where a conversation\u0027s switches now stand, resolved as the list resolves them."
-      },
       "ConversationUpdatedEvent": {
         "type": "object",
         "properties": {
-          "type": {
-            "enum": [
-              "conversation.updated"
-            ],
-            "type": "string"
-          },
           "conversationId": {
             "type": "string"
           },
@@ -6846,10 +5313,11 @@
             "type": "string",
             "description": "One of ConversationChanges."
           },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
+          "type": {
+            "enum": [
+              "conversation.updated"
+            ],
+            "type": "string"
           }
         },
         "description": "\u0060conversation.updated\u0060 \u2014 the conversation\u0027s log grew or changed. A reader re-reads the conversation, or the list, to see how; the event carries no content."
@@ -6929,23 +5397,6 @@
           }
         },
         "description": "The answer to \u0060GET /status\u0060."
-      },
-      "HeartbeatFrame": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "enum": [
-              "heartbeat"
-            ],
-            "type": "string"
-          },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
-          }
-        },
-        "description": "\u0060heartbeat\u0060 \u2014 nothing happened for a while. Not part of the turn\u0027s log."
       },
       "HeldChange": {
         "type": "object",
@@ -7666,38 +6117,27 @@
         },
         "description": "The answer to a submitted job: it is accepted and runs. The picture arrives as an \u0060image.ready\u0060 frame."
       },
-      "ImageDiscardedFrame": {
+      "ImageDiscardedEvent": {
         "type": "object",
         "properties": {
-          "type": {
-            "enum": [
-              "image.discarded"
-            ],
-            "type": "string"
-          },
           "imageId": {
             "type": "string"
           },
           "conversationId": {
             "type": "string"
           },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
+          "type": {
+            "enum": [
+              "image.discarded"
+            ],
+            "type": "string"
           }
         },
         "description": "\u0060image.discarded\u0060 \u2014 a picture was deleted: the person discarded it, or its time ran out."
       },
-      "ImageFailedFrame": {
+      "ImageFailedEvent": {
         "type": "object",
         "properties": {
-          "type": {
-            "enum": [
-              "image.failed"
-            ],
-            "type": "string"
-          },
           "imageId": {
             "type": "string"
           },
@@ -7712,10 +6152,11 @@
             "type": "string",
             "description": "What happened, in words for the person."
           },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
+          "type": {
+            "enum": [
+              "image.failed"
+            ],
+            "type": "string"
           }
         },
         "description": "\u0060image.failed\u0060 \u2014 the job produced no picture."
@@ -7802,25 +6243,20 @@
         },
         "description": "A job with every choice made: what was drawn."
       },
-      "ImageKeptFrame": {
+      "ImageKeptEvent": {
         "type": "object",
         "properties": {
-          "type": {
-            "enum": [
-              "image.kept"
-            ],
-            "type": "string"
-          },
           "imageId": {
             "type": "string"
           },
           "conversationId": {
             "type": "string"
           },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
+          "type": {
+            "enum": [
+              "image.kept"
+            ],
+            "type": "string"
           }
         },
         "description": "\u0060image.kept\u0060 \u2014 the person kept a picture, on this surface or another."
@@ -7945,15 +6381,9 @@
         },
         "description": "The answer to \u0060GET /people/{subject}/images/presets\u0060."
       },
-      "ImageProgressFrame": {
+      "ImageProgressEvent": {
         "type": "object",
         "properties": {
-          "type": {
-            "enum": [
-              "image.progress"
-            ],
-            "type": "string"
-          },
           "imageId": {
             "type": "string"
           },
@@ -7968,23 +6398,18 @@
             "type": "integer",
             "format": "int32"
           },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
+          "type": {
+            "enum": [
+              "image.progress"
+            ],
+            "type": "string"
           }
         },
         "description": "\u0060image.progress\u0060 \u2014 a job has its turn. step 0 means the models are loading; otherwise the sampler is at this step of of."
       },
-      "ImageQueuedFrame": {
+      "ImageQueuedEvent": {
         "type": "object",
         "properties": {
-          "type": {
-            "enum": [
-              "image.queued"
-            ],
-            "type": "string"
-          },
           "imageId": {
             "type": "string"
           },
@@ -7996,23 +6421,18 @@
             "description": "1 for the next to run.",
             "format": "int32"
           },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
+          "type": {
+            "enum": [
+              "image.queued"
+            ],
+            "type": "string"
           }
         },
         "description": "\u0060image.queued\u0060 \u2014 a job waits for the card, or for the daemon\u0027s queue. Sent when it is queued and whenever its place changes."
       },
-      "ImageReadyFrame": {
+      "ImageReadyEvent": {
         "type": "object",
         "properties": {
-          "type": {
-            "enum": [
-              "image.ready"
-            ],
-            "type": "string"
-          },
           "imageId": {
             "type": "string"
           },
@@ -8089,10 +6509,11 @@
             },
             "description": "A picture the harness holds for a conversation, without its bytes (\u0060GET\u0060 the image route for those)."
           },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
+          "type": {
+            "enum": [
+              "image.ready"
+            ],
+            "type": "string"
           }
         },
         "description": "\u0060image.ready\u0060 \u2014 the picture is drawn and kept, undecided."
@@ -8137,12 +6558,6 @@
       "InboxUpdatedEvent": {
         "type": "object",
         "properties": {
-          "type": {
-            "enum": [
-              "inbox.updated"
-            ],
-            "type": "string"
-          },
           "conversationId": {
             "type": "string"
           },
@@ -8271,74 +6686,14 @@
               "description": "A message a conversation\u0027s inbox holds, not yet delivered."
             }
           },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
-          }
-        },
-        "description": "\u0060inbox.updated\u0060 on a person\u0027s event stream \u2014 what a conversation\u0027s inbox holds changed: an input arrived, was changed between steer and queue, was cancelled or was delivered. It carries the whole inbox."
-      },
-      "InputDeliveredFrame": {
-        "type": "object",
-        "properties": {
           "type": {
             "enum": [
-              "input.delivered"
+              "inbox.updated"
             ],
             "type": "string"
-          },
-          "inputId": {
-            "type": "string"
-          },
-          "text": {
-            "type": "string",
-            "description": "What the person wrote."
-          },
-          "messageId": {
-            "type": "string",
-            "description": "The message id it was sent with.",
-            "nullable": true
-          },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
           }
         },
-        "description": "\u0060input.delivered\u0060 \u2014 a message the person steered into the turn was delivered, before the turn\u0027s next model call; a surface shows it as the person\u0027s message at this point of the turn."
-      },
-      "InputHeldFrame": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "enum": [
-              "input.held"
-            ],
-            "type": "string"
-          },
-          "inputId": {
-            "type": "string",
-            "description": "The input\u0027s id in the inbox: what it is changed and cancelled by."
-          },
-          "delivery": {
-            "type": "string",
-            "description": "One of InputDeliveries."
-          },
-          "conversationId": {
-            "type": "string"
-          },
-          "turnId": {
-            "type": "string",
-            "description": "The turn running on the conversation: the one that was there, or the one that tells the reports that waited."
-          },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
-          }
-        },
-        "description": "\u0060input.held\u0060 \u2014 the only frame of \u0060POST /turns\u0060 for a message sent while a turn runs on its conversation, or while reports of its sub-agents wait to be told, whose turn the message starts and then waits for: the conversation\u0027s inbox holds it. A steer is delivered into turnId, which a surface follows to see it answered; a queued input waits for that turn to end and has a turn of its own, told on the person\u0027s event stream."
+        "description": "\u0060inbox.updated\u0060 of a person \u2014 what a conversation\u0027s inbox holds changed: an input arrived, was changed between steer and queue, was cancelled or was delivered. It carries the whole inbox."
       },
       "InputSource": {
         "type": "object",
@@ -9159,28 +7514,6 @@
         },
         "description": "The drafts of one source, written together and confirmed as one piece."
       },
-      "LogGapFrame": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "enum": [
-              "log.gap"
-            ],
-            "type": "string"
-          },
-          "firstSeq": {
-            "type": "integer",
-            "description": "The oldest frame the log still holds.",
-            "format": "int64"
-          },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
-          }
-        },
-        "description": "\u0060log.gap\u0060 \u2014 a reattach asked for frames the bounded log no longer holds. The frames after this one start at firstSeq; this frame\u0027s own seq is the one before it."
-      },
       "MemoryEntry": {
         "type": "object",
         "properties": {
@@ -9311,35 +7644,6 @@
         },
         "description": "A person\u0027s memories under one agent, most recently written first."
       },
-      "MemoryOpenFrame": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "enum": [
-              "memory.open"
-            ],
-            "type": "string"
-          },
-          "callId": {
-            "type": "string",
-            "description": "The \u0060recall\u0060 call that asks; the answer names it."
-          },
-          "key": {
-            "type": "string",
-            "description": "The entry\u0027s key, by which the host reads its sealed bytes (\u0060memories.sealed\u0060)."
-          },
-          "summary": {
-            "type": "string",
-            "description": "The entry\u0027s summary, in clear, for the host to say what is being opened."
-          },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
-          }
-        },
-        "description": "\u0060memory.open\u0060: \u0060recall\u0060 asks the host to open a private entry for the running turn. The host answers it in process with \u0060memories.open\u0060 (MemoryOpening), and the call waits until it does or the turn ends."
-      },
       "MemoryProposalAnswer": {
         "type": "object",
         "properties": {
@@ -9469,50 +7773,6 @@
           }
         },
         "description": "One saved entry put beside a message, and how it was found."
-      },
-      "MemoryUsedFrame": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "enum": [
-              "memory.used"
-            ],
-            "type": "string"
-          },
-          "entries": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "key": {
-                  "type": "string",
-                  "description": "The entry\u0027s key, which opens it."
-                },
-                "summary": {
-                  "type": "string",
-                  "description": "The entry\u0027s one line, as it stood when it was found."
-                },
-                "match": {
-                  "type": "string",
-                  "description": "How it was found: one of MemoryMatchKinds."
-                },
-                "knowledge": {
-                  "type": "boolean",
-                  "description": "True on a section of the agent\u0027s knowledge (\u0060kn-\u0060 keys), which is no one person\u0027s; absent on a saved entry.",
-                  "nullable": true
-                }
-              },
-              "description": "One saved entry put beside a message, and how it was found."
-            },
-            "description": "The entries, best match first."
-          },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
-          }
-        },
-        "description": "\u0060memory.used\u0060: the saved entries the harness put beside the person\u0027s message for the model to answer from, found by their words or by meaning (the turn\u0027s reminder). Sent once, before the answer, on a turn whose message any entry bears on; a surface shows them as a step of the turn (\u0022Used your memory\u0022), and the history keeps them (IReadOnlyList\u0026lt;MemoryUse\u0026gt; HistoryTurn.Memories)."
       },
       "MemoryWrite": {
         "type": "object",
@@ -9840,12 +8100,6 @@
       "MonitorsUpdatedEvent": {
         "type": "object",
         "properties": {
-          "type": {
-            "enum": [
-              "monitors.updated"
-            ],
-            "type": "string"
-          },
           "conversationId": {
             "type": "string"
           },
@@ -9987,13 +8241,14 @@
             },
             "description": "The conversation\u0027s monitors as they now stand, ended ones included."
           },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
+          "type": {
+            "enum": [
+              "monitors.updated"
+            ],
+            "type": "string"
           }
         },
-        "description": "\u0060monitors.updated\u0060 \u2014 on a person\u0027s event stream: a conversation\u0027s monitors changed, looked, fired or ended."
+        "description": "\u0060monitors.updated\u0060 \u2014 of a person: a conversation\u0027s monitors changed, looked, fired or ended."
       },
       "Notice": {
         "type": "object",
@@ -10036,6 +8291,16 @@
             "description": "One of TurnEndOutcomes, on a notice of kind turnEnded.",
             "nullable": true
           },
+          "reply": {
+            "type": "string",
+            "description": "What the run replied, on a notice of kind turnEnded; absent when it ended without a reply.",
+            "nullable": true
+          },
+          "failure": {
+            "type": "string",
+            "description": "Why the run failed, in words for the person; absent when it did not, or nothing says why.",
+            "nullable": true
+          },
           "reminder": {
             "type": "object",
             "oneOf": [
@@ -10062,12 +8327,6 @@
       "NoticeDueEvent": {
         "type": "object",
         "properties": {
-          "type": {
-            "enum": [
-              "notice.due"
-            ],
-            "type": "string"
-          },
           "noticeId": {
             "type": "string"
           },
@@ -10081,13 +8340,14 @@
           "turnId": {
             "type": "string"
           },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
+          "type": {
+            "enum": [
+              "notice.due"
+            ],
+            "type": "string"
           }
         },
-        "description": "\u0060notice.due\u0060 \u2014 on a person\u0027s event stream: a notice became due, because it was made outside quiet hours or because they ended. The deliverer reads \u0060GET /people/{subject}/notices\u0060."
+        "description": "\u0060notice.due\u0060 \u2014 of a person: a notice became due, because it was made outside quiet hours or because they ended. The deliverer reads \u0060GET /people/{subject}/notices\u0060."
       },
       "NoticeList": {
         "type": "object",
@@ -10141,62 +8401,6 @@
           }
         },
         "description": "The body of \u0060PUT /people/{subject}/past-conversations\u0060."
-      },
-      "PastFoundFrame": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "enum": [
-              "past.found"
-            ],
-            "type": "string"
-          },
-          "turns": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "conversationId": {
-                  "type": "string",
-                  "description": "The conversation, by the id the surface opens it with."
-                },
-                "recordId": {
-                  "type": "integer",
-                  "description": "The turn\u0027s history entry (recordId), which the conversation is opened at; absent when the conversation shows the turn no more, since the person took it back or said it again, and is opened as it stands.",
-                  "format": "int64",
-                  "nullable": true
-                },
-                "title": {
-                  "type": "string",
-                  "description": "What the conversation is called; empty when it was erased, and when the message it is called after is not to be found any more."
-                },
-                "at": {
-                  "type": "string",
-                  "description": "When the turn began.",
-                  "format": "date-time"
-                },
-                "said": {
-                  "type": "string",
-                  "description": "The start of what the person wrote in the turn, on one line. Absent when their message was a file alone, when the conversation was deleted or shows the turn no more, and while the person has the search switched off.",
-                  "nullable": true
-                },
-                "deleted": {
-                  "type": "boolean",
-                  "description": "True when the conversation was deleted since, so there is nothing to open; absent otherwise.",
-                  "nullable": true
-                }
-              },
-              "description": "One turn of a past conversation of the person\u0027s: where something was said. A surface names the conversation and its day by it, and opens the conversation at the turn."
-            },
-            "description": "The turns, at most three, the best first."
-          },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
-          }
-        },
-        "description": "\u0060past.found\u0060: the turns of past conversations the harness put beside the person\u0027s message for the model to answer from. Sent once, before the answer, on a turn whose message any of them answers; a surface shows it as a step of the turn (\u0022Looked through past conversations\u0022), and the history keeps it (IReadOnlyList\u0026lt;PastTurn\u0026gt; HistoryTurn.PastFound). The turns the answer drew on, which a surface shows as cards, come with the turn\u0027s end (IReadOnlyList\u0026lt;PastTurn\u0026gt; TurnFinalFrame.Past)."
       },
       "PastReading": {
         "type": "object",
@@ -10348,15 +8552,9 @@
         },
         "description": "A message a conversation\u0027s inbox holds, not yet delivered."
       },
-      "PermissionAskedFrame": {
+      "PermissionAskedEvent": {
         "type": "object",
         "properties": {
-          "type": {
-            "enum": [
-              "permission.asked"
-            ],
-            "type": "string"
-          },
           "request": {
             "type": "object",
             "properties": {
@@ -10439,12 +8637,12 @@
           },
           "conversationId": {
             "type": "string",
-            "description": "The conversation the ask waits in; on a person\u0027s event stream only.",
+            "description": "The conversation the ask waits in; only as said of a person.",
             "nullable": true
           },
           "turnId": {
             "type": "string",
-            "description": "The turn the ask waits in; on a person\u0027s event stream only.",
+            "description": "The turn the ask waits in; only as said of a person.",
             "nullable": true
           },
           "notifyAfter": {
@@ -10453,13 +8651,14 @@
             "format": "date-time",
             "nullable": true
           },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
+          "type": {
+            "enum": [
+              "permission.asked"
+            ],
+            "type": "string"
           }
         },
-        "description": "\u0060permission.asked\u0060 \u2014 a call waits on the person\u0027s answer. On a person\u0027s event stream it also names the conversation and the turn it waits in."
+        "description": "\u0060permission.asked\u0060 \u2014 a call waits on the person\u0027s answer. Said of a person it also names the conversation and the turn it waits in."
       },
       "PermissionList": {
         "type": "object",
@@ -10518,15 +8717,9 @@
         },
         "description": "How an ask ended, as a recorded call keeps it: answered by the person, or allowed by the conversation\u0027s own rules without asking."
       },
-      "PermissionRepliedFrame": {
+      "PermissionRepliedEvent": {
         "type": "object",
         "properties": {
-          "type": {
-            "enum": [
-              "permission.replied"
-            ],
-            "type": "string"
-          },
           "requestId": {
             "type": "string"
           },
@@ -10559,41 +8752,22 @@
           },
           "conversationId": {
             "type": "string",
-            "description": "The conversation the ask waited in; on a person\u0027s event stream only.",
+            "description": "The conversation the ask waited in; only as said of a person.",
             "nullable": true
           },
           "turnId": {
             "type": "string",
-            "description": "The turn the ask waited in; on a person\u0027s event stream only.",
+            "description": "The turn the ask waited in; only as said of a person.",
             "nullable": true
           },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
+          "type": {
+            "enum": [
+              "permission.replied"
+            ],
+            "type": "string"
           }
         },
-        "description": "\u0060permission.replied\u0060 \u2014 an ask was answered, or ended with its turn. On the turn\u0027s stream it is what the waiting call goes on from; on a person\u0027s event stream it also names the conversation and the turn."
-      },
-      "PermissionReplyPost": {
-        "type": "object",
-        "properties": {
-          "reply": {
-            "type": "string",
-            "description": "One of PermissionReplies."
-          },
-          "message": {
-            "type": "string",
-            "description": "Feedback with a rejection, which the model reads in place of the call\u0027s result.",
-            "nullable": true
-          },
-          "source": {
-            "type": "string",
-            "description": "The surface the answer is sent from, named as a person reads it: the site\u0027s application name, or notification. The sender names it and the harness records it with the answer; at most maxLength characters.",
-            "nullable": true
-          }
-        },
-        "description": "The body of \u0060POST /people/{subject}/turns/{turnId}/permissions/{requestId}\u0060: the person\u0027s answer."
+        "description": "\u0060permission.replied\u0060 \u2014 an ask was answered, or ended with its turn. On the turn\u0027s stream it is what the waiting call goes on from; said of a person it also names the conversation and the turn."
       },
       "PermissionRequest": {
         "type": "object",
@@ -10858,6 +9032,315 @@
         },
         "description": "What a person set about themselves, as one plugin reads it: the fields the plugin reads, and the ones that hold something among them."
       },
+      "PersonStanding": {
+        "type": "object",
+        "properties": {
+          "turns": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "turnId": {
+                  "type": "string"
+                },
+                "conversationId": {
+                  "type": "string"
+                },
+                "prompt": {
+                  "type": "string"
+                },
+                "startedBy": {
+                  "type": "string"
+                },
+                "startedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "state": {
+                  "type": "string",
+                  "description": "One of TurnStates."
+                },
+                "queuedBehind": {
+                  "type": "string",
+                  "description": "The turn directly ahead of it when it was opened; absent if none was.",
+                  "nullable": true
+                },
+                "unattended": {
+                  "type": "boolean",
+                  "description": "True on a turn nobody started, which runs unattended; absent on one a person started.",
+                  "nullable": true
+                },
+                "source": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "description": "One of InputSources."
+                    },
+                    "id": {
+                      "type": "string",
+                      "description": "The id of what sent it in its conversation: the monitor\u0027s. Empty on a source with IReadOnlyList\u0026lt;SourceReport\u0026gt;? InputSource.Reports, which name their own."
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Its name as a person reads it: the monitor\u0027s description. On a source with IReadOnlyList\u0026lt;SourceReport\u0026gt;? InputSource.Reports, their titles joined by commas."
+                    },
+                    "attended": {
+                      "type": "boolean",
+                      "description": "True when a person follows the work this input starts, set by a sub-agent\u0027s task and report, whose run is attended or not as the run that started the sub-agent was. Absent on every other source, whose turn runs unattended.",
+                      "nullable": true
+                    },
+                    "text": {
+                      "type": "string",
+                      "description": "On a sub-agent\u0027s task: the prompt its parent gave it, apart from the text the model reads. Absent on every other source.",
+                      "nullable": true
+                    },
+                    "reports": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "description": "The sub-agent\u0027s conversation id, or the command\u0027s id."
+                          },
+                          "title": {
+                            "type": "string",
+                            "description": "The sub-agent\u0027s description, or the command on one line."
+                          },
+                          "state": {
+                            "type": "string",
+                            "description": "How a sub-agent\u0027s run ended: \u0060reported\u0060, \u0060partial\u0060, \u0060failed\u0060 or \u0060stopped\u0060 of SubagentStates. Absent on a command\u0027s report.",
+                            "nullable": true
+                          },
+                          "limit": {
+                            "type": "string",
+                            "description": "On \u0060partial\u0060: which limit ended the run, one of SubagentLimits.",
+                            "nullable": true
+                          },
+                          "steps": {
+                            "type": "integer",
+                            "description": "On \u0060partial\u0060 with the limit steps: how many steps the run took.",
+                            "format": "int32",
+                            "nullable": true
+                          },
+                          "text": {
+                            "type": "string",
+                            "description": "The sub-agent\u0027s whole last answer, or what it had written when its run failed; how a command ended and its output. It holds no word that is for the model alone. Absent on a sub-agent that was stopped, or failed before it wrote anything.",
+                            "nullable": true
+                          },
+                          "reason": {
+                            "type": "string",
+                            "description": "On \u0060failed\u0060: why.",
+                            "nullable": true
+                          },
+                          "told": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "What the person wrote to the sub-agent since its last report, each message as they wrote it. Absent when they wrote nothing.",
+                            "nullable": true
+                          }
+                        },
+                        "description": "One report a turn or an input holds (IReadOnlyList\u0026lt;SourceReport\u0026gt;? InputSource.Reports), apart from the text the model reads."
+                      },
+                      "description": "The reports it holds, oldest first: one for each sub-agent that went idle on subagentReport, and one for each command that ended on shell. An input in the inbox holds one; a turn is started by every report that waited for it. Absent on every other source.",
+                      "nullable": true
+                    },
+                    "times": {
+                      "type": "integer",
+                      "description": "On a monitor\u0027s wake that tells more than one occurrence: how many times it fired in all. Absent on a wake for one.",
+                      "format": "int32",
+                      "nullable": true
+                    },
+                    "unread": {
+                      "type": "integer",
+                      "description": "Beside \u0060times\u0060: how many of those the wake only counts, since its quote has no room for them. The quote holds the others, oldest first, one empty line between two. Absent when it holds them all.",
+                      "format": "int32",
+                      "nullable": true
+                    }
+                  },
+                  "description": "Where an input came from when a person did not send it."
+                }
+              },
+              "description": "A turn of a person that has not ended."
+            },
+            "description": "Their turns that have not ended, oldest first."
+          },
+          "asks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "request": {
+                  "type": "object",
+                  "properties": {
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "callId": {
+                      "type": "string",
+                      "description": "The call that asked."
+                    },
+                    "tool": {
+                      "type": "string",
+                      "description": "The tool that asked."
+                    },
+                    "permission": {
+                      "type": "string"
+                    },
+                    "patterns": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "always": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "summary": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "edits": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string",
+                            "description": "What was edited: for a game server, the file relative to the server\u0027s directory."
+                          },
+                          "before": {
+                            "type": "string",
+                            "description": "The text before the change."
+                          },
+                          "after": {
+                            "type": "string",
+                            "description": "The text after the change."
+                          },
+                          "startLine": {
+                            "type": "integer",
+                            "description": "The line number of the first line of before and of after, when they are a region cut from a longer text; absent means they start at line 1.",
+                            "format": "int32",
+                            "nullable": true
+                          }
+                        },
+                        "description": "One thing a change edited, as the person is shown it: the whole text before and after, from which a surface draws a diff with line numbers."
+                      },
+                      "nullable": true
+                    },
+                    "notification": {
+                      "type": "boolean",
+                      "description": "Whether a push notification\u0027s buttons may answer it."
+                    },
+                    "reasked": {
+                      "type": "boolean",
+                      "description": "True when the ask is put again because what the person was shown changed since they answered it."
+                    },
+                    "rule": {
+                      "type": "string",
+                      "description": "The rule a command met that always asks, one of AlwaysAskRules; absent on every other ask. No approval, rule or conversation setting answers such an ask, IReadOnlyList\u0026lt;string\u0026gt; PermissionRequest.Always is empty, and string? PermissionRequest.Summary is the command, whole.",
+                      "nullable": true
+                    }
+                  },
+                  "description": "An ask put to the person, as every frame and record carries it."
+                },
+                "conversationId": {
+                  "type": "string",
+                  "description": "The conversation the ask waits in; only as said of a person.",
+                  "nullable": true
+                },
+                "turnId": {
+                  "type": "string",
+                  "description": "The turn the ask waits in; only as said of a person.",
+                  "nullable": true
+                },
+                "notifyAfter": {
+                  "type": "string",
+                  "description": "When a notification of the ask may be sent: the end of the person\u0027s quiet hours, for an ask of a turn nobody started that came inside them. Absent when it may be sent now.",
+                  "format": "date-time",
+                  "nullable": true
+                }
+              },
+              "description": "\u0060permission.asked\u0060 \u2014 a call waits on the person\u0027s answer. Said of a person it also names the conversation and the turn it waits in."
+            },
+            "description": "What those turns ask of them and nobody has answered."
+          },
+          "voice": {
+            "type": "object",
+            "properties": {
+              "sessionId": {
+                "type": "string"
+              },
+              "conversationId": {
+                "type": "string"
+              },
+              "opener": {
+                "type": "string",
+                "description": "One of VoiceOpeners."
+              },
+              "openedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "speak": {
+                "type": "boolean"
+              },
+              "speechFormat": {
+                "type": "string",
+                "description": "One of SpeechFormats."
+              },
+              "commands": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "What the command is called; what a match returns as name."
+                    },
+                    "phrases": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "The phrases that say it."
+                    }
+                  },
+                  "description": "One thing the person may say beside a request: the harness\u0027s own quick commands, and an agent\u0027s, declared in its definition as \u0060voiceCommands\u0060 (\u0060com.thekrystalship/agent\u0060). A phrase is a pattern of words with typed slots, \u0060{minutes:number}\u0060 or \u0060{what:text}\u0060; it matches only as the whole utterance."
+                },
+                "description": "What the person may say beside requests: the harness\u0027s common set, then the agent\u0027s, so a surface can show them."
+              },
+              "endpointing": {
+                "type": "object",
+                "properties": {
+                  "stopMs": {
+                    "type": "integer",
+                    "description": "How long the voice must stop for the client to cut a segment and send it, in milliseconds.",
+                    "format": "int32"
+                  },
+                  "fallbackMs": {
+                    "type": "integer",
+                    "description": "How long the person stays quiet after a segment the harness held (pending) or a provisional turn before the client sends a settle, in milliseconds.",
+                    "format": "int32"
+                  }
+                },
+                "description": "The timings a client that sends segments follows, in VoiceEndpointingSettings? VoiceSession.Endpointing. They are the harness\u0027s settings, handed to the client with the session."
+              }
+            },
+            "description": "An open session, as its opening answers it, a client that begins to follow the person reads it and \u0060voice.opened\u0060 carries it."
+          }
+        },
+        "description": "How things stand with a person as a client begins to follow them."
+      },
       "QuestionAnswer": {
         "type": "object",
         "properties": {
@@ -10884,72 +9367,6 @@
           }
         },
         "description": "The person\u0027s answer to one question, in the next turn\u0027s request."
-      },
-      "QuestionFrame": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "enum": [
-              "question"
-            ],
-            "type": "string"
-          },
-          "callId": {
-            "type": "string",
-            "description": "The \u0060question\u0060 call, or the plugin tool\u0027s call, that asked them."
-          },
-          "questions": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "question": {
-                  "type": "string",
-                  "description": "The question, complete and specific."
-                },
-                "header": {
-                  "type": "string",
-                  "description": "A short label for the question, for a tab or a chip and for the rendered answer; absent when the question is short enough to stand in for it.",
-                  "nullable": true
-                },
-                "options": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "label": {
-                        "type": "string",
-                        "description": "The choice, a few words. It is also what the answer names it by."
-                      },
-                      "description": {
-                        "type": "string",
-                        "description": "What picking it means; absent when the label says it.",
-                        "nullable": true
-                      }
-                    },
-                    "description": "One choice of a question."
-                  },
-                  "description": "The choices, two to six, the recommended one first."
-                },
-                "multiple": {
-                  "type": "boolean",
-                  "description": "Whether the person may pick more than one option."
-                },
-                "custom": {
-                  "type": "boolean",
-                  "description": "Whether the person may answer in their own words instead of, or as well as, picking."
-                }
-              },
-              "description": "One question the model put to the person."
-            }
-          },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
-          }
-        },
-        "description": "\u0060question\u0060 \u2014 the model, or one of the plugin\u0027s tools, asked the person one to four questions. The turn ends after the call\u0027s \u0060tool.success\u0060 with its normal \u0060turn.final\u0060, which holds no reply text; the answer is the person\u0027s next message. Answers to a tool\u0027s question go to that tool (IReadOnlyList\u0026lt;QuestionAnswer\u0026gt;? ToolCalledFrame.Answers), not through the model."
       },
       "QuestionOption": {
         "type": "object",
@@ -11388,49 +9805,6 @@
         },
         "description": "One memory line a review wrote or removed, with where it came from."
       },
-      "RunningTurn": {
-        "type": "object",
-        "properties": {
-          "turnId": {
-            "type": "string"
-          },
-          "conversationId": {
-            "type": "string"
-          },
-          "prompt": {
-            "type": "string"
-          },
-          "startedBy": {
-            "type": "string"
-          },
-          "startedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "state": {
-            "type": "string",
-            "description": "One of TurnStates."
-          },
-          "queuedBehind": {
-            "type": "string",
-            "description": "The turn directly ahead of it when it was opened; absent if none was.",
-            "nullable": true
-          }
-        },
-        "description": "A turn of a person that has not ended."
-      },
-      "RunningTurns": {
-        "type": "object",
-        "properties": {
-          "turns": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/RunningTurn"
-            }
-          }
-        },
-        "description": "The answer to \u0060GET /people/{subject}/turns\u0060: the person\u0027s turns that have not ended, oldest first."
-      },
       "SavedApproval": {
         "type": "object",
         "properties": {
@@ -11539,12 +9913,6 @@
       "ShellUpdatedEvent": {
         "type": "object",
         "properties": {
-          "type": {
-            "enum": [
-              "shell.updated"
-            ],
-            "type": "string"
-          },
           "conversationId": {
             "type": "string"
           },
@@ -11599,13 +9967,14 @@
             },
             "description": "The conversation\u0027s commands as \u0060GET .../shell\u0060 answers them, and one the assistant waited for once more as it ended."
           },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
+          "type": {
+            "enum": [
+              "shell.updated"
+            ],
+            "type": "string"
           }
         },
-        "description": "\u0060shell.updated\u0060 \u2014 on a person\u0027s event stream: a command that takes longer than a moment started in a conversation, went to the background or ended."
+        "description": "\u0060shell.updated\u0060 \u2014 of a person: a command that takes longer than a moment started in a conversation, went to the background or ended."
       },
       "SkillInfo": {
         "type": "object",
@@ -12071,57 +10440,6 @@
         },
         "description": "The speech block of \u0060GET /status\u0060: the daemon as the harness last read it. Every measured field is absent until a read has happened, and DateTimeOffset? StatusSpeech.ReadAt says when that was."
       },
-      "StepEndedFrame": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "enum": [
-              "step.ended"
-            ],
-            "type": "string"
-          },
-          "usage": {
-            "type": "object",
-            "properties": {
-              "promptTokens": {
-                "type": "integer",
-                "description": "The tokens of the prompt, cached ones included.",
-                "format": "int32"
-              },
-              "responseTokens": {
-                "type": "integer",
-                "description": "The tokens the model generated.",
-                "format": "int32"
-              },
-              "usedTokens": {
-                "type": "integer",
-                "format": "int32"
-              },
-              "contextWindow": {
-                "type": "integer",
-                "format": "int32"
-              },
-              "remainingTokens": {
-                "type": "integer",
-                "format": "int32"
-              },
-              "cachedTokens": {
-                "type": "integer",
-                "description": "How many of promptTokens the backend read from its cache; absent when the backend does not say, which is not the same as none.",
-                "format": "int32",
-                "nullable": true
-              }
-            },
-            "description": "Token accounting for a model call, in tokens."
-          },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
-          }
-        },
-        "description": "\u0060step.ended\u0060 \u2014 one model request of the turn finished. A turn has one for every request it made, ending in a tool round or in the reply; a request whose backend reported no usage has none."
-      },
       "SubagentInfo": {
         "type": "object",
         "properties": {
@@ -12170,7 +10488,7 @@
           },
           "turnId": {
             "type": "string",
-            "description": "The turn of its running call, which answers PermissionRequest? SubagentInfo.Ask on the turn\u0027s reply route.",
+            "description": "The turn of its running call, by which PermissionRequest? SubagentInfo.Ask is answered.",
             "nullable": true
           },
           "ask": {
@@ -12235,12 +10553,6 @@
       "SubagentsUpdatedEvent": {
         "type": "object",
         "properties": {
-          "type": {
-            "enum": [
-              "subagents.updated"
-            ],
-            "type": "string"
-          },
           "conversationId": {
             "type": "string",
             "description": "The parent conversation."
@@ -12295,7 +10607,7 @@
                 },
                 "turnId": {
                   "type": "string",
-                  "description": "The turn of its running call, which answers PermissionRequest? SubagentInfo.Ask on the turn\u0027s reply route.",
+                  "description": "The turn of its running call, by which PermissionRequest? SubagentInfo.Ask is answered.",
                   "nullable": true
                 },
                 "ask": {
@@ -12429,358 +10741,14 @@
               "description": "A sub-agent of a conversation, as a surface draws its card, its row in the list and its own conversation."
             }
           },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
-          }
-        },
-        "description": "\u0060subagents.updated\u0060 \u2014 on a person\u0027s event stream: one of a conversation\u0027s sub-agents started, took a step, asked, was answered, went idle or was stopped. It carries the conversation\u0027s sub-agents as they now stand."
-      },
-      "TextDeltaFrame": {
-        "type": "object",
-        "properties": {
           "type": {
             "enum": [
-              "text.delta"
+              "subagents.updated"
             ],
             "type": "string"
-          },
-          "text": {
-            "type": "string"
-          },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
           }
         },
-        "description": "\u0060text.delta\u0060 \u2014 one slice of the reply."
-      },
-      "TextResetFrame": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "enum": [
-              "text.reset"
-            ],
-            "type": "string"
-          },
-          "hook": {
-            "type": "object",
-            "properties": {
-              "hook": {
-                "type": "string"
-              },
-              "title": {
-                "type": "string"
-              },
-              "point": {
-                "type": "string",
-                "description": "\u0060before-call\u0060, \u0060after-call\u0060 or \u0060before-end\u0060."
-              },
-              "answer": {
-                "type": "string",
-                "description": "\u0060held\u0060, \u0060refused\u0060, \u0060noted\u0060, \u0060continued\u0060, \u0060taken-back\u0060, \u0060amended\u0060 or \u0060broke\u0060."
-              },
-              "tool": {
-                "type": "string",
-                "nullable": true
-              },
-              "callId": {
-                "type": "string",
-                "nullable": true
-              },
-              "after": {
-                "type": "integer",
-                "description": "At the turn\u0027s end, how many of its calls had answered: where it stands among them.",
-                "format": "int32",
-                "nullable": true
-              },
-              "at": {
-                "type": "string",
-                "format": "date-time"
-              }
-            },
-            "description": "One time a hook of a recorded turn had something to say."
-          },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
-          }
-        },
-        "description": "\u0060text.reset\u0060 \u2014 the reply text sent so far is taken back, because the reply was rejected on review and is being written again. A reader clears what it holds of the reply; the \u0060text.delta\u0060 frames that follow are the reply, and the final text holds only them."
-      },
-      "ThinkingDeltaFrame": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "enum": [
-              "thinking.delta"
-            ],
-            "type": "string"
-          },
-          "text": {
-            "type": "string"
-          },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
-          }
-        },
-        "description": "\u0060thinking.delta\u0060 \u2014 one slice of the model\u0027s reasoning."
-      },
-      "ToolCalledFrame": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "enum": [
-              "tool.called"
-            ],
-            "type": "string"
-          },
-          "callId": {
-            "type": "string",
-            "description": "Names the call: its answer and its progress are posted to it."
-          },
-          "tool": {
-            "type": "string"
-          },
-          "arguments": {},
-          "answers": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "header": {
-                  "type": "string",
-                  "description": "The question\u0027s header; absent when it had none.",
-                  "nullable": true
-                },
-                "question": {
-                  "type": "string",
-                  "description": "The question\u0027s text. The answer is named by string? QuestionAnswer.Header when there is one, else by this."
-                },
-                "labels": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "description": "The labels of the options they picked, in the order the options were shown."
-                },
-                "text": {
-                  "type": "string",
-                  "description": "What they wrote in their own words; absent when they wrote nothing.",
-                  "nullable": true
-                }
-              },
-              "description": "The person\u0027s answer to one question, in the next turn\u0027s request."
-            },
-            "description": "The person\u0027s answers to a question this tool asked (ToolAsk); present only on the call that delivers them. The plugin then runs the tool\u0027s answer handler, not the tool, with JsonElement? ToolCalledFrame.Resume. arguments are those of the call that asked.",
-            "nullable": true
-          },
-          "resume": {},
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
-          }
-        },
-        "description": "\u0060tool.called\u0060 \u2014 the model called one of the plugin\u0027s tools. The plugin runs it as the person who opened the turn and answers with ToolResultPost."
-      },
-      "ToolConfirmationFrame": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "enum": [
-              "tool.confirmation"
-            ],
-            "type": "string"
-          },
-          "callId": {
-            "type": "string",
-            "description": "The call that made it."
-          },
-          "tool": {
-            "type": "string"
-          },
-          "confirmation": {
-            "type": "object",
-            "properties": {
-              "handle": {
-                "type": "string",
-                "description": "Names the change. Single-use and unguessable."
-              },
-              "kind": {
-                "type": "string",
-                "description": "change, an action already taken whose undo is held. A record may hold a kind this contract does not name, which a reader shows as ended.",
-                "nullable": true
-              },
-              "edits": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "path": {
-                      "type": "string",
-                      "description": "What was edited: for a game server, the file relative to the server\u0027s directory."
-                    },
-                    "before": {
-                      "type": "string",
-                      "description": "The text before the change."
-                    },
-                    "after": {
-                      "type": "string",
-                      "description": "The text after the change."
-                    },
-                    "startLine": {
-                      "type": "integer",
-                      "description": "The line number of the first line of before and of after, when they are a region cut from a longer text; absent means they start at line 1.",
-                      "format": "int32",
-                      "nullable": true
-                    }
-                  },
-                  "description": "One thing a change edited, as the person is shown it: the whole text before and after, from which a surface draws a diff with line numbers."
-                },
-                "description": "What a change edited, for a surface to show as a diff; absent on one that edited no text.",
-                "nullable": true
-              },
-              "payload": {},
-              "verb": {
-                "type": "string",
-                "description": "What the action does, as every surface names it: \u0060restart\u0060, \u0060back up\u0060."
-              },
-              "subject": {
-                "type": "string",
-                "description": "What the action is about: the question a surface asks reads \u0022Verb Subject?\u0022."
-              },
-              "target": {
-                "type": "string",
-                "description": "What the outcome names."
-              },
-              "summary": {
-                "type": "string",
-                "description": "A sentence saying what was done."
-              },
-              "expiresAt": {
-                "type": "string",
-                "description": "The latest representable time: a change never lapses.",
-                "format": "date-time"
-              },
-              "resolution": {
-                "type": "object",
-                "properties": {
-                  "status": {
-                    "type": "string",
-                    "description": "One of ConfirmationStatuses."
-                  },
-                  "result": {
-                    "type": "string",
-                    "description": "What running it came to, in the words the person was given; absent when it never ran.",
-                    "nullable": true
-                  },
-                  "at": {
-                    "type": "string",
-                    "description": "When it ended.",
-                    "format": "date-time"
-                  }
-                },
-                "description": "How a change ended."
-              }
-            },
-            "description": "A change a tool made, which the person may undo. The harness records the descriptor and its payload with the call that made it; the plugin reverses it from the payload when the person undoes it."
-          },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
-          }
-        },
-        "description": "\u0060tool.confirmation\u0060 \u2014 a tool made a change the person may undo. Follows the call\u0027s \u0060tool.success\u0060, and is the frame a plugin turns into the change its person is shown."
-      },
-      "ToolFailedFrame": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "enum": [
-              "tool.failed"
-            ],
-            "type": "string"
-          },
-          "hook": {
-            "type": "object",
-            "properties": {
-              "hook": {
-                "type": "string"
-              },
-              "title": {
-                "type": "string"
-              },
-              "point": {
-                "type": "string",
-                "description": "\u0060before-call\u0060, \u0060after-call\u0060 or \u0060before-end\u0060."
-              },
-              "answer": {
-                "type": "string",
-                "description": "\u0060held\u0060, \u0060refused\u0060, \u0060noted\u0060, \u0060continued\u0060, \u0060taken-back\u0060, \u0060amended\u0060 or \u0060broke\u0060."
-              },
-              "tool": {
-                "type": "string",
-                "nullable": true
-              },
-              "callId": {
-                "type": "string",
-                "nullable": true
-              },
-              "after": {
-                "type": "integer",
-                "description": "At the turn\u0027s end, how many of its calls had answered: where it stands among them.",
-                "format": "int32",
-                "nullable": true
-              },
-              "at": {
-                "type": "string",
-                "format": "date-time"
-              }
-            },
-            "description": "One time a hook of a recorded turn had something to say."
-          },
-          "refused": {
-            "type": "boolean",
-            "description": "Whether the call was refused on a rule and did not fail: the person may not do it, or the harness sent it back before it ran. string? ToolFailedFrame.Outcome, when it is there, is why."
-          },
-          "callId": {
-            "type": "string"
-          },
-          "tool": {
-            "type": "string"
-          },
-          "text": {
-            "type": "string"
-          },
-          "card": {},
-          "durationMs": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "outcome": {
-            "type": "string",
-            "description": "One line for a surface on what came of the call; absent when the tool wrote none.",
-            "nullable": true
-          },
-          "allowedHere": {
-            "type": "boolean",
-            "description": "Whether the conversation\u0027s own rules let the call run without asking anyone."
-          },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
-          }
-        },
-        "description": "\u0060tool.failed\u0060 \u2014 a tool failed, was refused, or was not answered in time. The same fields as ToolSuccessFrame; text is the error the model read."
+        "description": "\u0060subagents.updated\u0060 \u2014 of a person: one of a conversation\u0027s sub-agents started, took a step, asked, was answered, went idle or was stopped. It carries the conversation\u0027s sub-agents as they now stand."
       },
       "ToolInfo": {
         "type": "object",
@@ -12816,107 +10784,6 @@
           }
         },
         "description": "The answer to \u0060GET /tools\u0060: the tools of the agent\u0027s definition the model may be offered, hidden ones left out."
-      },
-      "ToolProgressFrame": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "enum": [
-              "tool.progress"
-            ],
-            "type": "string"
-          },
-          "callId": {
-            "type": "string"
-          },
-          "tool": {
-            "type": "string"
-          },
-          "text": {
-            "type": "string"
-          },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
-          }
-        },
-        "description": "\u0060tool.progress\u0060 \u2014 a running tool reported a step."
-      },
-      "ToolStartedFrame": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "enum": [
-              "tool.started"
-            ],
-            "type": "string"
-          },
-          "callId": {
-            "type": "string",
-            "description": "Names the call, as its \u0060tool.called\u0060 and its result do."
-          },
-          "tool": {
-            "type": "string"
-          },
-          "arguments": {},
-          "title": {
-            "type": "string",
-            "description": "The call as a person reads it: the tool\u0027s title pattern filled from the arguments. Absent when the tool declares none.",
-            "nullable": true
-          },
-          "class": {
-            "type": "string",
-            "description": "The tool\u0027s class (ToolClasses); absent when the tool has none.",
-            "nullable": true
-          },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
-          }
-        },
-        "description": "\u0060tool.started\u0060 \u2014 the model called a tool, the harness\u0027s own or the plugin\u0027s, and the call is about to run. It is what a person\u0027s surface shows of the call; it asks the plugin to run nothing (that is \u0060tool.called\u0060, which follows it for a plugin\u0027s tool). A call refused before it ran has one too."
-      },
-      "ToolSuccessFrame": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "enum": [
-              "tool.success"
-            ],
-            "type": "string"
-          },
-          "callId": {
-            "type": "string"
-          },
-          "tool": {
-            "type": "string"
-          },
-          "text": {
-            "type": "string"
-          },
-          "card": {},
-          "durationMs": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "outcome": {
-            "type": "string",
-            "description": "One line for a surface on what came of the call; absent when the tool wrote none.",
-            "nullable": true
-          },
-          "allowedHere": {
-            "type": "boolean",
-            "description": "Whether the conversation\u0027s own rules let the call run without asking anyone."
-          },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
-          }
-        },
-        "description": "\u0060tool.success\u0060 \u2014 a tool finished. Sent for every tool, the harness\u0027s own included. text is what the model was given; JsonElement? ToolSuccessFrame.Card is the structured result a surface draws, passed through untouched."
       },
       "ToolSwitchInfo": {
         "type": "object",
@@ -12983,148 +10850,9 @@
         },
         "description": "The body of \u0060PUT /tools/switches/{tool}\u0060."
       },
-      "TurnAdmittedFrame": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "enum": [
-              "turn.admitted"
-            ],
-            "type": "string"
-          },
-          "turnId": {
-            "type": "string",
-            "description": "The id of the turn: what its other routes are addressed by."
-          },
-          "queuedBehind": {
-            "type": "string",
-            "description": "The turn directly ahead of this one in its conversation, when another is running or waiting; the stream then shows this frame and nothing more until that turn ends. Absent when this one runs at once.",
-            "nullable": true
-          },
-          "conversationId": {
-            "type": "string",
-            "description": "The plugin\u0027s id for the conversation, so a surface that attaches to the turn knows where it belongs."
-          },
-          "ahead": {
-            "type": "integer",
-            "description": "How many turns of the conversation are ahead of this one; 0 when it runs at once.",
-            "format": "int32"
-          },
-          "unattended": {
-            "type": "boolean",
-            "description": "True on a turn nobody started (a monitor\u0027s wake), which runs unattended until it ends: its asks are evaluated against the profile\u0027s unattended set too. Absent on a turn a person started.",
-            "nullable": true
-          },
-          "source": {
-            "type": "object",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "description": "One of InputSources."
-              },
-              "id": {
-                "type": "string",
-                "description": "The id of what sent it in its conversation: the monitor\u0027s. Empty on a source with IReadOnlyList\u0026lt;SourceReport\u0026gt;? InputSource.Reports, which name their own."
-              },
-              "title": {
-                "type": "string",
-                "description": "Its name as a person reads it: the monitor\u0027s description. On a source with IReadOnlyList\u0026lt;SourceReport\u0026gt;? InputSource.Reports, their titles joined by commas."
-              },
-              "attended": {
-                "type": "boolean",
-                "description": "True when a person follows the work this input starts, set by a sub-agent\u0027s task and report, whose run is attended or not as the run that started the sub-agent was. Absent on every other source, whose turn runs unattended.",
-                "nullable": true
-              },
-              "text": {
-                "type": "string",
-                "description": "On a sub-agent\u0027s task: the prompt its parent gave it, apart from the text the model reads. Absent on every other source.",
-                "nullable": true
-              },
-              "reports": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "id": {
-                      "type": "string",
-                      "description": "The sub-agent\u0027s conversation id, or the command\u0027s id."
-                    },
-                    "title": {
-                      "type": "string",
-                      "description": "The sub-agent\u0027s description, or the command on one line."
-                    },
-                    "state": {
-                      "type": "string",
-                      "description": "How a sub-agent\u0027s run ended: \u0060reported\u0060, \u0060partial\u0060, \u0060failed\u0060 or \u0060stopped\u0060 of SubagentStates. Absent on a command\u0027s report.",
-                      "nullable": true
-                    },
-                    "limit": {
-                      "type": "string",
-                      "description": "On \u0060partial\u0060: which limit ended the run, one of SubagentLimits.",
-                      "nullable": true
-                    },
-                    "steps": {
-                      "type": "integer",
-                      "description": "On \u0060partial\u0060 with the limit steps: how many steps the run took.",
-                      "format": "int32",
-                      "nullable": true
-                    },
-                    "text": {
-                      "type": "string",
-                      "description": "The sub-agent\u0027s whole last answer, or what it had written when its run failed; how a command ended and its output. It holds no word that is for the model alone. Absent on a sub-agent that was stopped, or failed before it wrote anything.",
-                      "nullable": true
-                    },
-                    "reason": {
-                      "type": "string",
-                      "description": "On \u0060failed\u0060: why.",
-                      "nullable": true
-                    },
-                    "told": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      },
-                      "description": "What the person wrote to the sub-agent since its last report, each message as they wrote it. Absent when they wrote nothing.",
-                      "nullable": true
-                    }
-                  },
-                  "description": "One report a turn or an input holds (IReadOnlyList\u0026lt;SourceReport\u0026gt;? InputSource.Reports), apart from the text the model reads."
-                },
-                "description": "The reports it holds, oldest first: one for each sub-agent that went idle on subagentReport, and one for each command that ended on shell. An input in the inbox holds one; a turn is started by every report that waited for it. Absent on every other source.",
-                "nullable": true
-              },
-              "times": {
-                "type": "integer",
-                "description": "On a monitor\u0027s wake that tells more than one occurrence: how many times it fired in all. Absent on a wake for one.",
-                "format": "int32",
-                "nullable": true
-              },
-              "unread": {
-                "type": "integer",
-                "description": "Beside \u0060times\u0060: how many of those the wake only counts, since its quote has no room for them. The quote holds the others, oldest first, one empty line between two. Absent when it holds them all.",
-                "format": "int32",
-                "nullable": true
-              }
-            },
-            "description": "Where an input came from when a person did not send it."
-          },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
-          }
-        },
-        "description": "\u0060turn.admitted\u0060 \u2014 the first frame of a turn."
-      },
       "TurnEndedEvent": {
         "type": "object",
         "properties": {
-          "type": {
-            "enum": [
-              "turn.ended"
-            ],
-            "type": "string"
-          },
           "conversationId": {
             "type": "string"
           },
@@ -13146,358 +10874,25 @@
             "format": "date-time",
             "nullable": true
           },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
-          }
-        },
-        "description": "\u0060turn.ended\u0060 on a person\u0027s event stream \u2014 a turn of theirs finished, failed or was cancelled."
-      },
-      "TurnErrorFrame": {
-        "type": "object",
-        "properties": {
           "type": {
             "enum": [
-              "turn.error"
+              "turn.ended"
             ],
             "type": "string"
-          },
-          "code": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "hook": {
-            "type": "object",
-            "properties": {
-              "hook": {
-                "type": "string",
-                "description": "The hook\u0027s name."
-              },
-              "title": {
-                "type": "string",
-                "description": "The hook as a person reads it."
-              },
-              "point": {
-                "type": "string",
-                "description": "Where it was running: \u0060before-call\u0060, \u0060after-call\u0060 or \u0060before-end\u0060."
-              },
-              "tool": {
-                "type": "string",
-                "description": "The tool of the call it was asked about; absent at the turn\u0027s end.",
-                "nullable": true
-              },
-              "reason": {
-                "type": "string",
-                "description": "What went wrong; in the operators\u0027 list alone, and absent on \u0060turn.error\u0060, which everyone reads.",
-                "nullable": true
-              },
-              "at": {
-                "type": "string",
-                "format": "date-time"
-              }
-            },
-            "description": "A hook that broke and stopped a turn."
-          },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
           }
         },
-        "description": "\u0060turn.error\u0060 \u2014 the turn ended without a reply. Terminal. code is \u0060assistant_failed\u0060 when the loop or the model failed and \u0060cancelled\u0060 when the turn was cancelled."
-      },
-      "TurnFinalFrame": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "enum": [
-              "turn.final"
-            ],
-            "type": "string"
-          },
-          "text": {
-            "type": "string",
-            "description": "The whole reply. Empty when the turn ended on a tool result that set \u0060terminate\u0060 and wrote nothing."
-          },
-          "usage": {
-            "type": "object",
-            "properties": {
-              "promptTokens": {
-                "type": "integer",
-                "description": "The tokens of the prompt, cached ones included.",
-                "format": "int32"
-              },
-              "responseTokens": {
-                "type": "integer",
-                "description": "The tokens the model generated.",
-                "format": "int32"
-              },
-              "usedTokens": {
-                "type": "integer",
-                "format": "int32"
-              },
-              "contextWindow": {
-                "type": "integer",
-                "format": "int32"
-              },
-              "remainingTokens": {
-                "type": "integer",
-                "format": "int32"
-              },
-              "cachedTokens": {
-                "type": "integer",
-                "description": "How many of promptTokens the backend read from its cache; absent when the backend does not say, which is not the same as none.",
-                "format": "int32",
-                "nullable": true
-              }
-            },
-            "description": "Token accounting for a model call, in tokens."
-          },
-          "recordId": {
-            "type": "integer",
-            "description": "The id the turn was recorded under in the conversation; 0 when it could not be recorded.",
-            "format": "int64"
-          },
-          "outcome": {
-            "type": "string",
-            "description": "How the turn ended, as its record\u0027s \u0060outcome\u0060: \u0060ok\u0060, \u0060capHit\u0060 (it stopped itself: the loop guard or its step limit ended it, and the reply says why) or \u0060empty\u0060 (the model wrote nothing)."
-          },
-          "past": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "conversationId": {
-                  "type": "string",
-                  "description": "The conversation, by the id the surface opens it with."
-                },
-                "recordId": {
-                  "type": "integer",
-                  "description": "The turn\u0027s history entry (recordId), which the conversation is opened at; absent when the conversation shows the turn no more, since the person took it back or said it again, and is opened as it stands.",
-                  "format": "int64",
-                  "nullable": true
-                },
-                "title": {
-                  "type": "string",
-                  "description": "What the conversation is called; empty when it was erased, and when the message it is called after is not to be found any more."
-                },
-                "at": {
-                  "type": "string",
-                  "description": "When the turn began.",
-                  "format": "date-time"
-                },
-                "said": {
-                  "type": "string",
-                  "description": "The start of what the person wrote in the turn, on one line. Absent when their message was a file alone, when the conversation was deleted or shows the turn no more, and while the person has the search switched off.",
-                  "nullable": true
-                },
-                "deleted": {
-                  "type": "boolean",
-                  "description": "True when the conversation was deleted since, so there is nothing to open; absent otherwise.",
-                  "nullable": true
-                }
-              },
-              "description": "One turn of a past conversation of the person\u0027s: where something was said. A surface names the conversation and its day by it, and opens the conversation at the turn."
-            },
-            "description": "The turns of past conversations the reply drew on, at most three and one for a conversation, the best first; a surface shows a card for each under the answer. The harness finds them by what the reply repeats, so the model never writes a link. Empty when the reply drew on none."
-          },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
-          }
-        },
-        "description": "\u0060turn.final\u0060 \u2014 the turn ended with a reply. Terminal."
-      },
-      "TurnGatedFrame": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "enum": [
-              "turn.gated"
-            ],
-            "type": "string"
-          },
-          "gate": {
-            "type": "string",
-            "description": "The gate: \u0060todo\u0060, the todo list still had open items."
-          },
-          "open": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "What the gate found still open: the todo items\u0027 text."
-          },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
-          }
-        },
-        "description": "\u0060turn.gated\u0060 \u2014 a stop gate sent the reply back and the turn goes on: the reply written so far stands as the start of the turn\u0027s reply. A surface shows it as a step of the turn\u0027s work."
-      },
-      "TurnPerson": {
-        "type": "object",
-        "properties": {
-          "subject": {
-            "type": "string",
-            "description": "The tks-auth subject. Memory is keyed by it."
-          },
-          "displayName": {
-            "type": "string",
-            "description": "For display and attribution only; never authority."
-          }
-        },
-        "description": "The person a turn is for, as the plugin has verified them."
-      },
-      "TurnPreparingFrame": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "enum": [
-              "turn.preparing"
-            ],
-            "type": "string"
-          },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
-          }
-        },
-        "description": "\u0060turn.preparing\u0060 \u2014 the language model is being brought back, because the graphics card was lent to other work while nobody used the assistant; it can take some seconds. The next frame of any other kind ends the wait. A turn that finds the model there has none."
-      },
-      "TurnRequest": {
-        "type": "object",
-        "properties": {
-          "messageId": {
-            "type": "string",
-            "description": "A key the plugin makes up for this message. Sending the same one again does not start a second turn; it reattaches to the first."
-          },
-          "profileHash": {
-            "type": "string",
-            "description": "The profile the turn runs under, named by its content hash; blank runs it under the agent\u0027s current profile."
-          },
-          "conversationId": {
-            "type": "string",
-            "description": "The plugin\u0027s own id for the conversation; the harness files the history under the plugin and this."
-          },
-          "person": {
-            "$ref": "#/components/schemas/TurnPerson"
-          },
-          "prompt": {
-            "type": "string",
-            "description": "What was asked. Empty is allowed when \u0060answers\u0060 or \u0060attachments\u0060 carries the message, and on a request that resumes a turn, which has its prompt already."
-          },
-          "resume": {
-            "type": "boolean",
-            "description": "Continues the conversation\u0027s unfinished turn (a turn that has steps and no end, which this harness started and which no turn follows) from its steps instead of starting a turn: the prompt, answers and attachments are the unfinished turn\u0027s and the request carries none of its own. A call that has a recorded result does not run again; a call without one is reported to the model as cut off. A conversation with no such turn is \u0060409 nothing-to-resume\u0060, and one a turn runs on is \u0060409 turn-running\u0060. Absent or false starts a turn, which ends the unfinished turn this harness started as interrupted, when it is the conversation\u0027s last."
-          },
-          "continue": {
-            "type": "boolean",
-            "description": "Continues the conversation\u0027s last turn with a turn of its own, which has no prompt: the last turn is an interrupted turn, or an unfinished turn another harness started. The turn is written by this harness under its own key and names the turn it continues (\u0060continues\u0060). The conversation\u0027s last turn being any other is \u0060409 nothing-to-continue\u0060, and one a turn runs on is \u0060409 turn-running\u0060. The prompt, answers and attachments are empty on a continuation, and it may not be sent with resume."
-          },
-          "answers": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/QuestionAnswer"
-            },
-            "description": "The person\u0027s answers to the questions the previous turn asked (QuestionFrame). The harness writes them into the message the model reads, after the prompt, so a client may send them with an empty prompt. Absent or empty when the message is not an answer.",
-            "nullable": true
-          },
-          "attachments": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "The files the person sent with the message, by the ids their uploads answered (\u0060POST /people/{subject}/attachments\u0060), in the order they attached them. Each is the person\u0027s own, uploaded through the calling plugin, and named by no other conversation. Absent or empty attaches nothing.",
-            "nullable": true
-          },
-          "switches": {
-            "$ref": "#/components/schemas/TurnSwitches"
-          },
-          "speak": {
-            "type": "boolean",
-            "description": "Whether the reply is read aloud as it is written: the harness wakes the speech daemon when the turn starts and sends an \u0060audio.delta\u0060 frame for each sentence. On a host without speech the turn runs as an unspoken one."
-          },
-          "mayDraw": {
-            "type": "boolean",
-            "description": "Whether the person may draw pictures on this turn, which the front decides from the person\u0027s actions. The model is offered \u0060generate_image\u0060 only when it is set."
-          },
-          "mayManageKnowledge": {
-            "type": "boolean",
-            "description": "Whether the person is one of the host\u0027s operators and manages the agent\u0027s knowledge, which the front decides from the person\u0027s actions. A skill\u0027s \u0060write_knowledge\u0060 is refused naming the operators unless it is set."
-          },
-          "speechFormat": {
-            "type": "string",
-            "description": "The format spoken audio is sent in, one of SpeechFormats; \u0060wav\u0060 for a browser, \u0060pcm\u0060 for a voice channel."
-          },
-          "timeZone": {
-            "type": "string",
-            "description": "The IANA time zone id (\u0060Europe/Madrid\u0060) of the person\u0027s clock, the one their device\u0027s tools write times in. The reminder states the time, and the person\u0027s block dates a memory, in this zone. Absent uses the person\u0027s \u0060time-zone\u0060 profile field when it names a zone, and after that the harness host\u0027s. An id the harness does not know is \u0060400 bad-request\u0060.",
-            "nullable": true
-          },
-          "delivery": {
-            "type": "string",
-            "description": "How the message reaches a conversation a turn runs on, one of InputDeliveries: \u0060steer\u0060 delivers it into the running turn before its next model call, \u0060queue\u0060 holds it for a turn of its own after the running one. Absent queues. A message with attachments or answers is queued whatever this says. On a conversation nothing runs on, the message starts its turn at once and this changes nothing.",
-            "nullable": true
-          },
-          "inputId": {
-            "type": "string",
-            "description": "Starts the turn of a queued input (QueuedWork), which the conversation\u0027s inbox holds: the prompt, answers, attachments, switches and time zone are the input\u0027s, the context and rules the request\u0027s. The message id is the input\u0027s. An input the inbox no longer holds is \u0060409 input-unknown\u0060.",
-            "nullable": true
-          },
-          "rewindThrough": {
-            "type": "integer",
-            "description": "Takes the conversation back before the turn starts: the \u0060recordId\u0060 of the last turn it keeps, or \u00600\u0060 to keep none. The turns after it, the checkpoints and the steps stop reading in the conversation\u0027s history, replay and the model\u0027s context, and stay in the store. The harness stops the turns running or waiting on the conversation, records the rewind as the new turn begins, and the turn is the first after it. A value that names no turn the conversation holds (its own, or one it inherits through a branch\u0027s cut, and not one an earlier rewind took back) is \u0060400 rewind-unknown\u0060, and nothing is changed. A rewind is a turn of its own: it may not be sent with \u0060resume\u0060, \u0060continue\u0060 or \u0060inputId\u0060, and it is never held in the inbox of a turn. Absent rewinds nothing.",
-            "format": "int64",
-            "nullable": true
-          }
-        },
-        "description": "The body of \u0060POST /turns\u0060."
-      },
-      "TurnResumedFrame": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "enum": [
-              "turn.resumed"
-            ],
-            "type": "string"
-          },
-          "after": {
-            "type": "integer",
-            "description": "How many of the turn\u0027s calls had answered when it picked up.",
-            "format": "int32"
-          },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
-          }
-        },
-        "description": "\u0060turn.resumed\u0060 \u2014 the turn picks up where a restart of the harness left it; the frames before it are the steps it had written."
+        "description": "\u0060turn.ended\u0060 of a person \u2014 a turn of theirs finished, failed or was cancelled."
       },
       "TurnStartedEvent": {
         "type": "object",
         "properties": {
-          "type": {
-            "enum": [
-              "turn.started"
-            ],
-            "type": "string"
-          },
           "conversationId": {
             "type": "string",
             "description": "The plugin\u0027s id for the conversation."
           },
           "turnId": {
             "type": "string",
-            "description": "The turn\u0027s id: what its stream is attached by."
+            "description": "The turn\u0027s id: what it is followed by."
           },
           "prompt": {
             "type": "string",
@@ -13615,29 +11010,14 @@
             },
             "description": "Where an input came from when a person did not send it."
           },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
+          "type": {
+            "enum": [
+              "turn.started"
+            ],
+            "type": "string"
           }
         },
-        "description": "\u0060turn.started\u0060 on a person\u0027s event stream \u2014 a turn of theirs was opened. A surface that did not open it follows it through \u0060GET /people/{subject}/turns/{turnId}/events\u0060."
-      },
-      "TurnSwitches": {
-        "type": "object",
-        "properties": {
-          "think": {
-            "type": "boolean",
-            "description": "Whether the model reasons before answering; absent uses the harness\u0027s default.",
-            "nullable": true
-          },
-          "voiceStyle": {
-            "type": "boolean",
-            "description": "Whether the reply is about to be spoken aloud, which asks for short plain sentences.",
-            "nullable": true
-          }
-        },
-        "description": "What this turn chooses for itself."
+        "description": "\u0060turn.started\u0060 of a person \u2014 a turn of theirs was opened. A surface that did not open it is told what it says once it has the conversation open."
       },
       "TurnUsage": {
         "type": "object",
@@ -13676,12 +11056,6 @@
       "VoiceClosedEvent": {
         "type": "object",
         "properties": {
-          "type": {
-            "enum": [
-              "voice.closed"
-            ],
-            "type": "string"
-          },
           "sessionId": {
             "type": "string"
           },
@@ -13692,69 +11066,18 @@
             "type": "string",
             "description": "One of VoiceCloseReasons."
           },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
-          }
-        },
-        "description": "\u0060voice.closed\u0060 \u2014 on a person\u0027s event stream: a session ended."
-      },
-      "VoiceCommand": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "description": "What the command is called; what a match returns as name."
-          },
-          "phrases": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "The phrases that say it."
-          }
-        },
-        "description": "One thing the person may say beside a request: the harness\u0027s own quick commands, and an agent\u0027s, declared in its definition as \u0060voiceCommands\u0060 (\u0060com.thekrystalship/agent\u0060). A phrase is a pattern of words with typed slots, \u0060{minutes:number}\u0060 or \u0060{what:text}\u0060; it matches only as the whole utterance."
-      },
-      "VoiceCommandCall": {
-        "type": "object",
-        "properties": {
-          "name": {
+          "type": {
+            "enum": [
+              "voice.closed"
+            ],
             "type": "string"
-          },
-          "args": {
-            "type": "object",
-            "description": "The slots\u0027 values by name; empty for a phrase with none."
           }
         },
-        "description": "A command of the agent\u0027s that an utterance matched, for the page to carry out."
-      },
-      "VoiceEndpointingSettings": {
-        "type": "object",
-        "properties": {
-          "stopMs": {
-            "type": "integer",
-            "description": "How long the voice must stop for the client to cut a segment and send it, in milliseconds.",
-            "format": "int32"
-          },
-          "fallbackMs": {
-            "type": "integer",
-            "description": "How long the person stays quiet after a segment the harness held (pending) or a provisional turn before the client sends a settle, in milliseconds.",
-            "format": "int32"
-          }
-        },
-        "description": "The timings a client that sends segments follows, in VoiceEndpointingSettings? VoiceSession.Endpointing. They are the harness\u0027s settings, handed to the client with the session."
+        "description": "\u0060voice.closed\u0060 \u2014 of a person: a session ended."
       },
       "VoiceHeardEvent": {
         "type": "object",
         "properties": {
-          "type": {
-            "enum": [
-              "voice.heard"
-            ],
-            "type": "string"
-          },
           "sessionId": {
             "type": "string"
           },
@@ -13814,15 +11137,16 @@
                 "description": "Whether the utterance is still open: a settle, or a segment that continues it, is expected. True for pending, for a turn opened on the verdict, and for a segment that went into a provisional turn; false for everything final, a settle\u0027s answer included. Omitted when false."
               }
             },
-            "description": "What an utterance became: the answer of \u0060POST /people/{subject}/voice/utterances\u0060."
+            "description": "What an utterance became: the answer of voiceHear."
           },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
+          "type": {
+            "enum": [
+              "voice.heard"
+            ],
+            "type": "string"
           }
         },
-        "description": "\u0060voice.heard\u0060 \u2014 on a person\u0027s event stream: an utterance was heard and what it became, so every open surface shows the exchange. The outcome carries no string? VoiceOutcome.Say, which is for the client that sent the utterance."
+        "description": "\u0060voice.heard\u0060 \u2014 of a person: an utterance was heard and what it became, so every open surface shows the exchange. The outcome carries no string? VoiceOutcome.Say, which is for the client that sent the utterance."
       },
       "VoiceOpen": {
         "type": "object",
@@ -13845,38 +11169,17 @@
             "description": "The format spoken audio is sent in, one of SpeechFormats; absent: \u0060wav\u0060.",
             "nullable": true
           },
-          "mayDraw": {
-            "type": "boolean",
-            "description": "Set by the front from the person\u0027s tokens, as for a typed turn (mayDraw), and applied to every turn the session opens; whatever a browser sent is overwritten. Absent: no.",
-            "nullable": true
-          },
-          "mayManageKnowledge": {
-            "type": "boolean",
-            "description": "Set by the front like bool? VoiceOpen.MayDraw (mayManageKnowledge). Absent: no.",
-            "nullable": true
-          },
-          "displayName": {
-            "type": "string",
-            "description": "The person\u0027s name, set by the front like displayName; absent: the conversation\u0027s last, else the subject.",
-            "nullable": true
-          },
           "endpointing": {
             "type": "string",
             "description": "One of VoiceEndpointing: the client sends segments and settles, and the harness judges where a turn ends, on its speech daemon\u0027s verdict or on the client\u0027s. Absent: the client cuts whole utterances. The session answers VoiceEndpointingSettings? VoiceSession.Endpointing when the harness does judge.",
             "nullable": true
           }
         },
-        "description": "The body of \u0060PUT /people/{subject}/voice\u0060: the session to open or move."
+        "description": "The parameters of voiceOpen: the session to open or move."
       },
       "VoiceOpenedEvent": {
         "type": "object",
         "properties": {
-          "type": {
-            "enum": [
-              "voice.opened"
-            ],
-            "type": "string"
-          },
           "session": {
             "type": "object",
             "properties": {
@@ -13939,15 +11242,16 @@
                 "description": "The timings a client that sends segments follows, in VoiceEndpointingSettings? VoiceSession.Endpointing. They are the harness\u0027s settings, handed to the client with the session."
               }
             },
-            "description": "An open session, as \u0060PUT\u0060 and \u0060GET /people/{subject}/voice\u0060 answer it and \u0060voice.opened\u0060 carries it."
+            "description": "An open session, as its opening answers it, a client that begins to follow the person reads it and \u0060voice.opened\u0060 carries it."
           },
-          "seq": {
-            "type": "integer",
-            "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",
-            "format": "int64"
+          "type": {
+            "enum": [
+              "voice.opened"
+            ],
+            "type": "string"
           }
         },
-        "description": "\u0060voice.opened\u0060 \u2014 on a person\u0027s event stream: a session opened, or moved here."
+        "description": "\u0060voice.opened\u0060 \u2014 of a person: a session opened, or moved here."
       },
       "VoiceOutcome": {
         "type": "object",
@@ -13981,12 +11285,16 @@
           },
           "command": {
             "type": "object",
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/VoiceCommandCall"
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "args": {
+                "type": "object",
+                "description": "The slots\u0027 values by name; empty for a phrase with none."
               }
-            ],
-            "nullable": true
+            },
+            "description": "A command of the agent\u0027s that an utterance matched, for the page to carry out."
           },
           "say": {
             "type": "string",
@@ -13998,7 +11306,7 @@
             "description": "Whether the utterance is still open: a settle, or a segment that continues it, is expected. True for pending, for a turn opened on the verdict, and for a segment that went into a provisional turn; false for everything final, a settle\u0027s answer included. Omitted when false."
           }
         },
-        "description": "What an utterance became: the answer of \u0060POST /people/{subject}/voice/utterances\u0060."
+        "description": "What an utterance became: the answer of voiceHear."
       },
       "VoiceSession": {
         "type": "object",
@@ -14027,28 +11335,75 @@
           "commands": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/VoiceCommand"
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "What the command is called; what a match returns as name."
+                },
+                "phrases": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The phrases that say it."
+                }
+              },
+              "description": "One thing the person may say beside a request: the harness\u0027s own quick commands, and an agent\u0027s, declared in its definition as \u0060voiceCommands\u0060 (\u0060com.thekrystalship/agent\u0060). A phrase is a pattern of words with typed slots, \u0060{minutes:number}\u0060 or \u0060{what:text}\u0060; it matches only as the whole utterance."
             },
             "description": "What the person may say beside requests: the harness\u0027s common set, then the agent\u0027s, so a surface can show them."
           },
           "endpointing": {
             "type": "object",
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/VoiceEndpointingSettings"
+            "properties": {
+              "stopMs": {
+                "type": "integer",
+                "description": "How long the voice must stop for the client to cut a segment and send it, in milliseconds.",
+                "format": "int32"
+              },
+              "fallbackMs": {
+                "type": "integer",
+                "description": "How long the person stays quiet after a segment the harness held (pending) or a provisional turn before the client sends a settle, in milliseconds.",
+                "format": "int32"
               }
-            ],
-            "nullable": true
+            },
+            "description": "The timings a client that sends segments follows, in VoiceEndpointingSettings? VoiceSession.Endpointing. They are the harness\u0027s settings, handed to the client with the session."
           }
         },
-        "description": "An open session, as \u0060PUT\u0060 and \u0060GET /people/{subject}/voice\u0060 answer it and \u0060voice.opened\u0060 carries it."
+        "description": "An open session, as its opening answers it, a client that begins to follow the person reads it and \u0060voice.opened\u0060 carries it."
       },
       "VoiceUtterance": {
         "type": "object",
         "properties": {
           "text": {
             "type": "string",
-            "description": "What was said. Absent with string? VoiceUtterance.Continues set is a settle; absent with \u0060unheard\u0060 is unheard speech; absent otherwise is \u0060400 bad-request\u0060; empty is an utterance that became empty.",
+            "description": "What was said. Absent with a recording is what the recording says; with string? VoiceUtterance.Continues alone a settle; with \u0060unheard\u0060 unheard speech; absent otherwise is refused; empty is an utterance that became empty.",
+            "nullable": true
+          },
+          "audio": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string"
+              },
+              "data": {
+                "type": "string",
+                "description": "The samples, base64.",
+                "format": "byte"
+              },
+              "mimeType": {
+                "type": "string",
+                "description": "pcm."
+              }
+            },
+            "description": "A recording of what was said: the protocol\u0027s audio content block."
+          },
+          "vocabulary": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Names and words the recogniser is to expect in the recording.",
             "nullable": true
           },
           "language": {
@@ -14058,7 +11413,7 @@
           },
           "continues": {
             "type": "string",
-            "description": "The utteranceId this utterance carries on, the newest the client holds of the utterance still open. One that names no utterance of the session is \u0060400 bad-request\u0060. With no text it is a settle: the client has been quiet for fallbackMs, and what the harness holds of the utterance is final.",
+            "description": "The utteranceId this utterance carries on, the newest the client holds of the utterance still open. One that names no utterance of the session is refused. With no text and no recording it is a settle: the client has been quiet for fallbackMs, and what the harness holds of the utterance is final.",
             "nullable": true
           },
           "endOfTurn": {
@@ -14075,16 +11430,16 @@
           },
           "unheard": {
             "type": "boolean",
-            "description": "True when the client heard speech and its recogniser returned no words: the person said something that was not understood. Where an answer is awaited (an ask waits, or the conversation\u0027s last turn ended with a question) it becomes unclear and the person is asked again; otherwise empty. It is whole and final, in a session of any endpointing, and changes nothing the session holds. It carries no \u0060text\u0060, \u0060endOfTurn\u0060, \u0060audioMs\u0060 or \u0060continues\u0060, or is \u0060400 bad-request\u0060. Absent: false.",
+            "description": "True when the client heard speech and its recogniser returned no words: the person said something that was not understood. Where an answer is awaited (an ask waits, or the conversation\u0027s last turn ended with a question) it becomes unclear and the person is asked again; otherwise empty. It is whole and final, in a session of any endpointing, and changes nothing the session holds. It carries no \u0060text\u0060, \u0060endOfTurn\u0060, \u0060audioMs\u0060 or \u0060continues\u0060, or is refused. Absent: false.",
             "nullable": true
           },
           "muted": {
             "type": "boolean",
-            "description": "True when the client is muted by voice (mute). The words are read for \u0060unmute\u0060 before every other rule and become unmute or muted; nothing the session holds changes. It carries \u0060text\u0060 and no \u0060endOfTurn\u0060, \u0060audioMs\u0060, \u0060continues\u0060 or \u0060unheard\u0060, or is \u0060400 bad-request\u0060. A recording says it in voiceMutedHeader. Absent: false.",
+            "description": "True when the client is muted by voice (mute). The words are read for \u0060unmute\u0060 before every other rule and become unmute or muted; nothing the session holds changes. It carries \u0060text\u0060 or a recording, and no \u0060endOfTurn\u0060, \u0060audioMs\u0060, \u0060continues\u0060 or \u0060unheard\u0060, or is refused. Absent: false.",
             "nullable": true
           }
         },
-        "description": "The body of \u0060POST /people/{subject}/voice/utterances\u0060 when the utterance is text: from an on-device recogniser, or a client that already holds a transcript. The same route takes the recording itself as \u0060audio/L16; rate=16000\u0060, with the utterance it carries on in voiceContinuesHeader. Text with no \u0060endOfTurn\u0060 is typed, and always a complete utterance; text with one is a spoken segment the client judged, in a session opened with \u0060client-verdict\u0060; \u0060unheard\u0060 with no text is speech the client\u0027s recogniser put into no words."
+        "description": "The parameters of voiceHear: something said in the session, as its recording or as text from an on-device recogniser or a client that already holds a transcript. Text with no \u0060endOfTurn\u0060 is typed, and always a complete utterance; text with one is a spoken segment the client judged, in a session opened with \u0060client-verdict\u0060; \u0060unheard\u0060 with no text is speech the client\u0027s recogniser put into no words."
       }
     }
   },
@@ -14096,13 +11451,7 @@
       "name": "turns"
     },
     {
-      "name": "completion"
-    },
-    {
       "name": "conversations"
-    },
-    {
-      "name": "events"
     },
     {
       "name": "inbox"
@@ -14121,9 +11470,6 @@
     },
     {
       "name": "speech"
-    },
-    {
-      "name": "voice"
     },
     {
       "name": "attachments"

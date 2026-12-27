@@ -31,7 +31,7 @@ internal static class ImageTools
     /// <summary>Draws the model's picture.</summary>
     public static async Task<ToolOutput> GenerateAsync(
         LlmToolCall call, ImageService images, ImageContext context, bool allowed,
-        Action<HarnessFrame> report, CancellationToken cancellationToken)
+        Action<PersonEvent> report, CancellationToken cancellationToken)
     {
         if (!allowed)
             return Failed("The person does not have permission to generate images here. Tell them; nothing was drawn.");

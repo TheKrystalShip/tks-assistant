@@ -25,7 +25,7 @@ public class MemoryMatchTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         var id = Guid.NewGuid().ToString("N");
         await using var stream = await fx.OpenTurnAsync(hash, messageId: id, prompt: prompt, conversation: "c-" + id);
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
         var user = fx.Scheduler.Requests.Last().Messages[^1];
         user.Role.Should().Be(LlmRole.User);
         return user.Content;

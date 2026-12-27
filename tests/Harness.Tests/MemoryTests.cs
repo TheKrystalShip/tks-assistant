@@ -145,7 +145,7 @@ public class MemoryTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
 
         var messages = fx.Scheduler.Requests.Single().Messages;
         messages[^1].Content.Should().NotContain("Factorio");
@@ -167,7 +167,7 @@ public class MemoryTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
 
         fx.Scheduler.Requests.Single().Messages.Count(m => m.Role == LlmRole.System).Should().Be(1);
     }
@@ -181,7 +181,7 @@ public class MemoryTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
 
         var block = fx.Scheduler.Requests.Single().Messages[1].Content;
         var listed = block.Split('\n').Count(l => l.StartsWith("- Fact number", StringComparison.Ordinal));
@@ -199,7 +199,7 @@ public class MemoryTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
 
         var block = fx.Scheduler.Requests.Single().Messages[1].Content;
         block.Should().Contain("- Lives in Girona.").And.NotContain("Each title below").And.NotContain("Ticket number");
@@ -217,7 +217,7 @@ public class MemoryTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
 
         var block = fx.Scheduler.Requests.Single().Messages[1].Content;
         block.Should().Contain("- Lives in Girona.").And.NotContain("Gate B12").And.NotContain("hotel").And.NotContain("garage");
@@ -242,10 +242,10 @@ public class MemoryTests
             Steps.Say("Gate B12."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        frames.Select(f => f.Type).Should().NotContain("tool.called", "the harness runs recall itself");
-        var results = frames.Where(f => f.Type == "tool.success").Select(f => f.Str("text")!).ToList();
+        stream.Handed.Should().BeEmpty("the harness runs recall itself");
+        var results = frames.Done().Select(f => f.Text).ToList();
         results[0].Should().StartWith("2 saved entries match; to see all of one, call the 'recall' tool again with its key as the query:\n- key boarding: Boarding pass, Barcelona to Lisbon.");
         results[0].IndexOf("key old-trip", StringComparison.Ordinal).Should().BeGreaterThan(results[0].IndexOf("key boarding", StringComparison.Ordinal),
             "an expired entry ranks after one that holds");
@@ -269,7 +269,7 @@ public class MemoryTests
             Steps.Call(("recall", """{"query":"gate"}""")),
             Steps.Say("Noted."));
         await using (var stream = await fx.OpenTurnAsync(hash))
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
 
         using var client = fx.Client();
         (await client.DeleteAsync(HarnessRoutes.Memory(Una, "pin"))).StatusCode.Should().Be(HttpStatusCode.NoContent);
@@ -286,7 +286,7 @@ public class MemoryTests
     {
         fx.Scheduler.Enqueue(Steps.Say("Welcome."));
         await using (var stream = await fx.OpenTurnAsync(hash, messageId: Guid.NewGuid().ToString("N"), prompt: "Thanks a lot.", conversation: conversation))
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
         return string.Join("\n", fx.Scheduler.Requests.Last().Messages.Select(m => m.Content));
     }
 
@@ -298,9 +298,9 @@ public class MemoryTests
         await PutAsync(fx, "gate-key", new MemoryWrite { Summary = "The gate's spare key.", Body = "With the neighbour, key gate: blue tag.", Always = false });
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         await using (var stream = await fx.OpenTurnAsync(hash, prompt: "How is the gate?"))
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
         await using (var stream = await fx.OpenTurnAsync(hash, messageId: "m-2", prompt: "Is the garden locked?", conversation: "c2"))
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
         (await ReadAsync(fx, hash)).Should().Contain("Its code is 4321.").And.Contain("key gate-key: The gate's spare key.");
 
         using var client = fx.Client();
@@ -322,7 +322,7 @@ public class MemoryTests
         // The assistant forgets it, asked by the message it stands beside.
         fx.Scheduler.Enqueue(Steps.Call(("forget", """{"text":"garden gate","quote":"Forget the code of the gate."}""")), Steps.Say("Forgotten."));
         await using (var stream = await fx.OpenTurnAsync(hash, prompt: "Forget the code of the gate."))
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
         fx.Scheduler.Requests.First().Messages[^1].Content.Should().Contain("4321");
         (await ReadAsync(fx, hash)).Should().NotContain("4321");
 
@@ -337,7 +337,7 @@ public class MemoryTests
             using var client = fx.Client();
             (await client.DeleteAsync(HarnessRoutes.Memory(Una, "shed"))).StatusCode.Should().Be(HttpStatusCode.NoContent);
             forgotten.SetResult();
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
         }
 
         fx.Scheduler.Requests.Last().Messages[^1].Content.Should().Contain("8765");
@@ -384,9 +384,9 @@ public class MemoryTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         fx.Scheduler.Enqueue(Steps.Call(("recall", """{"query":"boarding"}""")), Steps.Say("Gate B12."));
         await using var stream = await fx.OpenTurnAsync(hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        frames.Single(f => f.Type == "tool.success").Str("text").Should().Contain("Its picture is attached below for this turn.");
+        frames.Done().Single().Text.Should().Contain("Its picture is attached below for this turn.");
         fx.Scheduler.Requests.Last().Messages.Last(m => m.Role == LlmRole.User).Images.Should().ContainSingle()
             .Which.Bytes.Should().Equal(Picture);
     }
@@ -481,9 +481,9 @@ public class MemoryTests
             Steps.Say("Done."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        var results = frames.Where(f => f.Type == "tool.success").Select(f => f.Str("text")!).ToList();
+        var results = frames.Done().Select(f => f.Text).ToList();
         results[0].Should().Contain("Line 001").And.NotContain("Line 400").And.MatchRegex(@"\[\d+ more lines: recall with this key and offset \d+\]\n");
         results[1].Should().Contain("Line 399").And.Contain("Line 400 of the insurance policy.\n").And.NotContain("more lines");
     }
@@ -496,8 +496,8 @@ public class MemoryTests
         fx.Scheduler.Enqueue(Steps.Say("Row H, seat 12."));
         await using (var stream = await fx.OpenTurnAsync(hash, messageId: "m-seat", prompt: "which seat?", conversation: "c-film"))
         {
-            var frames = await stream.ReadToEndAsync();
-            var record = frames.Last().Long("recordId");
+            var frames = await stream.EndedAsync();
+            var record = frames.End.RecordId;
 
             (await PutAsync(fx, "seat", new MemoryWrite
             {
@@ -576,10 +576,10 @@ public class MemoryTests
             Steps.Say("Noted."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        frames.Select(f => f.Type).Should().NotContain("tool.called");
-        frames.Single(f => f.Type == "tool.success").Str("text").Should().Be("Saved: Prefers Terraria for tests.");
+        stream.Handed.Should().BeEmpty();
+        frames.Done().Single().Text.Should().Be("Saved: Prefers Terraria for tests.");
         var memory = (await ListAsync(fx)).Memories.Should().ContainSingle().Subject;
         memory.Summary.Should().Be("Prefers Terraria for tests.");
         memory.Plugin.Should().Be("kgsm");
@@ -600,9 +600,9 @@ public class MemoryTests
             Steps.Say("Done."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        var results = frames.Where(f => f.Type == "tool.success").Select(f => f.Str("text")!).ToList();
+        var results = frames.Done().Select(f => f.Text).ToList();
         results[0].Should().Be("Forgotten: Goes away.");
         results[1].Should().StartWith("No saved line holds \"missing\".").And.Contain("- Stays.");
         (await ListAsync(fx)).Memories.Select(m => m.Key).Should().Equal("keep");
@@ -619,9 +619,9 @@ public class MemoryTests
             Steps.Say("Nothing."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        frames.Single(f => f.Type is "tool.success" or "tool.failed").Str("text").Should().NotContain("Bo's secret.");
+        frames.Calls.Single().Text.Should().NotContain("Bo's secret.");
         (await ListAsync(fx, "user-2")).Memories.Should().ContainSingle();
     }
 }

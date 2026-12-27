@@ -189,55 +189,31 @@ internal sealed class InProcessHarness : IAsyncDisposable
     }
 }
 
-/// <summary>The address of a harness that is restarted: answered by the one that runs, refused while none does.</summary>
-internal sealed class RestartedHarness : HttpMessageHandler
-{
-    private volatile HttpMessageInvoker? _running;
-
-    public void Runs(InProcessHarness? harness) => _running = harness is null ? null : new HttpMessageInvoker(harness.Handler());
-
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-        _running is { } running ? running.SendAsync(request, cancellationToken) : throw new HttpRequestException("Connection refused");
-}
-
 public class EndToEndTests
 {
     [Fact]
-    public async Task A_sites_events_go_on_over_a_restart_of_the_harness_and_what_happened_meanwhile_is_told()
+    public async Task What_happens_to_a_person_reaches_the_page_they_have_open_and_a_page_opened_after_finds_it_standing()
     {
-        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero));
-        await using var first = new InProcessHarness(clock: clock);
-        var address = new RestartedHarness();
-        address.Runs(first);
+        await using var harness = new InProcessHarness();
         await using var fx = new FrontFixture(
             null,
             builder =>
             {
                 builder.Services.RemoveAll<HarnessClient>();
-                builder.Services.AddSingleton(new HarnessClient(new HttpClient(address) { BaseAddress = new Uri("http://localhost") }));
+                builder.Services.AddSingleton(harness.Client());
             });
         var site = fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience));
+        using var page = await SitePage.OpenAsync(fx, site, null);
+        (await page.AskAsync("_thekrystalship.com/person/follow", "{}")).Should().Contain("\"turns\":[]");
+        await harness.StartConversationAsync("galley", "una", "elsewhere");
+        (await page.UntilAsync("conversation.started")).Should().Contain("\"elsewhere\"");
 
-        await using var before = await SiteStream.OpenAsync(site);
-        await first.StartConversationAsync("galley", "una", "before");
-        var last = (await before.NextAsync())!;
-        last.Data.Should().Contain("\"before\"");
-
-        address.Runs(null);
-        await first.StopAsync();
-        (await before.NextAsync()).Should().BeNull("a site whose stream has nothing behind it is told, and comes back");
-
-        // More happens in the new harness than the old one had numbered, before the site is back.
-        clock.Advance(TimeSpan.FromSeconds(1));
-        await using var second = new InProcessHarness(first.Root, clock);
-        address.Runs(second);
-        foreach (var id in new[] { "one", "two", "three" })
-            await second.StartConversationAsync("galley", "una", id);
-
-        await using var after = await SiteStream.OpenAsync(site, last.Id);
-        (await after.NextAsync())!.Event.Should().Be(FrameTypes.LogGap);
-        foreach (var id in new[] { "one", "two", "three" })
-            (await after.NextAsync())!.Data.Should().Contain($"\"{id}\"");
+        await page.AskAsync("_thekrystalship.com/voice/open", """{"conversationId":"c1","opener":"button"}""");
+        using var other = await SitePage.OpenAsync(fx, site, null);
+        (await other.AskAsync("_thekrystalship.com/person/follow", "{}")).Should().Contain("\"voice\":{").And.Contain("\"conversationId\":\"c1\"");
+        var kgsm = fx.Client(fx.Auth.Site("una", FrontFixture.KgsmAudience));
+        using var elsewhere = await SitePage.OpenAsync(fx, kgsm, null);
+        (await elsewhere.AskAsync("_thekrystalship.com/person/follow", "{}")).Should().NotContain("\"voice\"");
     }
 
     [Fact]

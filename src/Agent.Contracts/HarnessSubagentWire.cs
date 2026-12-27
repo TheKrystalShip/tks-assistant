@@ -69,12 +69,12 @@ public sealed record SubagentInfo
     /// <summary>True while it works again after a report or a stop: a follow-up woke it.</summary>
     public bool? FollowUp { get; set; }
 
-    /// <summary>The turn of its running call, which answers <see cref="Ask"/> on the turn's reply route.</summary>
+    /// <summary>The turn of its running call, by which <see cref="Ask"/> is answered.</summary>
     public string? TurnId { get; set; }
 
     /// <summary>
-    /// The ask a call of its run waits on, while <see cref="State"/> is <c>waiting</c>. It is answered on
-    /// <see cref="HarnessRoutes.PermissionReply"/> from the parent's chat or the sub-agent's own; either closes both.
+    /// The ask a call of its run waits on, while <see cref="State"/> is <c>waiting</c>. It is answered
+    /// from the parent's chat or the sub-agent's own; either closes both.
     /// </summary>
     public PermissionRequest? Ask { get; set; }
 
@@ -105,20 +105,12 @@ public sealed record SubagentInfo
     public string? Asked { get; set; }
 }
 
-/// <summary>A conversation's sub-agents.</summary>
-public sealed record SubagentList
-{
-    public IReadOnlyList<SubagentInfo> Subagents { get; set; } = [];
-}
-
 /// <summary>
-/// <c>subagents.updated</c> — on a person's event stream: one of a conversation's sub-agents started, took a step, asked,
+/// <c>subagents.updated</c> — of a person: one of a conversation's sub-agents started, took a step, asked,
 /// was answered, went idle or was stopped. It carries the conversation's sub-agents as they now stand.
 /// </summary>
-public sealed record SubagentsUpdatedEvent : HarnessFrame
+public sealed record SubagentsUpdatedEvent : PersonEvent
 {
-    public override string Type => FrameTypes.SubagentsUpdated;
-
     /// <summary>The parent conversation.</summary>
     public string ConversationId { get; set; } = "";
 

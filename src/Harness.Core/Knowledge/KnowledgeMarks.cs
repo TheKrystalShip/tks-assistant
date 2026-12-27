@@ -1,5 +1,7 @@
 using Microsoft.Data.Sqlite;
 
+using TheKrystalShip.Llm.Conversation;
+
 namespace TheKrystalShip.Harness.Knowledge;
 
 /// <summary>What a mark says happened to a source or a path of it.</summary>
@@ -130,10 +132,5 @@ public sealed class KnowledgeMarks
         cmd.Parameters.AddWithValue("$k", kind);
     }
 
-    private SqliteConnection Open()
-    {
-        var connection = new SqliteConnection(_connectionString);
-        connection.Open();
-        return connection;
-    }
+    private SqliteConnection Open() => ConversationDatabase.Open(_connectionString);
 }

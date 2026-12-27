@@ -46,12 +46,11 @@ public class LocalTests
     {
         await using var fx = new FrontFixture(Local());
 
-        await fx.Client(origin: FrontFixture.KgsmOrigin).PutAsync("/voice", Json("""{"conversationId":"c1","opener":"button"}"""));
+        using var page = await SitePage.OpenAsync(fx, fx.Client(origin: FrontFixture.KgsmOrigin), FrontFixture.KgsmOrigin);
 
-        var call = fx.Harness.Calls.Single(c => c.PathOnly == "/people/owner/voice");
-        call.Agent.Should().Be("kgsm");
-        var voice = JsonSerializer.Deserialize(call.Body, AgentContractsJsonContext.Default.VoiceOpen)!;
-        (voice.DisplayName, voice.MayDraw, voice.MayManageKnowledge).Should().Be(("Owen", true, true));
+        var opened = fx.Harness.Connections.All.Single(c => c.Opening?.DisplayName == "Owen");
+        opened.Agent.Should().Be("kgsm");
+        (opened.Opening!.Subject, opened.Opening.MayDraw, opened.Opening.MayManageKnowledge).Should().Be(("owner", true, true));
     }
 
     [Fact]

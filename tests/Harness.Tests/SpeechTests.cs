@@ -61,20 +61,17 @@ public class SpeechTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         fx.Scheduler.Enqueue(Steps.Say(TwoSentences, pieces: 8));
 
-        await using var stream = await fx.OpenTurnAsync(hash, shape: r => r.Speak = true);
-        var frames = await stream.ReadToEndAsync();
+        await using var stream = await fx.OpenTurnAsync(hash, terms: new AcpTerms { Speak = true });
+        var frames = await stream.EndedAsync();
 
         var expected = SentencesOf(TwoSentences);
         expected.Should().HaveCount(2);
-        var audio = frames.Where(f => f.Type == "audio.delta").ToList();
-        audio.Select(f => FakeSpeechBackend.Spoken(Convert.FromBase64String(f.Str("data")!))).Should().Equal(expected);
-        audio.Should().OnlyContain(f => f.Str("mime") == "audio/wav");
-        audio.Select(f => f.Event).Should().OnlyContain(e => e == "audio.delta");
+        frames.Sound.Select(s => FakeSpeechBackend.Spoken(Convert.FromBase64String(s.Data))).Should().Equal(expected);
+        frames.Sound.Should().OnlyContain(s => s.Mime == "audio/wav");
 
-        frames.Select(f => f.Seq).Should().Equal(Enumerable.Range(1, frames.Count).Select(i => (long)i));
-        frames.Last().Type.Should().Be("turn.final");
-        frames.Last().Str("text").Should().Be(TwoSentences);
-        frames.FindLastIndex(f => f.Type == "audio.delta").Should().BeLessThan(frames.Count - 1);
+        frames.StopReason.Should().Be("end_turn");
+        frames.Reply.Should().Be(TwoSentences);
+        frames.Updates[^1].State.Should().Be("idle", "all of it is sent before the end");
 
         speech.WakesToSpeak.Should().Be(1);
         speech.Wakes.Should().Be(0, "a reply read aloud needs no recogniser");
@@ -93,12 +90,12 @@ public class SpeechTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         fx.Scheduler.Enqueue(Todos("pending"), Steps.Say(TwoSentences), Todos("completed"), Steps.Say(""));
 
-        await using var stream = await fx.OpenTurnAsync(hash, shape: r => r.Speak = true);
-        var frames = await stream.ReadToEndAsync();
+        await using var stream = await fx.OpenTurnAsync(hash, terms: new AcpTerms { Speak = true });
+        var frames = await stream.EndedAsync();
 
-        frames.Should().ContainSingle(f => f.Type == FrameTypes.TurnGated);
+        frames.SentBack.Should().ContainSingle();
         speech.Said.Select(s => s.Text).Should().Equal(SentencesOf(TwoSentences));
-        frames[^1].Str("text").Should().Be(TwoSentences);
+        frames.Reply.Should().Be(TwoSentences);
     }
 
     [Fact]
@@ -111,21 +108,22 @@ public class SpeechTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         fx.Scheduler.Enqueue(Steps.Say(TwoSentences, pieces: 4));
 
-        await using var stream = await fx.OpenTurnAsync(hash, shape: r => r.Speak = true);
+        await using var stream = await fx.OpenTurnAsync(hash, terms: new AcpTerms { Speak = true });
 
         // The text is never held behind the daemon.
-        var (step, before) = await stream.UntilAsync("step.ended");
-        string.Concat(before.Where(f => f.Type == "text.delta").Select(f => f.Str("text"))).Should().Be(TwoSentences);
-        before.Select(f => f.Type).Should().NotContain(["audio.delta", "turn.final"]);
+        var told = await stream.UntilAsync(t => t.Updates.Any(u => u.SessionUpdate == "usage_update"));
+        told.Reply.Should().Be(TwoSentences);
+        told.Sound.Should().BeEmpty();
 
-        // Nothing more is logged while the daemon is still busy: the final frame waits for the audio.
-        var turn = fx.Services.GetRequiredService<TurnManager>().Find("kgsm", before.First().Str("turnId")!)!;
+        // Nothing more is told while the daemon is still busy: the end waits for the sound.
+        var so = told.Updates.Count;
         await Task.Delay(400);
-        turn.LastSeq.Should().Be(step.Seq);
+        told.Updates.Should().HaveCount(so);
 
         release.SetResult();
-        var rest = await stream.ReadToEndAsync();
-        rest.Select(f => f.Type).Should().Equal("audio.delta", "audio.delta", "turn.final");
+        var rest = await stream.EndedAsync();
+        rest.Sound.Should().HaveCount(2);
+        rest.Updates[^1].State.Should().Be("idle");
     }
 
     [Fact]
@@ -136,14 +134,10 @@ public class SpeechTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         fx.Scheduler.Enqueue(Steps.Say(TwoSentences));
 
-        await using var stream = await fx.OpenTurnAsync(hash, shape: r =>
-        {
-            r.Speak = true;
-            r.SpeechFormat = SpeechFormats.Pcm;
-        });
-        var frames = await stream.ReadToEndAsync();
+        await using var stream = await fx.OpenTurnAsync(hash, terms: new AcpTerms { Speak = true, SpeechFormat = SpeechFormats.Pcm });
+        var frames = await stream.EndedAsync();
 
-        frames.Where(f => f.Type == "audio.delta").Should().OnlyContain(f => f.Str("mime") == "audio/pcm;rate=24000;channels=1");
+        frames.Sound.Should().OnlyContain(f => f.Mime == "audio/pcm;rate=24000;channels=1");
         speech.Said.Select(s => s.Format).Should().OnlyContain(f => f == SpeechProtocol.Format.Pcm);
         speech.Said.Select(s => s.Voice).Should().OnlyContain(v => v == null);
     }
@@ -156,11 +150,11 @@ public class SpeechTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         fx.Scheduler.Enqueue(Steps.Say(TwoSentences));
 
-        await using var stream = await fx.OpenTurnAsync(hash, shape: r => r.Speak = true);
-        var frames = await stream.ReadToEndAsync();
+        await using var stream = await fx.OpenTurnAsync(hash, terms: new AcpTerms { Speak = true });
+        var frames = await stream.EndedAsync();
 
-        frames.Where(f => f.Type == "audio.delta").Should().ContainSingle();
-        frames.Last().Type.Should().Be("turn.final");
+        frames.Sound.Should().ContainSingle();
+        frames.StopReason.Should().Be("end_turn");
     }
 
     [Fact]
@@ -170,12 +164,12 @@ public class SpeechTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         fx.Scheduler.Enqueue(Steps.Say(TwoSentences));
 
-        await using var stream = await fx.OpenTurnAsync(hash, shape: r => r.Speak = true);
-        var frames = await stream.ReadToEndAsync();
+        await using var stream = await fx.OpenTurnAsync(hash, terms: new AcpTerms { Speak = true });
+        var frames = await stream.EndedAsync();
 
-        frames.Should().NotContain(f => f.Type == "audio.delta");
-        frames.Last().Type.Should().Be("turn.final");
-        frames.Last().Str("text").Should().Be(TwoSentences);
+        frames.Sound.Should().BeEmpty();
+        frames.StopReason.Should().Be("end_turn");
+        frames.Reply.Should().Be(TwoSentences);
     }
 
     [Fact]
@@ -186,11 +180,11 @@ public class SpeechTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         fx.Scheduler.Enqueue(Steps.Say(TwoSentences));
 
-        await using var stream = await fx.OpenTurnAsync(hash, shape: r => r.Speak = true);
-        var frames = await stream.ReadToEndAsync();
+        await using var stream = await fx.OpenTurnAsync(hash, terms: new AcpTerms { Speak = true });
+        var frames = await stream.EndedAsync();
 
-        frames.Should().NotContain(f => f.Type == "audio.delta");
-        frames.Last().Type.Should().Be("turn.final");
+        frames.Sound.Should().BeEmpty();
+        frames.StopReason.Should().Be("end_turn");
         speech.Wakes.Should().Be(0);
         speech.WakesToSpeak.Should().Be(0);
         speech.Said.Should().BeEmpty();
@@ -205,9 +199,9 @@ public class SpeechTests
         fx.Scheduler.Enqueue(Steps.Say(TwoSentences));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        frames.Should().NotContain(f => f.Type == "audio.delta");
+        frames.Sound.Should().BeEmpty();
         speech.Wakes.Should().Be(0);
         speech.WakesToSpeak.Should().Be(0);
         speech.Said.Should().BeEmpty();
@@ -219,32 +213,28 @@ public class SpeechTests
         await using var fx = new HarnessFixture(speech: new FakeSpeechBackend());
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
 
-        await using var stream = await fx.OpenTurnAsync(hash, shape: r =>
-        {
-            r.Speak = true;
-            r.SpeechFormat = "mp3";
-        });
+        var refused = await HarnessFixture.RefusedAsync(
+            () => fx.OpenTurnAsync(hash, terms: new AcpTerms { Speak = true, SpeechFormat = "mp3" }));
 
-        stream.Status.Should().Be(HttpStatusCode.BadRequest);
-        (await ErrorOf(stream.Response))!.Problems.Should().Contain(p => p.Contains("speechFormat"));
+        refused.Code.Should().Be("rpc-32602");
+        refused.Message.Should().Contain("speechFormat");
     }
 
     [Fact]
-    public async Task Audio_frames_are_in_the_log_a_reattached_reader_is_replayed()
+    public async Task The_sound_of_a_turn_is_told_again_to_a_page_that_comes_for_it()
     {
         var speech = new FakeSpeechBackend();
         await using var fx = new HarnessFixture(speech: speech);
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         fx.Scheduler.Enqueue(Steps.Say(TwoSentences));
 
-        await using var stream = await fx.OpenTurnAsync(hash, shape: r => r.Speak = true);
-        var frames = await stream.ReadToEndAsync();
-        var turnId = frames.First().Str("turnId")!;
+        await using var stream = await fx.OpenTurnAsync(hash, terms: new AcpTerms { Speak = true });
+        var frames = await stream.EndedAsync();
+        await using var page = await fx.PageAsync();
+        var again = await (await page.ShowAsync(stream.Id)).EndedAsync();
 
-        await using var again = await fx.ReattachAsync(turnId);
-        var replayed = await again.ReadToEndAsync();
-
-        replayed.Select(f => f.Data.ToString()).Should().Equal(frames.Select(f => f.Data.ToString()));
+        again.Sound.Should().Equal(frames.Sound);
+        again.Reply.Should().Be(frames.Reply);
     }
 
     // ---- retained audio -----------------------------------------------------------------------
@@ -252,14 +242,16 @@ public class SpeechTests
     private static async Task<string> SpokenTurnAsync(HarnessFixture fx, string hash, string messageId, string conversation)
     {
         await using var stream = await fx.OpenTurnAsync(
-            hash, messageId: messageId, conversation: conversation, shape: r => r.Speak = true);
-        return (await stream.ReadToEndAsync()).First().Str("turnId")!;
+            hash, messageId: messageId, conversation: conversation, terms: new AcpTerms { Speak = true });
+        await stream.EndedAsync();
+        return stream.Id;
     }
 
-    private static async Task<HttpStatusCode> ReattachStatusAsync(HarnessFixture fx, string turnId)
+    // Whether a page that comes for the turn is told it.
+    private static async Task<bool> ShownAsync(HarnessFixture fx, string turnId)
     {
-        await using var again = await fx.ReattachAsync(turnId);
-        return again.Status;
+        await using var page = await fx.PageAsync();
+        return (await (await page.ShowAsync(turnId, "a")).UntilAsync(t => t.Updates.Count > 1 || t.StopReason is not null)).Reply.Length > 0;
     }
 
     [Fact]
@@ -272,23 +264,23 @@ public class SpeechTests
         fx.Scheduler.Enqueue(Steps.Say(TwoSentences), Steps.Say(TwoSentences));
 
         var first = await SpokenTurnAsync(fx, hash, "m1", "a");
-        (await ReattachStatusAsync(fx, first)).Should().Be(HttpStatusCode.OK, "one turn's audio fits the budget");
+        (await ShownAsync(fx, first)).Should().BeTrue("one turn's audio fits the budget");
 
         var second = await SpokenTurnAsync(fx, hash, "m2", "b");
-        await Eventually.Holds(async () => await ReattachStatusAsync(fx, first) == HttpStatusCode.NotFound);
-        (await ReattachStatusAsync(fx, second)).Should().Be(HttpStatusCode.OK);
+        await Eventually.Holds(async () => !await ShownAsync(fx, first));
+        (await ShownAsync(fx, second)).Should().BeTrue();
 
         // A turn that is still running is never forgotten, however much audio the finished ones hold.
         var requests = fx.Scheduler.Requests.Count;
         fx.Scheduler.Enqueue(Steps.Hang(), Steps.Say(TwoSentences));
-        await using var running = await fx.OpenTurnAsync(hash, messageId: "m3", conversation: "c", shape: r => r.Speak = true);
-        var runningId = (await running.NextAsync())!.Str("turnId")!;
+        await using var running = await fx.OpenTurnAsync(hash, messageId: "m3", conversation: "c", terms: new AcpTerms { Speak = true });
+        var runningId = running.Id;
         await Eventually.Holds(() => Task.FromResult(fx.Scheduler.Requests.Count > requests));
         var third = await SpokenTurnAsync(fx, hash, "m4", "d");
-        await Eventually.Holds(async () => await ReattachStatusAsync(fx, second) == HttpStatusCode.NotFound);
+        await Eventually.Holds(async () => !await ShownAsync(fx, second));
 
-        (await ReattachStatusAsync(fx, third)).Should().Be(HttpStatusCode.OK);
-        (await ReattachStatusAsync(fx, runningId)).Should().Be(HttpStatusCode.OK);
+        (await ShownAsync(fx, third)).Should().BeTrue();
+        fx.Core.Find("kgsm", runningId).Should().NotBeNull();
     }
 
     [Fact]
@@ -300,15 +292,11 @@ public class SpeechTests
         fx.Scheduler.Enqueue(Steps.Say(TwoSentences), Steps.Say("Again."));
 
         var turnId = await SpokenTurnAsync(fx, hash, "m1", "a");
-        await Eventually.Holds(async () => await ReattachStatusAsync(fx, turnId) == HttpStatusCode.NotFound);
-
-        await using var again = await fx.ReattachAsync(turnId);
-        (await ErrorOf(again.Response))!.Error.Should().Be(HarnessErrors.TurnUnknown);
+        await Eventually.Holds(async () => !await ShownAsync(fx, turnId));
 
         // The message id is free again: asking with it opens a new turn.
         await using var reopened = await fx.OpenTurnAsync(hash, messageId: "m1", conversation: "a");
-        reopened.Status.Should().Be(HttpStatusCode.OK);
-        (await reopened.ReadToEndAsync()).First().Str("turnId").Should().NotBe(turnId);
+        reopened.Id.Should().NotBe(turnId);
     }
 
     [Fact]
@@ -320,10 +308,11 @@ public class SpeechTests
         fx.Scheduler.Enqueue(Steps.Say("Hello there."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var turnId = (await stream.ReadToEndAsync()).First().Str("turnId")!;
+        await stream.EndedAsync();
+        var turnId = stream.Id;
         await Task.Delay(200);
 
-        (await ReattachStatusAsync(fx, turnId)).Should().Be(HttpStatusCode.OK);
+        (await ShownAsync(fx, turnId)).Should().BeTrue();
     }
 
     // ---- capabilities -------------------------------------------------------------------------

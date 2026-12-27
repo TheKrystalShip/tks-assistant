@@ -30,20 +30,24 @@ public class PastIndexTests
 
     private static HarnessFixture Harness(params (string Key, string? Value)[] settings) => new(settings.ToDictionary(s => s.Key, s => s.Value));
 
-    private static async Task<List<Frame>> SayAsync(
+    private static async Task<AcpToldTurn> SayAsync(
         HarnessFixture fx, string hash, string message, string prompt, string conversation = "c1", string agent = "kgsm", string subject = Una,
-        Action<TurnRequest>? shape = null, params ModelStep[] steps)
+        AcpTerms? terms = null, Func<AcpOpening, AcpOpening>? opened = null, params ModelStep[] steps)
     {
         if (steps.Length > 0)
             fx.Scheduler.Enqueue(steps);
-        await using var stream = await fx.OpenTurnAsync(hash, message, prompt, conversation, agent, r =>
-        {
-            r.Person = new TurnPerson { Subject = subject, DisplayName = "Una" };
-            shape?.Invoke(r);
-        });
-        var frames = await stream.ReadToEndAsync();
-        frames[^1].Type.Should().Be("turn.final");
+        await using var stream = await fx.OpenTurnAsync(hash, message, prompt, conversation, agent, subject, terms, opened: opened);
+        var frames = await stream.EndedAsync();
+        frames.StopReason.Should().Be("end_turn");
         return frames;
+    }
+
+    // The turn of an input that waits, which says this.
+    private static async Task WorkAsync(HarnessFixture fx, QueuedWork work, string says)
+    {
+        fx.Scheduler.Enqueue(Steps.Say(says));
+        await using var turn = await fx.StartWorkAsync(work);
+        (await turn.EndedAsync()).StopReason.Should().Be("end_turn");
     }
 
     private static ModelStep Remember(string text) => Steps.Call(("remember", $$"""{"text":"{{text}}"}"""));
@@ -169,14 +173,14 @@ public class PastIndexTests
         var harness = fx.Services.GetRequiredService<LocalHarness>();
         var started = await SayAsync(fx, hash, "m1", Kitchen,
             steps: [Steps.Call(("subagent", $$"""{"description":"Look","prompt":"look for {{Plumber}}"}""")), Steps.Say("Launched.")]);
-        var child = started.Single(f => f.Type == FrameTypes.ToolSuccess).Data.GetProperty("card").GetProperty("id").GetString()!;
+        var child = started.Done().Single().Drawn().GetProperty("id").GetString()!;
         var task = (await harness.WorkAsync("kgsm")).Queued.Single(q => q.ConversationId == child);
 
-        await SayAsync(fx, hash, task.MessageId, "", child, shape: r => r.InputId = task.InputId, steps: Steps.Say($"Found the {Plumber}."));
+        await WorkAsync(fx, task, $"Found the {Plumber}.");
         await SayAsync(fx, hash, "m2", $"and what of the {Secret}", child);
         await harness.TurnsIdleAsync();
         var report = (await harness.WorkAsync("kgsm")).Queued.Single(q => q.ConversationId == "c1");
-        await SayAsync(fx, hash, report.MessageId, "", shape: r => r.InputId = report.InputId, steps: Steps.Say($"The {Plumber} was found."));
+        await WorkAsync(fx, report, $"The {Plumber} was found.");
 
         Items(fx).Should().ContainSingle().Which.Text.Should().Be($"{Kitchen}\nLaunched.");
         Again(fx);
@@ -272,7 +276,7 @@ public class PastIndexTests
         await SayAsync(fx, hash, "m2", $"about {Secret}");
         await SayAsync(fx, hash, "m3", $"more of {Secret}");
 
-        await SayAsync(fx, hash, "m4", Kitchen, shape: r => r.RewindThrough = kept);
+        await SayAsync(fx, hash, "m4", Kitchen, terms: new AcpTerms { RewindThrough = kept });
 
         Items(fx).Select(i => i.Text).Should().Equal($"{Plumber}\nok", $"{Kitchen}\nok");
         Holds(fx, Secret).Should().BeFalse();
@@ -288,7 +292,7 @@ public class PastIndexTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         await SayAsync(fx, hash, "m1", $"about {Secret}");
 
-        await SayAsync(fx, hash, "m2", Kitchen, shape: r => r.RewindThrough = 0);
+        await SayAsync(fx, hash, "m2", Kitchen, terms: new AcpTerms { RewindThrough = 0 });
 
         Items(fx).Should().ContainSingle().Which.Title.Should().Be(Kitchen);
         Holds(fx, Secret).Should().BeFalse();
@@ -323,7 +327,7 @@ public class PastIndexTests
         await SayAsync(fx, hash, "m1", "what is it", conversation: "c1",
             steps: [Steps.Call(("recall", """{"query":"alarm"}""")), Steps.Say($"It is {Secret}.")]);
         var beside = await SayAsync(fx, hash, "m2", "the alarm code please", conversation: "c2", steps: Steps.Say($"{Secret}, again."));
-        beside.Should().Contain(f => f.Type == FrameTypes.MemoryUsed);
+        beside.Memories.Should().NotBeEmpty();
         await SayAsync(fx, hash, "m3", Kitchen, conversation: "c3");
         Items(fx).Should().HaveCount(3);
 
@@ -398,14 +402,11 @@ public class PastIndexTests
         fx.Scheduler.Enqueue(Steps.Call(("recall", """{"query":"policy"}""")), Steps.Say($"It is {Secret}."));
         await using (var stream = await fx.OpenTurnAsync(hash, prompt: "my policy number"))
         {
-            var turnId = (await stream.NextAsync())!.Str("turnId")!;
-            Frame? asked;
-            while ((asked = await stream.NextAsync()) is not null && asked.Type != FrameTypes.MemoryOpen)
-            {
-            }
+            var turnId = stream.Id;
+            var asked = await stream.CalledAsync();
 
-            fx.Services.GetRequiredService<LocalHarness>().OpenMemory("kgsm", turnId, asked!.Str("callId")!, new MemoryOpening { Body = Secret }).Should().BeNull();
-            await stream.ReadToEndAsync();
+            fx.Services.GetRequiredService<LocalHarness>().OpenMemory("kgsm", turnId, asked.CallId, new MemoryOpening { Body = Secret }).Should().BeNull();
+            await stream.EndedAsync();
         }
 
         Items(fx).Should().BeEmpty();
@@ -441,7 +442,7 @@ public class PastIndexTests
 
         await ForgetAsync(fx, (await EntryAsync(fx)).Key);
         gate.SetResult();
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
 
         Items(fx).Should().BeEmpty();
         Again(fx);
@@ -462,7 +463,7 @@ public class PastIndexTests
         await ForgetAsync(fx, key);
         (await fx.Client().PutAsJsonAsync(HarnessRoutes.Memory(Una, key), new MemoryWrite { Summary = "Has a badge." }, Json.Default.MemoryWrite)).EnsureSuccessStatusCode();
         gate.SetResult();
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
 
         Items(fx).Should().BeEmpty();
     }
@@ -624,14 +625,14 @@ public class PastIndexTests
         var frames = await SayAsync(fx, hash, "m6", "forget that I lived in Girona", conversation: "c5",
             steps: [Steps.Call(("forget", """{"text":"Girona"}""")), Steps.Say("Forgotten.")]);
 
-        frames.Single(f => f.Type == "tool.success").Str("text").Should().Be("Forgotten: Lives in Girona.");
+        frames.Done().Single().Text.Should().Be("Forgotten: Lives in Girona.");
         (await EntryAsync(fx)).Summary.Should().Be("Lives in Barcelona.");
         await OldHomeIsGoneAsync(fx);
         Items(fx).Should().NotContain(i => i.Conversation == $"{Una}:c5", "it says what was forgotten");
 
         // Asked for again there is nothing left to forget.
         (await SayAsync(fx, hash, "m7", "Girona, forget it", conversation: "c5", steps: [Steps.Call(("forget", """{"text":"Girona"}""")), Steps.Say("Done.")]))
-            .Single(f => f.Type == "tool.success").Str("text").Should().StartWith("No saved line holds \"Girona\".");
+            .Done().Single().Text.Should().StartWith("No saved line holds \"Girona\".");
     }
 
     [Fact]
@@ -644,7 +645,7 @@ public class PastIndexTests
             (await fx.Client().PutAsJsonAsync(HarnessRoutes.Memory(Una, key), new MemoryWrite { Summary = line, Always = false }, Json.Default.MemoryWrite)).EnsureSuccessStatusCode();
         var read = await SayAsync(fx, hash, "m1", "look it up", conversation: "c1",
             steps: [Steps.Call(("recall", """{"query":"house"}""")), Steps.Say($"It is {Secret}.")]);
-        read.Single(f => f.Type == "tool.success").Str("text").Should().Contain("key home: ").And.Contain("key alarm: ");
+        read.Done().Single().Text.Should().Contain("key home: ").And.Contain("key alarm: ");
         await SayAsync(fx, hash, "m2", "hello", conversation: "c3");
         await SayAsync(fx, hash, "m3", "I sold it", conversation: "c3",
             steps: [Steps.Say("ok"), Steps.Call(("forget", """{"text":"home","quote":"I sold it"}""")), Steps.Say("Done.")]);

@@ -219,12 +219,7 @@ public sealed class SqliteApprovalStore : IApprovalStore
         insert.ExecuteNonQuery();
     }
 
-    private SqliteConnection Open()
-    {
-        var connection = new SqliteConnection(_connectionString);
-        connection.Open();
-        return connection;
-    }
+    private SqliteConnection Open() => ConversationDatabase.Open(_connectionString);
 
     private static Task<T> Complete<T>(CancellationToken cancellationToken, Func<T> work)
     {

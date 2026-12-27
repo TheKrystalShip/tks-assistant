@@ -148,6 +148,6 @@ internal sealed record CallFacts
     public ReplyFacts? Reply { get; init; }
 }
 
-internal sealed record AskFacts(PermissionRequest Request, DateTimeOffset? NotifyAfter);
+internal sealed record AskFacts(PermissionRequest Request);
 
-internal sealed record ReplyFacts(string RequestId, string Reply, string? Message, string? Source, DateTimeOffset? RepliedAt, bool? Lapsed);
+internal sealed record ReplyFacts(string RequestId, string Reply, string? Message, string? Source, DateTimeOffset? RepliedAt);

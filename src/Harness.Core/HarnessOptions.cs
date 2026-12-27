@@ -14,8 +14,8 @@ public sealed class HarnessOptions
     /// <summary>The directory the base prompt files are read from. Blank means <c>prompts</c> beside the binary.</summary>
     public string? PromptsDirectory { get; set; }
 
-    /// <summary>The most frames a turn's log holds; the oldest are dropped past it.</summary>
-    public int MaxLogFrames { get; set; } = 2000;
+    /// <summary>The most a turn's log holds; the oldest are dropped past it.</summary>
+    public int MaxTurnEvents { get; set; } = 2000;
 
     /// <summary>
     /// An instant every clock of the harness reads as now, written ISO-8601 with its offset
@@ -40,9 +40,6 @@ public sealed class HarnessOptions
 
     /// <summary>What a message may carry, and how long an upload no turn named is kept.</summary>
     public Attachments.AttachmentOptions Attachments { get; set; } = new();
-
-    /// <summary>How long a stream may be silent before it carries a heartbeat.</summary>
-    public TimeSpan Heartbeat { get; set; } = TimeSpan.FromSeconds(10);
 
     /// <summary>
     /// How long a tool call may go without an answer or a progress report before the model is given an

@@ -28,26 +28,23 @@ public class SubagentGateTests
     private static (string, string) Todos(string status) =>
         ("todowrite", $$"""{"todos":[{"content":"Sum up what the subagents counted","status":"{{status}}"}]}""");
 
-    private static IEnumerable<string> GatesOf(IEnumerable<Frame> frames) =>
-        frames.Where(f => f.Type == FrameTypes.TurnGated).Select(f => f.Str("gate")!)
-            .Concat(frames.Where(f => f.Type == FrameTypes.TextReset && f.Data.TryGetProperty("hook", out _))
-                .Select(f => f.Data.GetProperty("hook").GetProperty("hook").GetString()!));
+    private static IEnumerable<string> GatesOf(AcpToldTurn frames) =>
+        frames.SentBack;
 
-    private static async Task<IReadOnlyList<Frame>> SayAsync(HarnessFixture fx, string hash, string messageId, params ModelStep[] steps)
+    private static async Task<AcpToldTurn> SayAsync(HarnessFixture fx, string hash, string messageId, params ModelStep[] steps)
     {
         fx.Scheduler.Enqueue(steps);
         await using var stream = await fx.OpenTurnAsync(hash, messageId: messageId, prompt: "how many eggs does each meal take?");
-        return await stream.ReadToEndAsync();
+        return await stream.EndedAsync();
     }
 
     // Starts the one piece of work that is due in the conversation, and answers its frames.
-    private static async Task<IReadOnlyList<Frame>> RunDueAsync(HarnessFixture fx, string hash, string conversation, params ModelStep[] steps)
+    private static async Task<AcpToldTurn> RunDueAsync(HarnessFixture fx, string hash, string conversation, params ModelStep[] steps)
     {
         fx.Scheduler.Enqueue(steps);
         var work = (await Harness(fx).WorkAsync("kgsm")).Queued.Single(q => q.ConversationId == conversation);
-        await using var stream = await fx.OpenTurnAsync(
-            hash, messageId: work.MessageId, prompt: "", conversation: conversation, shape: r => r.InputId = work.InputId);
-        var frames = await stream.ReadToEndAsync();
+        await using var stream = await fx.StartWorkAsync(work);
+        var frames = await stream.EndedAsync();
         await Harness(fx).TurnsIdleAsync();
         return frames;
     }
@@ -66,7 +63,7 @@ public class SubagentGateTests
             fx, hash, "p1", Steps.Call(Todos("pending"), Child("Friday"), Child("Saturday")), Steps.Say(Promise),
             Steps.Call(Todos("completed")), Steps.Say(Invented));
 
-        frames[^1].Str("text").Should().Be(Promise);
+        frames.Reply.Should().Be(Promise);
         GatesOf(frames).Should().BeEmpty();
         fx.Scheduler.Requests.Should().HaveCount(2);
     }
@@ -99,15 +96,15 @@ public class SubagentGateTests
         var child = (await ChildrenAsync(fx)).Single();
         fx.Scheduler.Enqueue(Steps.Say("9"));
         var task = (await Harness(fx).WorkAsync("kgsm")).Queued.Single(q => q.ConversationId == child);
-        await using (var stream = await fx.OpenTurnAsync(hash, messageId: task.MessageId, prompt: "", conversation: child, shape: r => r.InputId = task.InputId))
-            await stream.ReadToEndAsync();
+        await using (var stream = await fx.StartWorkAsync(task))
+            await stream.EndedAsync();
         await Eventually.Holds(
             async () => (await fx.Services.GetRequiredService<SubagentBook>().AtWorkAsync("kgsm", "user-1:c1", new HashSet<string>(), CancellationToken.None)).Count == 0,
             "the sub-agent has reported and works no longer");
         gate.SetResult();
 
-        var frames = await parent.ReadToEndAsync();
-        frames[^1].Str("text").Should().Be(Promise);
+        var frames = await parent.EndedAsync();
+        frames.Reply.Should().Be(Promise);
         GatesOf(frames).Should().BeEmpty();
     }
 
@@ -122,9 +119,9 @@ public class SubagentGateTests
         var frames = await RunDueAsync(
             fx, hash, "c1", Steps.Say(Promise), Steps.Call(Todos("completed")), Steps.Say(Promise), Steps.Say("Friday takes 9 eggs."));
 
-        frames[0].Data.GetProperty("source").GetProperty("kind").GetString().Should().Be(InputSources.SubagentReport);
+        frames.Source!.Kind.Should().Be(InputSources.SubagentReport);
         GatesOf(frames).Should().Equal(TurnGates.Todo, "unbacked-follow-up");
-        frames[^1].Str("text").Should().EndWith("Friday takes 9 eggs.");
+        frames.Reply.Should().EndWith("Friday takes 9 eggs.");
     }
 
     [Fact]
@@ -139,7 +136,7 @@ public class SubagentGateTests
         const string soFar = "Friday takes 9 eggs. I'll let you know about Saturday.";
         var frames = await RunDueAsync(fx, hash, "c1", Steps.Say(soFar), Steps.Call(Todos("completed")), Steps.Say(Invented));
 
-        frames[^1].Str("text").Should().Be(soFar);
+        frames.Reply.Should().Be(soFar);
         GatesOf(frames).Should().BeEmpty();
     }
 
@@ -160,6 +157,6 @@ public class SubagentGateTests
             Steps.Say(Promise), Steps.Call(Todos("completed")), Steps.Say(Promise));
 
         GatesOf(frames).Should().Equal(TurnGates.Todo);
-        frames[^1].Str("text").Should().EndWith(Promise);
+        frames.Reply.Should().EndWith(Promise);
     }
 }

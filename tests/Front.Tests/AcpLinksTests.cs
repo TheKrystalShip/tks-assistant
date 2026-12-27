@@ -110,7 +110,11 @@ public class AcpLinksTests
             {
                 while (await WebSocketMessages.ReadAsync(socket, int.MaxValue, _gone.Token) is { } message)
                     if (message.Type == WebSocketMessageType.Binary)
-                        Openings.Enqueue((http.Request.Headers[HarnessClient.AgentHeader]!, JsonSerializer.Deserialize(message.Bytes, AgentContractsJsonContext.Default.AcpOpening)!));
+                    {
+                        // The front's own reading of the person gives them no name, and is no page of theirs.
+                        if (JsonSerializer.Deserialize(message.Bytes, AgentContractsJsonContext.Default.AcpOpening)! is { DisplayName.Length: > 0 } opening)
+                            Openings.Enqueue((http.Request.Headers[HarnessClient.AgentHeader]!, opening));
+                    }
                     else
                         await socket.SendAsync(message.Bytes, WebSocketMessageType.Text, true, _gone.Token);
             }

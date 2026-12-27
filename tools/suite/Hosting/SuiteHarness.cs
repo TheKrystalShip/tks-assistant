@@ -8,11 +8,13 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Assistant.Suite.Turns;
 using TheKrystalShip.Harness;
 using TheKrystalShip.Harness.Callers;
 using TheKrystalShip.Harness.Knowledge;
 using TheKrystalShip.Harness.Person;
 using TheKrystalShip.Harness.Profiles;
+using TheKrystalShip.Hosting;
 using ITextEmbedder = TheKrystalShip.Embedding.ITextEmbedder;
 using TheKrystalShip.Llm.Models;
 
@@ -146,6 +148,52 @@ public sealed class SuiteHarness : IAsyncDisposable
         client.Timeout = Timeout.InfiniteTimeSpan;
         client.DefaultRequestHeaders.Add(AgentScope.AgentHeader, Setup.Agent);
         return client;
+    }
+
+    /// <summary>The person's page: a surface of theirs, as the front opens one.</summary>
+    internal async Task<AcpSurface> SurfaceAsync(string subject, string displayName, bool managesKnowledge, CancellationToken cancellationToken)
+    {
+        var sockets = _app.GetTestServer().CreateWebSocketClient();
+        sockets.ConfigureRequest = request => request.Headers[AgentScope.AgentHeader] = Setup.Agent;
+        var socket = new AcpSocket(await sockets.ConnectAsync(new Uri(_app.GetTestServer().BaseAddress, HarnessRoutes.Acp), cancellationToken));
+        await socket.OpenAsync(new AcpOpening
+        {
+            Subject = subject, DisplayName = displayName, Surface = true, Source = TurnClient.AnswerSource, MayManageKnowledge = managesKnowledge,
+        }, cancellationToken);
+        var surface = new AcpSurface(new AcpClient(socket), () =>
+        {
+            socket.Dispose();
+            return ValueTask.CompletedTask;
+        });
+        await surface.Client.HelloAsync("tks-assistant-suite", cancellationToken);
+        return surface;
+    }
+
+    /// <summary>
+    /// Starts the turn of a wake, or finds the one the harness's own driver started of it, by the message id both share; null when there
+    /// is nothing left to tell.
+    /// </summary>
+    internal async Task<string?> WakeAsync(string subject, string conversationId, string messageId, string? inputId, CancellationToken cancellationToken)
+    {
+        var harness = _app.Services.GetRequiredService<LocalHarness>();
+        while (true)
+        {
+            var started = await harness.StartTurnAsync(Setup.Agent, new TurnRequest
+            {
+                MessageId = messageId, ConversationId = conversationId, InputId = inputId,
+                Person = new TurnPerson { Subject = subject, DisplayName = SuiteRun.DisplayName },
+                // A turn that runs is found by its message id: the prompt only makes the request whole.
+                Prompt = inputId is null ? "(wake)" : "",
+            }, cancellationToken);
+            if (started.Value is { Held: null } turn)
+                return turn.TurnId;
+            if (started.Refusal is { Error: HarnessErrors.NothingToTell })
+                return null;
+            // The driver took the input first: the turn it started answers to the message id.
+            if (inputId is null)
+                throw new InvalidOperationException($"The wake {messageId} started no turn: {started.Refusal?.Message ?? "the inbox held it"}");
+            inputId = null;
+        }
     }
 
     /// <summary>Whether the conversation holds a turn that answered <paramref name="messageId"/>, ended or running.</summary>

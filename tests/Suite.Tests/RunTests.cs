@@ -13,7 +13,7 @@ public sealed class RunTests
     public void An_answer_that_names_no_question_takes_the_one_at_its_place_in_the_previous_turn()
     {
         var previous = Turn(
-            Frame("question", """{"type":"question","seq":1,"callId":"c1","questions":[{"question":"Which cuisine?","header":"Cuisine","multiple":false,"custom":false,"options":[{"label":"Japanese"}]},{"question":"Anything else?","multiple":false,"custom":true,"options":[]}]}"""),
+            Question("c1", """[{"question":"Which cuisine?","header":"Cuisine","multiple":false,"custom":false,"options":[{"label":"Japanese"}]},{"question":"Anything else?","multiple":false,"custom":true,"options":[]}]"""),
             Final(""));
 
         var answers = SuiteRun.Answers(
@@ -105,7 +105,7 @@ public sealed class RunTests
                 .And.Contain("### delete/declined (delete): Declines").And.Contain("changed deleted: Carbonara");
             File.ReadAllText(Path.Combine(directory, "report.md")).Should().Be(report);
             var record = File.ReadAllText(Path.Combine(directory, "search.json"));
-            record.Should().Contain("\"arguments\": \"{\\\"query\\\":\\\"ramen\\\"}\"").And.Contain("\"event\": \"turn.final\"").And.Contain("\"data\": {\"type\":\"turn.final\"");
+            record.Should().Contain("\"arguments\": \"{\\\"query\\\":\\\"ramen\\\"}\"").And.Contain("\"message\": {\"jsonrpc\":\"2.0\",\"method\":\"session/update\"");
             File.Exists(Path.Combine(directory, "delete_declined.json")).Should().BeTrue();
         }
         finally

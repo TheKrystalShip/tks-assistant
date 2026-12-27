@@ -6,8 +6,8 @@ namespace TheKrystalShip.Harness.Tests;
 /// <summary>What a harness that is told to stop does with the streams it has open.</summary>
 public class StoppingTests
 {
-    private static Task<SseStream> FollowAsync(HarnessFixture fx) =>
-        SseStream.OpenAsync(fx.Client(), new HttpRequestMessage(HttpMethod.Get, HarnessRoutes.PersonEvents("user-1")));
+    private static Task<Page> FollowAsync(HarnessFixture fx) =>
+        fx.FollowAsync("user-1");
 
     [Fact]
     public async Task A_persons_stream_ends_cleanly_and_the_harness_stops_without_waiting_for_its_reader()
@@ -17,29 +17,27 @@ public class StoppingTests
 
         var stopped = fx.StopAsync();
 
-        (await person.NextAsync()).Should().BeNull("the stream ends, which a reader tells from one that broke");
+        await person.Surface.Over.WaitAsync(Eventually.Ceiling);
         await stopped.WaitAsync(Eventually.Ceiling);
     }
 
     [Fact]
-    public async Task A_running_turn_is_finished_and_its_reader_gets_the_reply_before_the_harness_stops()
+    public async Task A_harness_that_stops_waits_for_no_turn_and_leaves_it_to_be_taken_up_again()
     {
         await using var fx = new HarnessFixture(listening: true);
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
-        var written = new TaskCompletionSource();
-        fx.Scheduler.Enqueue(Steps.SayAfter(written.Task, "Done in time."));
+        fx.Scheduler.Enqueue(Steps.Call(("get_status", """{"name":"terraria"}""")));
         await using var turn = await fx.OpenTurnAsync(hash);
-        await turn.UntilAsync(FrameTypes.TurnAdmitted);
-        await using var person = await FollowAsync(fx);
+        await turn.CalledAsync();
 
-        var stopped = fx.StopAsync();
-        while (await person.NextAsync() is not null)
+        await fx.StopAsync().WaitAsync(Eventually.Ceiling);
+
+        await turn.Page.Surface.Over.WaitAsync(Eventually.Ceiling);
+        turn.Told.StopReason.Should().BeNull("the page is not told that a turn ended which goes on after the restart");
+        await using var next = new HarnessFixture(new Dictionary<string, string?>
         {
-        }
-
-        stopped.IsCompleted.Should().BeFalse("the turn still runs, and its reader is there");
-        written.SetResult();
-        (await turn.ReadToEndAsync()).Last().Str("text").Should().Be("Done in time.");
-        await stopped.WaitAsync(Eventually.Ceiling);
+            ["Conversation:DatabasePath"] = Path.Combine(fx.Root, "state.db"),
+        });
+        (await next.Core.WorkAsync("kgsm")).Unfinished.Should().ContainSingle();
     }
 }

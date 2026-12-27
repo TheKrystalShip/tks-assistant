@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Net.WebSockets;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
+using System.Threading.Channels;
 
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Hosting;
@@ -41,17 +42,87 @@ internal sealed class HarnessClient(HttpClient http, Func<string, CancellationTo
         }
     }
 
-    /// <summary>Follows one of the person's turns, replaying the frames after <paramref name="after"/>.</summary>
-    public Task<HarnessFrameStream> FollowTurnAsync(string agent, string subject, string turnId, long after, CancellationToken cancellationToken) =>
-        OpenStreamAsync(Request(agent, HttpMethod.Get, HarnessRoutes.PersonTurnEvents(subject, turnId, after)), cancellationToken);
-
     /// <summary>
-    /// A person's event stream, from the events after <paramref name="after"/>. A <paramref name="watch"/> reader only
-    /// watches: the harness does not count it as the person following their turns.
+    /// Follows a person until the harness ends the connection, as one who only watches: the harness does not take it for the person
+    /// looking on. <paramref name="began"/> runs once what happens is told, and <paramref name="told"/> with each thing that does.
     /// </summary>
-    public Task<HarnessFrameStream> FollowPersonAsync(
-        string agent, string subject, long after, bool watch, CancellationToken cancellationToken) =>
-        OpenStreamAsync(Request(agent, HttpMethod.Get, HarnessRoutes.PersonEvents(subject, after, watch)), cancellationToken);
+    public async Task FollowPersonAsync(
+        string agent, string subject, Func<Task> began, Func<PersonEvent, Task> told, CancellationToken cancellationToken)
+    {
+        using var ending = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        using var socket = await OpenAcpAsync(agent, new AcpOpening { Subject = subject, Surface = true, Watches = true }, cancellationToken);
+        var client = new AcpClient(socket);
+        // What happens waits its turn behind what was owed when the front began to follow.
+        var happened = Channel.CreateUnbounded<PersonEvent>();
+        var reading = client.ReadAsync(message =>
+        {
+            if (message.Method == AcpExtensions.Person && message.Params(AcpClientJsonContext.Default.AcpCallPersonHappened).Event is { } it)
+                happened.Writer.TryWrite(it);
+            return Task.CompletedTask;
+        }, ending.Token);
+        _ = reading.ContinueWith(_ => happened.Writer.TryComplete(), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        try
+        {
+            await client.HelloAsync(Name, cancellationToken);
+            await client.AskAsync(
+                AcpExtensions.PersonFollow, new AcpNothing(), AcpClientJsonContext.Default.AcpCallAcpNothing,
+                AcpClientJsonContext.Default.AcpAnswerPersonStanding, cancellationToken);
+            await began();
+            await foreach (var it in happened.Reader.ReadAllAsync(cancellationToken))
+                await told(it);
+        }
+        catch (AcpRefusedException ex)
+        {
+            throw Refused(ex);
+        }
+        finally
+        {
+            await ending.CancelAsync();
+            try
+            {
+                await reading;
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or WebSocketException or IOException)
+            {
+            }
+        }
+    }
+
+    /// <summary>The person's answer to an ask of one of their turns, given on a notification.</summary>
+    public async Task AnswerAskAsync(string agent, string subject, AskAnswer answer, CancellationToken cancellationToken)
+    {
+        using var ending = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        using var socket = await OpenAcpAsync(agent, new AcpOpening { Subject = subject, Surface = true, Watches = true }, cancellationToken);
+        var client = new AcpClient(socket);
+        var reading = client.ReadAsync(static _ => Task.CompletedTask, ending.Token);
+        try
+        {
+            await client.HelloAsync(Name, cancellationToken);
+            await client.AskAsync(
+                AcpExtensions.AskReply, answer, AcpClientJsonContext.Default.AcpCallAskAnswer, AcpClientJsonContext.Default.AcpAnswerAcpNothing, cancellationToken);
+        }
+        catch (AcpRefusedException ex)
+        {
+            throw Refused(ex);
+        }
+        finally
+        {
+            await ending.CancelAsync();
+            try
+            {
+                await reading;
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or WebSocketException or IOException)
+            {
+            }
+        }
+    }
+
+    // How the front calls itself to the harness.
+    private const string Name = "tks-assistant-front";
+
+    private static HarnessException Refused(AcpRefusedException ex) =>
+        new(ex.Status ?? 0, ex.Code == AcpRefusedException.Unreachable ? HarnessException.Unreachable : ex.Code, ex.Message, inner: ex);
 
     /// <summary>Tells the harness that the person's access at <paramref name="agent"/> is back, so the work it held goes on.</summary>
     public async Task ResumeAsync(string agent, string subject, CancellationToken cancellationToken)
@@ -85,17 +156,6 @@ internal sealed class HarnessClient(HttpClient http, Func<string, CancellationTo
         await EnsureSuccessAsync(response, cancellationToken);
     }
 
-    /// <summary>The person's answer to an ask of one of their turns.</summary>
-    public async Task ReplyPermissionAsync(
-        string agent, string subject, string turnId, string requestId, PermissionReplyPost reply, CancellationToken cancellationToken)
-    {
-        using var request = Request(
-            agent, HttpMethod.Post, HarnessRoutes.PermissionReply(subject, turnId, requestId),
-            JsonContent.Create(reply, Contracts.PermissionReplyPost));
-        using var response = await SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken);
-        await EnsureSuccessAsync(response, cancellationToken);
-    }
-
     /// <summary>Ends one of the person's memory entries today: they are done with it, and no reminder of it is owed.</summary>
     public async Task EndMemoryAsync(string agent, string subject, string key, CancellationToken cancellationToken)
     {
@@ -103,18 +163,6 @@ internal sealed class HarnessClient(HttpClient http, Func<string, CancellationTo
         using var request = Request(agent, HttpMethod.Post, HarnessRoutes.MemoryEnd(subject, key));
         using var response = await SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken);
         await EnsureSuccessAsync(response, cancellationToken);
-    }
-
-    /// <summary>Decides a change of a person's conversation: keeps it, or has the harness undo it as them.</summary>
-    public async Task<ConfirmationResolution> DecideChangeAsync(
-        string agent, string subject, string conversationId, string handle, string decision, string? timeZone,
-        CancellationToken cancellationToken)
-    {
-        using var request = Request(
-            agent, HttpMethod.Post, HarnessRoutes.Confirmation(subject, conversationId, handle),
-            JsonContent.Create(new ConfirmationOutcomePost { Decision = decision, TimeZone = timeZone }, Contracts.ConfirmationOutcomePost));
-        using var response = await SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken);
-        return await ReadAsync(response, Contracts.ConfirmationResolution, cancellationToken);
     }
 
     /// <summary>
@@ -166,31 +214,6 @@ internal sealed class HarnessClient(HttpClient http, Func<string, CancellationTo
         catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
         {
             throw new HarnessException(0, HarnessException.Unreachable, "the harness did not answer", inner: ex);
-        }
-    }
-
-    private async Task<HarnessFrameStream> OpenStreamAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-    {
-        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
-        HttpResponseMessage response;
-        try
-        {
-            response = await SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-        }
-        finally
-        {
-            request.Dispose();
-        }
-
-        try
-        {
-            await EnsureSuccessAsync(response, cancellationToken);
-            return new HarnessFrameStream(response, await response.Content.ReadAsStreamAsync(cancellationToken));
-        }
-        catch
-        {
-            response.Dispose();
-            throw;
         }
     }
 

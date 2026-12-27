@@ -40,47 +40,18 @@ internal static class HarnessEndpoints
 {
     public static void MapHarness(this IEndpointRouteBuilder routes)
     {
-        const string Json = "application/json";
-        const string EventStream = "text/event-stream";
 
         routes.MapGet(HarnessRoutes.Health, () => Results.Text("ok"))
             .WithName("health").WithTags("service")
             .Produces<string>(StatusCodes.Status200OK, "text/plain");
 
-        routes.MapPost(HarnessRoutes.Turns, PostTurnAsync)
-            .WithName("openTurn").WithTags("turns")
-            .Accepts<TurnRequest>(Json)
-            .Produces<string>(StatusCodes.Status200OK, EventStream)
-            .Produces<HarnessError>(StatusCodes.Status400BadRequest)
-            .Produces<HarnessError>(StatusCodes.Status409Conflict);
-
-        routes.MapGet("/turns/{turnId}/events", GetEventsAsync)
-            .WithName("turnEvents").WithTags("turns")
-            .Produces<string>(StatusCodes.Status200OK, EventStream)
-            .Produces<HarnessError>(StatusCodes.Status403Forbidden)
-            .Produces<HarnessError>(StatusCodes.Status404NotFound);
-
         routes.MapPost(HarnessRoutes.Halt, Halt)
             .WithName("halt").WithTags("turns")
             .Produces(StatusCodes.Status204NoContent);
 
-        routes.MapDelete("/turns/{turnId}", DeleteTurnAsync)
-            .WithName("cancelTurn").WithTags("turns")
-            .Produces(StatusCodes.Status204NoContent)
-            .Produces<HarnessError>(StatusCodes.Status403Forbidden)
-            .Produces<HarnessError>(StatusCodes.Status404NotFound);
-
-        routes.MapPost(HarnessRoutes.Complete, PostCompleteAsync)
-            .WithName("complete").WithTags("completion")
-            .Accepts<CompleteRequest>(Json)
-            .Produces<CompleteResponse>()
-            .Produces<HarnessError>(StatusCodes.Status400BadRequest)
-            .Produces<HarnessError>(StatusCodes.Status409Conflict)
-            .Produces<HarnessError>(StatusCodes.Status503ServiceUnavailable);
-
         routes.MapAcp();
         routes.MapConversations();
-        routes.MapPersonTurns();
+        routes.MapInbox();
         routes.MapReview();
         routes.MapMemory();
         routes.MapPastConversations();
@@ -89,7 +60,6 @@ internal static class HarnessEndpoints
         routes.MapCommands();
         routes.MapStatus();
         routes.MapSpeech();
-        routes.MapVoice();
         routes.MapAttachments();
         routes.MapImages();
         routes.MapPermissions();
@@ -99,118 +69,12 @@ internal static class HarnessEndpoints
         routes.MapHooks();
     }
 
-    // ---- turns --------------------------------------------------------------------------------
-
-    private static async Task<IResult> PostTurnAsync(
-        HttpContext http,
-        [FromServices] LocalHarness harness,
-        [FromServices] IOptions<HarnessOptions> options)
-    {
-        var request = await ReadAsync(http, AgentContractsJsonContext.Default.TurnRequest);
-        if (request is null)
-            return Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body is not a turn request.");
-
-        var admitted = await harness.AdmitAsync(AgentScope.AgentOf(http), request, http.RequestAborted);
-        if (admitted.Refusal is { } refusal)
-            return Refusal(refusal);
-
-        // A message the conversation's inbox holds is answered with that alone; the turn that takes it is followed by its id.
-        if (admitted.Value!.Held is { } held)
-        {
-            await TurnStream.WriteOnlyAsync(http, held);
-            return Results.Empty;
-        }
-
-        await TurnStream.WriteAsync(http, admitted.Value!.Turn, after: 0, options.Value.Heartbeat);
-        return Results.Empty;
-    }
-
-    private static async Task<IResult> GetEventsAsync(
-        string turnId,
-        HttpContext http,
-        [FromServices] LocalHarness harness,
-        [FromServices] IOptions<HarnessOptions> options)
-    {
-        if (harness.Find(AgentScope.AgentOf(http), turnId) is not { } turn)
-            return Refusal(StatusCodes.Status404NotFound, HarnessErrors.TurnUnknown);
-        // `after` names the last frame the reader has; a browser's EventSource sends the same thing as Last-Event-ID.
-        var named = http.Request.Query["after"].ToString();
-        if (named.Length == 0)
-            named = http.Request.Headers["Last-Event-ID"].ToString();
-        var after = long.TryParse(named, out var parsed) && parsed > 0 ? parsed : 0;
-
-        await TurnStream.WriteAsync(http, turn, after, options.Value.Heartbeat);
-        return Results.Empty;
-    }
-
     // An emergency stop for everything an agent does, whoever it does it for: a program of the machine that acts on it
     // calls this when its person pulls the plug.
     private static IResult Halt(HttpContext http, [FromServices] TurnManager turns)
     {
         turns.Halt(AgentScope.AgentOf(http));
         return Results.NoContent();
-    }
-
-    private static async Task<IResult> DeleteTurnAsync(string turnId, HttpContext http, [FromServices] LocalHarness harness)
-    {
-        if (harness.Find(AgentScope.AgentOf(http), turnId) is not { } turn)
-            return Refusal(StatusCodes.Status404NotFound, HarnessErrors.TurnUnknown);
-        return harness.Cancel(AgentScope.AgentOf(http), turnId)
-            ? Results.NoContent()
-            : Refusal(StatusCodes.Status404NotFound, HarnessErrors.TurnUnknown);
-    }
-
-    // ---- completion ---------------------------------------------------------------------------
-
-    private static async Task<IResult> PostCompleteAsync(
-        HttpContext http,
-        [FromServices] ProfileRegistry registry,
-        [FromServices] IBackendScheduler scheduler)
-    {
-        var request = await ReadAsync(http, AgentContractsJsonContext.Default.CompleteRequest);
-        if (request is null)
-            return Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body is not a completion request.");
-
-
-        var messages = new List<LlmMessage>();
-        var problems = new List<string>();
-        foreach (var message in request.Messages ?? [])
-        {
-            switch (message.Role)
-            {
-                case "system": messages.Add(LlmMessage.System(message.Content ?? "")); break;
-                case "user": messages.Add(LlmMessage.User(message.Content ?? "")); break;
-                case "assistant": messages.Add(LlmMessage.Assistant(message.Content ?? "")); break;
-                default: problems.Add($"messages: the role '{message.Role}' must be system, user or assistant"); break;
-            }
-        }
-
-        if (messages.Count == 0 && problems.Count == 0)
-            problems.Add("messages: at least one message is required");
-        if (problems.Count > 0)
-            return Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, problems: problems);
-
-        if ((string.IsNullOrWhiteSpace(request.ProfileHash)
-                ? registry.Current(AgentScope.AgentOf(http))
-                : registry.Find(AgentScope.AgentOf(http), request.ProfileHash)) is not { } profile)
-            return Refusal(StatusCodes.Status409Conflict, HarnessErrors.ProfileUnknown);
-
-        var result = await scheduler.ChatAsync(
-            profile.Family,
-            messages,
-            tools: null,
-            new LlmRequestOptions { MaxTokens = request.MaxTokens, Temperature = request.Temperature },
-            http.RequestAborted);
-        if (result.IsFailure)
-            return Refusal(StatusCodes.Status503ServiceUnavailable, HarnessErrors.BackendUnavailable, result.Error);
-
-        return Results.Json(
-            new CompleteResponse
-            {
-                Text = result.Value!.Content ?? "",
-                Usage = TurnManager.UsageOf(result.Value.Usage),
-            },
-            AgentContractsJsonContext.Default.CompleteResponse);
     }
 
     // ---- shared -------------------------------------------------------------------------------

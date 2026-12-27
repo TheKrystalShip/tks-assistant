@@ -17,10 +17,10 @@ using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Assistant;
 using TheKrystalShip.Harness.Callers;
 using TheKrystalShip.Harness.Speech;
-using TheKrystalShip.Hosting;
 using TheKrystalShip.Llm.Context;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
+using TheKrystalShip.Testing;
 
 namespace TheKrystalShip.Harness.Tests;
 
@@ -139,12 +139,11 @@ internal sealed class HarnessFixture : IAsyncDisposable
         var configuration = new Dictionary<string, string?>
         {
 
-            // Two agents with no server of their own: their tools reach an in-process host as tool.called frames.
+            // Two agents with no server of their own: their tools are run by an app the harness is in.
             ["Assistant:Agents:kgsm:Name"] = "KGSM",
             ["Assistant:Agents:movies:Name"] = "Movies",
             ["Harness:PromptsDirectory"] = PromptsDirectory,
             ["Harness:BackendCheckInterval"] = "00:00:00",
-            ["Harness:Heartbeat"] = "00:00:20",
             // The background embedding of the memory stays off: a test that embeds asks for it itself.
             ["Harness:MemoryEmbedInterval"] = "00:00:00",
             // The tests' embedders are models no floor is shipped for: the deployment's own floors.
@@ -199,6 +198,11 @@ internal sealed class HarnessFixture : IAsyncDisposable
 
             configure?.Invoke(builder);
         });
+        _app.Services.GetRequiredService<TheKrystalShip.Harness.Turns.TurnManager>().HostAsked += (_, call) =>
+        {
+            lock (_handed)
+                _handed.Add(call);
+        };
         _app.StartAsync().GetAwaiter().GetResult();
     }
 
@@ -269,34 +273,148 @@ internal sealed class HarnessFixture : IAsyncDisposable
         return registered.Value!;
     }
 
-    /// <summary>Opens a turn and returns its stream.</summary>
-    public Task<SseStream> OpenTurnAsync(
-        string hash,
+    /// <summary>A page of a person's at an agent. What it says of itself may be changed by <paramref name="opened"/>.</summary>
+    public async Task<Page> PageAsync(string subject = "user-1", string agent = "kgsm", Func<AcpOpening, AcpOpening>? opened = null)
+    {
+        System.Net.WebSockets.WebSocket connection;
+        if (_socket is null)
+        {
+            var sockets = _app.GetTestServer().CreateWebSocketClient();
+            sockets.ConfigureRequest = request => request.Headers[AgentScope.AgentHeader] = agent;
+            connection = await sockets.ConnectAsync(new Uri(_app.GetTestServer().BaseAddress, HarnessRoutes.Acp), CancellationToken.None);
+        }
+        else
+        {
+            connection = await AcpSocket.ConnectAsync(Client(agent: null), agent, CancellationToken.None);
+        }
+
+        var socket = new AcpSocket(connection);
+        var opening = new AcpOpening { Subject = subject, DisplayName = "Una", Surface = true };
+        await socket.OpenAsync(opened?.Invoke(opening) ?? opening, CancellationToken.None);
+        var page = new Page(this, socket, agent);
+        await page.Surface.Client.HelloAsync("test", CancellationToken.None);
+        return page;
+    }
+
+    /// <summary>
+    /// Sends a message from a page that is opened for it. The turn runs under the agent's profile that was registered last, which
+    /// <paramref name="hash"/> names.
+    /// </summary>
+    public async Task<Turn> OpenTurnAsync(
+        string? hash,
         string messageId = "m1",
         string prompt = "hello",
         string conversation = "c1",
         string agent = "kgsm",
-        Action<TurnRequest>? shape = null)
+        string subject = "user-1",
+        AcpTerms? terms = null,
+        IReadOnlyList<string>? files = null,
+        Func<AcpOpening, AcpOpening>? opened = null)
+    {
+        if (hash is not null)
+            Services.GetRequiredService<TheKrystalShip.Harness.Profiles.ProfileRegistry>().Current(agent)?.Hash.Should().Be(hash, "a turn runs under the profile the agent registered last");
+        var page = await PageAsync(subject, agent, opened);
+        try
+        {
+            var turn = await page.SayAsync(prompt, conversation, messageId, terms, files);
+            return new Turn(this, page, agent, turn.Told, turn.Held) { OwnsPage = true };
+        }
+        catch
+        {
+            await page.DisposeAsync();
+            throw;
+        }
+    }
+
+    /// <summary>Starts the turn of an input that waits in a conversation's inbox, as the harness's driver does, and shows it on a page.</summary>
+    public async Task<Turn> StartWorkAsync(QueuedWork work, string agent = "kgsm")
+    {
+        var started = await Core.StartWorkAsync(agent, work, CancellationToken.None);
+        started.Refusal.Should().BeNull();
+        var page = await PageAsync(work.Subject, agent);
+        var turn = await page.ShowAsync(started.Value!.TurnId, work.ConversationId);
+        return new Turn(this, page, agent, turn.Told, held: false) { OwnsPage = true };
+    }
+
+    private Page? _mine;
+
+    /// <summary>The one page the person holds open for as long as the test runs, which they speak on.</summary>
+    public async Task<Page> MineAsync() => _mine ??= await PageAsync();
+
+    /// <summary>A page of a person's that is told what happens to them.</summary>
+    public async Task<Page> FollowAsync(string subject = "user-1", string agent = "kgsm")
+    {
+        var page = await PageAsync(subject, agent);
+        await page.FollowAsync();
+        return page;
+    }
+
+    /// <summary>The person answers an ask of a turn of theirs from somewhere that does not show the turn, as a notification's button does.</summary>
+    /// <exception cref="AcpRefusedException">The harness refuses it.</exception>
+    public async Task AnswerAskAsync(
+        string turnId, string requestId, string reply, string? words = null, string? source = null, string subject = "user-1", string agent = "kgsm")
+    {
+        await using var page = await PageAsync(subject, agent, o => o with { Watches = true });
+        await page.Surface.ReplyAsync(
+            new AskAnswer { TurnId = turnId, RequestId = requestId, Reply = reply, Message = words, Source = source }, CancellationToken.None);
+    }
+
+    /// <summary>An app says how a change that it made ended.</summary>
+    public Task RecordChangeAsync(string conversationId, string handle, string status, string? result = null, string subject = "user-1") =>
+        Core.RecordChangeAsync("kgsm", subject, conversationId, handle, status, result, CancellationToken.None);
+
+    /// <summary>The person keeps a change, or takes it back.</summary>
+    /// <exception cref="AcpRefusedException">The harness refuses it.</exception>
+    public async Task<TheKrystalShip.Agent.Contracts.ConfirmationResolution> DecideAsync(
+        string conversationId, string handle, string decision, string subject = "user-1", string agent = "kgsm", string? timeZone = null)
+    {
+        await using var page = await PageAsync(subject, agent, o => o with { TimeZone = timeZone });
+        return await page.Surface.DecideAsync(
+            new ChangeDecision { ConversationId = conversationId, Handle = handle, Decision = decision }, CancellationToken.None);
+    }
+
+    private readonly List<HostCall> _handed = [];
+    private readonly HashSet<HostCall> _taken = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Every call of the turn's that was handed to the agent's own app.</summary>
+    public IReadOnlyList<HostCall> Handed(string turnId)
+    {
+        lock (_handed)
+            return [.. _handed.Where(c => c.TurnId == turnId)];
+    }
+
+    /// <summary>The next call of the turn's that the agent's own app is to run.</summary>
+    public async Task<HostCall> CalledAsync(string turnId)
+    {
+        HostCall? next = null;
+        await Eventually.Holds(() =>
+        {
+            lock (_handed)
+                return (next = _handed.FirstOrDefault(c => c.TurnId == turnId && !_taken.Contains(c))) is not null && _taken.Add(next);
+        }, "the turn calls a tool of the app's");
+        return next!;
+    }
+
+    /// <summary>What the harness says when it refuses what <paramref name="act"/> asks.</summary>
+    public static async Task<AcpRefusedException> RefusedAsync(Func<Task> act) => (await act.Should().ThrowAsync<AcpRefusedException>()).Which;
+
+    /// <summary>Starts a turn as an app that embeds the harness does, and shows it on a page.</summary>
+    public async Task<Turn> StartTurnAsync(
+        string? hash, Action<TurnRequest> shape, string messageId = "m1", string prompt = "hello", string conversation = "c1", string agent = "kgsm")
     {
         var request = new TurnRequest
         {
-            MessageId = messageId,
-            ProfileHash = hash,
-            ConversationId = conversation,
+            MessageId = messageId, ProfileHash = hash ?? "", ConversationId = conversation, Prompt = prompt,
             Person = new TurnPerson { Subject = "user-1", DisplayName = "Una" },
-            Prompt = prompt,
         };
-        shape?.Invoke(request);
-        return SseStream.OpenAsync(
-            Client(agent),
-            new HttpRequestMessage(HttpMethod.Post, HarnessRoutes.Turns)
-            {
-                Content = JsonContent.Create(request, AgentContractsJsonContext.Default.TurnRequest),
-            });
+        shape(request);
+        var started = await Core.StartTurnAsync(agent, request, CancellationToken.None);
+        if (started.Refusal is { } refusal)
+            throw new AcpRefusedException(StatusOf(refusal.Error), refusal.Error, string.Join(' ', [refusal.Message, .. refusal.Problems ?? []]));
+        var page = await PageAsync(request.Person.Subject, agent);
+        var turn = await page.ShowAsync(started.Value!.TurnId, conversation);
+        return new Turn(this, page, agent, turn.Told, started.Value.Held is not null) { OwnsPage = true };
     }
-
-    public Task<SseStream> ReattachAsync(string turnId, long after = 0, string agent = "kgsm") =>
-        SseStream.OpenAsync(Client(agent), new HttpRequestMessage(HttpMethod.Get, HarnessRoutes.Events(turnId, after)));
 
     /// <summary>The result of a call, given as the in-process host that owns the tool gives it; the answer is what its HTTP route answered.</summary>
     public Task<HttpResponseMessage> PostResultAsync(string turnId, string callId, ToolResultPost post, string agent = "kgsm") =>
@@ -327,7 +445,7 @@ internal sealed class HarnessFixture : IAsyncDisposable
     private static int StatusOf(string error) => error switch
     {
         HarnessErrors.TurnUnknown or HarnessErrors.CallUnknown => 404,
-        HarnessErrors.CallClosed => 409,
+        HarnessErrors.CallClosed or HarnessErrors.InputUnknown => 409,
         _ => 400,
     };
 
@@ -343,6 +461,8 @@ internal sealed class HarnessFixture : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        if (_mine is not null)
+            await _mine.DisposeAsync();
         await _app.StopAsync();
         await _app.DisposeAsync();
         try
@@ -377,107 +497,4 @@ internal static class Profiles
         PromptAppendix = "You manage game servers.",
         Tools = tools.Length > 0 ? tools : [Tool("get_status")],
     };
-}
-
-/// <summary>One frame of an event stream.</summary>
-internal sealed record Frame(string Event, long? Id, JsonElement Data)
-{
-    public string Type => Data.GetProperty("type").GetString()!;
-
-    public long Seq => Data.GetProperty("seq").GetInt64();
-
-    public string? Str(string name) => Data.TryGetProperty(name, out var value) ? value.GetString() : null;
-
-    public long Long(string name) => Data.GetProperty(name).GetInt64();
-}
-
-/// <summary>An open event stream, read a frame at a time.</summary>
-internal sealed class SseStream : IAsyncDisposable
-{
-    private static readonly TimeSpan PatienceFor = TimeSpan.FromSeconds(10);
-
-    private readonly HttpClient _client;
-    private readonly HttpResponseMessage _response;
-    private readonly StreamReader _reader;
-
-    private readonly CancellationTokenSource _abort;
-
-    private SseStream(HttpClient client, HttpResponseMessage response, StreamReader reader, CancellationTokenSource abort)
-    {
-        _client = client;
-        _response = response;
-        _reader = reader;
-        _abort = abort;
-    }
-
-    public System.Net.HttpStatusCode Status => _response.StatusCode;
-
-    public HttpResponseMessage Response => _response;
-
-    public static async Task<SseStream> OpenAsync(HttpClient client, HttpRequestMessage request)
-    {
-        // Cancelling the token is how a test client goes away: the test server aborts the request.
-        var abort = new CancellationTokenSource();
-        var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, abort.Token);
-        var reader = new StreamReader(await response.Content.ReadAsStreamAsync(), Encoding.UTF8);
-        return new SseStream(client, response, reader, abort);
-    }
-
-    /// <summary>The next frame; null when the stream ended.</summary>
-    public async Task<Frame?> NextAsync(TimeSpan? patience = null)
-    {
-        using var timeout = new CancellationTokenSource(patience ?? PatienceFor);
-        string? name = null;
-        long? id = null;
-        string? data = null;
-        while (true)
-        {
-            var line = await _reader.ReadLineAsync(timeout.Token);
-            if (line is null)
-                return null;
-
-            if (line.Length == 0)
-            {
-                if (name is null)
-                    continue;
-                return new Frame(name, id, JsonDocument.Parse(data ?? "{}").RootElement.Clone());
-            }
-
-            if (line.StartsWith("event: ", StringComparison.Ordinal)) name = line[7..];
-            else if (line.StartsWith("id: ", StringComparison.Ordinal)) id = long.Parse(line[4..]);
-            else if (line.StartsWith("data: ", StringComparison.Ordinal)) data = line[6..];
-        }
-    }
-
-    /// <summary>Every frame up to the end of the stream.</summary>
-    public async Task<List<Frame>> ReadToEndAsync()
-    {
-        var frames = new List<Frame>();
-        while (await NextAsync() is { } frame)
-            frames.Add(frame);
-        return frames;
-    }
-
-    /// <summary>Reads frames until one of <paramref name="types"/>; the frames before it come back with it.</summary>
-    public async Task<(Frame Found, List<Frame> Before)> UntilAsync(params string[] types)
-    {
-        var before = new List<Frame>();
-        while (await NextAsync() is { } frame)
-        {
-            if (types.Contains(frame.Type))
-                return (frame, before);
-            before.Add(frame);
-        }
-
-        throw new InvalidOperationException($"The stream ended without a {string.Join(" or ", types)} frame; saw: {string.Join(", ", before.Select(f => f.Type))}");
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        await _abort.CancelAsync();
-        _reader.Dispose();
-        _response.Dispose();
-        _client.Dispose();
-        _abort.Dispose();
-    }
 }

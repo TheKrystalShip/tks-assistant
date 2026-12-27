@@ -47,6 +47,12 @@ public sealed record Notice
     /// <summary>One of <see cref="TurnEndOutcomes"/>, on a notice of kind <see cref="NoticeKinds.TurnEnded"/>.</summary>
     public string? Outcome { get; set; }
 
+    /// <summary>What the run replied, on a notice of kind <see cref="NoticeKinds.TurnEnded"/>; absent when it ended without a reply.</summary>
+    public string? Reply { get; set; }
+
+    /// <summary>Why the run failed, in words for the person; absent when it did not, or nothing says why.</summary>
+    public string? Failure { get; set; }
+
     /// <summary>The memory entry it reminds the person of, on a notice of kind <see cref="NoticeKinds.Reminder"/>.</summary>
     public MemoryReminder? Reminder { get; set; }
 
@@ -80,13 +86,11 @@ public sealed record NoticeList
 }
 
 /// <summary>
-/// <c>notice.due</c> — on a person's event stream: a notice became due, because it was made outside quiet hours or because
+/// <c>notice.due</c> — of a person: a notice became due, because it was made outside quiet hours or because
 /// they ended. The deliverer reads <c>GET /people/{subject}/notices</c>.
 /// </summary>
-public sealed record NoticeDueEvent : HarnessFrame
+public sealed record NoticeDueEvent : PersonEvent
 {
-    public override string Type => FrameTypes.NoticeDue;
-
     public string NoticeId { get; set; } = "";
 
     /// <summary>One of <see cref="NoticeKinds"/>.</summary>

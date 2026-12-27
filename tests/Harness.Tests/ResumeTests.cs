@@ -25,16 +25,15 @@ public class ResumeTests
     {
         fx.Scheduler.Enqueue(Steps.Call(("get_status", Call)));
         var stream = await fx.OpenTurnAsync(hash, messageId: messageId, prompt: "how is terraria", conversation: conversation);
-        var (_, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
-        fx.Abandon(before.First().Str("turnId")!);
+        var _ = await stream.CalledAsync();
+        fx.Abandon(stream.Id);
         await stream.DisposeAsync();
 
         using var client = fx.Client();
         using var patience = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         while (true)
         {
-            var running = await client.GetFromJsonAsync(
-                HarnessRoutes.PersonTurns(Una), AgentContractsJsonContext.Default.RunningTurns, patience.Token);
+            var running = fx.Core.RunningTurnsOf("kgsm", Una);
             if (running!.Turns.Count == 0)
                 return;
             await Task.Delay(20, patience.Token);
@@ -72,22 +71,21 @@ public class ResumeTests
         await CutAtTheCallAsync(fx, hash);
         fx.Scheduler.Enqueue(Steps.Say("I do not know whether it ran."));
 
-        await using var stream = await fx.OpenTurnAsync(hash, messageId: "m2", prompt: "", shape: r => r.Resume = true);
-        var frames = await stream.ReadToEndAsync();
-
-        stream.Status.Should().Be(HttpStatusCode.OK);
-        frames.Select(f => f.Type).Should().NotContain(FrameTypes.ToolCalled).And.NotContain("tool.started");
-        frames.Last().Type.Should().Be("turn.final");
-        frames.Last().Str("text").Should().Be("I do not know whether it ran.");
-        frames.Last().Str("outcome").Should().Be("ok");
-        frames.Should().ContainSingle(f => f.Type == FrameTypes.TurnResumed).Which.Long("after").Should().Be(1);
+        await using var stream = await fx.OpenTurnAsync(hash, messageId: "m2", prompt: "", terms: new AcpTerms { Resume = true });
+        var frames = await stream.EndedAsync();
+        stream.Handed.Should().BeEmpty();
+        frames.Calls.Should().BeEmpty();
+        frames.StopReason.Should().Be("end_turn");
+        frames.Reply.Should().Be("I do not know whether it ran.");
+        frames.End.Outcome.Should().Be("ok");
+        frames.Updates.Single(u => u.Beside?.Turn?.Resumed is not null).Beside!.Turn!.Resumed.Should().Be(1);
 
         var sent = fx.Scheduler.Requests.Last().Messages;
         sent.Where(m => m.Role == LlmRole.User).Select(m => m.Content).Should().ContainSingle().Which.Should().Contain("how is terraria");
         sent.Single(m => m.Role == LlmRole.Tool).Content.Should().Contain("cut off before this call answered");
 
         var entry = (await HistoryAsync(fx)).Entries.Should().ContainSingle().Subject;
-        entry.RecordId.Should().Be(frames.Last().Long("recordId")).And.BeGreaterThan(0);
+        entry.RecordId.Should().Be(frames.End.RecordId).And.BeGreaterThan(0);
         entry.Turn!.Outcome.Should().Be("ok");
         entry.Turn.Final.Should().Be("I do not know whether it ran.");
         entry.Turn.Tools.Should().ContainSingle().Which.IsError.Should().BeTrue();
@@ -101,12 +99,11 @@ public class ResumeTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         fx.Scheduler.Enqueue(Steps.Say("Hello."));
         await using (var first = await fx.OpenTurnAsync(hash))
-            await first.ReadToEndAsync();
+            await first.EndedAsync();
 
-        await using var stream = await fx.OpenTurnAsync(hash, messageId: "m2", prompt: "", shape: r => r.Resume = true);
+        var stream = await HarnessFixture.RefusedAsync(() => fx.OpenTurnAsync(hash, messageId: "m2", prompt: "", terms: new AcpTerms { Resume = true }));
 
-        stream.Status.Should().Be(HttpStatusCode.Conflict);
-        (await stream.Response.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.HarnessError))!.Error
+        stream.Code
             .Should().Be(HarnessErrors.NothingToResume);
     }
 
@@ -116,11 +113,10 @@ public class ResumeTests
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
 
-        await using var stream = await fx.OpenTurnAsync(hash, prompt: "again", shape: r => r.Resume = true);
+        var stream = await HarnessFixture.RefusedAsync(() => fx.OpenTurnAsync(hash, prompt: "again", terms: new AcpTerms { Resume = true }));
 
-        stream.Status.Should().Be(HttpStatusCode.BadRequest);
-        (await stream.Response.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.HarnessError))!.Problems
-            .Should().ContainSingle().Which.Should().Contain("resumes a turn");
+        stream.Code.Should().Be("rpc-32602");
+        stream.Message.Should().Contain("carries nothing of its own");
     }
 
     [Fact]
@@ -130,20 +126,16 @@ public class ResumeTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         fx.Scheduler.Enqueue(Steps.Call(("get_status", Call)));
         await using var running = await fx.OpenTurnAsync(hash, messageId: "m1", prompt: "how is terraria");
-        var (called, before) = await running.UntilAsync(FrameTypes.ToolCalled);
+        var called = await running.CalledAsync();
         fx.Scheduler.Enqueue(Steps.Say("done"));
 
-        await using (var stream = await fx.OpenTurnAsync(hash, messageId: "m2", prompt: "", shape: r => r.Resume = true))
-        {
-            stream.Status.Should().Be(HttpStatusCode.Conflict);
-            (await stream.Response.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.HarnessError))!.Error
-                .Should().Be(HarnessErrors.TurnRunning);
-        }
+        var refused = await HarnessFixture.RefusedAsync(() => fx.OpenTurnAsync(hash, messageId: "m2", prompt: "", terms: new AcpTerms { Resume = true }));
+        (refused.Status, refused.Code).Should().Be((409, HarnessErrors.TurnRunning));
 
         // The running turn goes on as it was.
-        (await fx.PostResultAsync(before.First().Str("turnId")!, called.Str("callId")!, new ToolResultPost { Text = "running" }))
+        (await fx.PostResultAsync(running.Id, called.CallId, new ToolResultPost { Text = "running" }))
             .StatusCode.Should().Be(HttpStatusCode.NoContent);
-        (await running.ReadToEndAsync()).Last().Type.Should().Be("turn.final");
+        (await running.EndedAsync()).StopReason.Should().Be("end_turn");
     }
 
     [Fact]
@@ -155,7 +147,7 @@ public class ResumeTests
         fx.Scheduler.Enqueue(Steps.Say("Yes."));
 
         await using (var stream = await fx.OpenTurnAsync(hash, messageId: "m2", prompt: "never mind, are you there?"))
-            (await stream.ReadToEndAsync()).Should().Contain(f => f.Type == FrameTypes.InputDelivered);
+            (await stream.EndedAsync()).Steered.Should().NotBeEmpty();
 
         var turn = (await HistoryAsync(fx)).Entries.Should().ContainSingle().Subject.Turn!;
         turn.Outcome.Should().Be("ok");
@@ -182,8 +174,8 @@ public class ResumeTests
             (await HistoryAsync(after)).Entries.Single().Turn!.Outcome.Should().Be("unfinished");
             after.Scheduler.Enqueue(Steps.Say("Back."));
 
-            await using var stream = await after.OpenTurnAsync(hash, messageId: "m2", prompt: "", shape: r => r.Resume = true);
-            (await stream.ReadToEndAsync()).Last().Str("text").Should().Be("Back.");
+            await using var stream = await after.OpenTurnAsync(hash, messageId: "m2", prompt: "", terms: new AcpTerms { Resume = true });
+            (await stream.EndedAsync()).Reply.Should().Be("Back.");
             (await HistoryAsync(after)).Entries.Should().ContainSingle().Which.Turn!.Outcome.Should().Be("ok");
         }
         finally
@@ -202,8 +194,8 @@ public class ResumeTests
         (await HistoryAsync(fx)).Entries.Should().ContainSingle().Which.Turn!.MessageId.Should().Be("m1");
 
         fx.Scheduler.Enqueue(Steps.Say("I do not know whether it ran."));
-        await using (var stream = await fx.OpenTurnAsync(hash, messageId: "m2", prompt: "", shape: r => r.Resume = true))
-            await stream.ReadToEndAsync();
+        await using (var stream = await fx.OpenTurnAsync(hash, messageId: "m2", prompt: "", terms: new AcpTerms { Resume = true }))
+            await stream.EndedAsync();
 
         (await HistoryAsync(fx)).Entries.Should().ContainSingle().Which.Turn!.MessageId.Should().Be("m1");
     }
@@ -221,7 +213,7 @@ public class ResumeTests
         await CutAtTheCallAsync(fx, hash, conversation: "c-left");
         fx.Scheduler.Enqueue(Steps.Call(("get_status", Call)));
         await using var running = await fx.OpenTurnAsync(hash, messageId: "m-run", conversation: "c-run");
-        await running.UntilAsync(FrameTypes.ToolCalled);
+        await running.CalledAsync();
 
         var work = await WorkAsync(fx);
 
@@ -229,7 +221,6 @@ public class ResumeTests
         turn.ConversationId.Should().Be("c-run");
         turn.Subject.Should().Be(Una);
         turn.DisplayName.Should().Be("Una");
-        turn.ProfileHash.Should().Be(hash);
         var left = work.Unfinished.Should().ContainSingle().Subject;
         left.ConversationId.Should().Be("c-left");
         left.Subject.Should().Be(Una);
@@ -244,8 +235,8 @@ public class ResumeTests
         await CutAtTheCallAsync(fx, hash, conversation: "c-a");
         await CutAtTheCallAsync(fx, hash, conversation: "c-b", messageId: "m-b");
         fx.Scheduler.Enqueue(Steps.Say("Back."));
-        await using (var resumed = await fx.OpenTurnAsync(hash, messageId: "m2", prompt: "", conversation: "c-a", shape: r => r.Resume = true))
-            await resumed.ReadToEndAsync();
+        await using (var resumed = await fx.OpenTurnAsync(hash, messageId: "m2", prompt: "", conversation: "c-a", terms: new AcpTerms { Resume = true }))
+            await resumed.EndedAsync();
         using (var client = fx.Client())
             await fx.DeleteConversationAsync(Una, "c-b");
 
@@ -263,8 +254,8 @@ public class ResumeTests
         fx.Clock.Advance(TimeSpan.FromMinutes(5));
         fx.Scheduler.Enqueue(Steps.Say("Done."));
 
-        await using (var stream = await fx.OpenTurnAsync(hash, messageId: "m2", prompt: "", shape: r => r.Resume = true))
-            await stream.ReadToEndAsync();
+        await using (var stream = await fx.OpenTurnAsync(hash, messageId: "m2", prompt: "", terms: new AcpTerms { Resume = true }))
+            await stream.EndedAsync();
 
         var second = turns.LatestOn("kgsm", Una, "c1")!;
         second.Id.Should().NotBe(first.Id);

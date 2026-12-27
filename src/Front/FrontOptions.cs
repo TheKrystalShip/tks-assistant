@@ -75,7 +75,7 @@ public sealed class FrontOptions
     /// <summary>How long before a token expires the front stops handing it out and takes another.</summary>
     public TimeSpan TokenSkew { get; set; } = TimeSpan.FromSeconds(30);
 
-    /// <summary>How long a person goes unseen before the front stops following their event stream.</summary>
+    /// <summary>How long a person goes unseen before the front stops following them.</summary>
     public TimeSpan WatchRetention { get; set; } = TimeSpan.FromDays(30);
 
     /// <summary>Notifications for what happens while a person is away.</summary>

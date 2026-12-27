@@ -19,7 +19,7 @@ public class QuestionTests
             {"label":"1970s"},{"label":"1990s"},{"label":"2010s"}]}]}
         """;
 
-    private sealed record Asked(List<Frame> Frames, HarnessFixture Fx, string Hash) : IAsyncDisposable
+    private sealed record Asked(AcpToldTurn Frames, HarnessFixture Fx, string Hash) : IAsyncDisposable
     {
         public ValueTask DisposeAsync() => Fx.DisposeAsync();
     }
@@ -30,7 +30,7 @@ public class QuestionTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         fx.Scheduler.Enqueue(Steps.Call(("question", arguments)), Steps.Say("This must never be written."));
         await using var stream = await fx.OpenTurnAsync(hash);
-        return new Asked(await stream.ReadToEndAsync(), fx, hash);
+        return new Asked(await stream.EndedAsync(), fx, hash);
     }
 
     // ---- the frame and the end of the turn ----------------------------------------------------
@@ -41,32 +41,28 @@ public class QuestionTests
         await using var run = await AskAsync(TwoQuestions);
         var (frames, fx) = (run.Frames, run.Fx);
 
-        frames.Select(f => f.Type).Should().ContainInOrder("turn.admitted", "question", "tool.success", "turn.final");
-        frames.Select(f => f.Type).Should().NotContain("text.delta").And.NotContain("tool.called");
+        frames.StopReason.Should().Be("end_turn");
+        fx.Handed(frames.Id).Should().BeEmpty();
         fx.Scheduler.Requests.Should().HaveCount(1, "the model is not asked again after the questions");
 
-        var question = frames.Single(f => f.Type == "question");
-        question.Str("callId").Should().NotBeNullOrEmpty();
-        var asked = question.Data.GetProperty("questions");
-        asked.GetArrayLength().Should().Be(2);
+        var asked = frames.Questions;
+        asked.Should().HaveCount(2);
         var first = asked[0];
-        first.GetProperty("question").GetString().Should().Be("Which kind of film tonight?");
-        first.GetProperty("header").GetString().Should().Be("Genre");
-        first.GetProperty("multiple").GetBoolean().Should().BeFalse("one pick is the default");
-        first.GetProperty("custom").GetBoolean().Should().BeTrue("a written answer is allowed by default");
-        first.GetProperty("options").EnumerateArray().Select(o => o.GetProperty("label").GetString())
+        first.Question.Should().Be("Which kind of film tonight?");
+        first.Header.Should().Be("Genre");
+        first.Multiple.Should().BeFalse("one pick is the default");
+        first.Custom.Should().BeTrue("a written answer is allowed by default");
+        first.Options.Select(o => o.Label)
             .Should().Equal("Thriller (Recommended)", "Comedy", "Drama");
-        first.GetProperty("options")[0].GetProperty("description").GetString().Should().Be("Tense, short.");
-        first.GetProperty("options")[1].TryGetProperty("description", out _).Should().BeFalse();
-        asked[1].GetProperty("multiple").GetBoolean().Should().BeTrue();
-        asked[1].GetProperty("custom").GetBoolean().Should().BeFalse();
-        asked[1].TryGetProperty("header", out var header).Should().BeTrue();
-        header.GetString().Should().Be("Decade");
+        first.Options[0].Description.Should().Be("Tense, short.");
+        first.Options[1].Description.Should().BeNull();
+        asked[1].Multiple.Should().BeTrue();
+        asked[1].Custom.Should().BeFalse();
+        asked[1].Header.Should().Be("Decade");
 
-        var call = frames.Single(f => f.Type == "tool.success");
-        call.Str("callId").Should().Be(question.Str("callId"));
-        call.Str("tool").Should().Be("question");
-        frames.Last().Str("text").Should().BeEmpty("the turn wrote no reply");
+        var call = frames.Done().Single();
+        call.Tool.Should().Be("question");
+        frames.Reply.Should().BeEmpty("the turn wrote no reply");
     }
 
     [Fact]
@@ -75,8 +71,8 @@ public class QuestionTests
         await using var run = await AskAsync(
             """{"questions":[{"question":"Tea or coffee?","options":[{"label":"Tea"},{"label":"Coffee"}]}]}""");
 
-        var asked = run.Frames.Single(f => f.Type == "question").Data.GetProperty("questions")[0];
-        asked.TryGetProperty("header", out _).Should().BeFalse();
+        var asked = run.Frames.Questions[0];
+        asked.Header.Should().BeNull();
     }
 
     [Fact]
@@ -91,16 +87,16 @@ public class QuestionTests
             Steps.Say("This must never be written."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var (called, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
-        var turnId = before.First().Str("turnId")!;
-        (await fx.PostResultAsync(turnId, called.Str("callId")!, new ToolResultPost { Text = "running" }))
+        var called = await stream.CalledAsync();
+        var turnId = stream.Id;
+        (await fx.PostResultAsync(turnId, called.CallId, new ToolResultPost { Text = "running" }))
             .StatusCode.Should().Be(HttpStatusCode.NoContent);
-        var frames = before.Concat([called]).Concat(await stream.ReadToEndAsync()).ToList();
+        var frames = await stream.EndedAsync();
 
-        frames.Select(f => f.Type).Should().Contain("question").And.NotContain("text.delta");
-        frames.Count(f => f.Type == "tool.success").Should().Be(2);
-        frames.Last().Type.Should().Be("turn.final");
-        frames.Last().Str("text").Should().BeEmpty();
+        frames.Questions.Should().NotBeEmpty();
+        frames.Done().Count().Should().Be(2);
+        frames.StopReason.Should().Be("end_turn");
+        frames.Reply.Should().BeEmpty();
         fx.Scheduler.Requests.Should().HaveCount(1);
     }
 
@@ -114,7 +110,7 @@ public class QuestionTests
         fx.Scheduler.Enqueue(Steps.Say("A thriller from the nineties, then."));
 
         await using (var next = await fx.OpenTurnAsync(run.Hash, messageId: "m2", prompt: "thriller, 1990s"))
-            await next.ReadToEndAsync();
+            await next.EndedAsync();
 
         var messages = fx.Scheduler.Requests.Last().Messages;
         var call = messages.Single(m => m.ToolCalls is { Count: > 0 });
@@ -135,14 +131,14 @@ public class QuestionTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         fx.Scheduler.Enqueue(Steps.Say("Noted."));
 
-        await using (var stream = await fx.OpenTurnAsync(hash, prompt: "", shape: r => r.Answers =
+        await using (var stream = await fx.OpenTurnAsync(hash, prompt: "", terms: new AcpTerms { Answers =
         [
             new QuestionAnswer { Header = "Genre", Question = "Which kind of film tonight?", Labels = ["Thriller (Recommended)"] },
             new QuestionAnswer { Question = "Which decades?", Labels = ["1990s", "2010s"], Text = "and anything Korean" },
-        ]))
+        ] }))
         {
-            var frames = await stream.ReadToEndAsync();
-            frames.Last().Type.Should().Be("turn.final");
+            var frames = await stream.EndedAsync();
+            frames.StopReason.Should().Be("end_turn");
         }
 
         var user = fx.Scheduler.Requests.Single().Messages.Last(m => m.Role == LlmRole.User).Content;
@@ -157,9 +153,9 @@ public class QuestionTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         fx.Scheduler.Enqueue(Steps.Say("Noted."));
 
-        await using (var stream = await fx.OpenTurnAsync(hash, prompt: "Surprise me.", shape: r => r.Answers =
-            [new QuestionAnswer { Header = "Genre", Question = "q", Text = "whatever is short" }]))
-            await stream.ReadToEndAsync();
+        await using (var stream = await fx.OpenTurnAsync(hash, prompt: "Surprise me.", terms: new AcpTerms { Answers =
+            [new QuestionAnswer { Header = "Genre", Question = "q", Text = "whatever is short" }] }))
+            await stream.EndedAsync();
 
         fx.Scheduler.Requests.Single().Messages.Last(m => m.Role == LlmRole.User).Content
             .Should().StartWith("Surprise me.\n\nAnswers: Genre: whatever is short\n\n");
@@ -189,14 +185,13 @@ public class QuestionTests
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
 
-        await using var none = await fx.OpenTurnAsync(hash, prompt: " ");
-        none.Status.Should().Be(HttpStatusCode.BadRequest);
+        var none = await HarnessFixture.RefusedAsync(() => fx.OpenTurnAsync(hash, prompt: " "));
+        none.Code.Should().Be("rpc-32602");
 
-        await using var empty = await fx.OpenTurnAsync(hash, messageId: "m2", prompt: "",
-            shape: r => r.Answers = [new QuestionAnswer { Header = "Genre" }]);
-        empty.Status.Should().Be(HttpStatusCode.BadRequest);
-        var body = await empty.Response.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.HarnessError);
-        body!.Problems.Should().ContainSingle().Which.Should().Contain("answers[0]").And.Contain("label or text");
+        var empty = await HarnessFixture.RefusedAsync(() => fx.OpenTurnAsync(hash, messageId: "m2", prompt: "",
+            terms: new AcpTerms { Answers = [new QuestionAnswer { Header = "Genre" }] }));
+        empty.Status.Should().Be(400);
+        empty.Message.Should().Contain("answers[0]").And.Contain("label or text");
     }
 
     // ---- the bounds ---------------------------------------------------------------------------
@@ -227,12 +222,12 @@ public class QuestionTests
         fx.Scheduler.Enqueue(Steps.Call(("question", arguments)), Steps.Say("Then I will pick for you."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        frames.Select(f => f.Type).Should().NotContain("question");
-        var failed = frames.Single(f => f.Type == "tool.failed");
-        failed.Str("text").Should().Contain("question sent nothing").And.Contain(expected).And.Contain("call it again");
-        frames.Last().Str("text").Should().Be("Then I will pick for you.", "a refused ask lets the turn go on");
+        frames.Questions.Should().BeEmpty();
+        var failed = frames.Failed().Single();
+        failed.Text.Should().Contain("question sent nothing").And.Contain(expected).And.Contain("call it again");
+        frames.Reply.Should().Be("Then I will pick for you.", "a refused ask lets the turn go on");
     }
 
     [Fact]
@@ -246,9 +241,9 @@ public class QuestionTests
             Steps.Say("Ok."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        var text = frames.Single(f => f.Type == "tool.failed").Str("text")!;
+        var text = frames.Failed().Single().Text;
         text.Should().Contain("question 3 has no question text")
             .And.Contain("question 1 has a header of 31 characters; at most 30")
             .And.Contain("question 1 lists the option \"a\" twice")
@@ -262,7 +257,7 @@ public class QuestionTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         fx.Scheduler.Enqueue(Steps.Say("Hi."));
         await using (var stream = await fx.OpenTurnAsync(hash))
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
 
         var tool = fx.Scheduler.Requests.Single().Tools!.Single(t => t.Name == "question");
 
@@ -287,9 +282,9 @@ public class QuestionTests
         await using var run = await AskAsync(
             """{"questions":[{"header":"Art Style Preference","options":[{"label":"Digital Painting"},{"label":"Concept Art"},{"label":"Other (Please specify)"}]}]}""");
 
-        var asked = run.Frames.Single(f => f.Type == "question").Data.GetProperty("questions")[0];
-        asked.GetProperty("question").GetString().Should().Be("Art Style Preference");
-        asked.TryGetProperty("header", out _).Should().BeFalse();
+        var asked = run.Frames.Questions[0];
+        asked.Question.Should().Be("Art Style Preference");
+        asked.Header.Should().BeNull();
     }
 
     [Fact]
@@ -297,11 +292,11 @@ public class QuestionTests
     {
         await using var run = await AskAsync("""{"questions":[{"question":"What does Damson like?","custom":false}]}""");
 
-        var asked = run.Frames.Single(f => f.Type == "question").Data.GetProperty("questions")[0];
-        asked.GetProperty("options").GetArrayLength().Should().Be(0);
-        asked.GetProperty("custom").GetBoolean().Should().BeTrue("with nothing to pick, the person writes");
-        asked.GetProperty("multiple").GetBoolean().Should().BeFalse();
-        run.Frames.Single(f => f.Type == "tool.success").Str("text").Should().Contain("(in their own words)");
+        var asked = run.Frames.Questions[0];
+        asked.Options.Should().BeEmpty();
+        asked.Custom.Should().BeTrue("with nothing to pick, the person writes");
+        asked.Multiple.Should().BeFalse();
+        run.Frames.Done().Single().Text.Should().Contain("(in their own words)");
     }
 
     [Fact]
@@ -309,8 +304,8 @@ public class QuestionTests
     {
         await using var run = await AskAsync("""{"questions":[{"question":"Tea or coffee?","options":["Tea","Coffee"]}]}""");
 
-        var options = run.Frames.Single(f => f.Type == "question").Data.GetProperty("questions")[0].GetProperty("options");
-        options.EnumerateArray().Select(o => o.GetProperty("label").GetString()).Should().Equal("Tea", "Coffee");
+        var options = run.Frames.Questions[0].Options;
+        options.Select(o => o.Label).Should().Equal("Tea", "Coffee");
     }
 
     [Theory]
@@ -323,8 +318,8 @@ public class QuestionTests
         await using var run = await AskAsync(
             $$"""{"questions":[{"question":"Which?","options":[{"label":"Plants"},{"label":"Paints"},{"label":"{{other}}"}]}]}""");
 
-        var options = run.Frames.Single(f => f.Type == "question").Data.GetProperty("questions")[0].GetProperty("options");
-        options.EnumerateArray().Select(o => o.GetProperty("label").GetString()).Should().Equal("Plants", "Paints");
+        var options = run.Frames.Questions[0].Options;
+        options.Select(o => o.Label).Should().Equal("Plants", "Paints");
     }
 
     [Fact]
@@ -334,7 +329,7 @@ public class QuestionTests
         await using var one = await AskAsync("""{"questions":[{"question":"Which?","options":[{"label":"Plants"},{"label":"Other"}]}]}""");
 
         foreach (var run in new[] { off, one })
-            run.Frames.Single(f => f.Type == "question").Data.GetProperty("questions")[0].GetProperty("options")
-                .EnumerateArray().Select(o => o.GetProperty("label").GetString()).Should().Equal("Plants", "Other");
+            run.Frames.Questions[0].Options
+                .Select(o => o.Label).Should().Equal("Plants", "Other");
     }
 }

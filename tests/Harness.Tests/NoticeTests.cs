@@ -10,7 +10,7 @@ namespace TheKrystalShip.Harness.Tests;
 
 /// <summary>
 /// What the harness owes a person (decision 0148): a notice for each ask that waits and each end of a run that has something
-/// to say, kept in the harness's store until it is told or no longer needs telling, with the person's event stream saying
+/// to say, kept in the harness's store until it is told or no longer needs telling, with who follows the person told
 /// when one is due.
 /// </summary>
 public class NoticeTests
@@ -34,18 +34,18 @@ public class NoticeTests
         return (await client.PutAsync(HarnessRoutes.NoticeTold(Una, noticeId), null)).StatusCode;
     }
 
-    private static Task<SseStream> FollowAsync(HarnessFixture fx) =>
-        SseStream.OpenAsync(fx.Client(), new HttpRequestMessage(HttpMethod.Get, HarnessRoutes.PersonEvents(Una)));
+    private static Task<Page> FollowAsync(HarnessFixture fx) =>
+        fx.FollowAsync(Una);
 
     // A turn whose call asks the person; the stream, the turn, the ask and its request id.
-    private static async Task<(SseStream Stream, string TurnId, string CallId, string RequestId)> AskingAsync(
+    private static async Task<(Turn Stream, string TurnId, string CallId, string RequestId)> AskingAsync(
         HarnessFixture fx, string hash, string messageId = "m1")
     {
         fx.Scheduler.Enqueue(Steps.Call(("server_action", """{"name":"valheim"}""")), Steps.Say("Done."));
         var stream = await fx.OpenTurnAsync(hash, prompt: "stop valheim", messageId: messageId);
-        var (called, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
-        var turnId = before.First().Str("turnId")!;
-        var callId = called.Str("callId")!;
+        var called = await stream.CalledAsync();
+        var turnId = stream.Id;
+        var callId = called.CallId;
         var asked = await fx.AskAsync(turnId, callId, new PermissionAskPost { Patterns = ["valheim"], Title = "Stop valheim", Summary = "Stop the server." });
         var decision = (await asked.Content.ReadFromJsonAsync(Json.PermissionDecision))!;
         decision.Effect.Should().Be(PermissionActions.Ask);
@@ -54,10 +54,7 @@ public class NoticeTests
 
     private static async Task ReplyAsync(HarnessFixture fx, string turnId, string requestId, string reply)
     {
-        using var client = fx.Client();
-        (await client.PostAsync(
-            HarnessRoutes.PermissionReply(Una, turnId, requestId),
-            JsonContent.Create(new PermissionReplyPost { Reply = reply }, Json.PermissionReplyPost))).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        await fx.AnswerAskAsync(turnId, requestId, reply);
     }
 
     [Fact]
@@ -70,8 +67,8 @@ public class NoticeTests
         var (stream, turnId, _, requestId) = await AskingAsync(fx, hash);
         await using var open = stream;
 
-        var due = (await follower.UntilAsync(FrameTypes.NoticeDue)).Found;
-        (due.Str("noticeId"), due.Str("kind"), due.Str("turnId"), due.Str("conversationId")).Should().Be((requestId, "ask", turnId, "c1"));
+        var due = await follower.HappenedAsync<NoticeDueEvent>();
+        due.NoticeId.Should().Be(requestId);
         var notice = (await DueAsync(fx)).Notices.Should().ContainSingle().Subject;
         (notice.Id, notice.Agent, notice.Subject, notice.Kind, notice.ConversationId, notice.TurnId)
             .Should().Be((requestId, "kgsm", Una, NoticeKinds.Ask, "c1", turnId));
@@ -114,7 +111,7 @@ public class NoticeTests
 
         (await DueAsync(fx)).Notices.Should().BeEmpty();
         await fx.PostResultAsync(turnId, callId, new ToolResultPost { Text = "stopped" });
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
     }
 
     [Fact]
@@ -128,10 +125,10 @@ public class NoticeTests
         (await DueAsync(fx)).Notices.Should().ContainSingle();
 
         fx.Core.FindOf("kgsm", Una, turnId)!.Cancel();
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
 
-        var replied = (await follower.UntilAsync(FrameTypes.PermissionReplied)).Found;
-        (replied.Str("requestId"), replied.Str("reply"), replied.Data.GetProperty("lapsed").GetBoolean()).Should().Be((requestId, "reject", true));
+        var replied = await follower.HappenedAsync<PermissionRepliedEvent>();
+        (replied.RequestId, replied.Reply, replied.Lapsed).Should().Be((requestId, "reject", true));
         (await DueAsync(fx)).Notices.Should().BeEmpty();
     }
 
@@ -174,8 +171,9 @@ public class NoticeTests
         var hash = await fx.RegisterAsync(Profile());
 
         fx.Scheduler.Enqueue(Steps.Say("Away reply."));
-        await using (var away = await fx.OpenTurnAsync(hash, messageId: "m1", conversation: "c1"))
-            await away.ReadToEndAsync();
+        await using (var away = await fx.OpenTurnAsync(hash, messageId: "m1", conversation: "c1", opened: o => o with { Watches = true }))
+            await away.EndedAsync();
+        await fx.Core.TurnsIdleAsync();
         var notice = (await DueAsync(fx)).Notices.Should().ContainSingle().Subject;
         (notice.Kind, notice.ConversationId, notice.Outcome, notice.NotBefore).Should().Be((NoticeKinds.TurnEnded, "c1", TurnEndOutcomes.Ok, null));
         notice.TurnId.Should().Be(notice.Id);
@@ -184,7 +182,8 @@ public class NoticeTests
         {
             fx.Scheduler.Enqueue(Steps.Say("Watched reply."));
             await using var watched = await fx.OpenTurnAsync(hash, messageId: "m2", conversation: "c2");
-            await watched.ReadToEndAsync();
+            await watched.EndedAsync();
+            await fx.Core.TurnsIdleAsync();
         }
 
         (await DueAsync(fx)).Notices.Select(n => n.ConversationId).Should().Equal("c1");
@@ -198,7 +197,8 @@ public class NoticeTests
         var (stream, turnId, _, _) = await AskingAsync(fx, hash);
         await using var open = stream;
         fx.Core.FindOf("kgsm", Una, turnId)!.Cancel();
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
+        await fx.Core.TurnsIdleAsync();
 
         (await DueAsync(fx)).Notices.Should().BeEmpty("the ask lapsed and a cancelled turn has nothing to tell");
     }
@@ -218,7 +218,7 @@ public class NoticeTests
 
         // A notice made now is due now; the frame of the held one has not come ahead of it.
         book.TurnEnded("kgsm", Una, "c2", "t_now", TurnEndOutcomes.Ok, null);
-        (await follower.UntilAsync(FrameTypes.NoticeDue)).Found.Str("noticeId").Should().Be("t_now");
+        (await follower.HappenedAsync<NoticeDueEvent>()).NoticeId.Should().Be("t_now");
 
         fx.Clock.Advance(TimeSpan.FromHours(3));
         book.PublishDue(fx.Clock.GetUtcNow());
@@ -227,8 +227,8 @@ public class NoticeTests
         fx.Clock.Advance(TimeSpan.FromHours(1));
         book.PublishDue(fx.Clock.GetUtcNow());
         book.PublishDue(fx.Clock.GetUtcNow());
-        var due = (await follower.UntilAsync(FrameTypes.NoticeDue)).Found;
-        due.Str("noticeId").Should().Be("t_held");
+        var due = await follower.HappenedAsync<NoticeDueEvent>();
+        due.NoticeId.Should().Be("t_held");
         var notices = (await DueAsync(fx)).Notices;
         notices.Select(n => n.Id).Should().Equal("t_held", "t_now");
         notices.Single(n => n.Id == "t_held").NotBefore.Should().Be(until);
@@ -238,19 +238,20 @@ public class NoticeTests
     public async Task The_time_a_notice_is_due_is_said_once()
     {
         await using var fx = new HarnessFixture();
+        await using var follower = await FollowAsync(fx);
         var book = BookOf(fx);
         book.TurnEnded("kgsm", Una, "c1", "t_held", TurnEndOutcomes.Ok, fx.Clock.GetUtcNow().AddHours(1));
-        fx.Clock.Advance(TimeSpan.FromHours(2));
 
+        // The harness's own clock may say it before the test does, and then the test's passes find nothing.
+        fx.Clock.Advance(TimeSpan.FromHours(2));
         book.PublishDue(fx.Clock.GetUtcNow()).Should().BeNull("nothing else waits on a time");
-        await using var follower = await FollowAsync(fx);
         book.PublishDue(fx.Clock.GetUtcNow());
         book.TurnEnded("kgsm", Una, "c2", "t_marker", TurnEndOutcomes.Ok, null);
 
         var frames = new List<string?>
         {
-            (await follower.UntilAsync(FrameTypes.NoticeDue)).Found.Str("noticeId"),
-            (await follower.UntilAsync(FrameTypes.NoticeDue)).Found.Str("noticeId"),
+            (await follower.HappenedAsync<NoticeDueEvent>()).NoticeId,
+            (await follower.HappenedAsync<NoticeDueEvent>()).NoticeId,
         };
         frames.Should().Equal("t_held", "t_marker");
     }

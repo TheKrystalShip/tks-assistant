@@ -1,91 +1,91 @@
-using System.IO.Pipelines;
-using System.Text;
-
 using Microsoft.Extensions.DependencyInjection;
 
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Assistant.Front.Presence;
-using TheKrystalShip.Assistant.Front.Relay;
 using TheKrystalShip.Testing;
 
 namespace TheKrystalShip.Assistant.Front.Tests;
 
 public class WatcherTests
 {
+    private static int Owed(FrontFixture fx) => fx.Harness.Calls.Count(c => c.PathOnly == "/people/una/notices");
+
+    private static Task SignInAsync(FrontFixture fx) => fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience)).GetAsync("/conversations");
+
+    private static NoticeDueEvent Due(string id) => new() { NoticeId = id, Kind = NoticeKinds.Ask, TurnId = "t1", ConversationId = "c1" };
+
     [Fact]
-    public async Task A_person_the_front_signs_in_has_their_event_stream_followed_under_their_agent()
+    public async Task A_person_the_front_signs_in_is_followed_under_their_agent_by_one_who_only_watches()
     {
         await using var fx = new FrontFixture();
-        await fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience)).GetAsync("/conversations");
+        await SignInAsync(fx);
 
-        await Eventually.Holds(() => fx.Harness.Calls.Any(c => c.PathOnly == "/people/una/events"), "the front follows una");
-        var follow = fx.Harness.Calls.First(c => c.PathOnly == "/people/una/events");
-        (follow.Agent, follow.Authorization).Should().Be(("galley", null));
-        follow.Path.Should().Contain("watch=1", "the permanent reader only watches, so the person is not counted as following their turns");
+        await Eventually.Holds(() => fx.Harness.Connections.Following("galley", "una").Count == 1, "the front follows una");
+        fx.Harness.Connections.Following("galley", "una")[0].Opening.Should().Be(
+            new AcpOpening { Subject = "una", Surface = true, Watches = true }, "the front's own reading is not the person looking on");
     }
 
     [Fact]
-    public async Task A_surface_reading_the_persons_events_is_a_reader_that_does_not_only_watch()
+    public async Task A_notice_that_becomes_due_makes_the_front_read_what_the_person_is_owed()
     {
         await using var fx = new FrontFixture();
-        var client = fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience));
-        await client.GetAsync("/conversations");
-        await Eventually.Holds(() => fx.Harness.Calls.Any(c => c.PathOnly == "/people/una/events"), "the front follows una");
+        await SignInAsync(fx);
+        await Eventually.Holds(() => Owed(fx) == 1, "the front reads what is owed on following");
 
-        using var surface = await client.GetAsync("/events", HttpCompletionOption.ResponseHeadersRead);
+        await fx.Harness.Connections.TellAsync("galley", "una", Due("r1"));
 
-        var reads = fx.Harness.Calls.Where(c => c.PathOnly == "/people/una/events").ToList();
-        reads.Should().HaveCount(2);
-        reads.Count(c => c.Path.Contains("watch=1", StringComparison.Ordinal)).Should().Be(1, "only the front's own reader says it watches");
-    }
-
-    [Fact]
-    public async Task A_notice_due_on_the_followed_stream_makes_the_front_read_what_the_person_is_owed()
-    {
-        await using var fx = new FrontFixture();
-        await fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience)).GetAsync("/conversations");
-        await Eventually.Holds(() => fx.Harness.Calls.Any(c => c.PathOnly == "/people/una/events"), "the front follows una");
-
-        await Eventually.Holds(() => fx.Harness.Calls.Any(c => c.PathOnly == "/people/una/notices"), "the front reads what is owed on following");
-        var before = fx.Harness.Calls.Count(c => c.PathOnly == "/people/una/notices");
-        await fx.Harness.WriteAsync("galley", "una", new NoticeDueEvent { Seq = 1, NoticeId = "r1", Kind = NoticeKinds.Ask, TurnId = "t1", ConversationId = "c1" });
-
-        await Eventually.Holds(
-            () => fx.Harness.Calls.Count(c => c.PathOnly == "/people/una/notices") > before, "the front reads the person's notices");
+        await Eventually.Holds(() => Owed(fx) == 2, "the front reads the person's notices");
         fx.Harness.Calls.Last(c => c.PathOnly == "/people/una/notices").Agent.Should().Be("galley");
     }
 
     [Fact]
-    public async Task A_followed_stream_that_ends_is_opened_again_from_where_it_was_and_what_is_owed_is_read()
+    public async Task A_connection_that_ends_is_opened_again_after_a_moment_and_what_came_due_meanwhile_is_read()
     {
         await using var fx = new FrontFixture();
-        var streams = new Queue<Pipe>([new Pipe(), new Pipe()]);
-        var opened = new Queue<Pipe>(streams);
-        fx.Harness.Answer("GET", "/people/una/events", _ => new HttpResponseMessage { Content = new StreamContent(opened.Dequeue().Reader.AsStream()) });
-        await fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience)).GetAsync("/conversations");
+        await SignInAsync(fx);
         await Eventually.Holds(() => Owed(fx) == 1, "the front reads what is owed on following");
-
-        var first = streams.Dequeue().Writer;
-        await first.WriteAsync(Encoding.UTF8.GetBytes(SurfaceStream.Encode(
-            new NoticeDueEvent { Seq = 41, NoticeId = "r1", Kind = NoticeKinds.Ask, TurnId = "t1", ConversationId = "c1" })));
-        await Eventually.Holds(() => Owed(fx) == 2, "the front took the event");
         var waits = fx.Clock.Waits.Count;
-        await first.CompleteAsync();
 
-        // A harness that ends its streams is soon back, so the wait before the first attempt is a moment.
-        await Eventually.Holds(() => fx.Clock.Waits.Count > waits, "the front waits before it opens the stream again");
+        await fx.Harness.Connections.Following("galley", "una")[0].EndAsync();
+
+        // A harness that ends its connections is soon back, so the wait before the first attempt is a moment.
+        await Eventually.Holds(() => fx.Clock.Waits.Count > waits, "the front waits before it connects again");
         var wait = fx.Clock.Waits[waits];
         wait.Should().BeLessThan(TimeSpan.FromSeconds(1));
         fx.Clock.Advance(wait);
 
-        await Eventually.Holds(() => Follows(fx).Count == 2, "the front follows the person again");
-        Follows(fx)[1].Path.Should().Contain("after=41");
-        await Eventually.Holds(() => Owed(fx) == 3, "what came due while nobody listened is read");
+        await Eventually.Holds(() => fx.Harness.Connections.Following("galley", "una").Count == 2, "the front follows the person again");
+        await Eventually.Holds(() => Owed(fx) == 2, "what came due while nobody listened is read");
+        await fx.Harness.Connections.TellAsync("galley", "una", Due("r2"));
+        await Eventually.Holds(() => Owed(fx) == 3, "and what comes due after is told as before");
     }
 
-    private static List<HarnessCall> Follows(FrontFixture fx) => [.. fx.Harness.Calls.Where(c => c.PathOnly == "/people/una/events")];
+    [Fact]
+    public async Task A_harness_that_is_away_is_asked_again_after_ever_longer_and_followed_once_it_is_back()
+    {
+        await using var fx = new FrontFixture();
+        fx.Harness.Connections.Away = true;
+        await SignInAsync(fx);
+        var waited = new List<TimeSpan>();
+        var seen = 0;
+        while (waited.Count < 3)
+        {
+            await Eventually.Holds(() => fx.Clock.Waits.Skip(seen).Any(IsBackoff), "the front waits before it tries again");
+            waited.Add(fx.Clock.Waits.Skip(seen).First(IsBackoff));
+            seen = fx.Clock.Waits.Count;
+            fx.Clock.Advance(waited[^1]);
+        }
 
-    private static int Owed(FrontFixture fx) => fx.Harness.Calls.Count(c => c.PathOnly == "/people/una/notices");
+        // Nothing else the front waits for is this short.
+        static bool IsBackoff(TimeSpan wait) => wait > TimeSpan.Zero && wait < TimeSpan.FromSeconds(5);
+        waited.Should().BeInAscendingOrder().And.OnlyHaveUniqueItems();
+        fx.Harness.Connections.Away = false;
+        await Eventually.Holds(() =>
+        {
+            fx.Clock.Advance(TimeSpan.FromMinutes(1));
+            return fx.Harness.Connections.Following("galley", "una").Count == 1;
+        }, "the person is followed");
+    }
 
     [Fact]
     public async Task The_people_followed_survive_a_restart()
@@ -107,10 +107,8 @@ public class WatcherTests
             await using var second = new FrontFixture(new Dictionary<string, string?> { ["Front:DataDirectory"] = kept });
 
             await Eventually.Holds(
-                () => second.Harness.Calls.Count(c => c.PathOnly.EndsWith("/events") && c.PathOnly.StartsWith("/people/")) == 2,
+                () => second.Harness.Connections.Following("galley", "una").Count == 1 && second.Harness.Connections.Following("kgsm", "kai").Count == 1,
                 "both people are followed again");
-            second.Harness.Calls.Where(c => c.PathOnly.EndsWith("/events")).Select(c => (c.PathOnly, c.Agent)).Should().BeEquivalentTo(
-                [("/people/una/events", "galley"), ("/people/kai/events", "kgsm")]);
             second.Auth.Exchanges.Should().Be(0, "nobody signed in");
         }
         finally
@@ -140,10 +138,17 @@ public class WatcherTests
     public async Task A_person_whose_agent_the_harness_no_longer_serves_is_not_followed_again_until_they_sign_in()
     {
         await using var fx = new FrontFixture();
-        fx.Harness.Answer("GET", "/people/una/events", 400, """{"error":"agent-unknown"}""");
+        await SignInAsync(fx);
+        await Eventually.Holds(() => fx.Harness.Connections.Following("galley", "una").Count == 1, "the front follows una");
+        fx.Harness.Answer("GET", "/agents", 200, """{"agents":[{"id":"kgsm","name":"KGSM","profileHash":"hash"}]}""");
+        fx.Harness.Connections.Away = true;
 
-        await fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience)).GetAsync("/conversations");
+        await fx.Harness.Connections.Following("galley", "una")[0].EndAsync();
 
-        await Eventually.Holds(() => fx.Services.GetRequiredService<PersonWatcher>().Followed.Count == 0, "the person is dropped");
+        await Eventually.Holds(() =>
+        {
+            fx.Clock.Advance(TimeSpan.FromSeconds(1));
+            return fx.Services.GetRequiredService<PersonWatcher>().Followed.Count == 0;
+        }, "the person is dropped");
     }
 }

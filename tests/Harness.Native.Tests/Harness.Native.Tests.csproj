@@ -38,4 +38,11 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\..\src\Shared\AcpClient.cs" Link="Shared\AcpClient.cs" />
+    <Compile Include="..\..\src\Shared\AcpSocket.cs" Link="Shared\AcpSocket.cs" />
+    <Compile Include="..\..\src\Shared\WebSocketMessages.cs" Link="Shared\WebSocketMessages.cs" />
+    <Compile Include="..\..\src\Shared\AcpSurface.cs" Link="Shared\AcpSurface.cs" />
+  </ItemGroup>
+
 </Project>

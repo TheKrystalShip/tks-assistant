@@ -109,7 +109,7 @@ internal sealed class NoticeStore
     }
 
     /// <summary>
-    /// The notices that are due at <paramref name="now"/> and whose <c>notice.due</c> frame has not been published, which
+    /// The notices that are due at <paramref name="now"/> and that nobody was told of, which
     /// are marked published as they are returned.
     /// </summary>
     public IReadOnlyList<Notice> TakeUnannounced(DateTimeOffset now)
@@ -236,10 +236,5 @@ internal sealed class NoticeStore
     // One fixed UTC form, so the stored times order as text.
     private static string Text(DateTimeOffset at) => at.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
 
-    private SqliteConnection Open()
-    {
-        var connection = new SqliteConnection(_connectionString);
-        connection.Open();
-        return connection;
-    }
+    private SqliteConnection Open() => ConversationDatabase.Open(_connectionString);
 }

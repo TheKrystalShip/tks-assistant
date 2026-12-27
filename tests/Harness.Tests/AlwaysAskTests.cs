@@ -121,28 +121,13 @@ public class AlwaysAskTests
     private static string Args(string command) =>
         $$"""{"command":{{System.Text.Json.JsonSerializer.Serialize(command, ShellTestJson.Default.String)}}}""";
 
-    // Runs the command in a turn, answering each ask, and gives the asks and the call's end.
-    private static async Task<(List<Frame> Asks, Frame End)> RunAsync(HarnessFixture fx, string hash, string command, string reply)
+    // Runs the command in a turn, answering each ask, and gives the asks and the call as it ended.
+    private static async Task<(IReadOnlyList<AcpToldAsk> Asks, AcpToldCall End)> RunAsync(HarnessFixture fx, string hash, string command, string reply)
     {
         fx.Scheduler.Enqueue(Steps.Call((ShellTool.Name, Args(command))), Steps.Say("Done."));
-        await using var stream = await fx.OpenTurnAsync(hash, messageId: Guid.NewGuid().ToString("N"));
-        var turn = (await stream.UntilAsync(FrameTypes.TurnAdmitted)).Found.Str("turnId")!;
-        using var client = fx.Client();
-        var asks = new List<Frame>();
-        while (true)
-        {
-            var (found, _) = await stream.UntilAsync(FrameTypes.PermissionAsked, FrameTypes.ToolSuccess, FrameTypes.ToolFailed);
-            if (found.Type != FrameTypes.PermissionAsked)
-            {
-                await stream.ReadToEndAsync();
-                return (asks, found);
-            }
-
-            asks.Add(found);
-            (await client.PostAsJsonAsync(
-                HarnessRoutes.PermissionReply(Una, turn, found.Data.GetProperty("request").GetProperty("requestId").GetString()!),
-                new PermissionReplyPost { Reply = reply }, Json.PermissionReplyPost)).EnsureSuccessStatusCode();
-        }
+        await using var turn = await fx.OpenTurnAsync(hash, messageId: Guid.NewGuid().ToString("N"));
+        var told = await turn.EndedAsync(reply);
+        return (told.Asks, told.Calls.Single());
     }
 
     // What the person would be asked about a command, which is not run.
@@ -150,32 +135,6 @@ public class AlwaysAskTests
         (await fx.Services.GetRequiredService<ShellBook>().AskForAsync(command, Scope(subject), CancellationToken.None)).Ask;
 
     private static SubagentScope Scope(string subject = Una) => new("kgsm", subject, "Una", "c1", "", "UTC", Attended: true, ParentId: null);
-
-    [Theory]
-    [InlineData("every")]
-    [InlineData("listed")]
-    public async Task A_command_on_the_list_asks_every_time_though_the_conversation_allows_every_ask_and_the_person_every_command(string ask)
-    {
-        await using var fx = WithScript(ask);
-        var hash = await fx.RegisterAsync(Profiles.Kgsm());
-        await fx.AllowAsync(Una, "c1", ConversationRules.EveryAsk);
-        if (ask == "every") // the one host whose every command asks offers a rule for them
-            await fx.AllowAsync(Una, "c1", ShellTool.Name);
-
-        for (var time = 0; time < 2; time++)
-        {
-            var (asks, end) = await RunAsync(fx, hash, Harmless, PermissionReplies.Once);
-
-            var request = asks.Should().ContainSingle().Subject.Data.GetProperty("request");
-            request.GetProperty("rule").GetString().Should().Be(AlwaysAskRules.Publish);
-            request.GetProperty("title").GetString().Should().Be("Publish a package");
-            request.GetProperty("summary").GetString().Should().Be(Harmless);
-            (request.TryGetProperty("always", out var always) ? always.GetArrayLength() : 0).Should().Be(0);
-            end.Str("text").Should().Contain("it ran");
-        }
-
-        (await RunAsync(fx, hash, "echo quiet", PermissionReplies.Once)).Asks.Should().BeEmpty("the conversation allows the others");
-    }
 
     [Fact]
     public async Task A_command_on_the_list_that_is_turned_down_does_not_run()
@@ -186,8 +145,8 @@ public class AlwaysAskTests
         var (asks, end) = await RunAsync(fx, hash, Harmless, PermissionReplies.Reject);
 
         asks.Should().ContainSingle();
-        end.Type.Should().Be(FrameTypes.ToolFailed);
-        end.Str("text").Should().NotContain("it ran");
+        end.Failed.Should().BeTrue();
+        end.Text.Should().NotContain("it ran");
     }
 
     [Theory]
@@ -322,16 +281,16 @@ public class AlwaysAskTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm(Profiles.Tool("server_action", ToolClasses.Write)));
         fx.Scheduler.Enqueue(Steps.Call(("server_action", """{"name":"valheim"}""")), Steps.Say("Done."));
         await using var stream = await fx.OpenTurnAsync(hash);
-        var (called, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
-        var (turn, call) = (before.First().Str("turnId")!, called.Str("callId")!);
+        var called = await stream.CalledAsync();
+        var (turn, call) = (stream.Id, called.CallId);
 
         var answer = await fx.AskAsync(turn, call, new PermissionAskPost { Permission = permission, Patterns = [Project], Title = "Restart Valheim" });
 
         (await answer.Content.ReadFromJsonAsync(Json.PermissionDecision))!.Effect.Should().Be(PermissionActions.Deny);
         await fx.PostResultAsync(turn, call, new ToolResultPost { Text = "The person said no.", IsError = true });
-        var frames = await stream.ReadToEndAsync();
-        frames.Should().NotContain(f => f.Type == FrameTypes.PermissionAsked);
-        frames.Single(f => f.Type == FrameTypes.ToolFailed).Str("text").Should().Contain($"asks under the permission \"{permission.Trim()}\"");
+        var frames = await stream.EndedAsync();
+        frames.Asks.Should().BeEmpty();
+        frames.Failed().Single().Text.Should().Contain($"asks under the permission \"{permission.Trim()}\"");
     }
 
     [Fact]

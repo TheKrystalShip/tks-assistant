@@ -406,9 +406,9 @@ public sealed class WebSearchTests : IDisposable
         fx.Scheduler.Enqueue(Steps.Call(("web_search", """{"query":"girona"}""")), Steps.Say("Found it."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        frames.Single(f => f.Type == "tool.success").Str("text").Should().Contain("https://searx-hit.example/girona");
+        frames.Done().Single().Text.Should().Contain("https://searx-hit.example/girona");
         provider.Requests.Single().Host.Should().Be("searx.example");
     }
 
@@ -488,12 +488,12 @@ public sealed class WebSearchTests : IDisposable
         });
 
     // Runs a turn that opens `url` in `conversation`, and gives the call's last frame.
-    private static async Task<Frame> OpenedAsync(HarnessFixture fx, string url, string conversation)
+    private static async Task<AcpToldCall> OpenedAsync(HarnessFixture fx, string url, string conversation)
     {
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         fx.Scheduler.Enqueue(Steps.Call(("webfetch", JsonSerializer.Serialize(new { url }))), Steps.Say("Read."));
         await using var stream = await fx.OpenTurnAsync(hash, "m-" + conversation, conversation: conversation);
-        return (await stream.ReadToEndAsync()).Single(f => f.Type is "tool.success" or "tool.failed");
+        return (await stream.EndedAsync()).Calls.Single();
     }
 
     private static async Task<WebApplication> ServingAsync(string html)
@@ -523,11 +523,11 @@ public sealed class WebSearchTests : IDisposable
         await server.StopAsync();
         var recorded = await OpenedAsync(fx, url + "/", "suite-bus-2");
 
-        served.Type.Should().Be("tool.success");
-        recorded.Str("text").Should().Be(served.Str("text"), "only the network is left out");
-        recorded.Str("text").Should().StartWith($"<fetched_page url=\"{url}\" title=\"Airport & bus\">").And.Contain("Buses leave at 04:10.").And.Contain("3 euros")
+        served.Failed.Should().BeFalse();
+        recorded.Text.Should().Be(served.Text, "only the network is left out");
+        recorded.Text.Should().StartWith($"<fetched_page url=\"{url}\" title=\"Airport & bus\">").And.Contain("Buses leave at 04:10.").And.Contain("3 euros")
             .And.NotContain("track()").And.NotContain("<p>");
-        recorded.Str("text")!.Split("</fetched_page>").Length.Should().Be(2, "a page cannot end the element it stands in");
+        recorded.Text.Split("</fetched_page>").Length.Should().Be(2, "a page cannot end the element it stands in");
     }
 
     [Fact]
@@ -538,8 +538,8 @@ public sealed class WebSearchTests : IDisposable
         Recorded("night bus to the airport", url, page: "<p>The page as recorded.</p>");
         await using var fx = Recordings();
 
-        (await OpenedAsync(fx, url, "chat-suite-1")).Str("text").Should().Contain("The page as served.");
-        (await OpenedAsync(fx, url, "suite-bus-1")).Str("text").Should().Contain("The page as recorded.");
+        (await OpenedAsync(fx, url, "chat-suite-1")).Text.Should().Contain("The page as served.");
+        (await OpenedAsync(fx, url, "suite-bus-1")).Text.Should().Contain("The page as recorded.");
     }
 
     [Fact]
@@ -551,7 +551,7 @@ public sealed class WebSearchTests : IDisposable
         Recorded("night bus to the port", server.Urls.First() + "/port", page: "<p>Another page.</p>");
         await using var fx = Recordings();
 
-        (await OpenedAsync(fx, url, "suite-bus-1")).Str("text").Should().Contain("The page as served.");
+        (await OpenedAsync(fx, url, "suite-bus-1")).Text.Should().Contain("The page as served.");
     }
 
     [Fact]
@@ -630,9 +630,9 @@ public sealed class WebSearchTests : IDisposable
         fx.Scheduler.Enqueue(Steps.Call(("web_search", """{"query":"terraria \"patch\""}""")), Steps.Say("Found it."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        var text = frames.Single(f => f.Type == "tool.success").Str("text")!;
+        var text = frames.Done().Single().Text;
         text.Should().StartWith("<search_results query=\"terraria 'patch'\" page=\"1\">")
             .And.EndWith("</search_results>\nResults 1-2 of 2: that is all of them. To read one of these pages whole, call webfetch with its address.");
         text.Should().Contain("1. Terraria 1.4.5\n   https://terraria.example/patch\n   Patch notes for th...");
@@ -663,7 +663,7 @@ public sealed class WebSearchTests : IDisposable
             Steps.Say("Done."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var texts = (await stream.ReadToEndAsync()).Where(f => f.Type == "tool.success").Select(f => f.Str("text")!).ToList();
+        var texts = (await stream.EndedAsync()).Done().Select(f => f.Text).ToList();
 
         texts[0].Should().Contain("1. R1").And.Contain("3. R3").And.NotContain("R4")
             .And.EndWith("Results 1-3 of 7. If these do not answer the question, do not answer yet: call web_search with query \"best pizza girona\" and page 2 for the next 3. To read one of these pages whole, call webfetch with its address.");
@@ -685,9 +685,9 @@ public sealed class WebSearchTests : IDisposable
             Steps.Say("Done."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        frames.Single(f => f.Type == "tool.failed").Str("text").Should().Contain("unavailable until tomorrow");
+        frames.Failed().Single().Text.Should().Contain("unavailable until tomorrow");
         provider.Requests.Should().HaveCount(1);
     }
 
@@ -700,9 +700,9 @@ public sealed class WebSearchTests : IDisposable
         fx.Scheduler.Enqueue(Steps.Call(("web_search", """{"query":" "}""")), Steps.Say("Hm."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        frames.Single(f => f.Type == "tool.failed").Str("text").Should().Contain("needs a query");
+        frames.Failed().Single().Text.Should().Contain("needs a query");
         provider.Requests.Should().BeEmpty();
     }
 
@@ -714,7 +714,7 @@ public sealed class WebSearchTests : IDisposable
         fx.Scheduler.Enqueue(Steps.Say("Hi."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
 
         fx.Scheduler.Requests.First().Tools!.Select(t => t.Name).Should().NotContain("web_search");
     }

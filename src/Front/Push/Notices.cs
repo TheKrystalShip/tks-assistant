@@ -38,7 +38,7 @@ internal static class AskNotice
         string.IsNullOrWhiteSpace(request.Summary) ? "Waiting on you" : $"Waiting on you · {request.Summary.Trim()}";
 
     /// <summary>How an ask ended, in plain words.</summary>
-    public static string Ending(PermissionRepliedFrame replied)
+    public static string Ending(PermissionRepliedEvent replied)
     {
         var fromNotification = replied.Source == AnswerSources.Notification;
         return replied.Lapsed == true ? "Ended before you answered"
@@ -187,7 +187,7 @@ internal sealed class Notices(INotifier notifier, IOptions<FrontOptions> options
     /// States how an ask ended. Only the row is rewritten, and only when one was told: the library answers nothing for an
     /// ask it holds no row of, and nothing is pushed.
     /// </summary>
-    public async Task SettledAsync(string subject, PermissionRepliedFrame replied)
+    public async Task SettledAsync(string subject, PermissionRepliedEvent replied)
     {
         try
         {
@@ -237,36 +237,33 @@ internal sealed class Notices(INotifier notifier, IOptions<FrontOptions> options
     }
 
     /// <summary>Tells a person a turn of theirs ended while they were away. True once the library has answered.</summary>
-    public async Task<bool> TellTurnEndedAsync(string agent, string subject, string conversationId, string turnId, TurnOutcome outcome)
+    public async Task<bool> TellTurnEndedAsync(Notice notice)
     {
-        var (text, detail) = outcome.Reply is { } reply && !string.IsNullOrWhiteSpace(reply)
-            ? (TurnEndNotice.Text(reply), "Done while you were away")
-            : outcome.Failure is { } failure
-                ? ("The assistant stopped before it finished", failure)
-                : ("The assistant finished", "Done while you were away");
+        var (text, detail) = !string.IsNullOrWhiteSpace(notice.Reply)
+            ? (TurnEndNotice.Text(notice.Reply), "Done while you were away")
+            : notice.Outcome == TurnEndOutcomes.Ok
+                ? ("The assistant finished", "Done while you were away")
+                : ("The assistant stopped before it finished", notice.Failure ?? "It ended without a reply");
         try
         {
             await notifier.TellAsync(
-                subject,
+                notice.Subject,
                 new NotificationDraft
                 {
                     Kind = TurnEndNotice.Kind.Id,
-                    Key = TurnEndNotice.Key(turnId),
+                    Key = TurnEndNotice.Key(notice.TurnId),
                     Text = text,
                     Detail = detail,
-                    Data = DataOf(agent, conversationId),
-                    Url = options.Value.Agents[agent].ConversationUrl(conversationId),
+                    Data = DataOf(notice.Agent, notice.ConversationId),
+                    Url = options.Value.Agents[notice.Agent].ConversationUrl(notice.ConversationId),
                 },
                 CancellationToken.None);
             return true;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogWarning(ex, "Could not tell how turn {Turn} ended", turnId);
+            logger.LogWarning(ex, "Could not tell how turn {Turn} ended", notice.TurnId);
             return false;
         }
     }
 }
-
-/// <summary>How a finished turn came out, as its stream says: the reply, or why it stopped.</summary>
-internal sealed record TurnOutcome(string? Reply, string? Failure);

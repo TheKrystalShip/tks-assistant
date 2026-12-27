@@ -3,10 +3,10 @@ using TheKrystalShip.Assistant.Suite.Json;
 
 namespace TheKrystalShip.Assistant.Suite.Turns;
 
-/// <summary>One frame of a turn's stream as it arrived: its name, its data as written, and when, in seconds from the turn's start.</summary>
-public sealed record RecordedFrame(string Event, RawJson Data, double At);
+/// <summary>One message of the Agent Client Protocol as it arrived, and when, in seconds from the turn's start.</summary>
+public sealed record RecordedMessage(RawJson Message, double At);
 
-/// <summary>A call as the stream showed it.</summary>
+/// <summary>A call as the runner was told it.</summary>
 public sealed class CallRecord
 {
     public string CallId { get; set; } = "";
@@ -16,7 +16,7 @@ public sealed class CallRecord
     /// <summary>The arguments the model sent, as their JSON text.</summary>
     public string Arguments { get; set; } = "{}";
 
-    /// <summary>The tool's class, <c>read</c> or <c>write</c>; null when the stream did not say.</summary>
+    /// <summary>The tool's class, <c>read</c> or <c>write</c>; null when it was not said.</summary>
     public string? Class { get; set; }
 
     /// <summary>What the model read of the result.</summary>
@@ -47,7 +47,7 @@ public sealed class TurnResult
     /// <summary>What the person said, or their answers written out.</summary>
     public string Say { get; set; } = "";
 
-    public List<RecordedFrame> Frames { get; } = [];
+    public List<RecordedMessage> Messages { get; } = [];
 
     public List<CallRecord> Calls { get; } = [];
 

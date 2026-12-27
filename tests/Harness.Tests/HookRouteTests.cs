@@ -71,11 +71,11 @@ public sealed class HookRouteTests
         await fx.RegisterAsync(Agent());
         using var operators = fx.OperatorClient(subject: "rae");
         fx.Scheduler.Enqueue(Steps.Say("I have just removed the server."), Steps.Say("I did not remove it."));
-        await using (var turn = await fx.OpenTurnAsync(hash: ""))
+        await using (var turn = await fx.OpenTurnAsync(hash: null))
         {
-            var frames = await turn.ReadToEndAsync();
-            frames[^1].Str("text").Should().Be("I did not remove it.", "the check sent the claim back");
-            frames.Single(f => f.Type == FrameTypes.TextReset).Data.GetProperty("hook").GetProperty("title").GetString()
+            var frames = await turn.EndedAsync();
+            frames.Reply.Should().Be("I did not remove it.", "the check sent the claim back");
+            frames.Updates.Single(u => u.Beside?.Hook is not null).Beside!.Hook!.Title
                 .Should().Be("A change that wasn't made", "a person is told which check asked");
         }
 
@@ -87,8 +87,8 @@ public sealed class HookRouteTests
 
         hooks.Single(h => h.Name == "unmade-change").Should().Match<HookInfo>(h => !h.On && h.By == "rae" && h.At == fx.Clock.GetUtcNow());
         fx.Scheduler.Enqueue(Steps.Say("I have just removed the server."));
-        await using var next = await fx.OpenTurnAsync(hash: "", messageId: "m2");
-        (await next.ReadToEndAsync())[^1].Str("text").Should().Be("I have just removed the server.");
+        await using var next = await fx.OpenTurnAsync(hash: null, messageId: "m2");
+        (await next.EndedAsync()).Reply.Should().Be("I have just removed the server.");
     }
 
     [Fact]
@@ -101,9 +101,9 @@ public sealed class HookRouteTests
 
         fx.Scheduler.Enqueue(
             Steps.Call(("remove_server", """{"name":"ketchup"}""")), Steps.Say("The server has been removed."), Steps.Say("It was not removed."));
-        await using var stream = await fx.OpenTurnAsync(hash: "");
+        await using var stream = await fx.OpenTurnAsync(hash: null);
 
-        (await stream.ReadToEndAsync())[^1].Str("text").Should().Be("It was not removed.");
+        (await stream.EndedAsync()).Reply.Should().Be("It was not removed.");
     }
 
     [Fact]
@@ -150,14 +150,14 @@ public sealed class HookRouteTests
         using var operators = fx.OperatorClient();
         fx.Scheduler.Enqueue(Steps.Call(("remove_server", """{"name":"ketchup"}""")));
 
-        await using (var stopped = await fx.OpenTurnAsync(hash: ""))
+        await using (var stopped = await fx.OpenTurnAsync(hash: null))
         {
-            var frames = await stopped.ReadToEndAsync();
-            frames.Should().NotContain(f => f.Type == FrameTypes.ToolCalled, "the call was not run");
-            frames[^1].Type.Should().Be(FrameTypes.TurnError);
-            frames[^1].Str("code").Should().Be("interrupted");
-            frames[^1].Str("message").Should().StartWith("The hook \"Backup first\" broke before remove_server ran, so it was not run.");
-            frames[^1].Data.GetProperty("hook").GetProperty("hook").GetString().Should().Be("own-lost");
+            var frames = await stopped.EndedAsync();
+            stopped.Handed.Should().BeEmpty("the call was not run");
+            frames.StopReason.Should().Be("error");
+            frames.End.Code.Should().Be("interrupted");
+            frames.Failure.Should().StartWith("The hook \"Backup first\" broke before remove_server ran, so it was not run.");
+            frames.End.Hook!.Hook.Should().Be("own-lost");
         }
 
         fx.Scheduler.Requests.Should().ContainSingle("the model is asked nothing more");
@@ -166,8 +166,8 @@ public sealed class HookRouteTests
         (await ReadAsync(await operators.PutAsJsonAsync(HarnessRoutes.HookOf("own-lost"), new HookSet { On = false }, Json.HookSet)))[^1]
             .Broken.Should().BeNull();
         fx.Scheduler.Enqueue(Steps.Say("It was not removed yet."));
-        await using var next = await fx.OpenTurnAsync(hash: "", messageId: "m2", prompt: "", shape: r => r.Continue = true);
-        (await next.ReadToEndAsync())[^1].Str("text").Should().Be("It was not removed yet.");
+        await using var next = await fx.OpenTurnAsync(hash: null, messageId: "m2", prompt: "", terms: new AcpTerms { Continue = true });
+        (await next.EndedAsync()).Reply.Should().Be("It was not removed yet.");
         fx.Scheduler.Requests.Last().Messages.Single(m => m.Role == LlmRole.Tool).Content.Should().Be("Error: " + HookText.NotRun);
     }
 
@@ -203,8 +203,8 @@ public sealed class HookRouteTests
         told.Title.Should().Be("A number from nowhere", "a person reads its title");
         book.List("kgsm")!.Hooks.Single(h => h.Name == "fabricated-figure").Broken.Should().Be(told);
         fx.Scheduler.Enqueue(Steps.Say("Fine."));
-        await using (var turn = await fx.OpenTurnAsync(hash: ""))
-            await turn.ReadToEndAsync();
+        await using (var turn = await fx.OpenTurnAsync(hash: null))
+            await turn.EndedAsync();
         book.List("kgsm")!.Hooks.Should().OnlyContain(h => h.Broken == null, "a turn ended with it asked");
     }
 }

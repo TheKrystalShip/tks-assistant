@@ -636,10 +636,5 @@ public sealed class SqliteMemoryStore : IMemoryStore
         return cmd;
     }
 
-    private SqliteConnection Open()
-    {
-        var connection = new SqliteConnection(_connectionString);
-        connection.Open();
-        return connection;
-    }
+    private SqliteConnection Open() => ConversationDatabase.Open(_connectionString);
 }

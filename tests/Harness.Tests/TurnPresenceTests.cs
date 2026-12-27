@@ -10,22 +10,11 @@ public class TurnPresenceTests
 {
     private const string Una = "user-1";
 
-    private static Task<SseStream> FollowAsync(HarnessFixture fx, string subject = Una) =>
-        SseStream.OpenAsync(fx.Client(), new HttpRequestMessage(HttpMethod.Get, HarnessRoutes.PersonEvents(subject)));
+    private static Task<Page> FollowAsync(HarnessFixture fx, string subject = Una) =>
+        fx.FollowAsync(subject);
 
-    private static async Task<RunningTurns> RunningAsync(HarnessFixture fx, string subject = Una, string agent = "kgsm")
-    {
-        using var client = fx.Client(agent);
-        return (await client.GetFromJsonAsync(HarnessRoutes.PersonTurns(subject), AgentContractsJsonContext.Default.RunningTurns))!;
-    }
-
-    private static async Task<Frame> NextOfAsync(SseStream events, string type)
-    {
-        while (await events.NextAsync() is { } frame)
-            if (frame.Type == type)
-                return frame;
-        throw new InvalidOperationException($"No {type} frame arrived.");
-    }
+    private static RunningTurns Running(HarnessFixture fx, string subject = Una, string agent = "kgsm") =>
+        fx.Core.RunningTurnsOf(agent, subject);
 
     // ---- started and ended --------------------------------------------------------------------
 
@@ -38,19 +27,18 @@ public class TurnPresenceTests
         fx.Scheduler.Enqueue(Steps.Say("Hello."));
 
         await using (var stream = await fx.OpenTurnAsync(hash, prompt: "status?", conversation: "c7"))
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
 
-        var started = await NextOfAsync(other, FrameTypes.TurnStarted);
-        started.Str("conversationId").Should().Be("c7");
-        started.Str("prompt").Should().Be("status?");
-        started.Str("startedBy").Should().Be("Una");
-        started.Str("turnId").Should().StartWith("t_");
-        started.Data.TryGetProperty("queuedBehind", out _).Should().BeFalse("it ran at once");
-        DateTimeOffset.Parse(started.Str("startedAt")!).Should().Be(fx.Clock.GetUtcNow(), "the turn is stamped by the harness's clock");
-        var ended = await NextOfAsync(other, FrameTypes.TurnEnded);
-        ended.Str("turnId").Should().Be(started.Str("turnId"));
-        ended.Str("conversationId").Should().Be("c7");
-        ended.Str("outcome").Should().Be("ok");
+        var started = await other.HappenedAsync<TurnStartedEvent>();
+        started.ConversationId.Should().Be("c7");
+        started.Prompt.Should().Be("status?");
+        started.StartedBy.Should().Be("Una");
+        started.TurnId.Should().StartWith("t_");
+        started.StartedAt.Should().Be(fx.Clock.GetUtcNow(), "the turn is stamped by the harness's clock");
+        var ended = await other.HappenedAsync<TurnEndedEvent>();
+        ended.TurnId.Should().Be(started.TurnId);
+        ended.ConversationId.Should().Be("c7");
+        ended.Outcome.Should().Be("ok");
     }
 
     [Fact]
@@ -61,11 +49,11 @@ public class TurnPresenceTests
         await using var other = await FollowAsync(fx);
         fx.Scheduler.Enqueue(Steps.Say("Noted."));
 
-        await using (var stream = await fx.OpenTurnAsync(hash, prompt: "", shape: r => r.Answers =
-            [new QuestionAnswer { Header = "Genre", Question = "q", Labels = ["Comedy"] }]))
-            await stream.ReadToEndAsync();
+        await using (var stream = await fx.OpenTurnAsync(hash, prompt: "", terms: new AcpTerms
+                     { Answers = [new QuestionAnswer { Header = "Genre", Question = "q", Labels = ["Comedy"] }] }))
+            await stream.EndedAsync();
 
-        (await NextOfAsync(other, FrameTypes.TurnStarted)).Str("prompt").Should().Be("Answers: Genre: Comedy");
+        (await other.HappenedAsync<TurnStartedEvent>()).Prompt.Should().Be("Answers: Genre: Comedy");
     }
 
     [Fact]
@@ -77,10 +65,13 @@ public class TurnPresenceTests
         fx.Scheduler.Enqueue(Steps.Say("Hi."));
 
         await using (var stream = await fx.OpenTurnAsync(
-            hash, shape: r => r.Person = new TurnPerson { Subject = "user-2", DisplayName = "Bo" }))
-            await stream.ReadToEndAsync();
+            hash, subject: "user-2"))
+            await stream.EndedAsync();
 
-        (await mine.NextAsync(TimeSpan.FromMilliseconds(300)).ContinueWith(t => t.IsCompletedSuccessfully ? t.Result : null)).Should().BeNull();
+        // The person's own turn is told after the other's would have been.
+        await using (var own = await fx.OpenTurnAsync(hash, messageId: "own", conversation: "own"))
+            await own.EndedAsync();
+        (await mine.HappenedAsync<TurnStartedEvent>()).ConversationId.Should().Be("own");
     }
 
     // ---- queued -------------------------------------------------------------------------------
@@ -93,15 +84,12 @@ public class TurnPresenceTests
         fx.Scheduler.Enqueue(Steps.Hang(), Steps.Say("Elsewhere."));
 
         await using var first = await fx.OpenTurnAsync(hash, messageId: "m1", conversation: "c1");
-        var firstId = (await first.NextAsync())!.Str("turnId")!;
+        var firstId = first.Id;
         await fx.Scheduler.WaitForRequestsAsync(1);
         await using var second = await fx.OpenTurnAsync(hash, messageId: "m2", conversation: "c2");
 
-        var admitted = (await second.NextAsync())!;
-        admitted.Data.TryGetProperty("queuedBehind", out _).Should().BeFalse();
-        admitted.Data.TryGetProperty("ahead", out var ahead).Should().BeTrue();
-        ahead.GetInt32().Should().Be(0);
-        await second.ReadToEndAsync();
+        second.Held.Should().BeFalse();
+        await second.EndedAsync();
         fx.Core.FindOf("kgsm", Una, firstId)!.Cancel();
     }
 
@@ -115,18 +103,13 @@ public class TurnPresenceTests
         fx.Scheduler.Enqueue(Steps.Say("one two three", pieces: 3));
 
         await using var owner = await fx.OpenTurnAsync(hash, prompt: "count");
-        var turnId = (await owner.NextAsync())!.Str("turnId")!;
-        await owner.ReadToEndAsync();
+        var turnId = owner.Id;
+        await owner.EndedAsync();
 
-        await using var watcher = await SseStream.OpenAsync(
-            fx.Client(), new HttpRequestMessage(HttpMethod.Get, HarnessRoutes.PersonTurnEvents(Una, turnId)));
-        var frames = await watcher.ReadToEndAsync();
-        frames.Select(f => f.Type).Should().ContainInOrder("turn.admitted", "text.delta", "turn.final");
-        frames.Last().Str("text").Should().Be("one two three");
-
-        await using var later = await SseStream.OpenAsync(
-            fx.Client(), new HttpRequestMessage(HttpMethod.Get, HarnessRoutes.PersonTurnEvents(Una, turnId, after: 2)));
-        (await later.ReadToEndAsync()).First().Seq.Should().Be(3);
+        await using var elsewhere = await fx.PageAsync(Una);
+        var frames = await (await elsewhere.ShowAsync(turnId)).EndedAsync();
+        frames.StopReason.Should().Be("end_turn");
+        frames.Reply.Should().Be("one two three");
     }
 
     [Fact]
@@ -136,17 +119,17 @@ public class TurnPresenceTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         fx.Scheduler.Enqueue(Steps.Hang());
         await using var owner = await fx.OpenTurnAsync(hash);
-        var turnId = (await owner.NextAsync())!.Str("turnId")!;
+        var turnId = owner.Id;
         await fx.Scheduler.WaitForRequestsAsync(1);
 
-        using var client = fx.Client();
-        using var otherPlugin = fx.Client("movies");
-        (await client.GetAsync(HarnessRoutes.PersonTurnEvents("user-2", turnId))).StatusCode.Should().Be(HttpStatusCode.NotFound);
-        (await otherPlugin.GetAsync(HarnessRoutes.PersonTurnEvents(Una, turnId))).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        await using var stranger = await fx.PageAsync("user-2");
+        await using var otherAgent = await fx.PageAsync(Una, "movies");
+        await (await stranger.ShowAsync(turnId)).IsNotShownAsync();
+        await (await otherAgent.ShowAsync(turnId)).IsNotShownAsync();
         fx.Core.FindOf("kgsm", "user-2", turnId).Should().BeNull();
-        (await RunningAsync(fx, "user-2")).Turns.Should().BeEmpty();
-        (await RunningAsync(fx, agent: "movies")).Turns.Should().BeEmpty();
-        (await RunningAsync(fx)).Turns.Should().ContainSingle("the owner still has it, uncancelled");
+        (Running(fx, "user-2")).Turns.Should().BeEmpty();
+        (Running(fx, agent: "movies")).Turns.Should().BeEmpty();
+        (Running(fx)).Turns.Should().ContainSingle("the owner still has it, uncancelled");
 
         fx.Core.FindOf("kgsm", Una, turnId)!.Cancel();
     }

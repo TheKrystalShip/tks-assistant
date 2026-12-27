@@ -73,16 +73,3 @@ public sealed record PastTurn
     public bool? Deleted { get; set; }
 }
 
-/// <summary>
-/// <c>past.found</c>: the turns of past conversations the harness put beside the person's message for the model to answer
-/// from. Sent once, before the answer, on a turn whose message any of them answers; a surface shows it as a step of the turn
-/// ("Looked through past conversations"), and the history keeps it (<see cref="HistoryTurn.PastFound"/>). The turns the
-/// answer drew on, which a surface shows as cards, come with the turn's end (<see cref="TurnFinalFrame.Past"/>).
-/// </summary>
-public sealed record PastFoundFrame : HarnessFrame
-{
-    public override string Type => FrameTypes.PastFound;
-
-    /// <summary>The turns, at most three, the best first.</summary>
-    public IReadOnlyList<PastTurn> Turns { get; set; } = [];
-}

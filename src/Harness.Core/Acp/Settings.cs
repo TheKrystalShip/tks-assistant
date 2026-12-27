@@ -1,4 +1,5 @@
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Conversations;
 
 namespace TheKrystalShip.Harness.Acp;
 
@@ -84,16 +85,16 @@ internal sealed class Settings(IPersonHarness harness, string conversationId, st
 
     /// <summary>Takes a change that was made somewhere, here or on another surface.</summary>
     /// <returns>Whether it changed anything of what stood.</returns>
-    public bool Take(HarnessFrame changed)
+    public bool Take(PersonEvent changed)
     {
         lock (_gate)
             switch (changed)
             {
-                case ConversationSwitchesEvent switched when switched.Think != _thinks || Moves(switched.Mode):
+                case SwitchesChanged switched when switched.Think != _thinks || Moves(switched.Mode):
                     _thinks = switched.Think;
                     _mode = Moves(switched.Mode) ? _mode! with { CurrentValue = switched.Mode! } : _mode;
                     return true;
-                case ConversationRulesEvent ruled when !ruled.Rules.Select(r => r.Allowed).SequenceEqual(_rules.Select(r => r.Allowed)):
+                case RulesChanged ruled when !ruled.Rules.Select(r => r.Allowed).SequenceEqual(_rules.Select(r => r.Allowed)):
                     _rules = ruled.Rules;
                     return true;
                 default:

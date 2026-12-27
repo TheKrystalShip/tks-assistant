@@ -21,19 +21,19 @@ public class ShellPeopleTests
         ["Harness:Shell:Directory"] = Path.GetTempPath(),
     });
 
-    private static async Task<SseStream> TurnAsync(HarnessFixture fx, string hash, string command, bool background)
+    private static async Task<Turn> TurnAsync(HarnessFixture fx, string hash, string command, bool background)
     {
         var call = $$"""{"command":{{JsonSerializer.Serialize(command, ShellTestJson.Default.String)}},"background":{{(background ? "true" : "false")}}}""";
         fx.Scheduler.Enqueue(Steps.Call((ShellTool.Name, call)), Steps.Say("Done."));
         return await fx.OpenTurnAsync(hash, messageId: "m" + Guid.NewGuid().ToString("N"));
     }
 
-    private static Task<SseStream> EventsAsync(HarnessFixture fx) =>
-        SseStream.OpenAsync(fx.Client(), new HttpRequestMessage(HttpMethod.Get, HarnessRoutes.PersonEvents(Una)));
+    private static Task<Page> EventsAsync(HarnessFixture fx) =>
+        fx.FollowAsync(Una);
 
     // The conversation's commands as the next event that names them tells.
-    private static async Task<IReadOnlyList<ShellCommandInfo>> ToldAsync(SseStream events) =>
-        (await events.UntilAsync(FrameTypes.ShellUpdated)).Found.Data.Deserialize(Json.ShellUpdatedEvent)!.Commands;
+    private static async Task<IReadOnlyList<ShellCommandInfo>> ToldAsync(Page events) =>
+        (await events.HappenedAsync<ShellUpdatedEvent>()).Commands;
 
     private static async Task<ShellOutputPart> OutputAsync(HttpClient client, string id, Func<ShellOutputPart, bool> until, long after = 0)
     {
@@ -57,10 +57,10 @@ public class ShellPeopleTests
 
         await using (var turn = await TurnAsync(fx, hash, "echo serving; echo again; printf half; sleep 600", background: true))
         {
-            var success = (await turn.UntilAsync(FrameTypes.ToolSuccess)).Found;
-            var card = success.Data.GetProperty("card").Deserialize(Json.ShellCommandInfo)!;
-            card.CallId.Should().Be(success.Str("callId"));
-            await turn.ReadToEndAsync();
+            var success = (await turn.UntilAsync(t => t.Done().Any())).Done().First();
+            var card = success.Drawn().Deserialize(Json.ShellCommandInfo)!;
+            card.CallId.Should().Be(success.Id);
+            await turn.EndedAsync();
         }
 
         var told = (await ToldAsync(events)).Should().ContainSingle().Subject;
@@ -81,7 +81,7 @@ public class ShellPeopleTests
         {
             fx.Scheduler.Enqueue(Steps.Say("Yes."));
             await using var next = await fx.OpenTurnAsync(hash, messageId: "next" + turn);
-            await next.ReadToEndAsync();
+            await next.EndedAsync();
             var line = $"The person stopped the background command {told.Id}: echo serving";
             var read = fx.Scheduler.Requests.Last().Messages.Last(m => m.Role == TheKrystalShip.Llm.Models.LlmRole.User).Content!;
             (read.Split(line).Length - 1).Should().Be(turn == 0 ? 1 : 0, "the assistant is told once, at its next turn");
@@ -102,10 +102,10 @@ public class ShellPeopleTests
         (await OutputAsync(client, told.Id, p => p.Text.Length > 0)).Text.Should().Be("testing\n");
         (await fx.Core.StopShellCommandAsync("kgsm", Una, "c1", told.Id)).Should().BeNull();
 
-        var success = (await turn.UntilAsync(FrameTypes.ToolSuccess)).Found;
-        success.Str("callId").Should().Be(told.CallId);
-        success.Str("text").Should().Contain("testing").And.Contain("The person stopped it after");
-        (await turn.ReadToEndAsync())[^1].Type.Should().Be(FrameTypes.TurnFinal, "the assistant goes on");
+        var success = (await turn.UntilAsync(t => t.Done().Any())).Done().First();
+        success.Id.Should().Be(told.CallId);
+        success.Text.Should().Contain("testing").And.Contain("The person stopped it after");
+        (await turn.EndedAsync()).StopReason.Should().Be("end_turn");
         (await ToldAsync(events)).Should().ContainSingle().Which.End.Should().Be(ShellEnds.StoppedByThePerson);
         (await client.GetFromJsonAsync(HarnessRoutes.ConversationShell(Una, "c1"), Json.ShellCommandList))!.Commands.Should().BeEmpty("its call's result keeps it");
     }
@@ -118,7 +118,7 @@ public class ShellPeopleTests
         await using var events = await EventsAsync(fx);
         using var client = fx.Client();
         await using (var turn = await TurnAsync(fx, hash, "echo private; sleep 600", background: true))
-            await turn.ReadToEndAsync();
+            await turn.EndedAsync();
         var id = (await ToldAsync(events))[0].Id;
         await OutputAsync(client, id, p => p.Text.Length > 0);
 

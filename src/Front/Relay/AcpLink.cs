@@ -1,6 +1,7 @@
 using System.Net.WebSockets;
 using System.Threading.Channels;
 
+using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Hosting;
 
 namespace TheKrystalShip.Assistant.Front.Relay;
@@ -15,8 +16,11 @@ internal sealed class AcpLink
     /// <summary>How much is kept of what was sent, for a page that comes back. A page further behind than this begins anew.</summary>
     public const int KeptBytes = 8 * 1024 * 1024;
 
-    /// <summary>The largest message a page sends. Files do not travel here.</summary>
-    public const int MaxMessageBytes = 4 * 1024 * 1024;
+    /// <summary>
+    /// The largest message a page sends: the longest recording that is transcribed, in base64, and room to spare. Files do not travel
+    /// here.
+    /// </summary>
+    public const int MaxMessageBytes = SpeechLimits.MaxTranscribeBytes / 3 * 4 + 1024 * 1024;
 
     private readonly Lock _gate = new();
     private readonly CancellationTokenSource _ended = new();

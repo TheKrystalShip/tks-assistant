@@ -1,6 +1,5 @@
 using System.Net.Sockets;
 
-using TheKrystalShip.Hosting;
 
 namespace TheKrystalShip.Harness.Tests;
 

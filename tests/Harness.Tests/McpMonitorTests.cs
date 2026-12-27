@@ -46,26 +46,7 @@ public class McpMonitorTests
     {
         world.Harness.Scheduler.Enqueue(Steps.Call((MonitorTool.Name, arguments)), Steps.Say("Watching it."));
         await using var stream = await world.Harness.OpenTurnAsync(hash, messageId, "tell me when", "c1", agent: "sample");
-        var asked = false;
-        string? turnId = null;
-        while (await stream.NextAsync() is { } frame)
-        {
-            turnId ??= frame.Str("turnId");
-            if (frame.Type == FrameTypes.PermissionAsked)
-            {
-                asked = true;
-                using var client = world.Client();
-                (await client.PostAsync(
-                    HarnessRoutes.PermissionReply(Una, turnId!, frame.Data.GetProperty("request").GetProperty("requestId").GetString()!),
-                    JsonContent.Create(new PermissionReplyPost { Reply = PermissionReplies.Once }, AgentContractsJsonContext.Default.PermissionReplyPost)))
-                    .IsSuccessStatusCode.Should().BeTrue();
-            }
-
-            if (frame.Type is FrameTypes.TurnFinal or FrameTypes.TurnError)
-                break;
-        }
-
-        return asked;
+        return (await stream.EndedAsync(PermissionReplies.Once)).Asks.Count > 0;
     }
 
     [Fact]
@@ -373,7 +354,7 @@ public class McpMonitorTests
         world.Harness.Scheduler.Enqueue(
             Steps.Call((MonitorTool.Name, $$"""{"watch":"","description":"Stop it","stop":"{{made.Id}}"}""")), Steps.Say("Stopped."));
         await using (var stream = await world.Harness.OpenTurnAsync(hash, "m2", "what are you watching?", "c2", agent: "sample"))
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
 
         world.Harness.Scheduler.Requests.Last().Messages.Last(m => m.Role == LlmRole.User).Content
             .Should().Contain($"{made.Id}: Two left").And.Contain("; in another conversation)");
@@ -635,11 +616,11 @@ public class McpMonitorTests
     {
         await using var world = World();
         var hash = await world.ReadyAsync();
-        await using var follower = await SseStream.OpenAsync(world.Client(), new HttpRequestMessage(HttpMethod.Get, HarnessRoutes.PersonEvents(Una)));
+        await using var follower = await world.FollowAsync(Una);
         await MonitorAsync(world, hash, """{"description":"Down to two","watch":"recipe_count()","until":"holds 2 recipes","repeat":false}""");
 
-        var made = (await follower.UntilAsync(FrameTypes.MonitorsUpdated)).Found;
-        made.Str("conversationId").Should().Be("c1");
+        var made = (await follower.HappenedAsync<MonitorsUpdatedEvent>());
+        made.ConversationId.Should().Be("c1");
         using var client = world.Client();
         var listed = (await client.GetFromJsonAsync($"/people/{Una}/conversations/c1/monitors", AgentContractsJsonContext.Default.MonitorList))!.Monitors.Single();
         listed.Should().Match<MonitorInfo>(m => m.Source == "poll" && m.Target == "recipe_count" && m.Until == "holds 2 recipes"
@@ -650,7 +631,7 @@ public class McpMonitorTests
         // Handing the poll out is a change too; the look's answer follows it.
         var checks = 0;
         while (checks < 2)
-            checks = (await follower.UntilAsync(FrameTypes.MonitorsUpdated)).Found.Data.GetProperty("monitors")[0].GetProperty("checks").GetInt32();
+            checks = (await follower.HappenedAsync<MonitorsUpdatedEvent>()).Monitors[0].Checks;
         checks.Should().Be(2, "a look the poll made reaches the person's surfaces");
 
         (await client.DeleteAsync($"/people/{Una}/monitors/{listed.Id}")).StatusCode.Should().Be(HttpStatusCode.NoContent);

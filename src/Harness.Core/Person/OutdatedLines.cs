@@ -5,6 +5,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
+using TheKrystalShip.Llm.Conversation;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 
@@ -213,12 +214,7 @@ internal sealed partial class OutdatedLines : IDisposable
         cmd.ExecuteNonQuery();
     }
 
-    private SqliteConnection Open()
-    {
-        var connection = new SqliteConnection(_connectionString);
-        connection.Open();
-        return connection;
-    }
+    private SqliteConnection Open() => ConversationDatabase.Open(_connectionString);
 
     // The lines the search finds nearest, then the newest of the rest: a line in quite other words may be about the same thing.
     private async Task<IReadOnlyList<MemoryRecord>> NearAsync(

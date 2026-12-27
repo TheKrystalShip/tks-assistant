@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Assistant.Front.Presence;
 using TheKrystalShip.Assistant.Front.Push;
+using TheKrystalShip.Hosting;
 using TheKrystalShip.Notifications;
 
 namespace TheKrystalShip.Assistant.Front.Tests;
@@ -42,29 +43,18 @@ internal sealed class FakeNotifier : INotifier
     public int ForgetPerson(string person) => 0;
 }
 
-internal sealed class FakeOutcomes : ITurnOutcomes
-{
-    public TurnOutcome? Outcome { get; set; } = new("All done.\nMore on a second line.", null);
-
-    public Task<TurnOutcome?> ReadAsync(string agent, string subject, string turnId, CancellationToken cancellationToken) =>
-        Task.FromResult(Outcome);
-}
-
 public class AwayTests
 {
-    private static (FrontFixture Fx, FakeNotifier Notifier, FakeOutcomes Outcomes) Start(
+    private static (FrontFixture Fx, FakeNotifier Notifier) Start(
         IReadOnlyDictionary<string, string?>? settings = null, FakeHarness? harness = null)
     {
         var notifier = new FakeNotifier();
-        var outcomes = new FakeOutcomes();
         var fx = new FrontFixture(settings, builder =>
         {
             builder.Services.RemoveAll<INotifier>();
             builder.Services.AddSingleton<INotifier>(notifier);
-            builder.Services.RemoveAll<ITurnOutcomes>();
-            builder.Services.AddSingleton<ITurnOutcomes>(outcomes);
         }, harness);
-        return (fx, notifier, outcomes);
+        return (fx, notifier);
     }
 
     // The harness owes una an ask, made now.
@@ -80,7 +70,8 @@ public class AwayTests
         Request = new PermissionRequest { RequestId = requestId, CallId = "call", Tool = "restart", Title = "Restart Valheim.", Summary = "Players are online", Notification = buttons },
     };
 
-    private static Notice EndNotice(FrontFixture fx, string turnId = "t9", string outcome = TurnEndOutcomes.Ok) => new()
+    private static Notice EndNotice(
+        FrontFixture fx, string turnId = "t9", string outcome = TurnEndOutcomes.Ok, string? reply = "All done.\nMore on a second line.", string? failure = null) => new()
     {
         Id = turnId,
         Agent = "galley",
@@ -89,6 +80,8 @@ public class AwayTests
         ConversationId = "c1",
         TurnId = turnId,
         Outcome = outcome,
+        Reply = reply,
+        Failure = failure,
         CreatedAt = fx.Clock.GetUtcNow(),
     };
 
@@ -100,7 +93,7 @@ public class AwayTests
     [Fact]
     public async Task An_ask_waiting_on_a_person_who_has_left_is_told_once_with_allow_and_reject_and_recorded()
     {
-        var (fx, notifier, _) = Start();
+        var (fx, notifier) = Start();
         await using var _ = fx;
         var away = AwayOf(fx);
         var ask = AskNotice(fx);
@@ -124,7 +117,7 @@ public class AwayTests
     [Fact]
     public async Task An_ask_a_button_may_not_allow_still_offers_reject()
     {
-        var (fx, notifier, _) = Start();
+        var (fx, notifier) = Start();
         await using var _ = fx;
         var ask = AskNotice(fx, buttons: false);
         fx.Harness.Owe(ask);
@@ -140,7 +133,7 @@ public class AwayTests
     public async Task A_front_that_starts_tells_what_the_harness_still_owes_and_asks_nothing_of_its_own_memory()
     {
         var harness = new FakeHarness();
-        var (first, firstNotifier, _) = Start(harness: harness);
+        var (first, firstNotifier) = Start(harness: harness);
         var ask = AskNotice(first);
         var ended = EndNotice(first);
         harness.Owe(ask);
@@ -149,7 +142,7 @@ public class AwayTests
         first.Clock.Advance(TimeSpan.FromHours(1));
 
         // The new front has seen nothing: it follows the person, and what is owed is read from the harness.
-        var (second, notifier, _) = Start(harness: harness);
+        var (second, notifier) = Start(harness: harness);
         await using var _ = second;
         second.Clock.Advance(TimeSpan.FromHours(1));
         await AwayOf(second).FollowingAsync("galley", "una", CancellationToken.None);
@@ -162,7 +155,7 @@ public class AwayTests
     [Fact]
     public async Task A_notice_told_but_not_recorded_is_told_again_until_it_is_recorded()
     {
-        var (fx, notifier, _) = Start();
+        var (fx, notifier) = Start();
         await using var _ = fx;
         var away = AwayOf(fx);
         var ask = AskNotice(fx);
@@ -183,7 +176,7 @@ public class AwayTests
     [Fact]
     public async Task A_notice_settled_before_it_is_told_is_never_told()
     {
-        var (fx, notifier, _) = Start();
+        var (fx, notifier) = Start();
         await using var _ = fx;
         var away = AwayOf(fx);
         var ask = AskNotice(fx);
@@ -200,7 +193,7 @@ public class AwayTests
     [Fact]
     public async Task A_notice_due_while_its_person_is_at_the_chat_is_recorded_told_and_never_pushed_later()
     {
-        var (fx, notifier, _) = Start();
+        var (fx, notifier) = Start();
         await using var _ = fx;
         var away = AwayOf(fx);
         var presence = fx.Services.GetRequiredService<PresenceBook>();
@@ -225,7 +218,7 @@ public class AwayTests
     [Fact]
     public async Task A_person_who_has_just_left_still_counts_as_present_for_the_grace()
     {
-        var (fx, notifier, _) = Start();
+        var (fx, notifier) = Start();
         await using var _ = fx;
         var presence = fx.Services.GetRequiredService<PresenceBook>();
         var ask = AskNotice(fx);
@@ -242,7 +235,7 @@ public class AwayTests
     [Fact]
     public async Task Being_present_at_another_agent_is_not_being_present_for_this_ask()
     {
-        var (fx, notifier, _) = Start();
+        var (fx, notifier) = Start();
         await using var _ = fx;
         using var elsewhere = fx.Services.GetRequiredService<PresenceBook>().Enter("kgsm", "una");
         var ask = AskNotice(fx);
@@ -256,7 +249,7 @@ public class AwayTests
     [Fact]
     public async Task A_person_the_harness_owes_nothing_is_told_nothing()
     {
-        var (fx, notifier, _) = Start();
+        var (fx, notifier) = Start();
         await using var _ = fx;
 
         // The harness answers the notices that are due; a person owed nothing is told nothing.
@@ -270,15 +263,15 @@ public class AwayTests
     [Fact]
     public async Task An_ask_answered_after_it_was_told_is_rewritten_with_how_it_ended()
     {
-        var (fx, notifier, _) = Start();
+        var (fx, notifier) = Start();
         await using var _ = fx;
         var away = AwayOf(fx);
 
-        await away.HandleAsync("galley", "una", new PermissionRepliedFrame { RequestId = "a", Reply = "once", TurnId = "t1" }, CancellationToken.None);
-        await away.HandleAsync("galley", "una", new PermissionRepliedFrame { RequestId = "b", Reply = "always", TurnId = "t1", Source = "Galley" }, CancellationToken.None);
-        await away.HandleAsync("galley", "una", new PermissionRepliedFrame { RequestId = "c", Reply = "once", Source = AnswerSources.Notification }, CancellationToken.None);
-        await away.HandleAsync("galley", "una", new PermissionRepliedFrame { RequestId = "d", Reply = "reject", Source = AnswerSources.Notification }, CancellationToken.None);
-        await away.HandleAsync("galley", "una", new PermissionRepliedFrame { RequestId = "e", Reply = "reject", Lapsed = true }, CancellationToken.None);
+        await away.HandleAsync("galley", "una", new PermissionRepliedEvent { RequestId = "a", Reply = "once", TurnId = "t1" }, CancellationToken.None);
+        await away.HandleAsync("galley", "una", new PermissionRepliedEvent { RequestId = "b", Reply = "always", TurnId = "t1", Source = "Galley" }, CancellationToken.None);
+        await away.HandleAsync("galley", "una", new PermissionRepliedEvent { RequestId = "c", Reply = "once", Source = AnswerSources.Notification }, CancellationToken.None);
+        await away.HandleAsync("galley", "una", new PermissionRepliedEvent { RequestId = "d", Reply = "reject", Source = AnswerSources.Notification }, CancellationToken.None);
+        await away.HandleAsync("galley", "una", new PermissionRepliedEvent { RequestId = "e", Reply = "reject", Lapsed = true }, CancellationToken.None);
 
         notifier.Updated.Select(u => (u.Key, u.Change.Detail, u.Change.Push)).Should().Equal(
             ("permission:a", "Allowed", false),
@@ -291,7 +284,7 @@ public class AwayTests
     [Fact]
     public async Task A_turn_that_ended_while_its_person_was_away_is_told_with_its_reply_s_first_line()
     {
-        var (fx, notifier, _) = Start();
+        var (fx, notifier) = Start();
         await using var _ = fx;
         var ended = EndNotice(fx);
         fx.Harness.Owe(ended);
@@ -308,10 +301,9 @@ public class AwayTests
     [Fact]
     public async Task A_failed_turn_says_it_stopped_and_why()
     {
-        var (fx, notifier, outcomes) = Start();
+        var (fx, notifier) = Start();
         await using var _ = fx;
-        outcomes.Outcome = new TurnOutcome(null, "The model could not be reached.");
-        var ended = EndNotice(fx, outcome: TurnEndOutcomes.Error);
+        var ended = EndNotice(fx, outcome: TurnEndOutcomes.Error, reply: null, failure: "The model could not be reached.");
         fx.Harness.Owe(ended);
         fx.Clock.Advance(TimeSpan.FromSeconds(6));
 
@@ -324,7 +316,7 @@ public class AwayTests
     [Fact]
     public async Task With_no_data_directory_nothing_is_told()
     {
-        var (fx, notifier, _) = Start(new Dictionary<string, string?> { ["Front:DataDirectory"] = "" });
+        var (fx, notifier) = Start(new Dictionary<string, string?> { ["Front:DataDirectory"] = "" });
         await using var _ = fx;
         var ask = AskNotice(fx);
         fx.Harness.Owe(ask);
@@ -351,7 +343,7 @@ public class AwayTests
     [Fact]
     public async Task A_reminder_is_told_present_or_not_with_its_day_in_words_opening_the_entry_with_done_with_it()
     {
-        var (fx, notifier, _) = Start();
+        var (fx, notifier) = Start();
         await using var _ = fx;
         var reminder = ReminderNotice(fx);
         fx.Harness.Owe(reminder);
@@ -372,7 +364,7 @@ public class AwayTests
     [Fact]
     public async Task Done_with_it_ends_the_entry_at_the_harness_as_the_person_and_a_gone_entry_is_handled()
     {
-        var (fx, _, _) = Start();
+        var (fx, _) = Start();
         await using var _ = fx;
         fx.Harness.Answer("POST", "/people/una/memories/ticket/end", 200, "{}");
         fx.Harness.Answer("POST", "/people/una/memories/gone/end", 404, """{"error":"not-found"}""");
@@ -388,29 +380,36 @@ public class AwayTests
     [Fact]
     public async Task A_button_answers_the_ask_at_the_harness_as_the_person_and_says_it_came_from_a_notification()
     {
-        var (fx, _, _) = Start();
+        var (fx, _) = Start();
         await using var _ = fx;
-        fx.Harness.Answer("POST", "/people/una/turns/t1/permissions/r1", 204, "");
         var actions = fx.Services.GetRequiredService<INotificationActionHandler>();
 
         var allowed = await actions.RedeemAsync("una", "once", "galley|t1|r1", CancellationToken.None);
 
         allowed.Ok.Should().BeTrue();
-        var call = fx.Harness.Calls.Single(c => c.PathOnly == "/people/una/turns/t1/permissions/r1");
-        (call.Agent, call.Authorization, call.Body).Should().Be(("galley", null, """{"reply":"once","source":"a notification"}"""));
+        var (agent, subject, answer) = fx.Harness.Connections.Answers.Should().ContainSingle().Subject;
+        (agent, subject).Should().Be(("galley", "una"));
+        answer.Should().Be(new AskAnswer { TurnId = "t1", RequestId = "r1", Reply = "once", Source = AnswerSources.Notification });
+        fx.Harness.Connections.All.Single(c => !c.Follows).Opening!.Watches.Should().BeTrue("a button on a phone is not the person at the chat");
     }
 
     [Fact]
     public async Task A_button_for_an_ask_the_harness_refuses_is_handled_and_a_garbled_one_is_refused_outright()
     {
-        var (fx, _, _) = Start();
+        var (fx, _) = Start();
         await using var _ = fx;
-        fx.Harness.Answer("POST", "/people/una/turns/t1/permissions/r1", 409, """{"error":"permission-replied"}""");
+        fx.Harness.Connections.RefusesAnswers = new AcpError(-32603, "Nothing of yours waits on that answer.", new AcpErrorData(404, HarnessErrors.PermissionUnknown));
         var actions = fx.Services.GetRequiredService<INotificationActionHandler>();
 
-        (await actions.RedeemAsync("una", "reject", "galley|t1|r1", CancellationToken.None)).Ok.Should().BeFalse("it was answered");
+        var late = await actions.RedeemAsync("una", "reject", "galley|t1|r1", CancellationToken.None);
+        late.Ok.Should().BeFalse("it was answered");
         (await actions.RedeemAsync("una", "once", "r1", CancellationToken.None)).Ok.Should().BeFalse();
         (await actions.RedeemAsync("una", "always", "galley|t1|r1", CancellationToken.None)).Ok.Should().BeFalse("a button never says always");
-        fx.Harness.Calls.Count(c => c.PathOnly.Contains("/permissions/")).Should().Be(1);
+        fx.Harness.Connections.Answers.Should().ContainSingle();
+
+        fx.Harness.Connections.Away = true;
+        var unreached = await actions.RedeemAsync("una", "once", "galley|t1|r1", CancellationToken.None);
+        unreached.Ok.Should().BeFalse();
+        unreached.Should().NotBe(late, "an ask that still waits is not said to be answered");
     }
 }

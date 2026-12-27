@@ -9,6 +9,11 @@ namespace TheKrystalShip.Harness;
 
 public sealed partial class LocalHarness
 {
+    /// <summary>What a hands-free session does with what is said in it.</summary>
+    internal Voice.VoiceDesk? Voice => _voice?.Invoke();
+
+    private readonly Func<Voice.VoiceDesk>? _voice;
+
     /// <summary>
     /// The harness as an agent of the Agent Client Protocol, for one client of one person (<c>docs/harness-protocol.md</c>).
     /// The caller carries the messages: the client's in, the agent's out.
@@ -61,7 +66,11 @@ public sealed class AcpConnection : IDisposable
         return new AcpMessages(messages, over);
     }
 
-    public void Dispose() => _client.End();
+    public void Dispose()
+    {
+        _harness.Leave();
+        _client.End();
+    }
 
     private async Task FollowAsync()
     {

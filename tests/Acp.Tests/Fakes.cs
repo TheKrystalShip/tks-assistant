@@ -5,8 +5,23 @@ using System.Threading.Channels;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Turns;
 
 namespace TheKrystalShip.Harness.Acp.Tests;
+
+/// <summary>What a turn does, said with what a test cares for.</summary>
+internal static class Did
+{
+    private static readonly JsonElement None = JsonDocument.Parse("{}").RootElement;
+
+    public static CallStarted Start(string callId, string tool, string? title = null, string? toolClass = null, JsonElement? arguments = null) =>
+        new(callId, tool, arguments ?? None, title, toolClass);
+
+    public static CallSucceeded Succeed(string callId, string tool, string text, JsonElement? card = null, string? outcome = null, long ms = 0) =>
+        new(callId, tool, text, card, ms, outcome, AllowedHere: false);
+
+    public static TurnReplied Reply(string text = "", TurnUsage? usage = null, long recordId = 1) => new(text, usage, recordId, "ok");
+}
 
 /// <summary>A harness whose turns run as the test says: what it publishes is what an agent follows.</summary>
 internal sealed class FakeHarness : IPersonHarness
@@ -20,7 +35,7 @@ internal sealed class FakeHarness : IPersonHarness
 
     private sealed class Log
     {
-        public List<HarnessFrame> Frames { get; } = [];
+        public List<object> Events { get; } = [];
         public TaskCompletionSource More { get; set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
@@ -49,7 +64,7 @@ internal sealed class FakeHarness : IPersonHarness
     public IReadOnlyList<CommandInfo> Commands => [new CommandInfo { Name = "new" }, new CommandInfo { Name = "compact", Description = "Makes room" }];
 
     /// <summary>Tells that the commands are as they now stand.</summary>
-    public void TellCommands() => Publish("person", new ShellUpdatedEvent { ConversationId = Conversation, Commands = [.. Shell] });
+    public void TellCommands() => Publish(new ShellUpdatedEvent { ConversationId = Conversation, Commands = [.. Shell] });
 
     /// <summary>The turn the next message opens; null holds it.</summary>
     public string? Opens { get; set; } = "t1";
@@ -61,7 +76,7 @@ internal sealed class FakeHarness : IPersonHarness
     public Channel<(string Call, string Body)> Changes { get; } = Channel.CreateUnbounded<(string, string)>();
 
     /// <summary>Begins a turn and tells the person's surfaces.</summary>
-    public void Begin(string turnId, string prompt, DateTimeOffset? at = null) => Publish("person", new TurnStartedEvent
+    public void Begin(string turnId, string prompt, DateTimeOffset? at = null) => Publish(new TurnStartedEvent
     {
         TurnId = turnId, ConversationId = Conversation, Prompt = prompt, StartedAt = at ?? DateTimeOffset.UtcNow.AddHours(1),
     });
@@ -78,16 +93,21 @@ internal sealed class FakeHarness : IPersonHarness
 
         if (turnId is not null)
             Begin(turnId, held.Text);
-        Publish("person", new InboxUpdatedEvent { ConversationId = Conversation });
+        Publish(new InboxUpdatedEvent { ConversationId = Conversation });
     }
 
-    /// <summary>Adds a frame to a turn's log, or to the person's.</summary>
-    public void Publish(string log, HarnessFrame frame)
+    /// <summary>Adds what a turn did to its log.</summary>
+    public void Publish(string turnId, TurnEvent did) => Add(turnId, did);
+
+    /// <summary>Tells the person's surfaces what happened.</summary>
+    public void Publish(PersonEvent happened) => Add("person", happened);
+
+    private void Add(string log, object happened)
     {
         lock (_gate)
         {
             var of = Of(log);
-            of.Frames.Add(frame);
+            of.Events.Add(happened);
             var told = of.More;
             of.More = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             told.SetResult();
@@ -117,7 +137,7 @@ internal sealed class FakeHarness : IPersonHarness
             if (Conversations.FirstOrDefault(c => c.Id == conversationId) is not { } named)
                 return false;
             named.Title = title;
-            Publish("person", new ConversationUpdatedEvent { ConversationId = conversationId, Change = ConversationChanges.Named });
+            Publish(new ConversationUpdatedEvent { ConversationId = conversationId, Change = ConversationChanges.Named });
             return true;
         });
 
@@ -193,7 +213,7 @@ internal sealed class FakeHarness : IPersonHarness
             if (Opens is not null)
                 return new SentMessage(Opens);
             _inbox.Add(new PendingInput { InputId = "in1", MessageId = request.MessageId, Text = request.Prompt });
-            Publish("person", new InboxUpdatedEvent { ConversationId = Conversation, Inputs = [.. _inbox] });
+            Publish(new InboxUpdatedEvent { ConversationId = Conversation, Inputs = [.. _inbox] });
             return new SentMessage(Ahead, Held: true);
         });
 
@@ -202,20 +222,54 @@ internal sealed class FakeHarness : IPersonHarness
 
     public Task CancelTurnAsync(string turnId, CancellationToken cancellationToken) => Change($"cancel {turnId}", "", () => true);
 
-    public Task ReplyAsync(string turnId, string requestId, string reply, CancellationToken cancellationToken, string? words = null) =>
-        Change($"reply {turnId}/{requestId}", words is null ? reply : $"{reply}: {words}", () => true);
+    public Task ReplyAsync(string turnId, string requestId, string reply, CancellationToken cancellationToken, string? words = null, string? source = null) =>
+        Refusal is { } refusal
+            ? throw new RefusedException(refusal)
+            : Change($"reply {turnId}/{requestId}", string.Join(": ", new[] { reply, words, source }.OfType<string>()), () => true);
 
-    public IAsyncEnumerable<HarnessFrame> FollowPersonAsync(CancellationToken cancellationToken) => FollowTurnAsync("person", cancellationToken);
+    public IAsyncEnumerable<PersonEvent> FollowPersonAsync(CancellationToken cancellationToken) => FollowAsync<PersonEvent>("person", 0, cancellationToken);
 
-    public async IAsyncEnumerable<HarnessFrame> FollowTurnAsync(
-        string turnId, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+    /// <summary>How things stand with the person when a surface asks.</summary>
+    public PersonStanding Standing { get; } = new();
+
+    /// <summary>Once it is set, what happens to the person is read as by one who fell too far behind.</summary>
+    public bool Lost { get; set; }
+
+    public (PersonStanding Standing, IAsyncEnumerable<PersonEvent> Next) StandingOf(CancellationToken cancellationToken)
     {
-        for (var at = 0; ; at++)
+        lock (_gate)
+            return (Standing, NextAsync(Of("person").Events.Count));
+
+        async IAsyncEnumerable<PersonEvent> NextAsync(int from)
         {
-            HarnessFrame? next;
+            await foreach (var happened in FollowAsync<PersonEvent>("person", from, cancellationToken))
+                yield return Lost ? throw new EventsLostException() : happened;
+        }
+    }
+
+    public Task<ConfirmationResolution> DecideAsync(ChangeDecision decision) => Change(
+        $"decide {decision.ConversationId}/{decision.Handle}", decision.Decision, () => new ConfirmationResolution { Status = ConfirmationStatuses.Undone, Result = "Put back." });
+
+    public Task<VoiceSession> OpenVoiceAsync(VoiceOpen open, CancellationToken cancellationToken) =>
+        Change("voice open", open.ConversationId, () => new VoiceSession { SessionId = "vs_1", ConversationId = open.ConversationId });
+
+    public Task<VoiceOutcome> HearAsync(VoiceUtterance said, CancellationToken cancellationToken) => Refusal is { } refusal
+        ? throw new RefusedException(refusal)
+        : Change("voice hear", said.Text ?? $"{said.Audio!.Data.Length} bytes of {said.Audio.MimeType}", () => new VoiceOutcome { UtteranceId = "ut_1", Became = VoiceBecame.Turn, TurnId = "t1" });
+
+    public Task CloseVoiceAsync(CancellationToken cancellationToken) => Change("voice close", "", () => true);
+
+    public IAsyncEnumerable<TurnEvent> FollowTurnAsync(string turnId, CancellationToken cancellationToken) => FollowAsync<TurnEvent>(turnId, 0, cancellationToken);
+
+    private async IAsyncEnumerable<T> FollowAsync<T>(
+        string log, int from, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken) where T : class
+    {
+        for (var at = from; ; at++)
+        {
+            object? next;
             Task more;
             lock (_gate)
-                (next, more) = (Of(turnId).Frames.ElementAtOrDefault(at), Of(turnId).More.Task);
+                (next, more) = (Of(log).Events.ElementAtOrDefault(at), Of(log).More.Task);
             if (next is null)
             {
                 await more.WaitAsync(cancellationToken);
@@ -223,8 +277,8 @@ internal sealed class FakeHarness : IPersonHarness
                 continue;
             }
 
-            yield return next;
-            if (next is TurnFinalFrame or TurnErrorFrame)
+            yield return (T)next;
+            if (next is TurnOver)
                 yield break;
         }
     }

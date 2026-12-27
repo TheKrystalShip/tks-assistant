@@ -26,20 +26,19 @@ public class SubagentTests
     private static LocalHarness Harness(HarnessFixture fx) => fx.Services.GetRequiredService<LocalHarness>();
 
     // A parent turn whose model starts sub-agents with these arguments, read to its end.
-    private static async Task<IReadOnlyList<Frame>> ParentAsync(HarnessFixture fx, string hash, params string[] spawns)
+    private static async Task<AcpToldTurn> ParentAsync(HarnessFixture fx, string hash, params string[] spawns)
     {
         fx.Scheduler.Enqueue(Steps.Call([.. spawns.Select(s => (SubagentTools.Name, s))]), Steps.Say("Launched."));
         await using var stream = await fx.OpenTurnAsync(hash, messageId: "p" + Guid.NewGuid().ToString("N"), prompt: "check the backups");
-        return await stream.ReadToEndAsync();
+        return await stream.EndedAsync();
     }
 
     // The child's task waits in its inbox; the plugin starts its turn, which this does.
-    private static async Task<IReadOnlyList<Frame>> RunChildAsync(HarnessFixture fx, string hash, string childId)
+    private static async Task<AcpToldTurn> RunChildAsync(HarnessFixture fx, string hash, string childId)
     {
         var task = (await Harness(fx).WorkAsync("kgsm")).Queued.Single(q => q.ConversationId == childId);
-        await using var stream = await fx.OpenTurnAsync(
-            hash, messageId: task.MessageId, prompt: "", conversation: childId, shape: r => r.InputId = task.InputId);
-        return await stream.ReadToEndAsync();
+        await using var stream = await fx.StartWorkAsync(task);
+        return await stream.EndedAsync();
     }
 
     private static async Task<IReadOnlyList<SubagentInfo>> ChildrenAsync(HarnessFixture fx, string conversation = "c1")
@@ -56,11 +55,11 @@ public class SubagentTests
 
         var frames = await ParentAsync(fx, hash, Spawn());
 
-        var started = frames.Single(f => f.Type == FrameTypes.ToolSuccess);
-        var card = started.Data.GetProperty("card");
+        var started = frames.Done().Single();
+        var card = started.Drawn();
         var childId = card.GetProperty("id").GetString()!;
         (card.GetProperty("parentId").GetString(), card.GetProperty("state").GetString()).Should().Be(("c1", "working"));
-        started.Str("text").Should().Contain($"sessionID: {childId}").And.Contain("DO NOT sleep");
+        started.Text.Should().Contain($"sessionID: {childId}").And.Contain("DO NOT sleep");
 
         var task = (await Harness(fx).WorkAsync("kgsm")).Queued.Should().ContainSingle().Subject;
         (task.ConversationId, task.Source!.Kind, task.Source.Id).Should().Be((childId, InputSources.Subagent, "c1"));
@@ -74,8 +73,7 @@ public class SubagentTests
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profile());
-        var childId = (await ParentAsync(fx, hash, Spawn())).Single(f => f.Type == FrameTypes.ToolSuccess).Data
-            .GetProperty("card").GetProperty("id").GetString()!;
+        var childId = (await ParentAsync(fx, hash, Spawn())).Done().Single().Drawn().GetProperty("id").GetString()!;
         var answer = string.Join(' ', Enumerable.Range(0, 1500).Select(i => $"line{i}"));
 
         fx.Scheduler.Enqueue(Steps.Say(answer));
@@ -98,17 +96,15 @@ public class SubagentTests
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profile());
-        var childId = (await ParentAsync(fx, hash, Spawn())).Single(f => f.Type == FrameTypes.ToolSuccess).Data
-            .GetProperty("card").GetProperty("id").GetString()!;
+        var childId = (await ParentAsync(fx, hash, Spawn())).Done().Single().Drawn().GetProperty("id").GetString()!;
         fx.Scheduler.Enqueue(Steps.Say("Two servers have no backup."));
         await RunChildAsync(fx, hash, childId);
         await Harness(fx).TurnsIdleAsync();
 
         var report = (await Harness(fx).WorkAsync("kgsm")).Queued.Single(q => q.ConversationId == "c1");
         fx.Scheduler.Enqueue(Steps.Say("Noted."));
-        await using (var stream = await fx.OpenTurnAsync(
-            hash, messageId: report.MessageId, prompt: "", conversation: "c1", shape: r => r.InputId = report.InputId))
-            await stream.ReadToEndAsync();
+        await using (var stream = await fx.StartWorkAsync(report))
+            await stream.EndedAsync();
 
         using var client = fx.Client();
         var history = (await client.GetFromJsonAsync(HarnessRoutes.Conversation(Una, "c1"), Json.ConversationHistory))!;
@@ -123,13 +119,12 @@ public class SubagentTests
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profile());
-        var childId = (await ParentAsync(fx, hash, Spawn())).Single(f => f.Type == FrameTypes.ToolSuccess).Data
-            .GetProperty("card").GetProperty("id").GetString()!;
+        var childId = (await ParentAsync(fx, hash, Spawn())).Done().Single().Drawn().GetProperty("id").GetString()!;
 
         var frames = await ParentAsync(fx, hash, Spawn(session: "c9"), Spawn(prompt: "Also jessie", session: childId));
 
-        frames.Should().NotContain(f => f.Type == FrameTypes.ToolFailed);
-        var started = frames.Where(f => f.Type == FrameTypes.ToolSuccess).Select(f => f.Data.GetProperty("card")).ToList();
+        frames.Failed().Should().BeEmpty();
+        var started = frames.Done().Select(f => f.Drawn()).ToList();
         started[0].GetProperty("id").GetString().Should().NotBe("c9").And.NotBe(childId);
         started[0].TryGetProperty("asked", out _).Should().BeFalse("the unknown id started a task, it did not continue one");
         started[1].GetProperty("asked").GetString().Should().Be("Also jessie");
@@ -145,8 +140,8 @@ public class SubagentTests
 
         var frames = await ParentAsync(fx, hash, [.. Enumerable.Range(0, SubagentTools.MaxRunning + 1).Select(i => Spawn($"Task {i}"))]);
 
-        frames.Count(f => f.Type == FrameTypes.ToolSuccess).Should().Be(SubagentTools.MaxRunning);
-        frames.Single(f => f.Type == FrameTypes.ToolFailed).Str("text").Should().Contain("10 are already running");
+        frames.Done().Count().Should().Be(SubagentTools.MaxRunning);
+        frames.Failed().Single().Text.Should().Contain("10 are already running");
         (await ChildrenAsync(fx)).Should().HaveCount(SubagentTools.MaxRunning);
     }
 
@@ -158,13 +153,12 @@ public class SubagentTests
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profile());
-        var childId = (await ParentAsync(fx, hash, Spawn())).Single(f => f.Type == FrameTypes.ToolSuccess).Data
-            .GetProperty("card").GetProperty("id").GetString()!;
+        var childId = (await ParentAsync(fx, hash, Spawn())).Done().Single().Drawn().GetProperty("id").GetString()!;
 
         fx.Scheduler.Enqueue(Steps.Call((tool, arguments)), Steps.Say("done"));
         var frames = await RunChildAsync(fx, hash, childId);
 
-        frames.Single(f => f.Type == FrameTypes.ToolFailed).Str("text").Should().Contain(because);
+        frames.Failed().Single().Text.Should().Contain(because);
         (await ChildrenAsync(fx, childId)).Should().BeEmpty();
     }
 
@@ -177,20 +171,19 @@ public class SubagentTests
         var cancelled = new TaskCompletionSource();
         fx.Scheduler.Enqueue(Steps.Call((SubagentTools.Name, Spawn())), Steps.SayAfter(gate.Task, "Launched."));
         await using var parent = await fx.OpenTurnAsync(hash, messageId: "p1", prompt: "check the backups");
-        var admitted = (await parent.UntilAsync(FrameTypes.ToolSuccess)).Found;
-        var childId = admitted.Data.GetProperty("card").GetProperty("id").GetString()!;
+        var admitted = (await parent.UntilAsync(t => t.Done().Any())).Done().First();
+        var childId = admitted.Drawn().GetProperty("id").GetString()!;
         await fx.Scheduler.WaitForRequestsAsync(2);
 
         fx.Scheduler.Enqueue(Steps.Hang(cancelled));
         var task = (await Harness(fx).WorkAsync("kgsm")).Queued.Single(q => q.ConversationId == childId);
-        await using var child = await fx.OpenTurnAsync(
-            hash, messageId: task.MessageId, prompt: "", conversation: childId, shape: r => r.InputId = task.InputId);
+        await using var child = await fx.StartWorkAsync(task);
         await fx.Scheduler.WaitForRequestsAsync(3);
-        var turnId = (await child.UntilAsync(FrameTypes.TurnAdmitted)).Found.Str("turnId")!;
+        var turnId = child.Id;
         var parentTurn = (await Harness(fx).WorkAsync("kgsm")).Running.Single(t => t.ConversationId == "c1").TurnId;
 
         using var client = fx.Client();
-        (await client.DeleteAsync(HarnessRoutes.Turn(parentTurn))).IsSuccessStatusCode.Should().BeTrue();
+        fx.Core.Cancel("kgsm", parentTurn).Should().BeTrue();
 
         await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(10));
         await Eventually.Holds(async () => (await ChildrenAsync(fx)).Single().State == SubagentStates.Stopped, "the child is stopped");

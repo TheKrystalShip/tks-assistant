@@ -47,7 +47,7 @@ internal sealed class MemoryIndex(EmbeddingEngine engine, PastIndex past, Notice
 
     public IReadOnlyList<ReviewedMemory> ForgetTidied(string person, string agent, string words) => past.ForgetTidied(agent, person, words);
 
-    public void Checkpoint(SqliteConnection connection) => EmbeddingEngine.Checkpoint(connection);
+    public void Checkpoint(SqliteConnection connection) => past.ClearLog(connection);
 
     /// <summary>The kind of item <paramref name="person"/>'s entries are.</summary>
     internal static string Kind(string person) =>

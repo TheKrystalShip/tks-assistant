@@ -29,8 +29,8 @@ public class CallerTests
         using var named = fx.Client(agent: "not-an-agent");
         using var none = fx.Client(agent: null);
 
-        var unknown = await named.DeleteAsync(HarnessRoutes.Turn("t_x"));
-        var missing = await none.DeleteAsync(HarnessRoutes.Turn("t_x"));
+        var unknown = await named.GetAsync(HarnessRoutes.Conversations("una"));
+        var missing = await none.GetAsync(HarnessRoutes.Conversations("una"));
 
         unknown.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         missing.StatusCode.Should().Be(HttpStatusCode.BadRequest);
@@ -44,12 +44,10 @@ public class CallerTests
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         await using var stream = await fx.OpenTurnAsync(hash);
-        var turnId = (await stream.UntilAsync("turn.admitted")).Found.Str("turnId")!;
+        var turnId = stream.Id;
 
-        using var other = fx.Client("movies");
-        var elsewhere = await other.DeleteAsync(HarnessRoutes.Turn(turnId));
-
-        elsewhere.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        await using var other = await fx.PageAsync(agent: "movies");
+        await (await other.ShowAsync(turnId)).IsNotShownAsync();
     }
 
     [Theory]
@@ -66,7 +64,7 @@ public class CallerTests
         {
             await client.GetAsync(HarnessRoutes.Health),
             await client.GetAsync(HarnessRoutes.Conversations("una")),
-            await client.PostAsync(HarnessRoutes.Turns, JsonContent.Create(new TurnRequest(), AgentContractsJsonContext.Default.TurnRequest)),
+            await client.PostAsync(HarnessRoutes.Halt, null),
         };
 
         responses.Should().OnlyContain(r => r.StatusCode == HttpStatusCode.Forbidden);

@@ -57,12 +57,11 @@ public class ToolBridgeTests
             new Dictionary<string, string> { ["name"] = name, ["arguments"] = arguments },
             BridgeTestJson.Default.DictionaryStringString);
 
-    private static async Task<(Frame Called, List<Frame> All)> AnsweredAsync(HarnessFixture fx, SseStream stream, string text)
+    private static async Task<(HostCall Called, AcpToldTurn All)> AnsweredAsync(HarnessFixture fx, Turn stream, string text)
     {
-        var (called, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
-        var turnId = before.First(f => f.Type == "turn.admitted").Str("turnId")!;
-        (await fx.PostResultAsync(turnId, called.Str("callId")!, new ToolResultPost { Text = text })).EnsureSuccessStatusCode();
-        return (called, [.. before, called, .. await stream.ReadToEndAsync()]);
+        var called = await stream.CalledAsync();
+        stream.Answer(called, text).Should().BeNull();
+        return (called, await stream.EndedAsync());
     }
 
     [Fact]
@@ -78,11 +77,11 @@ public class ToolBridgeTests
         await using var stream = await fx.OpenTurnAsync(hash);
         var (called, all) = await AnsweredAsync(fx, stream, "restored");
 
-        called.Str("tool").Should().Be("restore_backup");
-        called.Data.GetProperty("arguments").GetProperty("name").GetString().Should().Be("terraria");
-        called.Data.GetProperty("arguments").GetProperty("archive").GetString().Should().Be("monday");
-        all.Where(f => f.Type == "tool.started").Select(f => f.Str("tool")).Should().Equal("skill", "restore_backup");
-        all.Single(f => f.Type == "tool.success" && f.Str("tool") == "restore_backup").Str("text").Should().Be("restored");
+        called.Tool.Should().Be("restore_backup");
+        called.Arguments!.Value.GetProperty("name").GetString().Should().Be("terraria");
+        called.Arguments!.Value.GetProperty("archive").GetString().Should().Be("monday");
+        all.Calls.Select(c => c.Tool).Should().Equal("skill", "restore_backup");
+        all.Done().Single(f => f.Tool == "restore_backup").Text.Should().Be("restored");
 
         var requests = fx.Scheduler.Requests.ToArray();
         var declared = requests[0].Tools!.Select(t => t.Name).ToList();
@@ -120,7 +119,7 @@ public class ToolBridgeTests
         await using var second = await fx.OpenTurnAsync(hash, messageId: "m2");
         var (called, _) = await AnsweredAsync(fx, second, "monday");
 
-        called.Str("tool").Should().Be("list_backups");
+        called.Tool.Should().Be("list_backups");
         var requests = fx.Scheduler.Requests.ToArray();
         var lastOfFirst = requests[firstRequests - 1].Messages;
         var replayed = requests[firstRequests].Messages;
@@ -138,9 +137,9 @@ public class ToolBridgeTests
         fx.Scheduler.Enqueue(Steps.Call(("skill", """{"name":"backup-guide"}""")), Steps.Say("Loaded."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        var text = frames.Single(f => f.Type == "tool.success").Str("text")!;
+        var text = frames.Done().Single().Text;
         text.Should().Contain("<tool name=\"restore_backup\">\nThe restore_backup tool.\n\nParameters (JSON Schema):\n")
             .And.Contain("\"archive\"")
             .And.Contain("<tool name=\"list_backups\">")
@@ -158,9 +157,9 @@ public class ToolBridgeTests
             Steps.Say("Loaded."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        var again = frames.Where(f => f.Type == "tool.success").Select(f => f.Str("text")!).Last();
+        var again = frames.Done().Select(f => f.Text).Last();
         again.Should().StartWith("Skill 'backup-guide' is already loaded above")
             .And.Contain("<tool name=\"restore_backup\">")
             .And.Contain("\"archive\"")
@@ -179,24 +178,19 @@ public class ToolBridgeTests
             Steps.Say("Terraria is restored from monday."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var (called, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
-        var turnId = before.First(f => f.Type == "turn.admitted").Str("turnId")!;
-        var callId = called.Str("callId")!;
+        var called = await stream.CalledAsync();
+        var turnId = stream.Id;
+        var callId = called.CallId;
         var asked = await fx.AskAsync(turnId, callId, new PermissionAskPost { Patterns = ["terraria"], Title = "Restore terraria" });
         var decision = (await asked.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.PermissionDecision))!;
         decision.Effect.Should().Be(PermissionActions.Ask);
-        using (var client = fx.Client())
-            (await client.PostAsync(
-                HarnessRoutes.PermissionReply("user-1", turnId, decision.RequestId!),
-                JsonContent.Create(new PermissionReplyPost { Reply = PermissionReplies.Once }, AgentContractsJsonContext.Default.PermissionReplyPost)))
-                .EnsureSuccessStatusCode();
+            await fx.AnswerAskAsync(turnId, decision.RequestId, PermissionReplies.Once);
         (await fx.PostResultAsync(turnId, callId, new ToolResultPost { Text = "restored" })).EnsureSuccessStatusCode();
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        var ended = frames.Single(f => f.Type is "tool.success" or "tool.failed" && f.Str("tool") == "restore_backup");
-        ended.Type.Should().Be("tool.success");
-        ended.Str("text").Should().Be("restored");
-        frames.Last().Str("text").Should().Be("Terraria is restored from monday.");
+        var ended = frames.Done().Single(c => c.Tool == "restore_backup");
+        ended.Text.Should().Be("restored");
+        frames.Reply.Should().Be("Terraria is restored from monday.");
         using var reader = fx.Client();
         var history = (await reader.GetFromJsonAsync(HarnessRoutes.Conversation("user-1", "c1"), AgentContractsJsonContext.Default.ConversationHistory))!;
         var restore = history.Entries.Single().Turn!.Tools.Single(t => t.Tool == "restore_backup");
@@ -212,7 +206,7 @@ public class ToolBridgeTests
         fx.Scheduler.Enqueue(Steps.Say("Hi."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
 
         fx.Scheduler.Requests.Single().Tools!.Select(t => t.Name).Should()
             .Contain(["restore_backup", "list_backups"]).And.NotContain("tool_call");
@@ -231,8 +225,8 @@ public class ToolBridgeTests
         await using var stream = await fx.OpenTurnAsync(hash);
         var (called, _) = await AnsweredAsync(fx, stream, "monday");
 
-        called.Str("tool").Should().Be("list_backups");
-        called.Data.GetProperty("arguments").GetProperty("name").GetString().Should().Be("terraria");
+        called.Tool.Should().Be("list_backups");
+        called.Arguments!.Value.GetProperty("name").GetString().Should().Be("terraria");
     }
 
     [Fact]
@@ -243,12 +237,12 @@ public class ToolBridgeTests
         fx.Scheduler.Enqueue(Steps.Call(("tool_call", Bridge("restore_backup", """{"name":"terraria","archive":"monday"}"""))), Steps.Say("I will."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        frames.Should().NotContain(f => f.Type == FrameTypes.ToolCalled);
-        var failed = frames.Single(f => f.Type == "tool.failed");
-        failed.Str("tool").Should().Be("restore_backup");
-        failed.Str("text").Should().Contain("backup-guide skill").And.Contain("skill").And.Contain("with tool_call");
+        stream.Handed.Should().BeEmpty();
+        var failed = frames.Failed().Single();
+        failed.Tool.Should().Be("restore_backup");
+        failed.Text.Should().Contain("backup-guide skill").And.Contain("skill").And.Contain("with tool_call");
     }
 
     [Fact]
@@ -262,10 +256,10 @@ public class ToolBridgeTests
             Steps.Say("Sorry."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        frames.Should().NotContain(f => f.Type == FrameTypes.ToolCalled);
-        var text = frames.Single(f => f.Type == "tool.failed").Str("text")!;
+        stream.Handed.Should().BeEmpty();
+        var text = frames.Failed().Single().Text;
         text.Should().Contain("backup-guide is a skill, not a tool")
             .And.Contain("<tool name=\"restore_backup\">").And.Contain("<tool name=\"list_backups\">")
             .And.Contain(ToolBridge.HowToCall)
@@ -288,8 +282,8 @@ public class ToolBridgeTests
         await using var stream = await fx.OpenTurnAsync(hash);
         var (called, _) = await AnsweredAsync(fx, stream, "restored");
 
-        called.Str("tool").Should().Be("restore_backup");
-        called.Data.GetProperty("arguments").GetProperty("archive").GetString().Should().Be("monday");
+        called.Tool.Should().Be("restore_backup");
+        called.Arguments!.Value.GetProperty("archive").GetString().Should().Be("monday");
     }
 
     [Fact]
@@ -303,12 +297,12 @@ public class ToolBridgeTests
             Steps.Say("Sorry."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        frames.Should().NotContain(f => f.Type == FrameTypes.ToolCalled);
-        var failed = frames.Single(f => f.Type == "tool.failed");
-        failed.Str("tool").Should().Be("restore_backup");
-        failed.Str("text").Should().Contain("'restore_backup' tool was not run because its arguments could not be read");
+        stream.Handed.Should().BeEmpty();
+        var failed = frames.Failed().Single();
+        failed.Tool.Should().Be("restore_backup");
+        failed.Text.Should().Contain("'restore_backup' tool was not run because its arguments could not be read");
     }
 
     [Fact]
@@ -323,9 +317,9 @@ public class ToolBridgeTests
             Steps.Say("Terraria has been restored."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        frames.Last().Str("text").Should().EndWith(UnmadeChangeClaim.Correction);
+        frames.Reply.Should().EndWith(UnmadeChangeClaim.Correction);
     }
 }
 

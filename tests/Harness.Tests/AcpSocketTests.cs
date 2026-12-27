@@ -5,7 +5,6 @@ using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
 
 using TheKrystalShip.Agent.Contracts;
-using TheKrystalShip.Hosting;
 using TheKrystalShip.Testing;
 
 namespace TheKrystalShip.Harness.Tests;

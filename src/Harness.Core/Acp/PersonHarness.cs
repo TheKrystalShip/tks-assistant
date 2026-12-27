@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using TheKrystalShip.Agent.Commands;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Turns;
+using TheKrystalShip.Harness.Voice;
 using TheKrystalShip.Llm.Backends;
 
 namespace TheKrystalShip.Harness.Acp;
@@ -107,22 +108,45 @@ internal interface IPersonHarness
     /// <summary>Stops a turn. One that has ended is left as it is.</summary>
     Task CancelTurnAsync(string turnId, CancellationToken cancellationToken);
 
-    Task ReplyAsync(string turnId, string requestId, string reply, CancellationToken cancellationToken, string? words = null);
+    /// <param name="source">Where it was answered, when that is not where the connection's opening says.</param>
+    Task ReplyAsync(string turnId, string requestId, string reply, CancellationToken cancellationToken, string? words = null, string? source = null);
 
-    /// <summary>The frames of a turn from its first to its last. They end without a terminal frame when the harness holds the turn no longer.</summary>
-    IAsyncEnumerable<HarnessFrame> FollowTurnAsync(string turnId, CancellationToken cancellationToken);
+    /// <summary>What a turn did, from its opening to its end. It ends without one when the harness holds the turn no longer.</summary>
+    IAsyncEnumerable<TurnEvent> FollowTurnAsync(string turnId, CancellationToken cancellationToken);
 
-    /// <summary>The person's events, beginning with those of the past that are kept, for as long as they are read.</summary>
-    IAsyncEnumerable<HarnessFrame> FollowPersonAsync(CancellationToken cancellationToken);
+    // ---- the person ---------------------------------------------------------------------------
+
+    /// <summary>What happens to the person, beginning with what is kept of the past, for as long as it is read.</summary>
+    IAsyncEnumerable<PersonEvent> FollowPersonAsync(CancellationToken cancellationToken);
+
+    /// <summary>How things stand with the person, and what happens to them from then on. Nothing between the two is missed.</summary>
+    /// <exception cref="EventsLostException">While it is read: more happened than is kept.</exception>
+    (PersonStanding Standing, IAsyncEnumerable<PersonEvent> Next) StandingOf(CancellationToken cancellationToken);
+
+    /// <summary>Keeps a change of a conversation, or takes it back, which is done whether or not the client waits for it.</summary>
+    Task<ConfirmationResolution> DecideAsync(ChangeDecision decision);
+
+    // ---- the voice session --------------------------------------------------------------------
+
+    Task<VoiceSession> OpenVoiceAsync(VoiceOpen open, CancellationToken cancellationToken);
+
+    Task<VoiceOutcome> HearAsync(VoiceUtterance said, CancellationToken cancellationToken);
+
+    /// <summary>Closes the session. None that is open is left so.</summary>
+    Task CloseVoiceAsync(CancellationToken cancellationToken);
 }
 
+/// <summary>A reader is so far behind that what it was to be given next is no longer held: it has to begin anew.</summary>
+internal sealed class EventsLostException() : Exception("More happened than is kept.");
+
 /// <summary>The harness as the person a connection was opened for.</summary>
-internal sealed class PersonHarness(LocalHarness harness, string agent, AcpOpening opening, ILogger logger) : IPersonHarness
+internal sealed class PersonHarness(LocalHarness harness, string agent, AcpOpening opening, ILogger logger) : IPersonHarness, IVoiceHolder
 {
     private readonly string _subject = opening.Subject;
     private readonly Lock _gate = new();
     private readonly HashSet<Reading> _readings = [];
     private AcpOpening _opening = opening;
+    private bool _left;
 
     /// <summary>
     /// What goes with the person's next message or answer, and whether the connection stands for the person being there: both as
@@ -142,10 +166,23 @@ internal sealed class PersonHarness(LocalHarness harness, string agent, AcpOpeni
         }
     }
 
-    /// <summary>One log this connection reads, as a surface of the person's or as one that only watches.</summary>
-    private sealed class Reading(IFrameLog log, bool surface)
+    /// <summary>Whether the person is at the other end.</summary>
+    public bool IsHere
     {
-        private IDisposable _attached = log.Attach(surface);
+        get { lock (_gate) return !_left && !_opening.Watches; }
+    }
+
+    /// <summary>The connection is over.</summary>
+    public void Leave()
+    {
+        lock (_gate)
+            _left = true;
+    }
+
+    /// <summary>One log this connection reads, as a surface of the person's or as one that only watches.</summary>
+    private sealed class Reading(Func<bool, IDisposable> attach, bool surface)
+    {
+        private IDisposable _attached = attach(surface);
         private bool _surface = surface;
 
         public void Is(bool surface)
@@ -154,7 +191,7 @@ internal sealed class PersonHarness(LocalHarness harness, string agent, AcpOpeni
                 return;
             // Attached anew before it lets go, so the log is read by somebody throughout.
             var before = _attached;
-            (_attached, _surface) = (log.Attach(surface), surface);
+            (_attached, _surface) = (attach(surface), surface);
             before.Dispose();
         }
 
@@ -293,45 +330,61 @@ internal sealed class PersonHarness(LocalHarness harness, string agent, AcpOpeni
         return Task.FromResult(true);
     });
 
-    public Task ReplyAsync(string turnId, string requestId, string reply, CancellationToken cancellationToken, string? words = null) =>
+    public Task ReplyAsync(string turnId, string requestId, string reply, CancellationToken cancellationToken, string? words = null, string? source = null) =>
         AskAsync(async () => await harness.ReplyAsync(
-            agent, _subject, turnId, requestId, new PermissionReplyPost { Reply = reply, Message = words, Source = Opening.Source }, cancellationToken) is { } refusal
+            agent, _subject, turnId, requestId, new PermissionReplyPost { Reply = reply, Message = words, Source = source ?? Opening.Source }, cancellationToken) is { } refusal
                 ? throw new RefusedException(refusal)
                 : true);
 
-    public async IAsyncEnumerable<HarnessFrame> FollowTurnAsync(string turnId, [EnumeratorCancellation] CancellationToken cancellationToken)
+    public async IAsyncEnumerable<TurnEvent> FollowTurnAsync(string turnId, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         if (harness.FindOf(agent, _subject, turnId) is not { } turn)
             yield break;
-        await foreach (var frame in FollowAsync(turn, cancellationToken))
+        await foreach (var did in FollowAsync(turn.Log, 0, whole: false, cancellationToken))
         {
-            yield return frame;
-            if (frame is TurnFinalFrame or TurnErrorFrame)
+            yield return did;
+            if (did is TurnOver)
                 yield break;
         }
     }
 
-    public IAsyncEnumerable<HarnessFrame> FollowPersonAsync(CancellationToken cancellationToken) =>
-        FollowAsync(harness.EventsOf(agent, _subject), cancellationToken);
+    // ---- the person ---------------------------------------------------------------------------
 
-    private async IAsyncEnumerable<HarnessFrame> FollowAsync(IFrameLog log, [EnumeratorCancellation] CancellationToken cancellationToken)
+    public IAsyncEnumerable<PersonEvent> FollowPersonAsync(CancellationToken cancellationToken) =>
+        FollowAsync(harness.EventsOf(agent, _subject), 0, whole: false, cancellationToken);
+
+    public (PersonStanding Standing, IAsyncEnumerable<PersonEvent> Next) StandingOf(CancellationToken cancellationToken)
+    {
+        // The place in the log comes first, so what happens while the rest is read is told after it, though the rest may hold it too.
+        var log = harness.EventsOf(agent, _subject);
+        var from = log.Last;
+        var standing = new PersonStanding
+        {
+            Turns = harness.RunningTurnsOf(agent, _subject).Turns,
+            Asks = harness.WaitingAsksOf(agent, _subject),
+            Voice = harness.Voice?.Get(agent, _subject),
+        };
+        return (standing, FollowAsync(log, from, whole: true, cancellationToken));
+    }
+
+    /// <param name="whole">Whether nothing may be missing between one event and the next. What begins with the past begins with what is kept of it.</param>
+    private async IAsyncEnumerable<T> FollowAsync<T>(EventLog<T> log, long after, bool whole, [EnumeratorCancellation] CancellationToken cancellationToken)
+        where T : class
     {
         Reading reading;
         lock (_gate)
-            _readings.Add(reading = new Reading(log, surface: !_opening.Watches));
+            _readings.Add(reading = new Reading(log.Attach, surface: !_opening.Watches));
         try
         {
-            long after = 0;
             while (true)
             {
                 var read = log.Read(after);
-                foreach (var logged in read.Frames)
-                {
-                    yield return logged.Frame;
-                    after = logged.Seq;
-                }
-
-                if (read.Finished)
+                if (read.Lost && whole)
+                    throw new EventsLostException();
+                foreach (var happened in read.Events)
+                    yield return happened;
+                after = read.At;
+                if (read.Ended)
                     yield break;
                 await read.Changed.WaitAsync(cancellationToken);
             }
@@ -345,6 +398,21 @@ internal sealed class PersonHarness(LocalHarness harness, string agent, AcpOpeni
             }
         }
     }
+
+    public Task<ConfirmationResolution> DecideAsync(ChangeDecision decision) => ValueAsync(() => harness.DecideChangeAsync(
+        agent, _subject, decision.ConversationId, decision.Handle, decision.Decision, CancellationToken.None, Opening.TimeZone));
+
+    // ---- the voice session --------------------------------------------------------------------
+
+    private VoiceDesk Voice => harness.Voice ?? throw new RefusedException(new HarnessError { Error = HarnessErrors.VoiceClosed });
+
+    public Task<VoiceSession> OpenVoiceAsync(VoiceOpen open, CancellationToken cancellationToken) =>
+        ValueAsync(() => Voice.OpenAsync(agent, _subject, open, this, cancellationToken));
+
+    public Task<VoiceOutcome> HearAsync(VoiceUtterance said, CancellationToken cancellationToken) =>
+        ValueAsync(() => Voice.HearAsync(agent, _subject, said, this, cancellationToken));
+
+    public Task CloseVoiceAsync(CancellationToken cancellationToken) => AskAsync(() => Task.FromResult(Voice.Close(agent, _subject)));
 
     // ---- asking -------------------------------------------------------------------------------
 

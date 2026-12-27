@@ -3,6 +3,21 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness 24.0.0, Front 6.0.0, Harness.Native 18.0.0, Agent.Contracts 17.0.0, Llm 43.0.0: everything that happens goes by the Agent Client Protocol
+
+- **The harness has one way to be talked to.** What happens to a person, the voice session, a decision on a change and an answer from a notification go over the same connection as messages and turns,
+  as methods of our own: `_thekrystalship.com/person/follow`, `/person`, `/voice/open`, `/voice/hear`, `/voice/close`, `/ask/reply` and `/change/decide`.
+- **Gone from the harness:** `POST /turns`, `GET` and `DELETE /turns/{id}`, `/complete`, `/people/{subject}/events`, `/turns`, `/voice`, `/turns/{id}/permissions/{id}`,
+  `/conversations/{id}/confirmations/{handle}`, `Harness:Heartbeat` and `Harness:MaxLogFrames`. **From the front:** `/events`, `/turns`, `/voice` and `/confirm`. **From the native library:**
+  `permissions.reply`, `voice.*` and the `voice.*` signals.
+- **A conversation's settings and rules that change elsewhere are told as `config_option_update`** to the pages that have it open, in place of `conversation.switches` and `conversation.rules`.
+- **A voice session belongs to the page that opened it** and ends when that page has been away for `Harness:VoiceGone`; no keep-alive is sent. When its page is gone, the page that speaks holds it. A `speechFormat` that
+  is none is refused.
+- **A harness that stops waits for no turn.** What a turn had written stays, and it goes on when the harness is back.
+- **The words of a deleted conversation leave the file also when SQLite had moved them.** A page that was split kept a copy of what moved off it, which deleting the row did not reach: every store
+  now opens the file so that what is freed is overwritten. And words that leave while someone reads what stood before leave the write-ahead log once they are through; they stood in it until the next erase.
+- The behaviour suites' runner is a surface of the harness's like any page, and its records hold the messages as they came.
+
 ## Harness 23.5.1, Front 5.1.3: an answer that ends after its page was closed is told
 
 - **A notification comes again for an answer that ends within ten minutes of its page being closed.** The front keeps a page's connection for a page that comes back, and the harness took it

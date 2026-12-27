@@ -114,13 +114,13 @@ public class PrivateMemoryTests
         fx.Scheduler.Enqueue(Steps.Call(("recall", """{"query":"insurance"}""")), Steps.Say("You keep it private."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
         var block = fx.Scheduler.Requests.First().Messages[1].Content;
         block.Should().Contain("- Lives in Girona.").And.NotContain("insurance");
-        frames.Single(f => f.Type == "tool.success").Str("text").Should()
+        frames.Done().Single().Text.Should()
             .Contain("- key policy: Car insurance policy. (private, opening it asks the person; saved ");
-        frames.Should().NotContain(f => f.Type == FrameTypes.MemoryOpen, "a search opens nothing");
+        stream.Handed.Should().BeEmpty("a search opens nothing");
     }
 
     [Fact]
@@ -137,24 +137,21 @@ public class PrivateMemoryTests
         var harness = fx.Services.GetRequiredService<LocalHarness>();
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var turnId = (await stream.NextAsync())!.Str("turnId")!;
-        Frame? asked;
-        while ((asked = await stream.NextAsync()) is not null && asked.Type != FrameTypes.MemoryOpen)
-        {
-        }
+        var turnId = stream.Id;
+        var asked = await stream.CalledAsync();
 
-        asked!.Str("key").Should().Be("policy");
-        asked.Str("summary").Should().Be("Car insurance policy.");
-        harness.OpenMemory("kgsm", turnId, asked.Str("callId")!, new MemoryOpening
+        asked.Open!.Key.Should().Be("policy");
+        asked.Open!.Summary.Should().Be("Car insurance policy.");
+        harness.OpenMemory("kgsm", turnId, asked.CallId, new MemoryOpening
         {
             Body = "Insurer Mapfre\nPolicy 998877",
             Pictures = [new MemoryFileBytes { Id = file.Id, Bytes = [9, 9, 9] }],
         }).Should().BeNull();
-        harness.OpenMemory("kgsm", turnId, asked.Str("callId")!, new MemoryOpening { Body = "again" })!.Error.Should().Be(HarnessErrors.CallClosed);
-        var rest = await stream.ReadToEndAsync();
+        harness.OpenMemory("kgsm", turnId, asked.CallId, new MemoryOpening { Body = "again" })!.Error.Should().Be(HarnessErrors.CallClosed);
+        var rest = await stream.EndedAsync();
 
-        rest.Should().NotContain(f => f.Type == FrameTypes.MemoryOpen, "the turn's later pages read what was opened");
-        var results = rest.Where(f => f.Type == "tool.success").Select(f => f.Str("text")!).ToList();
+        stream.Handed.Should().ContainSingle("the turn's later pages read what was opened");
+        var results = rest.Done().Select(f => f.Text).ToList();
         results[0].Should().StartWith("key policy: Car insurance policy. (private, opened by the person for this turn; saved ")
             .And.Contain("Insurer Mapfre\nPolicy 998877").And.Contain("Its picture is attached below for this turn.");
         RecallTool.OpenedPrivate(results[0]).Should().BeTrue();
@@ -181,20 +178,17 @@ public class PrivateMemoryTests
         var harness = fx.Services.GetRequiredService<LocalHarness>();
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var turnId = (await stream.NextAsync())!.Str("turnId")!;
-        Frame? asked;
-        while ((asked = await stream.NextAsync()) is not null && asked.Type != FrameTypes.MemoryOpen)
-        {
-        }
+        var turnId = stream.Id;
+        var asked = await stream.CalledAsync();
 
-        harness.OpenMemory("kgsm", turnId, asked!.Str("callId")!, new MemoryOpening { Refused = "maybe" })!.Error.Should().Be(HarnessErrors.BadRequest);
+        harness.OpenMemory("kgsm", turnId, asked.CallId, new MemoryOpening { Refused = "maybe" })!.Error.Should().Be(HarnessErrors.BadRequest);
         harness.OpenMemory("kgsm", turnId, "no-such-call", new MemoryOpening { Refused = MemoryOpenRefusals.Declined })!.Error
             .Should().Be(HarnessErrors.CallUnknown);
-        harness.OpenMemory("kgsm", turnId, asked.Str("callId")!, new MemoryOpening { Refused = MemoryOpenRefusals.Declined }).Should().BeNull();
-        var rest = await stream.ReadToEndAsync();
+        harness.OpenMemory("kgsm", turnId, asked.CallId, new MemoryOpening { Refused = MemoryOpenRefusals.Declined }).Should().BeNull();
+        var rest = await stream.EndedAsync();
 
-        rest.Should().NotContain(f => f.Type == FrameTypes.MemoryOpen);
-        var results = rest.Where(f => f.Type == "tool.success").Select(f => f.Str("text")!).ToList();
+        stream.Handed.Should().ContainSingle();
+        var results = rest.Done().Select(f => f.Text).ToList();
         results.Should().HaveCount(2).And.AllSatisfy(r => r.Should()
             .StartWith("policy is a private entry, \"Car insurance policy.\", and stays closed: the person did not unlock it."));
     }
@@ -209,14 +203,11 @@ public class PrivateMemoryTests
         var harness = fx.Services.GetRequiredService<LocalHarness>();
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var turnId = (await stream.NextAsync())!.Str("turnId")!;
-        Frame? asked;
-        while ((asked = await stream.NextAsync()) is not null && asked.Type != FrameTypes.MemoryOpen)
-        {
-        }
+        var turnId = stream.Id;
+        var asked = await stream.CalledAsync();
 
-        harness.OpenMemory("kgsm", turnId, asked!.Str("callId")!, new MemoryOpening { Refused = MemoryOpenRefusals.Away }).Should().BeNull();
-        (await stream.ReadToEndAsync()).Single(f => f.Type == "tool.success").Str("text").Should()
+        harness.OpenMemory("kgsm", turnId, asked.CallId, new MemoryOpening { Refused = MemoryOpenRefusals.Away }).Should().BeNull();
+        (await stream.EndedAsync()).Done().Single().Text.Should()
             .Contain("stays closed: nobody is at the device to unlock it.");
     }
 
@@ -228,7 +219,7 @@ public class PrivateMemoryTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         fx.Scheduler.Enqueue(Steps.Call(("recall", """{"query":"pin"}""")), Steps.Say("Noted."));
         await using (var stream = await fx.OpenTurnAsync(hash, prompt: "What is my PIN?"))
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
 
         (await PutAsync(fx, "pin", new MemoryWrite { Summary = "Bank card PIN.", Private = true, SealedBody = SealedText }))
             .StatusCode.Should().Be(HttpStatusCode.OK);
@@ -240,7 +231,7 @@ public class PrivateMemoryTests
         fx.Scheduler.Requests.First().Messages[^1].Content.Should().Contain("PIN 4321", "it stood beside the message too");
         fx.Scheduler.Enqueue(Steps.Say("Welcome."));
         await using (var stream = await fx.OpenTurnAsync(hash, messageId: "m-2", prompt: "Thanks a lot."))
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
         string.Join("\n", fx.Scheduler.Requests.Last().Messages.Select(m => m.Content)).Should().NotContain("4321");
         (await ListAsync(fx)).Memories.Single().Private.Should().BeTrue();
 
@@ -300,14 +291,11 @@ public class PrivateMemoryTests
 
         await using (var stream = await fx.OpenTurnAsync(hash))
         {
-            var turnId = (await stream.NextAsync())!.Str("turnId")!;
-            Frame? asked;
-            while ((asked = await stream.NextAsync()) is not null && asked.Type != FrameTypes.MemoryOpen)
-            {
-            }
+            var turnId = stream.Id;
+            var asked = await stream.CalledAsync();
 
-            harness.OpenMemory("kgsm", turnId, asked!.Str("callId")!, new MemoryOpening { Body = "Insurer Mapfre\nPolicy 998877" }).Should().BeNull();
-            await stream.ReadToEndAsync();
+            harness.OpenMemory("kgsm", turnId, asked.CallId, new MemoryOpening { Body = "Insurer Mapfre\nPolicy 998877" }).Should().BeNull();
+            await stream.EndedAsync();
         }
 
         await harness.ReviewsIdleAsync();

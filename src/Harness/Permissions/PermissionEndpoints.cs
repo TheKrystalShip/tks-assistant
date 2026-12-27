@@ -20,14 +20,6 @@ internal static class PermissionEndpoints
     {
         const string Tag = "permissions";
 
-        routes.MapPost("/people/{subject}/turns/{turnId}/permissions/{requestId}", ReplyAsync)
-            .WithName("replyPermission").WithTags(Tag)
-            .Accepts<PermissionReplyPost>("application/json")
-            .Produces(StatusCodes.Status204NoContent)
-            .Produces<HarnessError>(StatusCodes.Status400BadRequest)
-            .Produces<HarnessError>(StatusCodes.Status404NotFound)
-            .Produces<HarnessError>(StatusCodes.Status409Conflict);
-
         routes.MapGet("/people/{subject}/permissions", ListAsync)
             .WithName("permissions").WithTags(Tag)
             .Produces<PermissionList>();
@@ -56,19 +48,6 @@ internal static class PermissionEndpoints
             .WithName("removeApproval").WithTags(Tag)
             .Produces(StatusCodes.Status204NoContent)
             .Produces<HarnessError>(StatusCodes.Status404NotFound);
-    }
-
-    private static async Task<IResult> ReplyAsync(
-        string subject, string turnId, string requestId, HttpContext http, [FromServices] LocalHarness harness)
-    {
-        var post = await HarnessEndpoints.ReadAsync(http, AgentContractsJsonContext.Default.PermissionReplyPost);
-        if (post is null)
-            return HarnessEndpoints.Refusal(
-                StatusCodes.Status400BadRequest, HarnessErrors.BadRequest,
-                $"reply is one of {string.Join(", ", PermissionReplies.All)}.");
-
-        return HarnessEndpoints.NoContentOr(
-            await harness.ReplyAsync(AgentScope.AgentOf(http), subject, turnId, requestId, post, http.RequestAborted));
     }
 
     private static async Task<IResult> ListAsync(string subject, HttpContext http, [FromServices] LocalHarness harness) =>

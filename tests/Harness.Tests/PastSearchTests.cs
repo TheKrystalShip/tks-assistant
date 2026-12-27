@@ -52,18 +52,14 @@ public class PastSearchTests
             builder.Services.AddSingleton<ITextEmbedder>(new Topics());
         });
 
-    private static async Task<List<Frame>> SayAsync(
+    private static async Task<AcpToldTurn> SayAsync(
         HarnessFixture fx, string hash, string message, string prompt, string conversation, string reply = "ok", string agent = "kgsm",
-        string subject = Una, Action<TurnRequest>? shape = null, params ModelStep[] before)
+        string subject = Una, AcpTerms? terms = null, Func<AcpOpening, AcpOpening>? opened = null, params ModelStep[] before)
     {
         fx.Scheduler.Enqueue([.. before, Steps.Say(reply)]);
-        await using var stream = await fx.OpenTurnAsync(hash, message, prompt, conversation, agent, r =>
-        {
-            r.Person = new TurnPerson { Subject = subject, DisplayName = "Una" };
-            shape?.Invoke(r);
-        });
-        var frames = await stream.ReadToEndAsync();
-        frames[^1].Type.Should().Be("turn.final");
+        await using var stream = await fx.OpenTurnAsync(hash, message, prompt, conversation, agent, subject, terms, opened: opened);
+        var frames = await stream.EndedAsync();
+        frames.StopReason.Should().Be("end_turn");
         return frames;
     }
 
@@ -91,7 +87,7 @@ public class PastSearchTests
 
     private static ModelStep Search(string json) => Steps.Call((Tool, json));
 
-    private static string ResultOf(IEnumerable<Frame> frames) => frames.Single(f => f.Type is "tool.success" or "tool.failed").Str("text")!;
+    private static string ResultOf(AcpToldTurn frames) => frames.Calls.Single().Text;
 
     private static async Task ForgetWhatWasSaidAsync(HarnessFixture fx, string conversation)
     {
@@ -130,10 +126,8 @@ public class PastSearchTests
             ConversationId = "old-plumber", RecordId = record, Title = "the plumber for the boiler is Ramon Vidal", Said = "the plumber for the boiler is Ramon Vidal",
             At = new DateTimeOffset(2026, 10, 9, 14, 3, 0, TimeSpan.Zero),
         };
-        var told = frames.Single(f => f.Type == FrameTypes.PastFound);
-        frames.IndexOf(told).Should().BeLessThan(frames.FindIndex(f => f.Type == "text.delta"));
-        JsonSerializer.Deserialize(told.Data.GetRawText(), Json.Default.PastFoundFrame)!.Turns.Should().Equal(expected);
-        JsonSerializer.Deserialize(frames[^1].Data.GetRawText(), Json.Default.TurnFinalFrame)!.Past.Should().Equal(expected);
+        frames.PastFound.Should().Equal(expected);
+        frames.End.Past.Should().Equal(expected);
         var turn = (await HistoryAsync(fx, "now")).Entries.Single().Turn!;
         turn.PastFound.Should().Equal(expected);
         turn.Past.Should().Equal(expected);
@@ -153,7 +147,7 @@ public class PastSearchTests
 
         fx.Scheduler.Asides.Should().HaveCount(readings);
         LastMessage(fx).Should().NotContain("<quoted>");
-        frames.Should().NotContain(f => f.Type == FrameTypes.PastFound);
+        frames.PastFound.Should().BeEmpty();
         (await HistoryAsync(fx, "now")).Entries.Single().Turn!.Past.Should().BeEmpty("the model was shown no turn, so the reply drew on none");
     }
 
@@ -186,7 +180,7 @@ public class PastSearchTests
         var frames = await SayAsync(fx, hash, "m2", "and what did the plumber charge for the boiler?", "now");
 
         fx.Scheduler.Asides.Last().Messages.Single().Content.Should().Contain("Ramon Vidal", "an older turn would pass for the newest without it");
-        frames.Should().NotContain(f => f.Type == FrameTypes.PastFound);
+        frames.PastFound.Should().BeEmpty();
         fx.Scheduler.Requests.Last().Messages.Count(m => m.Content.Contains("<quoted>", StringComparison.Ordinal)).Should().Be(1);
     }
 
@@ -198,7 +192,7 @@ public class PastSearchTests
         var (plumber, kitchen) = (await RecordAsync(fx, "old-plumber"), await RecordAsync(fx, "old-kitchen"));
 
         async Task<string> FindAsync(string message, string json) =>
-            ResultOf(await SayAsync(fx, hash, message, "look", "c-" + message, shape: r => r.TimeZone = "Pacific/Auckland", before: Search(json)));
+            ResultOf(await SayAsync(fx, hash, message, "look", "c-" + message, opened: o => o with { TimeZone = "Pacific/Auckland" }, before: Search(json)));
 
         // 14:03 UTC on the ninth is the tenth in Auckland, and the twelfth is the thirteenth.
         var all = await FindAsync("m1", """{"query":"plumber kitchen"}""");
@@ -224,7 +218,7 @@ public class PastSearchTests
 
         PastQuotes.TurnsIn(ResultOf(frames)).Should().Equal((await HistoryAsync(fx, "old")).Entries.Select(e => e.RecordId));
         ResultOf(frames).Should().Contain("Una: message 1\nYou: answer 1\n").And.Contain("Una: message 3\nYou: answer 3\n");
-        frames.Single(f => f.Type == "tool.success").Str("outcome").Should().BeNull("what lies nearest comes back whether it answers or not");
+        frames.Done().Single().Outcome.Should().BeNull("what lies nearest comes back whether it answers or not");
         ResultOf(await SayAsync(fx, hash, "m2", "look", "now2", before: Search("""{"query":"x","around":999999}"""))).Should().Contain("No past conversation has that turn");
     }
 
@@ -336,9 +330,9 @@ public class PastSearchTests
 
         await ForgetWhatWasSaidAsync(fx, "old-plumber");
         gate.SetResult();
-        var frames = await stream.ReadToEndAsync();
-        frames.Should().Contain(f => f.Type == FrameTypes.PastFound);
-        JsonSerializer.Deserialize(frames[^1].Data.GetRawText(), Json.Default.TurnFinalFrame)!.Past.Should().BeNullOrEmpty("the reply repeats a turn that has left since");
+        var frames = await stream.EndedAsync();
+        frames.PastFound.Should().NotBeEmpty();
+        frames.End.Past.Should().BeNullOrEmpty("the reply repeats a turn that has left since");
         (await HistoryAsync(fx, "now")).Entries[^1].Turn!.Past.Should().BeNullOrEmpty();
         fx.Scheduler.AsideText = null;
         await SayAsync(fx, hash, "m2", "thanks", "now");
@@ -357,17 +351,17 @@ public class PastSearchTests
         fx.Scheduler.Enqueue(Steps.Call(("get_status", """{"name":"terraria-1"}""")));
         await using (var cut = await fx.OpenTurnAsync(hash, "m1", "who was the boiler plumber?", "now"))
         {
-            var (_, before) = await cut.UntilAsync(FrameTypes.ToolCalled);
-            fx.Abandon(before.First(f => f.Type == "turn.admitted").Str("turnId")!);
-            await cut.ReadToEndAsync();
+            var _ = await cut.CalledAsync();
+            fx.Abandon(cut.Id);
+            await cut.EndedAsync();
         }
 
         fx.Scheduler.Enqueue(Steps.Say("It was Ramon Vidal."));
-        await using var stream = await fx.OpenTurnAsync(hash, "m2", "", "now", shape: r => r.Resume = true);
-        var frames = await stream.ReadToEndAsync();
+        await using var stream = await fx.OpenTurnAsync(hash, "m2", "", "now", terms: new AcpTerms { Resume = true });
+        var frames = await stream.EndedAsync();
 
         fx.Scheduler.Asides.Should().HaveCount(1);
-        frames.Should().ContainSingle(f => f.Type == FrameTypes.PastFound);
+        frames.PastFound.Should().ContainSingle();
         fx.Scheduler.Requests.Last().Messages.Count(m => m.Content.Contains("<quoted>", StringComparison.Ordinal)).Should().Be(1);
         var turn = (await HistoryAsync(fx, "now")).Entries.Single().Turn!;
         turn.PastFound.Should().ContainSingle().Which.ConversationId.Should().Be("old-plumber");
@@ -440,7 +434,7 @@ public class PastSearchTests
         (await CardAsync()).Should().Be(card);
 
         var first = (await HistoryAsync(fx, "old-plumber")).Entries[0].RecordId;
-        await SayAsync(fx, hash, "p4", "never mind the painter", "old-plumber", "Fine.", shape: r => r.RewindThrough = first);
+        await SayAsync(fx, hash, "p4", "never mind the painter", "old-plumber", "Fine.", terms: new AcpTerms { RewindThrough = first });
         (await CardAsync()).Should().Be(card with { Said = null, RecordId = null });
     }
 
@@ -536,11 +530,11 @@ public class PastSearchTests
         fx.Scheduler.Enqueue(beside ? [fetch, Steps.Say("ok")] : [Search("""{"query":"boiler plumber"}"""), fetch, Steps.Say("ok")]);
 
         await using var stream = await fx.OpenTurnAsync(hash, "m1", "who was the boiler plumber?", "now");
-        var (asked, before) = await stream.UntilAsync(FrameTypes.PermissionAsked);
+        var asked = await stream.AskedAsync();
 
-        asked.Data.GetProperty("request").GetProperty("summary").GetString().Should()
+        asked.Request.Summary.Should()
             .Be("This conversation has read your past conversations, so what it sends to the web is shown to you first.");
-        fx.Abandon(before.First(f => f.Type == "turn.admitted").Str("turnId")!);
+        fx.Abandon(stream.Id);
     }
 
     [Fact]
@@ -591,8 +585,8 @@ public class PastSearchTests
 
         var frames = await SayAsync(fx, hash, "m1", "what did the plumber Ramon Vidal say about the gutters?", "now", reply);
 
-        frames.Should().Contain(f => f.Type == FrameTypes.PastFound);
-        (JsonSerializer.Deserialize(frames[^1].Data.GetRawText(), Json.Default.TurnFinalFrame)!.Past?.Count ?? 0).Should().Be(cards);
+        frames.PastFound.Should().NotBeEmpty();
+        (frames.End.Past?.Count ?? 0).Should().Be(cards);
     }
 
     [Fact]

@@ -18,7 +18,7 @@ public class UsageAndStatusTests
     private static async Task RunTurnAsync(HarnessFixture fx, string hash, string messageId, string agent = "kgsm")
     {
         await using var stream = await fx.OpenTurnAsync(hash, messageId: messageId, agent: agent);
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
     }
 
     [Fact]
@@ -31,18 +31,14 @@ public class UsageAndStatusTests
             Steps.Say("done", usage: new LlmUsage(1100, 6, 4096, CachedTokens: 1000)));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var (called, before) = await stream.UntilAsync("tool.called");
-        var turnId = before.First().Str("turnId")!;
-        await fx.PostResultAsync(turnId, called.Str("callId")!, new ToolResultPost { Text = "up" });
-        var frames = before.Concat([called]).Concat(await stream.ReadToEndAsync()).ToList();
+        var called = await stream.CalledAsync();
+        var turnId = stream.Id;
+        await fx.PostResultAsync(turnId, called.CallId, new ToolResultPost { Text = "up" });
+        var frames = await stream.EndedAsync();
 
-        var steps = frames.Where(f => f.Type == "step.ended").ToList();
-        steps.Should().HaveCount(2);
-        steps[0].Data.GetProperty("usage").GetProperty("promptTokens").GetInt32().Should().Be(1000);
-        steps[0].Data.GetProperty("usage").GetProperty("cachedTokens").GetInt32().Should().Be(900);
-        steps[0].Data.GetProperty("usage").GetProperty("responseTokens").GetInt32().Should().Be(12);
-        steps[1].Data.GetProperty("usage").GetProperty("cachedTokens").GetInt32().Should().Be(1000);
-        frames.Select(f => f.Type).Should().ContainInOrder("step.ended", "tool.called", "tool.success", "text.delta", "step.ended", "turn.final");
+        frames.Updates.Where(u => u.SessionUpdate == "usage_update").Should().HaveCount(2, "each step says how full the context is");
+        var usage = frames.End.Usage!;
+        (usage.CachedTokens, usage.ResponseTokens).Should().Be((1000, 6));
     }
 
     [Fact]
@@ -52,10 +48,9 @@ public class UsageAndStatusTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        frames.Single(f => f.Type == "step.ended").Data.GetProperty("usage").TryGetProperty("cachedTokens", out _)
-            .Should().BeFalse();
+        frames.End.Usage!.CachedTokens.Should().BeNull();
     }
 
     [Fact]

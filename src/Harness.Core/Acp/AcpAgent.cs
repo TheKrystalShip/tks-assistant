@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Reflection;
 
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Conversations;
 
 namespace TheKrystalShip.Harness.Acp;
 
@@ -26,25 +27,25 @@ internal sealed class AcpAgent(IPersonHarness harness, Connection client, string
     /// <summary>Gives the person's events to the sessions they are of, until the connection ends.</summary>
     public override async Task FollowAsync()
     {
-        await foreach (var frame in Person.FollowPersonAsync(Stopping))
-            if (frame is SubagentsUpdatedEvent { ConversationId: var of } family)
+        await foreach (var happened in Person.FollowPersonAsync(Stopping))
+            if (happened is SubagentsUpdatedEvent { ConversationId: var of } family)
             {
                 if (Find(of) is { } parent)
                     ShowChildren(parent, family.Subagents);
             }
-            else if (frame switch
+            else if (happened switch
                 {
                     TurnStartedEvent started => started.ConversationId,
                     InboxUpdatedEvent updated => updated.ConversationId,
-                    ConversationSwitchesEvent switched => switched.ConversationId,
-                    ConversationRulesEvent ruled => ruled.ConversationId,
+                    SwitchesChanged switched => switched.ConversationId,
+                    RulesChanged ruled => ruled.ConversationId,
                     ShellUpdatedEvent commands => commands.ConversationId,
                     MonitorsUpdatedEvent monitors => monitors.ConversationId,
                     ConversationUpdatedEvent changed => changed.ConversationId,
-                    ImageReadyFrame drawn => drawn.ConversationId,
+                    ImageReadyEvent drawn => drawn.ConversationId,
                     _ => null,
                 } is { } id && Find(id) is { } session)
-                session.Take(frame);
+                session.Take(happened);
     }
 
     private async Task FindRunningAsync()

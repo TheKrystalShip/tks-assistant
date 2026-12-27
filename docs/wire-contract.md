@@ -1,16 +1,16 @@
 # The assistant wire contract
 
-**Contract version 6.0.**
+**Contract version 7.0.**
 
-The HTTP contract the assistant's front service serves to a browser or bot client. Clients consume it
+The contract the assistant's front service serves to a browser. Clients consume it
 on deploy cadences of their own, so the shapes here are the compatibility boundary: additive changes
 are free, anything else is a version bump.
 
 The **front** (`tks-assistant-front`, `src/Front`) is the one service every person's chat talks to, at one
 address of its own; the paths here are relative to it. It signs the caller in, opens the one agent the caller's
 site belongs to, and relays to the harness for that person (`harness-protocol.md`). **A conversation is held over the Agent
-Client Protocol** (§2), and everything a person reads or decides beside it is a request of its own. **The event stream's frames are
-the harness's own** (`harness-protocol.md` §9.1), under the same names with the same fields. A product's own additions to a tool's card are documented by that product
+Client Protocol** (§2), and so is everything that happens: turns, asks, decisions, what else happens to the person (§9) and the voice
+session (§10.1). What can be read, and what is set beside a conversation, is a request of its own. A product's own additions to a tool's card are documented by that product
 beside its code and are additive to this contract by the rules of §13.
 
 **How a caller authenticates.** Every route here, except `GET /health` and the anonymous `POST /push/actions/{handle}`
@@ -35,7 +35,7 @@ A browser client names the person's time zone on every call as `X-Time-Zone`, an
 (`Europe/Madrid`), absent where the browser names none. A zone the front does not know is no zone.
 
 **CORS.** Each product site's origin is configured at the front and is the only origin allowed, with the request
-headers `Authorization`, `Content-Type`, `X-Time-Zone`, `X-Assistant-Origin`, `Last-Event-ID`, `Accept`, `X-Speech-Vocabulary`, `X-Voice-Continues` and `X-Voice-Muted`, on every
+headers `Authorization`, `Content-Type`, `X-Time-Zone`, `X-Assistant-Origin`, `Accept` and `X-Speech-Vocabulary`, on every
 route. A bearer token is the only credential: no cookie is read, and no credentialed request is allowed.
 
 `GET /health` takes no credential and answers `{ status, registered, agents }`: `registered` is true while the
@@ -51,29 +51,19 @@ searches no past conversations and there is no such switch. While the harness se
 This document covers **holding a conversation** (`/acp`) with its **questions**, **attachments** and **pictures**, the turns
 that run and the **messages that wait**, the **conversations**, **memory**, the person's **profile**, the **commands**, what a
 person does when the assistant asks before it acts (**an ask**, and the **saved approvals**, `/permissions`) and about a change it
-made (**keeping or undoing it**, `POST /confirm`), **notifications** (`/notifications`, `/push/*`) and
-the **event stream** that keeps a person's surfaces in step (`GET /events`), and **speech**: a reply
+made (**keeping or undoing it**, §7.2), **notifications** (`/notifications`, `/push/*`) and
+**what happens to the person**, which keeps their surfaces in step (§9), and **speech**: a reply
 read aloud, a recording heard, a window scanned, a line said (`/speech/*`), and **review**: reading
 conversations across people, for the people whose site token allows it (`/review/*`, §12).
 
 ---
 
-## 1 · Bodies and event streams
+## 1 · Bodies
 
 Bodies are JSON in camelCase. **An absent optional field is omitted, never `null`:** a client tests presence, not nullity. An
 unknown field is ignored, never fatal, which is what makes an additive change safe to deploy ahead of its clients.
 
-`GET /events` (§9) answers Server-Sent Events, and `POST /confirm` does when asked to (§7.2). Every frame of the event stream
-carries **both** the SSE `event:` name and an in-band `type` field with the same value, and an SSE `id:` equal to the in-band `seq`:
-
-```
-id: 3
-event: conversation.updated
-data: {"type":"conversation.updated","conversationId":"c1","change":"turn","seq":3}
-```
-
-- **Unknown frames are ignored, never fatal.**
-- **A line beginning `:` is a keep-alive comment** carrying no data. Standard SSE parsers drop it.
+- **A message of a kind a client does not know is ignored, never fatal.**
 - **What a surface is not shown, it never receives.** A change's `payload`, the agent's own record of how
   to reverse it, is removed wherever a change is told.
 
@@ -275,8 +265,8 @@ with the caller's credential, as it does an attachment.
 **In the thread**, a call of the assistant's `generate_image` tool carries the picture as its `card` (as it ends
 and in the history), and so does a job the person submitted, which is recorded as a turn whose one call is
 `generate_image`. The card names the job; whether its picture still exists is what `GET /conversations/{id}/images`
-answers, and a picture that is not there is shown as the job with a placeholder. `image.kept` and `image.discarded` on
-the event stream (§9) keep every surface of the person in step.
+answers, and a picture that is not there is shown as the job with a placeholder. `image.kept` and `image.discarded`
+(§9) keep every surface of the person in step.
 
 ### How a turn ends
 
@@ -319,10 +309,8 @@ was still writing is dropped.
 A person can have the assistant open in several places, and a turn begun in one is visible in the rest. A page that has a
 conversation open is told every turn of it, whoever began it.
 
-- The **event stream** (§9) carries `turn.started` and `turn.ended`, so a surface shows a conversation busy that it does not have open.
-- A surface that opens after the turn began lists what has not ended with `GET /turns`: `{ turns: [{
-  turnId, conversationId, prompt, startedBy, startedAt, state, queuedBehind? }] }`, oldest first, `state`
-  being `running` or `queued`.
+- The person's events (§9) carry `turn.started` and `turn.ended`, so a surface shows a conversation busy that it does not have open.
+- A surface that opens after the turn began is given what has not ended as it begins to follow the person (§9).
 - **Stopping** is `session/cancel` with the turn's `turnId`: that turn ends, and any tool it is running is cancelled. It works from
   any surface, on the person's own turns. A page that goes away stops nothing.
 
@@ -333,7 +321,7 @@ turn at that point, and the turn's reply answers it; a **queued** message waits 
 turn of its own for it, as the person. A message with attachments or
 answers is queued whatever `delivery` says. Past what the inbox holds the answer is `queue-full`.
 
-Every surface sees what is held: the event stream carries `inbox.updated` with the whole inbox whenever it changes, and
+Every surface sees what is held: `inbox.updated` (§9) comes with the whole inbox whenever it changes, and
 `GET /conversations/{id}/inbox` answers `{ inputs: [{ inputId, delivery, text, messageId, attachments, createdAt }] }`,
 oldest first. `PATCH /conversations/{id}/inbox/{inputId}` with `{ delivery }` switches one between steer and queue
 (one with attachments or answers stays queued), and `DELETE` cancels it; both answer `204`, and cancelling what is
@@ -685,8 +673,8 @@ An action that changes something reaches the person in one of two ways.
 
 A call that would act asks first, from inside the turn, as OpenCode's tools do (kgsm-docs decisions 0110 and
 0114). The agent's rules for the person, their saved approvals and the agent's defaults decide whether the
-call runs without asking, is refused, or asks the person: the page is asked (`session/request_permission`), the event stream
-carries `permission.asked`, and the call waits, for as long as the turn lasts, until the person answers. The ask is:
+call runs without asking, is refused, or asks the person: the page is asked (`session/request_permission`), the person's events
+carry `permission.asked`, and the call waits, for as long as the turn lasts, until the person answers. The ask is:
 
 | Field | Meaning |
 |---|---|
@@ -720,7 +708,7 @@ address (titled `Open …`), and `summary` says why. An `always` allows that exa
 
 Only the person whose turn asked may answer, on any page of theirs that has its conversation open. **An ask a page leaves is not
 answered for the person:** it stands for the others. An ask answered on one surface is withdrawn from the rest, and the person's
-event stream carries `permission.replied` whichever surface answered, naming the
+events carry `permission.replied` whichever surface answered, naming the
 conversation and the turn. An ask still waiting when its turn ends
 (it was cancelled, or the harness restarted) is rejected, and its `permission.replied` carries `lapsed: true`.
 
@@ -767,7 +755,7 @@ the same `source`. A wake for followed work carries `source: { kind: "work", id,
 stands as `<quoted source="title">`. `monitor`'s result carries the monitor as its `card`, a monitor as `GET /monitors` lists it. A stored
 turn may carry a `source` of a kind this contract does not name, which a surface draws by its `kind` and `title`.
 
-### 7.2 A change: `POST /confirm`
+### 7.2 A change
 
 A change is an action with a clean undo that disturbs nobody, done at once (a server started, a list item
 added). It reaches the person as the `confirmation` of the call that made it, with `kind: "change"`, and they keep it or undo it, and
@@ -780,7 +768,7 @@ The `confirmation` follows that call's end. It is:
 | Field | Meaning |
 |---|---|
 | `kind` | `change` |
-| `handle` | names the change: 32 hex characters, minted from a cryptographic source, single-use. This is what `POST /confirm` takes, and it is the whole capability |
+| `handle` | names the change: 32 hex characters, minted from a cryptographic source, single-use. It is the whole capability |
 | `verb` | what the change did, in the agent's vocabulary: `start`, `add` |
 | `subject` | what it is about |
 | `target` | what the outcome names |
@@ -788,42 +776,25 @@ The `confirmation` follows that call's end. It is:
 | `expiresAt` | the latest representable time: a change never lapses, and a client ignores the field |
 | `edits` | the change's edits, when it edited text: `[{ path, before, after, startLine? }]`. `path` names what was edited (for a game server, the file relative to the server's directory), `before` and `after` are the whole text, and `startLine`, when present, is the number of their first line in a longer text cut to its changed region. A client draws the diff, with line numbers, from them |
 
-`POST /confirm` takes `{ handle, decision, conversationId }`: `keep` or `undo`. `conversationId` is required and names the
+The request `_thekrystalship.com/change/decide` of the page's connection takes `{ handle, decision, conversationId }`: `keep` or `undo`. `conversationId` names the
 conversation whose history holds the change; for a change a branch inherited it is the conversation that made it,
 the `conversationId` of the history entry that holds the call (§4.1). Any other decision, or no conversation, is
-`400` and consumes nothing. **Only the person it was made for can decide**: a change is looked up under the
+refused and consumes nothing. **Only the person it was made for can decide**: a change is looked up under the
 signed-in person. The harness runs an undo over MCP as the person who
 decides, and the agent's server checks what they may do at that moment:
 
 | Status | Code | Meaning |
 |---|---|---|
 | 404 | `confirmation-unknown` | no change waits under that handle |
-| 403 | `forbidden` | somebody else's; the handle stays standing |
+| 403 | `confirmation-foreign` | somebody else's; the handle stays standing |
 | 409 | `confirmation-handled` | already decided |
 
-`keep` answers `200` with `{ handle, decision: "keep", status: "kept", success: true, text }`, as the stream's one
-`result` frame when the caller asks for a stream. `undo` reverses the change **once** and answers its outcome:
-
-```json
-{ "handle": "…", "decision": "undo", "status": "undone", "success": true, "text": "Stopped Ketchup." }
-```
-
-- `text` is the outcome in words, and what the conversation records.
-- `status` is `undone` when it reversed the change, `failed` when it did not: nothing is touched when what the
-  change touched was changed since.
-- `success` is whether the undo may be presented as having succeeded: true only when what it was meant to bring
-  about was **observed**, or when it reported success and has nothing further to observe.
-
-**An undo streams when asked to** (`Accept: text/event-stream`), because it can be slow and silent, and buffered
-into one response that silence is what an idle-connection reaper drops.
-
-| Frame | Meaning |
-|---|---|
-| `: keepalive` | a comment every 15 seconds while the undo runs |
-| `result` | terminal: the whole object above |
+The answer is `{ status, result?, at }`. `keep` answers `kept`. `undo` reverses the change **once** and answers its outcome: `undone` when
+it reversed the change, `failed` when it did not, since nothing is touched when what the change touched was changed since. `result` is the
+outcome in words, and what the conversation records.
 
 **An undo runs to its end.** A caller that goes away does not stop it, and the harness records its outcome and
-sends it to the person's other surfaces (§9) all the same.
+tells it to the person's other surfaces (§9) all the same.
 
 **The model hears what the person decided.** The next turn's reminder lists, under `<since_your_last_reply>`,
 the changes the person undid since the model's last reply, so it never goes on believing an undone change holds.
@@ -847,10 +818,10 @@ The push key pair is the file `Front:Push:VapidKeysPath` names (`vapid.json` in 
 subscription is bound to it. A subscription is made from a site's page and reaches the front across origins, so the
 site's service worker and page are among the origins CORS allows.
 
-**Presence and who is told.** The front follows each signed-in person's event stream at the harness, one per agent,
+**Presence and who is told.** The front follows each signed-in person at the harness, under each agent,
 for as long as it has seen them within `Front:WatchRetention`, and so learns of an ask that waits and of a turn that
-ends even when no surface is open. A person is **present** at an agent while any stream the front serves them under
-that agent is open (the event stream, or the socket of §2) and for `Front:Push:PresenceGraceSeconds`
+ends even when no surface is open. A person is **present** at an agent while a page of theirs has the socket
+of §2 open there and for `Front:Push:PresenceGraceSeconds`
 after the last one closes.
 
 ### The ask kind
@@ -858,8 +829,8 @@ after the last one closes.
 The first kind is `proposal` ("Actions waiting on you"; switchable, on by default). **Recording
 is strict:** an ask the person was shown and that is still waiting once they have left every surface
 becomes one row, whether or not they have a device; a person who switched the kind off has neither the
-row nor the push. The trigger is presence at the moment the notice is due. A person is present while any stream of theirs is
-open (the event stream, or the socket of §2) and for a grace period after the last one closes, and every
+row nor the push. The trigger is presence at the moment the notice is due. A person is present while a page of theirs has the socket of §2
+open and for a grace period after the last one closes, and every
 surface shows an ask. An ask that is due while its person is present was seen: it is recorded told with no row and no
 push, and is not pushed later when they leave. It is told once, to the person it is waiting on and nobody else.
 Opening the notification opens the conversation at the agent's own path on its product's
@@ -868,7 +839,7 @@ site (`Front:Agents:<id>:ConversationPath`).
 What is told comes from the harness, which keeps a notice for each ask that waits and each end of a turn that has something
 to say, and holds it until it is told or settled (the ask answered or lapsed, the person opening its conversation), and
 through the person's quiet hours. The front keeps none: it reads the notices that are due when it starts to follow a person,
-when the event stream says `notice.due` or `log.gap`, and every `Front:Push:PollSeconds` for those it could not push or
+when it is told `notice.due`, and every `Front:Push:PollSeconds` for those it could not push or
 record. It records each told only after the push; a notice pushed but not recorded (a restart between the two) is pushed again.
 
 The row is keyed `permission:<requestId>`: `text` is the ask's title as a question ("Clear the notebook?"),
@@ -925,23 +896,22 @@ claims the second.
 
 ---
 
-## 9 · The event stream: `GET /events`
+## 9 · What happens to the person
 
 A person can have the assistant open in more than one place at once, and each shows state the others
-change: which conversations exist, what they are called, which switches they stand at, what is waiting
-on a decision. This stream is how they find out without asking each other.
+change: which conversations exist, what they are called, what is waiting
+on a decision. The person's events are how they find out without asking each other.
 
-`Accept: text/event-stream`, the caller's credential, and the stream stays open until the client leaves, or the front or the
-harness behind it stops. It then ends cleanly, and the client opens another from the last `id` it has, as after a stream that
-broke. It is **person-scoped**:
-it carries the caller's own events with the caller's agent and nothing else. Every event has a `seq` and an `id` equal to it,
-ascending within the person's log. `GET /events?after=<seq>` (or `Last-Event-ID`) replays the events
-after `seq`; a position from a log that no longer holds it, because it is older than the bound or newer
-than anything recorded, opens the stream with `log.gap { firstSeq }` and replays from `firstSeq`, and a
-client that sees one re-reads the conversation list. The log is bounded and kept in memory, so a client
-treats the stream as an optimisation: a surface with none is correct, only slower to notice.
+A page asks for them once on its connection, with `_thekrystalship.com/person/follow`. The answer is how things stand, `{ turns, asks, voice? }`: the
+turns that have not ended, `[{ turnId, conversationId, prompt, startedBy, startedAt, state, queuedBehind? }]`, oldest first, `state` being `running`
+or `queued`; what waits on the person, each as `permission.asked` carries it; and their open voice session (§10.1). From then on each event is a
+notification `_thekrystalship.com/person` with `{ event }`, the event's `type` being the name below. They are the caller's own, with the
+caller's agent, and nothing else. A connection that breaks and comes back misses none (§2); a page whose connection ended begins another, asks again, and
+reads the conversation list again.
 
-| Frame | Payload | Meaning |
+A conversation's settings and rules (§2) are told to the pages that have it open, as `config_option_update`, whichever surface changed them.
+
+| Event | Payload | Meaning |
 |---|---|---|
 | `turn.started` | `{ conversationId, turnId, prompt, startedBy, startedAt, queuedBehind?, unattended?, source? }` | a turn of the person's was opened, from this surface or another (§3). `prompt` is the message as the assistant read it, answers to questions included; `queuedBehind` is the turn ahead when this one waits; `unattended` is `true` on a turn nobody started, and `source` (`{ kind, id, title }`) is what started it. |
 | `turn.ended` | `{ conversationId, turnId, outcome, silent?, notifyAfter? }` | that turn ended; `outcome` is `ok`, `error`, `cancelled` or `interrupted` (a tool call got no answer on a profile that interrupts, and the turn ends unfinished). `silent` is `true` on a turn nobody started whose whole reply was `[SILENT]`, which tells the person nothing; `notifyAfter` is when a notification of the end may be sent, the end of the person's quiet hours, on a turn nobody started that ended inside them. It comes before the turn behind it begins |
@@ -949,15 +919,13 @@ treats the stream as an optimisation: a surface with none is correct, only slowe
 | `conversation.started` | `{ conversationId, branchedFrom? }` | a conversation exists and is listable; a branch carries `branchedFrom` (§4.1) |
 | `conversation.updated` | `{ conversationId, change }` | its log grew or changed; `change` is `turn` (a turn was recorded, so the title, count and activity time may have moved), `compacted`, `feedback`, `reviewed` (a memory review wrote something, so the conversation holds a `review` entry), `rewound` (the conversation was taken back to an earlier turn, §4.3) or `named` (the person named it). A client re-reads the conversation |
 | `conversation.deleted` | `{ conversationId }` | it was hidden and leaves the list |
-| `conversation.switches` | `{ conversationId, think, mode? }` | where the switches now stand, resolved as the list resolves them |
-| `conversation.rules` | `{ conversationId, rules }` | a conversation's own rules as they now stand |
 | `monitors.updated` | `{ conversationId, monitors }` | a conversation's monitors as they now stand, after a change, a look, a wake or an end |
 | `shell.updated` | `{ conversationId, commands }` | a conversation's commands as they now stand, and one the assistant waited for once more as it ended |
 | `subagents.updated` | `{ conversationId, subagents }` | a conversation's sub-agents as they now stand, after one started, took a step, asked, was answered, went idle or was stopped; `conversationId` is the parent (§4.2) |
 | `permission.asked` | `{ request, conversationId, turnId, notifyAfter? }` | a call of one of the person's turns asks them (§7.1); `request` is the ask of §7.1, `reasked` included; `notifyAfter` is when a notification of the ask may be sent, the end of the person's quiet hours, for an ask of a turn nobody started that came inside them |
 | `permission.replied` | `{ requestId, callId, reply, message?, source?, repliedAt?, lapsed?, conversationId, turnId }` | the ask was answered `once`, `always` or `reject`, or ended with its turn; `message` is what the person wrote with a rejection |
 | `confirmation.pending` | `{ conversationId, confirmation }` | a change was made (§7.2); `confirmation` is the change, without its payload |
-| `confirmation.running` | `{ conversationId, handle }` | the person undid it and the undo has started. The one frame here the front writes itself, with no `seq`, because only the front sees the undo start |
+| `confirmation.running` | `{ conversationId, handle }` | the person undid it and the undo has started |
 | `confirmation.resolved` | `{ conversationId, handle, resolution }` | it was decided: `resolution` is `{ status, result?, at }` and `status` is `kept`, `undone` or `failed` |
 | `image.queued`, `image.progress`, `image.ready`, `image.failed` | `{ imageId, … }` | a picture job the person submitted with the form (§2.3) is waiting, drawing, drawn or failed. A job the assistant started in a turn is told in that turn instead |
 | `image.kept` | `{ imageId, conversationId }` | the person kept a picture, here or on another surface |
@@ -965,9 +933,8 @@ treats the stream as an optimisation: a surface with none is correct, only slowe
 | `voice.opened` | `{ session }` | the person's voice session opened, or moved here (§10.1) |
 | `voice.closed` | `{ sessionId, conversationId, reason }` | it ended: `reason` is `button`, `spoken`, `moved` or `gone` |
 | `voice.heard` | `{ sessionId, conversationId, outcome }` | an utterance was heard and what it became, without its `say` |
-| `log.gap` | `{ firstSeq }` | see above; no `seq` and no `id` |
 
-A comment line (`: keepalive`) arrives while the stream is quiet. Only the switches, the asks and the
+Only the asks and the
 changes travel by value; everything else names a conversation and stops there, since a transcript has one way to
 be obtained and a second path for it could drift from the first.
 
@@ -1002,20 +969,19 @@ here as one that neither hears nor speaks, and a client that wants speech asks `
 
 ---
 
-## 10.1 · Voice: `/voice`
+## 10.1 · Voice
 
 A hands-free session: the person opens it once and talks until they close it. The page owns the microphone, voice
 activity, the end of a turn and playback; the harness decides what each utterance means (`docs/harness-protocol.md`
-§12.1 is the authority). The front relays these routes for the signed-in person and no other.
+§12.1 is the authority). It goes over the page's connection (§2), for the signed-in person and no other.
 
-| Route | Request | Answer |
+| Request | Parameters | Answer |
 |---|---|---|
-| `PUT /voice` | `{ conversationId, opener, speak?, speechFormat?, endpointing? }`; `opener` is `button` or `trigger`, and `endpointing` is `harness` or `client-verdict`, who measures the verdict the harness judges the end of a turn by. Whether the person may draw or manage the knowledge, and their name, are set by the front from their tokens, as for a turn; a page cannot grant them | `VoiceSession` `{ sessionId, conversationId, opener, openedAt, speak, speechFormat, commands, endpointing? }`; moves the session when one is open |
-| `GET /voice` | | `VoiceSession`, or `404 voice-closed` |
-| `POST /voice/alive` | | `204`, or `409 voice-closed`; any call keeps the session, and one nothing reached for 90 seconds ends `gone` |
-| `DELETE /voice` | | `204` |
-| `POST /voice/utterances` | `Content-Type: audio/L16; rate=16000` (raw 16 kHz mono 16-bit little-endian PCM, with `X-Speech-Vocabulary` as `POST /speech/transcribe` takes it, and `X-Voice-Muted: 1` while the page is muted by voice) or `{ text?, language?, continues?, endOfTurn?, audioMs?, unheard?, muted? }` | `VoiceOutcome` `{ utteranceId, heard, became, turnId?, inputId?, requestId?, command?: { name, args }, say?, provisional? }` |
+| `_thekrystalship.com/voice/open` | `{ conversationId, opener, speak?, speechFormat?, endpointing? }`; `opener` is `button` or `trigger`, and `endpointing` is `harness` or `client-verdict`, who measures the verdict the harness judges the end of a turn by. Whether the person may draw or manage the knowledge is the front's to say, as for a turn | `VoiceSession` `{ sessionId, conversationId, opener, openedAt, speak, speechFormat, commands, endpointing? }`; moves the session when one is open |
+| `_thekrystalship.com/voice/hear` | `{ audio, vocabulary?, … }`, `audio` being the protocol's audio content, `{ type: "audio", mimeType: "audio/L16; rate=16000", data }` (raw 16 kHz mono 16-bit little-endian PCM as base64), or `{ text?, language?, continues?, endOfTurn?, audioMs?, unheard?, muted? }` | `VoiceOutcome` `{ utteranceId, heard, became, turnId?, inputId?, requestId?, command?: { name, args }, say?, provisional? }` |
+| `_thekrystalship.com/voice/close` | none | none |
 
+- The session is the page's that opened it: it ends `gone` when that page has been away for 90 seconds, and once it is gone, the page that speaks holds it.
 - `became` is one of `empty`, `close`, `stop`, `repeat`, `cancel`, `mute`, `unmute`, `muted`, `command`, `answer`, `unclear`, `question`, `steer`,
   `turn`, `pending`, `settled`. A `turn`, `question` or `steer` names the turn (`turnId`), which the page is
   told by having the conversation open (§2); `command` carries the agent's command and its arguments (numbers as JSON numbers, texts as
@@ -1025,13 +991,13 @@ activity, the end of a turn and playback; the harness decides what each utteranc
   awaited (an ask waits, or the conversation's last turn ended with a question) it is `unclear` and `say` asks the person to
   say it again, at most twice for each ask or question; anywhere else it is `empty`. It leaves an utterance the harness
   holds as it was, and its outcome is never `provisional` (`docs/harness-protocol.md` §12.1).
-- On `mute` the page goes on listening and marks what it hears (`X-Voice-Muted: 1`, or `muted: true` beside `text`), until an
+- On `mute` the page goes on listening and marks what it hears (`muted: true`), until an
   outcome is `unmute` or the person unmutes it by hand. A marked utterance that is not *unmute* is `muted`, with `heard` empty, and
   is told to no other surface. It carries no `continues` (`docs/harness-protocol.md` §12.1).
-- A recording with no speech engine is `503 speech-unavailable`: send the text instead. Neither a recording, text,
+- A recording with no speech engine is `speech-unavailable`: send the text instead. Neither a recording, text,
   `unheard` nor a settle, `unheard` with anything beside it, or a `continues` that names no utterance of the session, is
-  `400 bad-request`.
-- The session is told on the event stream (§9): `voice.opened`, `voice.closed`, `voice.heard`.
+  `bad-request`.
+- The session is told to every page that follows the person (§9): `voice.opened`, `voice.closed`, `voice.heard`.
 
 ## 11 · Refusals
 
@@ -1068,7 +1034,7 @@ the same status and code in its `data`.
 | `past-conversations-off` | 409 | this assistant searches no past conversations, so there is nothing to switch (§5.3) |
 | `storage-full` | 409 | the person's files take as much as they may under the assistant; `error` says what to delete (§5.2) |
 | `memory-off` | 409 | this assistant keeps no memory of a person, so nothing was saved |
-| `voice-closed` | 409 | no voice session is open: it was closed, moved, ended as gone, or the assistant restarted; open it again (§10.1). `GET /voice` answers `404` |
+| `voice-closed` | 409 | no voice session is open: it was closed, moved, ended as gone, or the assistant restarted; open it again (§10.1) |
 | `assistant-unavailable` | 503 | the assistant cannot be used now: the harness is down or unreachable, the agent's server has served no definition, or there is no model to answer with |
 
 A client that meets an unrecognised code shows `error`.
@@ -1129,19 +1095,17 @@ for the agent a request names, which the front sends to the harness as `/knowled
 
 The contract version at the top of this document changes when a client must change with it.
 
-**Additive, no version change:** a new frame type; a new optional field; a new route; a new command; a
+**Additive, no version change:** a new kind of message or event; a new optional field; a new route; a new command; a
 new `error` code; a card lit on a tool that had none; a new shape under an existing `card`. All of
 these are safe because clients ignore what they do not recognise and fall back to `text`. A
 product's own additions are additive by the same rule.
 
-**Breaking, requires a version change:** removing or renaming a frame, a field or a route; changing
+**Breaking, requires a version change:** removing or renaming a message, an event, a field or a route; changing
 the type of an existing field; making an optional field required; changing what an existing `code`
 means; rewording a refusal a client matches on.
 
-Two rules are load-bearing enough to call out separately, because breaking either produces a client
+One rule is load-bearing enough to call out separately, because breaking it produces a client
 that looks fine against a stale assistant and fails against a current one:
 
 - **A call's `callId` is a correlation handle**, meaningful only within its own turn. Nothing
   persists it or treats it as a resource identifier.
-- **`seq` is a cursor, not a count.** A client resumes from the last one it saw and never infers a
-  missing frame from a gap in the numbers.

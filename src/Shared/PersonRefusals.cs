@@ -22,6 +22,8 @@ internal static class PersonRefusals
             or HarnessErrors.PromptUnavailable or HarnessErrors.BackendUnavailable or HarnessErrors.AgentUnavailable
             or HarnessErrors.AgentUnknown => (503, "The assistant is unavailable.", Unavailable),
         HarnessErrors.ConfirmationForeign => (403, "That change is not yours to decide.", error),
+        HarnessErrors.ConfirmationUnknown => (404, "There is nothing waiting under that handle.", error),
+        HarnessErrors.ConfirmationHandled => (409, "That change was already decided.", error),
         HarnessErrors.QueueFull => (409, "Too many turns are already waiting on this conversation. Wait for one to finish, or cancel one.", error),
         HarnessErrors.NothingToResume => (409, "There is no unfinished turn to resume in this conversation.", error),
         HarnessErrors.NothingToContinue => (409, "There is no interrupted turn to continue in this conversation.", error),
@@ -34,8 +36,7 @@ internal static class PersonRefusals
         HarnessErrors.PastConversationsOff => (409, message ?? "This assistant searches no past conversations.", error),
         HarnessErrors.AttachmentRefused => (given == 413 ? 413 : 400, message ?? "That file cannot be attached.", error),
         HarnessErrors.ImagesUnavailable => (503, message ?? "Pictures are not available.", error),
-        // A read of the session answers 404 when none stands; an utterance or a keep-alive to none is a conflict.
-        HarnessErrors.VoiceClosed => (given == 404 ? 404 : 409, "There is no voice session open. Open one to talk.", error),
+        HarnessErrors.VoiceClosed => (409, "There is no voice session open. Open one to talk.", error),
         HarnessErrors.SpeechUnavailable => (503, message ?? "Speech is not available.", error),
         HarnessErrors.SpeechFailed => (502, message ?? "The speech engine could not do that.", error),
         HarnessErrors.PermissionUnknown or HarnessErrors.PermissionReplied =>

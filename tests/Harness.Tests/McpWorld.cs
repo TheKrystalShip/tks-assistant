@@ -295,8 +295,21 @@ internal sealed class McpWorld : IAsyncDisposable
         (await client.PostAsync(HarnessRoutes.Resume(subject), null)).StatusCode.Should().Be(HttpStatusCode.NoContent);
     }
 
-    public Task<SseStream> OpenTurnAsync(string? hash, string messageId = "m1", string prompt = "hello", Action<Agent.Contracts.TurnRequest>? shape = null) =>
-        Harness.OpenTurnAsync(hash ?? "", messageId, prompt, "c1", shape: shape, agent: "sample");
+    public Task<Turn> OpenTurnAsync(
+        string? hash, string messageId = "m1", string prompt = "hello", string conversation = "c1", string subject = Subject, AcpTerms? terms = null,
+        IReadOnlyList<string>? files = null, Func<AcpOpening, AcpOpening>? opened = null) =>
+        Harness.OpenTurnAsync(hash, messageId, prompt, conversation, "sample", subject, terms, files, opened);
+
+    /// <summary>A page of a person's that is told what happens to them.</summary>
+    public Task<Page> FollowAsync(string subject = Subject) => Harness.FollowAsync(subject, "sample");
+
+    /// <summary>The person answers an ask from somewhere that does not show its turn.</summary>
+    public Task AnswerAskAsync(string turnId, string requestId, string reply, string? words = null, string subject = Subject) =>
+        Harness.AnswerAskAsync(turnId, requestId, reply, words, subject: subject, agent: "sample");
+
+    /// <summary>The person keeps a change, or takes it back.</summary>
+    public Task<ConfirmationResolution> DecideAsync(HeldChange held, string decision, string subject = Subject, string? timeZone = null) =>
+        Harness.DecideAsync(held.ConversationId, held.Confirmation.Handle, decision, subject, "sample", timeZone);
 
     public HttpClient Client() => Harness.Client("sample");
 

@@ -38,7 +38,7 @@ public class FileSpaceTests
     {
         fx.Scheduler.Enqueue(Steps.Call((tool, arguments)), Steps.Say("ok"));
         await using var stream = await fx.OpenTurnAsync(hash, messageId: messageId);
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
         return LastResult(fx);
     }
 
@@ -83,8 +83,8 @@ public class FileSpaceTests
             Steps.Call(("grep", """{"pattern":"max","path":"/conversation"}""")),
             Steps.Say("29."));
 
-        await using (var stream = await fx.OpenTurnAsync(hash, prompt: "what is set?", shape: r => r.Attachments = [file.Id]))
-            await stream.ReadToEndAsync();
+        await using (var stream = await fx.OpenTurnAsync(hash, prompt: "what is set?", files: [file.Id]))
+            await stream.EndedAsync();
 
         var tools = fx.Scheduler.Requests.Last().Messages.Where(m => m.Role == LlmRole.Tool).Select(m => m.Content).ToList();
         tools[0].Should().Contain("(lines 2-2 of 2)").And.Contain("2: motd=hi");
@@ -98,8 +98,8 @@ public class FileSpaceTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         var file = await UploadAsync(fx, Picture, "pass.png");
         fx.Scheduler.Enqueue(Steps.Say("Noted."));
-        await using (var first = await fx.OpenTurnAsync(hash, prompt: "keep this", shape: r => r.Attachments = [file.Id]))
-            await first.ReadToEndAsync();
+        await using (var first = await fx.OpenTurnAsync(hash, prompt: "keep this", files: [file.Id]))
+            await first.EndedAsync();
 
         var read = await ReadAsync(fx, hash, "read", """{"path":"/conversation/attachments/pass.png"}""", "m2");
 
@@ -115,8 +115,8 @@ public class FileSpaceTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         var file = await UploadAsync(fx, Encoding.UTF8.GetBytes("seed=42\n"), "world.cfg");
         fx.Scheduler.Enqueue(Steps.Say("Noted."));
-        await using (var first = await fx.OpenTurnAsync(hash, prompt: "keep this", shape: r => r.Attachments = [file.Id]))
-            await first.ReadToEndAsync();
+        await using (var first = await fx.OpenTurnAsync(hash, prompt: "keep this", files: [file.Id]))
+            await first.EndedAsync();
 
         var read = await ReadAsync(fx, hash, "read", """{"path":"/conversation/attachments"}""", "m2");
 
@@ -134,10 +134,10 @@ public class FileSpaceTests
             Steps.Say("ok"));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var (called, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
-        (await fx.PostResultAsync(before.First(f => f.Type == "turn.admitted").Str("turnId")!, called.Str("callId")!, new ToolResultPost { Text = "row 1\nrow 2\nrow 3\nrow 4" }))
+        var called = await stream.CalledAsync();
+        (await fx.PostResultAsync(stream.Id, called.CallId, new ToolResultPost { Text = "row 1\nrow 2\nrow 3\nrow 4" }))
             .EnsureSuccessStatusCode();
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
 
         var tools = fx.Scheduler.Requests.Last().Messages.Where(m => m.Role == LlmRole.Tool).Select(m => m.Content).ToList();
         tools[0].Should().EndWith("[showing lines 1-3 of 4; read on with read, path \"/conversation/results/tc_0\", offset 4]");
@@ -167,20 +167,11 @@ public class FileSpaceTests
         var called = new List<string>();
         await using (var stream = await fx.OpenTurnAsync(hash))
         {
-            string? turnId = null;
-            while (await stream.NextAsync() is { } frame)
+            await stream.EndedAsync(call =>
             {
-                if (frame.Type == "turn.admitted")
-                    turnId = frame.Str("turnId");
-                if (frame.Type == FrameTypes.ToolCalled)
-                {
-                    called.Add(frame.Str("tool")!);
-                    (await fx.PostResultAsync(turnId!, frame.Str("callId")!, new ToolResultPost { Text = "/servers/a.log is not on this host.", IsError = true }))
-                        .EnsureSuccessStatusCode();
-                }
-                if (frame.Type is FrameTypes.TurnFinal or "turn.error")
-                    break;
-            }
+                called.Add(call.Tool!);
+                return new ToolResultPost { Text = "/servers/a.log is not on this host.", IsError = true };
+            });
         }
 
         called.Should().Equal(AgentFileTools.Read);
@@ -214,7 +205,7 @@ public class FileSpaceTests
             Steps.Say("Milk."));
 
         await using var stream = await world.OpenTurnAsync(hash);
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
 
         var tools = world.Harness.Scheduler.Requests.Last().Messages.Where(m => m.Role == LlmRole.Tool).Select(m => m.Content).ToList();
         tools[0].Should().Contain("/notebook/  the person's recipe notebook\n").And.Contain("/skills/  your skills");
@@ -243,7 +234,7 @@ public class FileSpaceTests
             Steps.Say("Seen."));
 
         await using (var stream = await world.OpenTurnAsync(hash))
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
 
         var tools = world.Harness.Scheduler.Requests.Last().Messages.Where(m => m.Role == LlmRole.Tool).Select(m => m.Content).ToList();
         tools[0].Should().StartWith("/notebook/plate.png is a picture (image/png, ").And.EndWith("Kept 2026-11-20, Girona.");
@@ -264,25 +255,21 @@ public class FileSpaceTests
 
         await using (var stream = await world.OpenTurnAsync(hash))
         {
-            var (asked, before) = await stream.UntilAsync(FrameTypes.PermissionAsked);
-            var request = asked.Data.GetProperty("request");
-            request.GetProperty("permission").GetString().Should().Be("edit");
-            request.GetProperty("title").GetString().Should().Be("Edit /notebook/pancakes.md");
-            request.GetProperty("summary").GetString().Should().Be("In /notebook/pancakes.md, replace \"eggs 2\" with \"eggs 3\".");
-            var edit = request.GetProperty("edits")[0];
-            (edit.GetProperty("before").GetString(), edit.GetProperty("after").GetString()).Should()
+            var asked = await stream.AskedAsync();
+            var request = asked.Request;
+            request.Permission.Should().Be("edit");
+            request.Title.Should().Be("Edit /notebook/pancakes.md");
+            request.Summary.Should().Be("In /notebook/pancakes.md, replace \"eggs 2\" with \"eggs 3\".");
+            var edit = request.Edits![0];
+            (edit.Before, edit.After).Should()
                 .Be(("# Pancakes\nflour 200 g\nmilk 300 ml\neggs 2\n", "# Pancakes\nflour 200 g\nmilk 300 ml\neggs 3\n"));
             world.Recipes.Notebook()["pancakes.md"].Text.Should().EndWith("eggs 2\n", "nothing is written before the person answers");
 
-            using var replying = world.Client();
-            (await replying.PostAsJsonAsync(
-                HarnessRoutes.PermissionReply(McpWorld.Subject, before.First().Str("turnId")!, request.GetProperty("requestId").GetString()!),
-                new PermissionReplyPost { Reply = PermissionReplies.Once },
-                AgentContractsJsonContext.Default.PermissionReplyPost)).StatusCode.Should().Be(HttpStatusCode.NoContent);
-            var rest = await stream.ReadToEndAsync();
-            rest.Single(f => f.Type == FrameTypes.ToolSuccess).Str("text").Should()
+            await world.AnswerAskAsync(stream.Id, request.RequestId, PermissionReplies.Once);
+            var rest = await stream.EndedAsync();
+            rest.Done().Single().Text.Should()
                 .Be("Done: the person can undo it.\nEdited /notebook/pancakes.md (1 replacement).");
-            rest.Should().ContainSingle(f => f.Type == FrameTypes.ToolConfirmation);
+            rest.Calls.Single().Change.Should().NotBeNull();
         }
 
         world.Recipes.Notebook()["pancakes.md"].Text.Should().EndWith("eggs 3\n");
@@ -295,13 +282,7 @@ public class FileSpaceTests
         var undo = JsonSerializer.Deserialize(held.Confirmation.Payload!.Value, AgentContractsJsonContext.Default.FilesUndo)!;
         (undo.Tool, undo.Arguments.Path, undo.Arguments.Version).Should().Be((AgentFileTools.Write, "pancakes.md", null));
 
-        var undone = await client.PostAsJsonAsync(
-            HarnessRoutes.Confirmation(McpWorld.Subject, held.ConversationId, held.Confirmation.Handle),
-            new ConfirmationOutcomePost { Decision = ConfirmationDecisions.Undo },
-            AgentContractsJsonContext.Default.ConfirmationOutcomePost);
-
-        undone.StatusCode.Should().Be(HttpStatusCode.OK);
-        (await undone.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.ConfirmationResolution))!.Status.Should().Be(ConfirmationStatuses.Undone);
+        (await world.DecideAsync(held, ConfirmationDecisions.Undo)).Status.Should().Be(ConfirmationStatuses.Undone);
         world.Recipes.Notebook()["pancakes.md"].Text.Should().Be("# Pancakes\nflour 200 g\nmilk 300 ml\neggs 2\n");
     }
 
@@ -313,14 +294,10 @@ public class FileSpaceTests
         world.Harness.Scheduler.Enqueue(Steps.Call(("write", """{"path":"/notebook/new.md","content":"hello\n"}""")), Steps.Say("Left it."));
 
         await using var stream = await world.OpenTurnAsync(hash);
-        var (asked, before) = await stream.UntilAsync(FrameTypes.PermissionAsked);
-        asked.Data.GetProperty("request").GetProperty("summary").GetString().Should().Be("Make /notebook/new.md, 1 line.");
-        using var client = world.Client();
-        await client.PostAsJsonAsync(
-            HarnessRoutes.PermissionReply(McpWorld.Subject, before.First().Str("turnId")!, asked.Data.GetProperty("request").GetProperty("requestId").GetString()!),
-            new PermissionReplyPost { Reply = PermissionReplies.Reject, Message = "not now" },
-            AgentContractsJsonContext.Default.PermissionReplyPost);
-        await stream.ReadToEndAsync();
+        var asked = await stream.AskedAsync();
+        asked.Request.Summary.Should().Be("Make /notebook/new.md, 1 line.");
+        await world.AnswerAskAsync(stream.Id, asked.Request.RequestId, PermissionReplies.Reject, words: "not now");
+        await stream.EndedAsync();
 
         world.Recipes.Notebook().Should().NotContainKey("new.md");
         world.Tap.Bodies.Should().NotContain(b => b.Contains("\"tools/call\"") && b.Contains("files_write"));
@@ -337,16 +314,12 @@ public class FileSpaceTests
             Steps.Say("It changed."));
 
         await using var stream = await world.OpenTurnAsync(hash);
-        var (asked, before) = await stream.UntilAsync(FrameTypes.PermissionAsked);
+        var asked = await stream.AskedAsync();
         world.Recipes.WritePage("pancakes.md", "# Pancakes\neggs 4\n", null);
-        using var client = world.Client();
-        await client.PostAsJsonAsync(
-            HarnessRoutes.PermissionReply(McpWorld.Subject, before.First().Str("turnId")!, asked.Data.GetProperty("request").GetProperty("requestId").GetString()!),
-            new PermissionReplyPost { Reply = PermissionReplies.Once },
-            AgentContractsJsonContext.Default.PermissionReplyPost);
-        var rest = await stream.ReadToEndAsync();
+        await world.AnswerAskAsync(stream.Id, asked.Request.RequestId, PermissionReplies.Once);
+        var rest = await stream.EndedAsync();
 
-        rest.Single(f => f.Type == FrameTypes.ToolFailed).Str("text").Should()
+        rest.Failed().Single().Text.Should()
             .Be("Failed: the call did not succeed.\n/notebook/pancakes.md changed since it was read, so nothing was written. Read it again and redo the edit.");
         world.Recipes.Notebook()["pancakes.md"].Text.Should().Be("# Pancakes\neggs 4\n");
     }
@@ -360,9 +333,9 @@ public class FileSpaceTests
         world.Harness.Scheduler.Enqueue(Steps.Call(("write", """{"path":"/notebook/kitchen.md","content":"mine now"}""")), Steps.Say("No."));
 
         await using var stream = await world.OpenTurnAsync(hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        frames.Single(f => f.Type == FrameTypes.ToolFailed).Str("text").Should()
+        frames.Failed().Single().Text.Should()
             .Be("Failed: the call did not succeed.\nkitchen.md is kept by the kitchen; it is not written.");
     }
 

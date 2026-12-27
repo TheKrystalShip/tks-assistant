@@ -44,7 +44,7 @@ namespace TheKrystalShip.Harness.Turns;
 /// What taking a message came to: the turn it started, or, when its conversation's inbox holds it (<see cref="Held"/>),
 /// the turn that takes input there.
 /// </summary>
-internal sealed record Admittance(HarnessTurn Turn, InputHeldFrame? Held = null);
+internal sealed record Admittance(HarnessTurn Turn, HeldInput? Held = null);
 
 /// <summary>What holding a message in its conversation's inbox came to.</summary>
 /// <param name="Row">The row that holds it, new or the one its message id already named; null when the inbox is full.</param>
@@ -318,14 +318,8 @@ internal sealed class TurnManager : IDisposable
         if (source is null)
             _notices.Opened(plugin, request.Person.Subject, request.ConversationId);
 
-        // The first frame is written before the run starts, so a stream attached from the start of the
-        // log opens with it whenever it is read.
-        turn.Publish(new TurnAdmittedFrame
-        {
-            TurnId = turn.Id, ConversationId = request.ConversationId, QueuedBehind = turn.QueuedBehind, Ahead = turn.Ahead,
-            Unattended = turn.Attended ? null : true,
-            Source = turn.Source,
-        });
+        // Told before the run starts, so the log opens with it whenever it is read.
+        turn.Publish(new TurnAdmitted(!turn.Attended, turn.Source));
         _events.Publish(plugin, request.Person.Subject, new TurnStartedEvent
         {
             ConversationId = request.ConversationId,
@@ -705,7 +699,7 @@ internal sealed class TurnManager : IDisposable
             {
                 // The message id names the turn that answered it, as a message that opened a turn names that one.
                 _byMessage[MessageKey(turn.Plugin, row.Subject, row.MessageId)] = turn;
-                turn.Publish(new InputDeliveredFrame { InputId = row.Id, Text = row.Text, MessageId = row.MessageId });
+                turn.Publish(new InputDelivered(row.Id, row.Text, row.MessageId));
             }
 
             InboxChanged(turn.Plugin, turn.Request.Person.Subject, turn.Request.ConversationId, turn.ConversationKey);
@@ -804,7 +798,7 @@ internal sealed class TurnManager : IDisposable
 
     /// <summary>
     /// A running call's ask (<see cref="HarnessTurn.Ask"/>), evaluated with the person's saved approvals; an ask
-    /// left to the person is also told on their event stream.
+    /// left to the person is also told to who follows them.
     /// </summary>
     public async Task<(CallOutcome Outcome, PermissionDecision? Decision)> AskAsync(
         HarnessTurn turn, string callId, PermissionAskPost post, CancellationToken cancellationToken)
@@ -820,7 +814,7 @@ internal sealed class TurnManager : IDisposable
         // The notice is kept before the ask is told, so no answer can come ahead of it.
         var notifyAfter = turn.Attended ? null : await QuietUntilAsync(turn);
         _notices.Asked(turn.Plugin, turn.Request.Person.Subject, turn.Request.ConversationId, turn.Id, asked, notifyAfter);
-        _events.Publish(turn.Plugin, turn.Request.Person.Subject, new PermissionAskedFrame
+        _events.Publish(turn.Plugin, turn.Request.Person.Subject, new PermissionAskedEvent
         {
             ConversationId = turn.Request.ConversationId,
             TurnId = turn.Id,
@@ -1027,7 +1021,7 @@ internal sealed class TurnManager : IDisposable
         foreach (var answered in settled)
         {
             _notices.AskSettled(turn.Plugin, answered.Request.RequestId);
-            _events.Publish(turn.Plugin, turn.Request.Person.Subject, new PermissionRepliedFrame
+            _events.Publish(turn.Plugin, turn.Request.Person.Subject, new PermissionRepliedEvent
             {
                 ConversationId = turn.Request.ConversationId,
                 TurnId = turn.Id,
@@ -1057,22 +1051,22 @@ internal sealed class TurnManager : IDisposable
             turn.Running = true;
             // The model is brought back, if it is away, before the turn reads or writes anything: what follows counts tokens
             // and measures the window. It stays for the turn, and for a while after it.
-            using var attended = await _presence.AttendAsync(turn.Attended, () => turn.Publish(new TurnPreparingFrame()), turn.Token);
+            using var attended = await _presence.AttendAsync(turn.Attended, turn.Token);
             await ExecuteAsync(turn);
         }
         catch (OperationCanceledException) when (turn.Token.IsCancellationRequested)
         {
-            turn.Publish(new TurnErrorFrame { Code = "cancelled", Message = "The turn was cancelled." });
+            turn.Publish(new TurnFailed("cancelled", "The turn was cancelled."));
         }
         catch (BackendAwayException away)
         {
             _logger.LogWarning("Turn {Turn} of {Plugin} found the model away, and it could not be brought back", turn.Id, turn.Plugin);
-            turn.Publish(new TurnErrorFrame { Code = "assistant_failed", Message = away.Message });
+            turn.Publish(new TurnFailed("assistant_failed", away.Message));
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Turn {Turn} of {Plugin} failed", turn.Id, turn.Plugin);
-            turn.Publish(new TurnErrorFrame { Code = "assistant_failed", Message = "The assistant failed." });
+            turn.Publish(new TurnFailed("assistant_failed", "The assistant failed."));
         }
         finally
         {
@@ -1080,7 +1074,7 @@ internal sealed class TurnManager : IDisposable
             foreach (var ask in turn.WaitingAsks())
             {
                 _notices.AskSettled(turn.Plugin, ask.RequestId);
-                _events.Publish(turn.Plugin, turn.Request.Person.Subject, new PermissionRepliedFrame
+                _events.Publish(turn.Plugin, turn.Request.Person.Subject, new PermissionRepliedEvent
                 {
                     ConversationId = turn.Request.ConversationId,
                     TurnId = turn.Id,
@@ -1097,7 +1091,7 @@ internal sealed class TurnManager : IDisposable
             var (silent, notifyAfter) = await ReachOfAsync(turn);
             var ended = turn.Outcome ?? TurnEndOutcomes.Error;
             if (!silent && !turn.FromWork && ended != TurnEndOutcomes.Cancelled && (!turn.Attended || !_events.Followed(turn.Plugin, turn.Request.Person.Subject)))
-                _notices.TurnEnded(turn.Plugin, turn.Request.Person.Subject, turn.Request.ConversationId, turn.Id, ended, notifyAfter);
+                _notices.TurnEnded(turn, ended, notifyAfter);
             _events.Publish(turn.Plugin, turn.Request.Person.Subject, new TurnEndedEvent
             {
                 ConversationId = turn.Request.ConversationId,
@@ -1292,7 +1286,7 @@ internal sealed class TurnManager : IDisposable
             resumed = await _store.GetUnfinishedAsync(turn.Plugin, conversation, token);
             if (resumed is null)
             {
-                turn.Publish(new TurnErrorFrame { Code = "assistant_failed", Message = "The conversation holds no unfinished turn." });
+                turn.Publish(new TurnFailed("assistant_failed", "The conversation holds no unfinished turn."));
                 return;
             }
 
@@ -1311,7 +1305,7 @@ internal sealed class TurnManager : IDisposable
             continued = await _store.GetContinuationAsync(turn.Plugin, conversation, token);
             if (continued is null)
             {
-                turn.Publish(new TurnErrorFrame { Code = "assistant_failed", Message = "The conversation holds no turn to continue." });
+                turn.Publish(new TurnFailed("assistant_failed", "The conversation holds no turn to continue."));
                 return;
             }
         }
@@ -1322,7 +1316,7 @@ internal sealed class TurnManager : IDisposable
         {
             if (await _store.RewindAsync(turn.Plugin, conversation, rewindThrough, token) == RewindOutcome.NotATurn)
             {
-                turn.Publish(new TurnErrorFrame { Code = HarnessErrors.RewindUnknown, Message = "The conversation holds no such turn to go back to." });
+                turn.Publish(new TurnFailed(HarnessErrors.RewindUnknown, "The conversation holds no such turn to go back to."));
                 return;
             }
 
@@ -1373,7 +1367,7 @@ internal sealed class TurnManager : IDisposable
         var reminder = composed.Text;
         // The entries put beside the message, for the person to see what the answer drew on.
         if (composed.MemoryUses.Count > 0)
-            turn.Publish(new MemoryUsedFrame { Entries = [.. composed.MemoryUses.Select(ConversationShapes.MemoryUseOf)] });
+            turn.Publish(new MemoryUsed([.. composed.MemoryUses.Select(ConversationShapes.MemoryUseOf)]));
         // What was said in other conversations that answers the message; a turn nobody asked anything in, or that goes on, searches for
         // nothing. A sub-agent has no search: whoever asked it has one.
         var parentId = Subagents is null ? null : await Subagents.ParentIdAsync(turn.Plugin, request.Person.Subject, conversation, token);
@@ -1387,7 +1381,7 @@ internal sealed class TurnManager : IDisposable
         if (past?.Section is { } quoted)
         {
             reminder = TurnReminder.With(reminder, quoted);
-            turn.Publish(new PastFoundFrame { Turns = past.Shown(past.Found) });
+            turn.Publish(new PastFound(past.Shown(past.Found)));
         }
 
         if (await beside is { } lines)
@@ -1658,60 +1652,58 @@ internal sealed class TurnManager : IDisposable
             turn.ReviewBasis = agentTurn;
 
         // Read aloud while it is written, when the turn asked for it and this host can speak. The reader is
-        // fed the same text the stream carries and emits its own frames beside them; nothing waits for it
-        // until the reply is complete.
+        // fed the text as it is told; nothing waits for it until the reply is complete.
         await using var spoken = request.Speak
             ? _speech.Begin(
                 request.SpeechFormat,
-                (mime, audio) => turn.Publish(new AudioDeltaFrame { Mime = mime, Data = Convert.ToBase64String(audio) }),
+                (mime, audio) => turn.Publish(new SentenceSpoken(mime, Convert.ToBase64String(audio))),
                 token)
             : null;
 
         // A spoken turn is not over when its last word is written: the last sentence is still being
-        // synthesised. The final frame is held until the audio has caught up, because it is what a client
+        // synthesised. Its end is held until the audio has caught up, because it is what a client
         // tears its turn down on.
-        TurnFinalFrame? ending = null;
+        TurnReplied? ending = null;
 
         await foreach (var agentEvent in _agent.RunStreamAsync(agentTurn, token))
         {
-            var frame = FrameOf(agentEvent);
-            if (frame is TurnErrorFrame stoppedBy && agentEvent.Hook is { } fault)
+            var did = EventOf(agentEvent);
+            switch (did)
             {
-                // The reason stands in the operators' list alone (HookBook.List).
-                stoppedBy.Hook = _hooks?.Broke(turn.Plugin, fault) is { } broken ? broken with { Reason = null } : null;
-                stoppedBy.Message = HookText.BrokenFor(fault with { Title = stoppedBy.Hook?.Title ?? fault.Title });
-            }
-            else if (frame is TurnFinalFrame answered)
-            {
-                // The conversations the reply drew on, as the turn was recorded with them.
-                if (past is not null && answered.Text.Length > 0)
-                    answered.Past = past.Shown(past.DrawnOn(answered.Text));
-                (turn.Limit, turn.StepsTaken) = (agentEvent.Limit, agentEvent.Steps);
-                _hooks?.Worked(turn.Plugin);
+                case TurnFailed when agentEvent.Hook is { } fault:
+                    // The reason stands in the operators' list alone (HookBook.List).
+                    var broken = _hooks?.Broke(turn.Plugin, fault) is { } broke ? broke with { Reason = null } : null;
+                    did = new TurnFailed("interrupted", HookText.BrokenFor(fault with { Title = broken?.Title ?? fault.Title }), broken);
+                    break;
+                case TurnReplied replied:
+                    // The conversations the reply drew on, as the turn was recorded with them.
+                    if (past is not null && replied.Text.Length > 0)
+                        did = replied with { Past = past.Shown(past.DrawnOn(replied.Text)) };
+                    (turn.Limit, turn.StepsTaken) = (agentEvent.Limit, agentEvent.Steps);
+                    _hooks?.Worked(turn.Plugin);
+                    break;
+                case StepEnded step:
+                    _usage.Step(turn.Plugin, step.Usage);
+                    Subagents?.Notify(turn.Plugin, turn.ConversationKey);
+                    break;
+                // Before it is told, so the sentence is on its way to the speech daemon while the words are on their way to the
+                // reader. Speech is made only for someone to hear it: a reply nobody follows is not read aloud.
+                case TextWritten written when turn.Followed:
+                    spoken?.Take(written.Text);
+                    break;
+                case TextTakenBack:
+                    spoken?.Discard();
+                    break;
             }
 
-            if (frame is StepEndedFrame step)
-            {
-                _usage.Step(turn.Plugin, step.Usage);
-                Subagents?.Notify(turn.Plugin, turn.ConversationKey);
-            }
-
-            // Before the frame is published, so the sentence is on its way to the speech daemon while the
-            // words are on their way to the reader.
-            // Speech is made only for someone to hear it: a reply nobody follows is not read aloud.
-            if (spoken is not null && frame is TextDeltaFrame spokenText && turn.Followed)
-                spoken.Take(spokenText.Text);
-            else if (spoken is not null && frame is TextResetFrame)
-                spoken.Discard();
-
-            if (spoken is not null && frame is TurnFinalFrame final)
-                ending = final;
-            else if (frame is not null)
-                turn.Publish(frame);
+            if (spoken is not null && did is TurnReplied last)
+                ending = last;
+            else if (did is not null)
+                turn.Publish(did);
 
             if (agentEvent is { Kind: AgentEventKind.ToolResult, ToolPending: { } changed, ToolIsError: false })
                 Changed(turn, agentEvent, changed);
-            else if (frame is TurnFinalFrame { RecordId: > 0 })
+            else if (did is TurnReplied { RecordId: > 0 })
                 _events.Publish(
                     turn.Plugin, request.Person.Subject,
                     new ConversationUpdatedEvent { ConversationId = request.ConversationId, Change = ConversationChanges.Turn });
@@ -1725,87 +1717,46 @@ internal sealed class TurnManager : IDisposable
         }
 
         // The loop ends every stream with a final or an error; this only covers one that did not.
-        turn.Publish(new TurnErrorFrame { Code = "assistant_failed", Message = "The turn ended without a reply." });
+        turn.Publish(new TurnFailed("assistant_failed", "The turn ended without a reply."));
     }
 
-    // A change is shown on the turn's own stream and to every other surface of the person.
+    // A change is shown in its turn and to every other surface of the person. How it is taken back is the agent's own record, and
+    // never leaves the harness.
     private void Changed(HarnessTurn turn, AgentEvent result, Llm.Models.PendingConfirmation changed)
     {
-        var confirmation = ConversationShapes.ConfirmationOf(changed)!;
-        turn.Publish(new ToolConfirmationFrame
-        {
-            CallId = result.ToolCallId ?? "",
-            Tool = result.ToolName?.Name ?? "",
-            Confirmation = confirmation,
-        });
+        var confirmation = ConversationShapes.ConfirmationOf(changed)! with { Payload = null };
+        turn.Publish(new ChangeMade(result.ToolCallId ?? "", confirmation));
         _events.Publish(
             turn.Plugin, turn.Request.Person.Subject,
             new ConfirmationPendingEvent { ConversationId = turn.Request.ConversationId, Confirmation = confirmation });
     }
 
-    private static HarnessFrame? FrameOf(AgentEvent agentEvent) => agentEvent.Kind switch
+    private static TurnEvent? EventOf(AgentEvent agentEvent) => agentEvent.Kind switch
     {
-        AgentEventKind.Token => new TextDeltaFrame { Text = agentEvent.Text ?? "" },
-        AgentEventKind.TextReset => new TextResetFrame { Hook = agentEvent.StoppedBy is { } check ? ConversationShapes.HookOf(check) : null },
-        AgentEventKind.Thinking => new ThinkingDeltaFrame { Text = agentEvent.Text ?? "" },
-        AgentEventKind.Compacting => new CompactingFrame { Stage = agentEvent.Text ?? "" },
-        AgentEventKind.StepEnded when agentEvent.Usage is not null => new StepEndedFrame
-        {
-            Usage = UsageOf(agentEvent.Usage)!,
-        },
-        AgentEventKind.ToolStart => new ToolStartedFrame
-        {
-            CallId = agentEvent.ToolCallId ?? "",
-            Tool = agentEvent.ToolName?.Name ?? "",
-            Arguments = agentEvent.ToolArguments ?? default,
-            Title = agentEvent.ToolTitle,
-            Class = agentEvent.ToolKind,
-        },
-        AgentEventKind.ToolResult when agentEvent.ToolIsError => new ToolFailedFrame
-        {
-            Refused = agentEvent.ToolRefused,
-            Hook = agentEvent.StoppedBy is { } hook ? ConversationShapes.HookOf(hook) : null,
-            CallId = agentEvent.ToolCallId ?? "",
-            Tool = agentEvent.ToolName?.Name ?? "",
-            Text = agentEvent.ToolSummary ?? "",
-            Card = agentEvent.ToolData,
-            DurationMs = agentEvent.ToolDurationMs,
-            Outcome = agentEvent.ToolOutcome,
-            AllowedHere = agentEvent.ToolAllowedHere,
-        },
-        AgentEventKind.ToolResult => new ToolSuccessFrame
-        {
-            CallId = agentEvent.ToolCallId ?? "",
-            Tool = agentEvent.ToolName?.Name ?? "",
-            Text = agentEvent.ToolSummary ?? "",
-            Card = agentEvent.ToolData,
-            DurationMs = agentEvent.ToolDurationMs,
-            Outcome = agentEvent.ToolOutcome,
-            AllowedHere = agentEvent.ToolAllowedHere,
-        },
-        AgentEventKind.Final => new TurnFinalFrame
-        {
-            Text = agentEvent.Text ?? "",
-            Usage = UsageOf(agentEvent.Usage),
-            RecordId = agentEvent.TurnId,
-            Outcome = agentEvent.Outcome switch
+        AgentEventKind.Token => new TextWritten(agentEvent.Text ?? ""),
+        AgentEventKind.TextReset => new TextTakenBack(agentEvent.StoppedBy is { } check ? ConversationShapes.HookOf(check) : null),
+        AgentEventKind.Thinking => new ThoughtWritten(agentEvent.Text ?? ""),
+        AgentEventKind.Compacting => new MakingRoom(agentEvent.Text ?? ""),
+        AgentEventKind.StepEnded when agentEvent.Usage is not null => new StepEnded(UsageOf(agentEvent.Usage)!),
+        AgentEventKind.ToolStart => new CallStarted(
+            agentEvent.ToolCallId ?? "", agentEvent.ToolName?.Name ?? "", agentEvent.ToolArguments ?? default, agentEvent.ToolTitle, agentEvent.ToolKind),
+        AgentEventKind.ToolResult when agentEvent.ToolIsError => new CallFailed(
+            agentEvent.ToolCallId ?? "", agentEvent.ToolName?.Name ?? "", agentEvent.ToolSummary ?? "", agentEvent.ToolData, agentEvent.ToolDurationMs,
+            agentEvent.ToolOutcome, agentEvent.ToolAllowedHere, agentEvent.ToolRefused,
+            agentEvent.StoppedBy is { } hook ? ConversationShapes.HookOf(hook) : null),
+        AgentEventKind.ToolResult => new CallSucceeded(
+            agentEvent.ToolCallId ?? "", agentEvent.ToolName?.Name ?? "", agentEvent.ToolSummary ?? "", agentEvent.ToolData, agentEvent.ToolDurationMs,
+            agentEvent.ToolOutcome, agentEvent.ToolAllowedHere),
+        AgentEventKind.Final => new TurnReplied(
+            agentEvent.Text ?? "", UsageOf(agentEvent.Usage), agentEvent.TurnId, agentEvent.Outcome switch
             {
                 TurnOutcome.CapHit => "capHit",
                 var other => other.ToString().ToLowerInvariant(),
-            },
-        },
-        AgentEventKind.Gated => new TurnGatedFrame { Gate = agentEvent.Text ?? "", Open = agentEvent.Items ?? [] },
-        AgentEventKind.Resumed => new TurnResumedFrame { After = agentEvent.Count },
-        AgentEventKind.Error => new TurnErrorFrame
-        {
-            Code = "assistant_failed",
-            Message = agentEvent.ErrorMessage ?? "The assistant failed.",
-        },
-        AgentEventKind.Interrupted => new TurnErrorFrame
-        {
-            Code = "interrupted",
-            Message = agentEvent.ErrorMessage ?? "The turn was interrupted.",
-        },
+            }),
+        AgentEventKind.Gated => new TurnGated(agentEvent.Text ?? "", agentEvent.Items ?? []),
+        AgentEventKind.Resumed => new TurnResumed(agentEvent.Count),
+        AgentEventKind.Error => new TurnFailed("assistant_failed", agentEvent.ErrorMessage ?? "The assistant failed."),
+        AgentEventKind.Interrupted => new TurnFailed("interrupted", agentEvent.ErrorMessage ?? "The turn was interrupted."),
         _ => null,
     };
 

@@ -48,13 +48,13 @@ public class SkillToolsTests
             Steps.Say("Restored."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var (called, before) = await stream.UntilAsync("tool.called");
-        var turnId = before.First(f => f.Type == "turn.admitted").Str("turnId")!;
-        (await fx.PostResultAsync(turnId, called.Str("callId")!, new ToolResultPost { Text = "restored" })).EnsureSuccessStatusCode();
-        var all = before.Concat(await stream.ReadToEndAsync()).ToList();
+        var called = await stream.CalledAsync();
+        var turnId = stream.Id;
+        (await fx.PostResultAsync(turnId, called.CallId, new ToolResultPost { Text = "restored" })).EnsureSuccessStatusCode();
+        var all = await stream.EndedAsync();
 
-        called.Str("tool").Should().Be("restore_backup");
-        var skill = all.First(f => f.Type == "tool.success" && f.Str("tool") == "skill").Str("text")!;
+        called.Tool.Should().Be("restore_backup");
+        var skill = all.Done().First(f => f.Tool == "skill").Text;
         skill.Should().StartWith("<skill_content name=\"backup-guide\">")
             .And.EndWith("\n<skill_tools>\nYou can call these tools now: restore_backup.\n</skill_tools>");
         skill.Should().NotContain("Restores a server from a backup archive.", "the tool's definition carries its description");
@@ -75,12 +75,12 @@ public class SkillToolsTests
             Steps.Call(("skill", """{"name":"backup-guide"}""")), Steps.Say("Already."));
 
         await using (var first = await fx.OpenTurnAsync(hash, messageId: "m1", conversation: "c1"))
-            await first.ReadToEndAsync();
+            await first.EndedAsync();
         await using var second = await fx.OpenTurnAsync(hash, messageId: "m2", conversation: "c1");
-        var frames = await second.ReadToEndAsync();
+        var frames = await second.EndedAsync();
 
         var requests = fx.Scheduler.Requests.ToArray();
-        frames.First(f => f.Type == "tool.success").Str("text").Should().Contain("already loaded")
+        frames.Done().First().Text.Should().Contain("already loaded")
             .And.EndWith("\n<skill_tools>\nYou can call these tools now: restore_backup.\n</skill_tools>");
 
         // The first turn's result is replayed whole, naming the tools it brought.
@@ -96,9 +96,9 @@ public class SkillToolsTests
         fx.Scheduler.Enqueue(Steps.Call(("skill", """{"name":"backup-guide"}""")), Steps.Say("Loaded."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        frames.First(f => f.Type == "tool.success").Str("text").Should().NotContain("skill_tools");
+        frames.Done().First().Text.Should().NotContain("skill_tools");
         fx.Scheduler.Requests.Select(r => r.Tools!.Count).Distinct().Should().ContainSingle();
     }
 
@@ -125,9 +125,9 @@ public class SkillToolsTests
             Steps.Say("Done."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        frames.First(f => f.Type == "tool.success").Str("text").Should().Be("Restore steps.");
-        frames.Single(f => f.Type == "tool.failed").Str("text").Should().Contain("no reference file 'nope.md'").And.Contain("references/restore.md");
+        frames.Done().First().Text.Should().Be("Restore steps.");
+        frames.Failed().Single().Text.Should().Contain("no reference file 'nope.md'").And.Contain("references/restore.md");
     }
 }

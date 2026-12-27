@@ -18,9 +18,9 @@ public class ReviewTests
         fx.Scheduler.Enqueue(Steps.Say("ok", usage: usage));
         await using var stream = await fx.OpenTurnAsync(
             hash, messageId: Guid.NewGuid().ToString("N"), prompt: prompt, conversation: conversation, agent: agent,
-            shape: r => r.Person = new TurnPerson { Subject = subject, DisplayName = name });
-        var frames = await stream.ReadToEndAsync();
-        return frames.Last().Long("recordId");
+            subject: subject, opened: o => o with { DisplayName = name });
+        var frames = await stream.EndedAsync();
+        return frames.End.RecordId!.Value;
     }
 
     private static async Task<T> GetAsync<T>(
@@ -156,11 +156,11 @@ public class ReviewTests
         fx.Scheduler.Enqueue(Steps.Call(("get_status", """{"name":"terraria"}""")), Steps.Say("Terraria is up."));
         await using (var stream = await fx.OpenTurnAsync(
             hash, prompt: "status?", conversation: "c9",
-            shape: r => r.Person = new TurnPerson { Subject = "una", DisplayName = "Una" }))
+            subject: "una"))
         {
-            var (called, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
-            await fx.PostResultAsync(before.First().Str("turnId")!, called.Str("callId")!, new ToolResultPost { Text = "running, 2 players" });
-            await stream.ReadToEndAsync();
+            var called = await stream.CalledAsync();
+            await fx.PostResultAsync(stream.Id, called.CallId, new ToolResultPost { Text = "running, 2 players" });
+            await stream.EndedAsync();
         }
 
         using (var client = fx.Client())
@@ -187,11 +187,11 @@ public class ReviewTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm(Profiles.Tool("start_server", ToolClasses.Reversible)));
         fx.Scheduler.Enqueue(Steps.Call(("start_server", """{"name":"terraria"}""")), Steps.Say("Started."));
         await using (var stream = await fx.OpenTurnAsync(
-            hash, prompt: "stop it", conversation: "c1", shape: r => r.Person = new TurnPerson { Subject = "una", DisplayName = "Una" }))
+            hash, prompt: "stop it", conversation: "c1", subject: "una"))
         {
-            var (called, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
+            var called = await stream.CalledAsync();
             await fx.PostResultAsync(
-                before.First().Str("turnId")!, called.Str("callId")!,
+                stream.Id, called.CallId,
                 new ToolResultPost
                 {
                     Text = "Started.",
@@ -201,14 +201,10 @@ public class ReviewTests
                         ExpiresAt = DateTimeOffset.MaxValue,
                     },
                 });
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
         }
 
-        using (var client = fx.Client())
-            (await client.PostAsJsonAsync(
-                HarnessRoutes.Confirmation("una", "c1", "h-1"),
-                new ConfirmationOutcomePost { Status = ConfirmationStatuses.Undone, Result = "Stopped." },
-                Json.ConfirmationOutcomePost)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        await fx.RecordChangeAsync("c1", "h-1", ConfirmationStatuses.Undone, "Stopped.", subject: "una");
 
         var transcript = await GetAsync(fx, HarnessRoutes.ReviewConversation("una", "c1"), Json.ReviewConversation);
 

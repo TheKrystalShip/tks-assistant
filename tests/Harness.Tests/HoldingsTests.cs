@@ -39,12 +39,9 @@ public class HoldingsTests
 
     private static async Task SayAsync(HarnessFixture fx, string hash, string message, string prompt, string conversation = "c1", string agent = "kgsm", string subject = Una, string? file = null)
     {
-        await using var stream = await fx.OpenTurnAsync(hash, message, prompt, conversation, agent, r =>
-        {
-            r.Person = new TurnPerson { Subject = subject, DisplayName = "Una" };
-            r.Attachments = file is null ? null : [file];
-        });
-        await stream.ReadToEndAsync();
+        await using var stream = await fx.OpenTurnAsync(hash, message, prompt, conversation, agent, subject,
+            files: file is null ? null : [file]);
+        await stream.EndedAsync();
     }
 
     private static async Task<PersonHoldings> HeldAsync(HarnessFixture fx, string agent = "kgsm", string subject = Una) =>

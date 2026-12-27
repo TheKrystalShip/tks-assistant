@@ -37,10 +37,10 @@ public class ContinueTests
     private static async Task CutAsync(HarnessFixture fx, string hash, string person)
     {
         fx.Scheduler.Enqueue(Steps.Call(("get_status", Call)));
-        await using (var stream = await fx.OpenTurnAsync(hash, "m1", "how is terraria", "c1", shape: r => r.Person = Person(person)))
+        await using (var stream = await fx.OpenTurnAsync(hash, "m1", "how is terraria", "c1", subject: person))
         {
-            var (_, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
-            fx.Abandon(before.First().Str("turnId")!);
+            var _ = await stream.CalledAsync();
+            fx.Abandon(stream.Id);
         }
         await WhenNothingRunsAsync(fx, person);
     }
@@ -51,7 +51,7 @@ public class ContinueTests
         using var patience = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         while (true)
         {
-            var running = await client.GetFromJsonAsync(HarnessRoutes.PersonTurns(person), Json.RunningTurns, patience.Token);
+            var running = fx.Core.RunningTurnsOf("kgsm", person);
             if (running!.Turns.Count == 0)
                 return;
             await Task.Delay(20, patience.Token);
@@ -72,12 +72,12 @@ public class ContinueTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         fx.Scheduler.Enqueue(Steps.Say("Hello."));
         await using (var first = await fx.OpenTurnAsync(hash))
-            await first.ReadToEndAsync();
+            await first.EndedAsync();
 
-        await using var stream = await fx.OpenTurnAsync(hash, messageId: "m2", prompt: "", shape: r => r.Continue = true);
+        var stream = await HarnessFixture.RefusedAsync(() => fx.OpenTurnAsync(hash, messageId: "m2", prompt: "", terms: new AcpTerms { Continue = true }));
 
-        stream.Status.Should().Be(HttpStatusCode.Conflict);
-        (await stream.Response.Content.ReadFromJsonAsync(Json.HarnessError))!.Error.Should().Be(HarnessErrors.NothingToContinue);
+        stream.Status.Should().Be(409);
+        stream.Code.Should().Be(HarnessErrors.NothingToContinue);
     }
 
     [Fact]
@@ -86,11 +86,10 @@ public class ContinueTests
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
 
-        await using var stream = await fx.OpenTurnAsync(hash, prompt: "again", shape: r => r.Continue = true);
+        var stream = await HarnessFixture.RefusedAsync(() => fx.OpenTurnAsync(hash, prompt: "again", terms: new AcpTerms { Continue = true }));
 
-        stream.Status.Should().Be(HttpStatusCode.BadRequest);
-        (await stream.Response.Content.ReadFromJsonAsync(Json.HarnessError))!.Problems
-            .Should().ContainSingle().Which.Should().Contain("continues a turn");
+        stream.Code.Should().Be("rpc-32602");
+        stream.Message.Should().Contain("carries nothing of its own");
     }
 
     [Fact]
@@ -101,10 +100,10 @@ public class ContinueTests
         fx.Scheduler.Enqueue(Steps.Call(("get_status", Call)));
 
         await using var stream = await fx.OpenTurnAsync(hash, "m1", "how is terraria", "c1");
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        frames.Last().Type.Should().Be(FrameTypes.TurnError);
-        frames.Last().Str("code").Should().Be("interrupted");
+        frames.StopReason.Should().Be("error");
+        frames.End.Code.Should().Be("interrupted");
         fx.Scheduler.Requests.Should().ContainSingle("the model is not asked again without the call's answer");
         (await OutcomesAsync(fx, ServerPerson)).Should().Equal("interrupted");
         using var client = fx.Client();
@@ -119,14 +118,12 @@ public class ContinueTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm() with { ToolTimeout = ToolTimeouts.Interrupt });
         fx.Scheduler.Enqueue(Steps.Call(("get_status", Call)));
         await using (var cut = await fx.OpenTurnAsync(hash, "m1", "how is terraria", "c1"))
-            await cut.ReadToEndAsync();
+            await cut.EndedAsync();
         fx.Scheduler.Enqueue(Steps.Say("Still nothing from it."));
 
-        await using var stream = await fx.OpenTurnAsync(hash, "m2", "", "c1", shape: r => r.Continue = true);
-        var frames = await stream.ReadToEndAsync();
-
-        stream.Status.Should().Be(HttpStatusCode.OK);
-        frames.Last().Type.Should().Be(FrameTypes.TurnFinal);
+        await using var stream = await fx.OpenTurnAsync(hash, "m2", "", "c1", terms: new AcpTerms { Continue = true });
+        var frames = await stream.EndedAsync();
+        frames.StopReason.Should().Be("end_turn");
         fx.Scheduler.Requests.Last().Messages.Where(m => m.Role == LlmRole.Tool).Select(m => m.Content).Should().Equal(CutNote);
         (await OutcomesAsync(fx, ServerPerson)).Should().Equal("interrupted", "ok");
     }
@@ -139,10 +136,10 @@ public class ContinueTests
         fx.Scheduler.Enqueue(Steps.Call(("get_status", Call)), Steps.Say("It did not answer."));
 
         await using var stream = await fx.OpenTurnAsync(hash, "m1", "how is terraria", "c1");
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        frames.Last().Type.Should().Be(FrameTypes.TurnFinal);
-        frames.Last().Str("text").Should().Be("It did not answer.");
+        frames.StopReason.Should().Be("end_turn");
+        frames.Reply.Should().Be("It did not answer.");
         fx.Scheduler.Requests.Should().HaveCount(2);
         (await OutcomesAsync(fx, ServerPerson)).Should().Equal("ok");
     }

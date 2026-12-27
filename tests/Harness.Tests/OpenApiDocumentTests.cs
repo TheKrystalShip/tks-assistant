@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
@@ -97,8 +98,7 @@ public class OpenApiDocumentTests
         return System.Text.RegularExpressions.Regex.Replace(memberRef, @"\s*\n\s*", " ").Trim();
     }
 
-    // Names the service, declares the bearer key every route but /health needs, and adds the frames of
-    // a turn's stream, which the routes describe only as an event stream.
+    // Names the service, declares the bearer key every route but /health needs.
     private static async Task Describe(OpenApiDocument document, OpenApiDocumentTransformerContext context, CancellationToken ct)
     {
         document.Info = new OpenApiInfo
@@ -110,35 +110,23 @@ public class OpenApiDocumentTests
 
         document.Components ??= new OpenApiComponents();
 
-        var frames = typeof(HarnessFrame).Assembly.GetTypes()
-            .Where(t => !t.IsAbstract && typeof(HarnessFrame).IsAssignableFrom(t))
-            .OrderBy(t => t.Name, StringComparer.Ordinal)
-            .ToList();
         document.Components.Schemas ??= new Dictionary<string, IOpenApiSchema>();
-        var references = new List<IOpenApiSchema>();
-        foreach (var frame in frames)
+
+        // What the connection's own methods carry (AcpExtensions) is in no route.
+        Type[] carried =
+        [
+            typeof(PersonStanding), typeof(QuestionAnswer), typeof(AskAnswer), typeof(ChangeDecision), typeof(VoiceOpen), typeof(VoiceSession), typeof(VoiceUtterance), typeof(VoiceOutcome),
+        ];
+        foreach (var type in carried)
+            document.Components.Schemas[type.Name] = await context.GetOrCreateSchemaAsync(type, null, ct);
+
+        foreach (var kind in typeof(PersonEvent).GetCustomAttributes<JsonDerivedTypeAttribute>().OrderBy(k => k.DerivedType.Name, StringComparer.Ordinal))
         {
-            var schema = await context.GetOrCreateSchemaAsync(frame, null, ct);
-            if (schema.Properties?.TryGetValue("type", out var type) == true && type is OpenApiSchema typed)
-            {
-                typed.Type = JsonSchemaType.String;
-                typed.Enum = [JsonValue.Create(((HarnessFrame)Activator.CreateInstance(frame)!).Type)];
-            }
-
-            document.Components.Schemas[frame.Name] = schema;
-            references.Add(new OpenApiSchemaReference(frame.Name, document));
+            var schema = await context.GetOrCreateSchemaAsync(kind.DerivedType, null, ct);
+            schema.Properties ??= new Dictionary<string, IOpenApiSchema>();
+            schema.Properties["type"] = new OpenApiSchema { Type = JsonSchemaType.String, Enum = [JsonValue.Create((string)kind.TypeDiscriminator!)] };
+            document.Components.Schemas[kind.DerivedType.Name] = schema;
         }
-
-        foreach (var path in document.Paths.Values)
-            foreach (var operation in path.Operations!.Values)
-            {
-                if (operation.Responses?.TryGetValue("200", out var ok) == true
-                    && ok.Content?.TryGetValue("text/event-stream", out var stream) == true)
-                {
-                    stream.Schema = new OpenApiSchema { OneOf = references };
-                    ok.Description = "Server-Sent Events: each event is named by its frame type and carries that frame as JSON.";
-                }
-            }
     }
 
     [Fact]
@@ -163,9 +151,9 @@ public class OpenApiDocumentTests
 
         paths.Should().Contain(
         [
-            "/health", "/status", "/turns", "/turns/{turnId}/events", "/turns/{turnId}",
+            "/health", "/status",
             "/agents", "/people/{subject}/resume",
-            "/complete", "/commands", "/commands/{name}", "/memories/limits",
+            "/commands", "/commands/{name}", "/memories/limits",
             "/people/{subject}/conversations", "/people/{subject}/conversations/{id}",
             "/people/{subject}/conversations/{id}/compact",
             "/people/{subject}/conversations/{id}/turns/{recordId}/feedback",
@@ -175,16 +163,15 @@ public class OpenApiDocumentTests
     }
 
     [Fact]
-    public async Task The_document_carries_every_frame_of_the_stream_and_the_contract_bodies()
+    public async Task The_document_carries_what_happens_to_a_person_and_what_a_connection_s_own_methods_carry()
     {
         var schemas = JsonNode.Parse(await GenerateAsync())!["components"]!["schemas"]!.AsObject().Select(s => s.Key).ToList();
 
         schemas.Should().Contain(
         [
-            "TurnAdmittedFrame", "TextDeltaFrame", "StepEndedFrame", "ToolCalledFrame", "ToolSuccessFrame",
-            "ToolFailedFrame", "TurnFinalFrame", "TurnErrorFrame", "LogGapFrame", "HeartbeatFrame",
-            "TurnRequest", "AgentList", "HarnessStatus", "MemoryEntry", "ConversationHistory",
-            "AudioDeltaFrame", "SpeechCapabilities", "SpeechTranscript", "SpeechScanResult", "SpeechSayRequest",
+            "PersonStanding", "AskAnswer", "ChangeDecision", "VoiceOpen", "VoiceSession", "VoiceUtterance", "VoiceOutcome",
+            "TurnStartedEvent", "TurnEndedEvent", "NoticeDueEvent", "PermissionAskedEvent", "VoiceHeardEvent", "AgentList", "HarnessStatus", "MemoryEntry", "ConversationHistory",
+            "SpeechCapabilities", "SpeechTranscript", "SpeechScanResult", "SpeechSayRequest",
         ]);
     }
 }

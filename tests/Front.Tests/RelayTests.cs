@@ -444,8 +444,6 @@ public class RelayTests
             await client.PostAsync("/speech/say", Json("{}")),
             await client.GetAsync("/review/people"),
             await client.PostAsync("/acp", Json("{}")),
-            await client.PostAsync("/confirm", Json("""{"handle":"h","decision":"keep","conversationId":"c1"}""")),
-            await client.GetAsync("/events"),
             await client.GetAsync("/notifications"),
             await client.GetAsync("/push/key"),
             await client.GetAsync("/push/devices"),
@@ -455,37 +453,6 @@ public class RelayTests
         foreach (var response in refused)
             (await response.Content.ReadAsStringAsync()).Should().Contain("\"code\":\"not-entitled\"");
         fx.Harness.Calls.Should().BeEmpty("nothing of theirs reaches the harness, and no grant is started for them");
-    }
-
-    [Fact]
-    public async Task A_change_is_kept_or_undone_through_the_harness_as_the_person()
-    {
-        await using var fx = new FrontFixture();
-        var client = fx.Client(fx.Auth.Site("una", FrontFixture.GalleyAudience));
-        fx.Harness.Answer("POST", "/people/una/conversations/c1/confirmations/h1", 200,
-            """{"status":"undone","result":"Restored it","at":"2026-12-01T12:00:00+00:00"}""");
-        fx.Harness.Answer("POST", "/people/una/conversations/c1/confirmations/gone", 404, """{"error":"confirmation-unknown"}""");
-        fx.Harness.Answer("POST", "/people/una/conversations/c1/confirmations/done", 409, """{"error":"confirmation-handled"}""");
-        fx.Harness.Answer("POST", "/people/una/conversations/c1/confirmations/theirs", 403, """{"error":"confirmation-foreign"}""");
-
-        var undone = await client.PostAsync("/confirm", Json("""{"handle":"h1","decision":"undo","conversationId":"c1"}"""));
-        var result = await undone.Content.ReadFromJsonAsync(FrontJsonContext.Default.ConfirmResultFrame);
-        (result!.Status, result.Success, result.Text, result.Decision).Should().Be(("undone", true, "Restored it", "undo"));
-        fx.Harness.Calls.Single(c => c.PathOnly.EndsWith("/confirmations/h1")).Body.Should().Contain("\"decision\":\"undo\"");
-
-        async Task<(HttpStatusCode, string)> DecideAsync(string handle)
-        {
-            var response = await client.PostAsync("/confirm", Json($$"""{"handle":"{{handle}}","decision":"keep","conversationId":"c1"}"""));
-            return (response.StatusCode, (await response.Content.ReadAsStringAsync()).Split("\"code\":\"")[1].Split('"')[0]);
-        }
-
-        (await DecideAsync("gone")).Should().Be((HttpStatusCode.NotFound, "confirmation-unknown"));
-        (await DecideAsync("done")).Should().Be((HttpStatusCode.Conflict, "confirmation-handled"));
-        (await DecideAsync("theirs")).Should().Be((HttpStatusCode.Forbidden, "confirmation-foreign"));
-        (await client.PostAsync("/confirm", Json("""{"handle":"h1","decision":"maybe","conversationId":"c1"}"""))).StatusCode
-            .Should().Be(HttpStatusCode.BadRequest);
-        (await client.PostAsync("/confirm", Json("""{"handle":"h1","decision":"keep"}"""))).StatusCode
-            .Should().Be(HttpStatusCode.BadRequest);
     }
 
     [Fact]

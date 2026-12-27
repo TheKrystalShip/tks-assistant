@@ -1,4 +1,3 @@
-using System.IO.Pipelines;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.WebSockets;
@@ -238,25 +237,26 @@ internal sealed class FakeAuth(FakeTimeProvider clock) : HttpMessageHandler
 }
 
 /// <summary>One request the front made to the harness.</summary>
-internal sealed record HarnessCall(string Method, string Path, string? Agent, string? Authorization, string Body, string? Operator = null, string? ContentType = null, string? Vocabulary = null, string? Continues = null, string? Muted = null)
+internal sealed record HarnessCall(string Method, string Path, string? Agent, string? Authorization, string Body, string? Operator = null, string? ContentType = null, string? Vocabulary = null)
 {
     public string PathOnly => Path.Split('?')[0];
 }
 
 /// <summary>
 /// The harness as the front meets it, scripted: it records every request, answers the agents from state the test sets,
-/// answers a route a test taught it, and holds a person's event stream open for the test to write to.
+/// answers a route a test taught it, and holds the other end of every connection the front opens (<see cref="Connections"/>).
 /// </summary>
 internal sealed class FakeHarness : HttpMessageHandler
 {
     private readonly Lock _gate = new();
     private readonly List<HarnessCall> _calls = [];
     private readonly Dictionary<string, Func<HarnessCall, HttpResponseMessage>> _routes = [];
-    private readonly Dictionary<string, Pipe> _events = [];
 
     private readonly List<Notice> _owed = [];
     private readonly HashSet<string> _told = [];
 
+    /// <summary>The connections of the Agent Client Protocol that the front opened.</summary>
+    public HarnessConnections Connections { get; } = new();
 
     /// <summary>When set, recording a notice as told is refused: the front told it and could not say so.</summary>
     public bool RefuseTold { get; set; }
@@ -297,20 +297,6 @@ internal sealed class FakeHarness : HttpMessageHandler
     public void Answer(string method, string path, int status, string json = "{}") =>
         Answer(method, path, _ => new HttpResponseMessage((HttpStatusCode)status) { Content = new StringContent(json, Encoding.UTF8, "application/json") });
 
-    /// <summary>The pipe a person's event stream at the harness is written to; made the first time it is asked for.</summary>
-    public Pipe EventsOf(string agent, string subject)
-    {
-        lock (_gate)
-        {
-            if (!_events.TryGetValue(agent + "/" + subject, out var pipe))
-                _events[agent + "/" + subject] = pipe = new Pipe();
-            return pipe;
-        }
-    }
-
-    public async Task WriteAsync(string agent, string subject, HarnessFrame frame) =>
-        await EventsOf(agent, subject).Writer.WriteAsync(Encoding.UTF8.GetBytes(SurfaceStream.Encode(frame)));
-
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var call = new HarnessCall(
@@ -321,9 +307,7 @@ internal sealed class FakeHarness : HttpMessageHandler
             request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken),
             request.Headers.TryGetValues(HarnessRoutes.OperatorHeader, out var marked) ? marked.Single() : null,
             request.Content?.Headers.ContentType?.ToString(),
-            request.Headers.TryGetValues(HarnessRoutes.SpeechVocabularyHeader, out var vocabulary) ? vocabulary.Single() : null,
-            request.Headers.TryGetValues(HarnessRoutes.VoiceContinuesHeader, out var continues) ? continues.Single() : null,
-            request.Headers.TryGetValues(HarnessRoutes.VoiceMutedHeader, out var muted) ? muted.Single() : null);
+            request.Headers.TryGetValues(HarnessRoutes.SpeechVocabularyHeader, out var vocabulary) ? vocabulary.Single() : null);
         lock (_gate)
             _calls.Add(call);
 
@@ -357,12 +341,6 @@ internal sealed class FakeHarness : HttpMessageHandler
             lock (_gate)
                 _told.Add(noticeId);
             return new HttpResponseMessage(HttpStatusCode.NoContent);
-        }
-
-        if (segments is ["people", var subject, "events"] && call.Agent is { } agentId)
-        {
-            var pipe = EventsOf(agentId, subject);
-            return new HttpResponseMessage { Content = new StreamContent(pipe.Reader.AsStream()) { Headers = { ContentType = new MediaTypeHeaderValue("text/event-stream") } } };
         }
 
         return Json("{}");
@@ -448,7 +426,7 @@ internal sealed class FrontFixture : IAsyncDisposable
             builder.Services.RemoveAll<TimeProvider>();
             builder.Services.AddSingleton<TimeProvider>(Clock);
             builder.Services.RemoveAll<HarnessClient>();
-            builder.Services.AddSingleton(new HarnessClient(new HttpClient(Harness) { BaseAddress = new Uri("http://harness.test") }));
+            builder.Services.AddSingleton(new HarnessClient(new HttpClient(Harness) { BaseAddress = new Uri("http://harness.test") }, Harness.Connections.ConnectAsync));
             builder.Services.RemoveAll<AuthClient>();
             builder.Services.AddSingleton(provider => new AuthClient(new HttpClient(Auth), provider.GetRequiredService<IOptions<FrontOptions>>()));
             builder.Services.RemoveAll<GrantClient>();
@@ -485,11 +463,20 @@ internal sealed class FrontFixture : IAsyncDisposable
     }
 
     /// <summary>A page's websocket to the front.</summary>
-    public Task<WebSocket> SocketAsync(string pathAndQuery, string? origin = null)
+    public async Task<WebSocket> SocketAsync(string pathAndQuery, string? origin = null)
     {
+        if (_socket is not null)
+        {
+            var direct = new ClientWebSocket();
+            if (origin is not null)
+                direct.Options.SetRequestHeader("Origin", origin);
+            await direct.ConnectAsync(new Uri("ws://localhost" + pathAndQuery), Client(), CancellationToken.None);
+            return direct;
+        }
+
         var client = _app.GetTestServer().CreateWebSocketClient();
         client.ConfigureRequest = request => request.Headers.Origin = origin;
-        return client.ConnectAsync(new Uri("ws://localhost" + pathAndQuery), CancellationToken.None);
+        return await client.ConnectAsync(new Uri("ws://localhost" + pathAndQuery), CancellationToken.None);
     }
 
     public async ValueTask DisposeAsync()

@@ -33,10 +33,10 @@ public class PersonTests
         return (await client.GetFromJsonAsync(HarnessRoutes.Person(Una), AgentContractsJsonContext.Default.PersonProfile))!;
     }
 
-    private static async Task<IReadOnlyList<Frame>> TurnAsync(HarnessFixture fx, string hash, string messageId = "m1")
+    private static async Task<AcpToldTurn> TurnAsync(HarnessFixture fx, string hash, string messageId = "m1")
     {
         await using var stream = await fx.OpenTurnAsync(hash, messageId);
-        return await stream.ReadToEndAsync();
+        return await stream.EndedAsync();
     }
 
     // ---- the fields ---------------------------------------------------------------------------

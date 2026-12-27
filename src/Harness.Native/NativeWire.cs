@@ -57,9 +57,6 @@ public sealed record CallsCall(string Plugin, int WaitMs);
 
 public sealed record CallsReply(IReadOnlyList<HostCall>? Calls, HarnessError? Error);
 
-/// <summary><c>work.start</c>: the turn of an input that waits, as <c>work</c> lists it.</summary>
-public sealed record StartWorkCall(string Plugin, QueuedWork Work);
-
 public sealed record StartWorkReply(string? TurnId, HarnessError? Error);
 
 public sealed record AnswerToolCall(string Plugin, string TurnId, string CallId, ToolResultPost Result);
@@ -70,7 +67,8 @@ public sealed record AskCall(string Plugin, string TurnId, string CallId, Permis
 
 public sealed record AskReply(PermissionDecision? Decision, HarnessError? Error);
 
-public sealed record ReplyCall(string Plugin, string Subject, string TurnId, string RequestId, PermissionReplyPost Reply);
+/// <summary><c>work.start</c>: the turn of an input that waits, as <c>work</c> lists it.</summary>
+public sealed record StartWorkCall(string Plugin, QueuedWork Work);
 
 public sealed record CompactCall(string Plugin, string Subject, string ConversationId, string ProfileHash);
 
@@ -353,19 +351,6 @@ public sealed record ListConversationsCall(string Plugin, string Subject);
 public sealed record ListConversationsReply(ConversationList? Conversations, HarnessError? Error);
 
 /// <summary>The reply of a method that answers nothing but whether it was refused.</summary>
-/// <summary><c>voice.open</c>: the person opens, or moves, their voice session.</summary>
-public sealed record VoiceOpenCall(string Plugin, string Subject, VoiceOpen Open);
-
-/// <summary><c>voice.get</c> and <c>voice.close</c>: the person's voice session.</summary>
-public sealed record VoiceCall(string Plugin, string Subject);
-
-/// <summary><c>voice.utterance</c>: what the person said, as the app's own recogniser wrote it.</summary>
-public sealed record VoiceUtteranceCall(string Plugin, string Subject, VoiceUtterance Utterance);
-
-public sealed record VoiceSessionReply(VoiceSession? Session, HarnessError? Error);
-
-public sealed record VoiceOutcomeReply(VoiceOutcome? Outcome, HarnessError? Error);
-
 public sealed record DoneReply(HarnessError? Error);
 
 [JsonSourceGenerationOptions(
@@ -402,7 +387,6 @@ public sealed record DoneReply(HarnessError? Error);
 [JsonSerializable(typeof(ProgressCall))]
 [JsonSerializable(typeof(AskCall))]
 [JsonSerializable(typeof(AskReply))]
-[JsonSerializable(typeof(ReplyCall))]
 [JsonSerializable(typeof(CompactCall))]
 [JsonSerializable(typeof(CompactReply))]
 [JsonSerializable(typeof(UploadCall))]
@@ -487,10 +471,5 @@ public sealed record DoneReply(HarnessError? Error);
 [JsonSerializable(typeof(ReadConversationReply))]
 [JsonSerializable(typeof(ListConversationsCall))]
 [JsonSerializable(typeof(ListConversationsReply))]
-[JsonSerializable(typeof(VoiceOpenCall))]
-[JsonSerializable(typeof(VoiceCall))]
-[JsonSerializable(typeof(VoiceUtteranceCall))]
-[JsonSerializable(typeof(VoiceSessionReply))]
-[JsonSerializable(typeof(VoiceOutcomeReply))]
 [JsonSerializable(typeof(DoneReply))]
 internal sealed partial class NativeJsonContext : JsonSerializerContext;

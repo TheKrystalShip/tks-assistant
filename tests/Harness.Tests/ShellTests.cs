@@ -41,14 +41,14 @@ public class ShellTests
     private static LocalHarness Harness(HarnessFixture fx) => fx.Services.GetRequiredService<LocalHarness>();
 
     // A turn whose model makes these calls of shell, one a step, read to its end.
-    private static async Task<List<Frame>> TurnAsync(HarnessFixture fx, string hash, params string[] calls)
+    private static async Task<AcpToldTurn> TurnAsync(HarnessFixture fx, string hash, params string[] calls)
     {
         fx.Scheduler.Enqueue([.. calls.Select(c => Steps.Call((ShellTool.Name, c))), Steps.Say("Done.")]);
         await using var stream = await fx.OpenTurnAsync(hash, messageId: "m" + Guid.NewGuid().ToString("N"));
-        return await stream.ReadToEndAsync();
+        return await stream.EndedAsync();
     }
 
-    private static Frame Success(IEnumerable<Frame> frames) => frames.Single(f => f.Type == FrameTypes.ToolSuccess);
+    private static AcpToldCall Success(AcpToldTurn frames) => frames.Done().Single();
 
     // The reports in the conversation's inbox, once there is one.
     private static async Task<PendingInput> ReportAsync(HarnessFixture fx)
@@ -139,9 +139,9 @@ public class ShellTests
 
         var done = Success(await TurnAsync(fx, hash, Args("echo one; echo two >&2; echo three; exit 3")));
 
-        done.Str("text").Should().Contain("one\ntwo\nthree\n</quoted>").And.EndWith("Exit code: 3");
-        done.Str("outcome").Should().StartWith("exit 3");
-        done.Data.TryGetProperty("isError", out var error).Should().Be(error.ValueKind == System.Text.Json.JsonValueKind.False);
+        done.Text.Should().Contain("one\ntwo\nthree\n</quoted>").And.EndWith("Exit code: 3");
+        done.Outcome.Should().StartWith("exit 3");
+        done.Failed.Should().BeFalse("the command ran, whatever it says of itself");
     }
 
     [Fact]
@@ -150,7 +150,7 @@ public class ShellTests
         await using var fx = Fixture();
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
 
-        Success(await TurnAsync(fx, hash, Args("echo 'open"))).Str("text").Should().Contain("unexpected EOF").And.EndWith("Exit code: 2");
+        Success(await TurnAsync(fx, hash, Args("echo 'open"))).Text.Should().Contain("unexpected EOF").And.EndWith("Exit code: 2");
     }
 
     [Fact]
@@ -162,7 +162,7 @@ public class ShellTests
 
         var done = Success(await TurnAsync(fx, hash, Args("read -r line || echo no-input; env | grep -c ShellTests__")));
 
-        done.Str("text").Should().Contain("no-input\n0\n");
+        done.Text.Should().Contain("no-input\n0\n");
     }
 
     [Fact]
@@ -171,7 +171,7 @@ public class ShellTests
         await using var fx = Fixture(("ResultChars", "400"));
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
 
-        var text = Success(await TurnAsync(fx, hash, Args("seq 1 20000")))!.Str("text")!;
+        var text = Success(await TurnAsync(fx, hash, Args("seq 1 20000")))!.Text;
 
         text.Should().Contain("\n1\n2\n").And.Contain("\n20000\n").And.Contain("of 20000 lines left out").And.Contain("open it with read").And.NotContain("\n10000\n");
         text.Length.Should().BeLessThan(900);
@@ -187,7 +187,7 @@ public class ShellTests
 
         var frames = await TurnAsync(fx, hash, Args("yes"));
 
-        Success(frames).Str("text").Should().Contain("it printed more than 1 MB");
+        Success(frames).Text.Should().Contain("it printed more than 1 MB");
     }
 
     [Theory]
@@ -213,7 +213,7 @@ public class ShellTests
 
         var frames = await TurnAsync(fx, hash, Args($"echo begun; sleep 600 & echo $! > {pid}; wait", ",\"timeout\":1"));
 
-        Success(frames).Str("text").Should().Contain("begun").And.MatchRegex(@"Stopped after [0-9.]+ (second|minute)s?, its time limit\.");
+        Success(frames).Text.Should().Contain("begun").And.MatchRegex(@"Stopped after [0-9.]+ (second|minute)s?, its time limit\.");
         await GoneAsync(await PidAsync(pid));
     }
 
@@ -225,12 +225,12 @@ public class ShellTests
         var pid = Path.Combine(fx.Root, "pid");
         fx.Scheduler.Enqueue(Steps.Call((ShellTool.Name, Args($"sleep 600 & echo $! > {pid}; wait"))));
         await using var stream = await fx.OpenTurnAsync(hash);
-        var turn = (await stream.UntilAsync(FrameTypes.TurnAdmitted)).Found.Str("turnId")!;
+        var turn = stream.Id;
         var sleeping = await PidAsync(pid);
 
         Harness(fx).Cancel("kgsm", turn);
 
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
         await GoneAsync(sleeping);
         Harness(fx).InboxOf("kgsm", Una, "c1").Inputs.Should().BeEmpty();
     }
@@ -245,7 +245,7 @@ public class ShellTests
             var hash = await fx.RegisterAsync(Profiles.Kgsm());
             fx.Scheduler.Enqueue(Steps.Call(("read", """{"path":"/work/bug"}""")), Steps.Say("Done."));
             await using var stream = await fx.OpenTurnAsync(hash);
-            var text = (await stream.ReadToEndAsync()).Single(f => f.Type == FrameTypes.ToolFailed).Str("text")!;
+            var text = (await stream.EndedAsync()).Failed().Single().Text;
             text.Contains("read cannot open /work/bug. Use shell: cat /work/bug", StringComparison.Ordinal).Should().Be(fx == with);
         }
     }
@@ -260,7 +260,7 @@ public class ShellTests
         var inner = Directory.CreateDirectory(Path.Combine(fx.Root, "a b")).FullName;
 
         var frames = (await TurnAsync(fx, hash, Args($"cd '{inner}' && false"), Args("pwd"), Args("X=1; echo same")))
-            .Where(f => f.Type == FrameTypes.ToolSuccess).Select(f => f.Str("text")!).ToList();
+            .Done().Select(f => f.Text).ToList();
 
         frames[0].Should().EndWith($"Exit code: 1\nWorking directory: {inner}", "as in a terminal, the folder is changed whatever came after");
         frames[1].Should().Contain($"\n{inner}\n").And.EndWith("Exit code: 0", "it is said only when it changes");
@@ -269,7 +269,7 @@ public class ShellTests
             .Should().Contain($"Working directory: {inner}\n</system-reminder>");
 
         Directory.Delete(inner);
-        Success(await TurnAsync(fx, hash, Args("pwd"))).Str("text").Should()
+        Success(await TurnAsync(fx, hash, Args("pwd"))).Text.Should()
             .Contain($"{inner} no longer exists. Working directory: {Project}");
     }
 
@@ -286,7 +286,7 @@ public class ShellTests
         fx.Scheduler.Enqueue(Steps.Call(("read", $$"""{"path":"{{Path.GetFileName(printed)}}"}""")), Steps.Say("Done."));
         await using var stream = await fx.OpenTurnAsync(hash, messageId: "relative");
 
-        Success(await stream.ReadToEndAsync()).Str("text").Should().Contain("heron");
+        Success(await stream.EndedAsync()).Text.Should().Contain("heron");
     }
 
     [Fact]
@@ -298,7 +298,7 @@ public class ShellTests
         await using var fx = Fixture(("Directory", link + "/"));
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
 
-        Success(await TurnAsync(fx, hash, Args("pwd"))).Str("text").Should().Contain($"\n{link}\n").And.EndWith("Exit code: 0");
+        Success(await TurnAsync(fx, hash, Args("pwd"))).Text.Should().Contain($"\n{link}\n").And.EndWith("Exit code: 0");
     }
 
     [Fact]
@@ -311,7 +311,7 @@ public class ShellTests
         fx.Scheduler.Enqueue(Steps.Call((ShellTool.Name, Args("pwd"))), Steps.Say("Done."));
         await using var other = await fx.OpenTurnAsync(hash, messageId: "other", conversation: "c2");
 
-        Success(await other.ReadToEndAsync()).Str("text").Should().NotContain("/usr");
+        Success(await other.EndedAsync()).Text.Should().NotContain("/usr");
     }
 
     // ---- exit codes ---------------------------------------------------------------------------
@@ -327,7 +327,7 @@ public class ShellTests
         await using var fx = Fixture();
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
 
-        Success(await TurnAsync(fx, hash, Args(command))).Str("text").Should().EndWith("\n" + line);
+        Success(await TurnAsync(fx, hash, Args(command))).Text.Should().EndWith("\n" + line);
     }
 
     // ---- the saved output ---------------------------------------------------------------------
@@ -337,14 +337,14 @@ public class ShellTests
     {
         await using var fx = Fixture(("ResultChars", "400"));
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
-        var text = Success(await TurnAsync(fx, hash, Args("seq 1 20000"))).Str("text")!;
+        var text = Success(await TurnAsync(fx, hash, Args("seq 1 20000"))).Text;
         var file = System.Text.RegularExpressions.Regex.Match(text, @"All of it is in (\S+\.log)").Groups[1].Value;
 
         foreach (var conversation in new[] { "c1", "c2" })
         {
             fx.Scheduler.Enqueue(Steps.Call(("read", $$"""{"path":"{{file}}","offset":12345,"limit":1}""")), Steps.Say("Done."));
             await using var stream = await fx.OpenTurnAsync(hash, messageId: "read-" + conversation, conversation: conversation);
-            (await stream.ReadToEndAsync()).Any(f => f.Type == FrameTypes.ToolSuccess && f.Str("text")!.Contains("12345: 12345", StringComparison.Ordinal))
+            (await stream.EndedAsync()).Done().Any(f => f.Text.Contains("12345: 12345", StringComparison.Ordinal))
                 .Should().Be(conversation == "c1");
         }
     }
@@ -362,17 +362,14 @@ public class ShellTests
         var command = $"printf ran > {file}";
         fx.Scheduler.Enqueue(Steps.Call((ShellTool.Name, Args(command))), Steps.Say("Done."));
         await using var stream = await fx.OpenTurnAsync(hash);
-        var turn = (await stream.UntilAsync(FrameTypes.TurnAdmitted)).Found.Str("turnId")!;
-        var asked = (await stream.UntilAsync(FrameTypes.PermissionAsked)).Found.Data.GetProperty("request");
-        asked.GetProperty("summary").GetString().Should().Be(command);
-        asked.GetProperty("always").EnumerateArray().Select(p => p.GetString()).Should().Equal(command);
+        var turn = stream.Id;
+        var asked = (await stream.AskedAsync()).Request;
+        asked.Summary.Should().Be(command);
+        asked.Always.Should().Equal(command);
         File.Exists(file).Should().BeFalse();
 
-        using var client = fx.Client();
-        await client.PostAsJsonAsync(
-            HarnessRoutes.PermissionReply(Una, turn, asked.GetProperty("requestId").GetString()!), new PermissionReplyPost { Reply = reply, Message = "as you like" },
-            Json.PermissionReplyPost);
-        await stream.ReadToEndAsync();
+        await fx.AnswerAskAsync(turn, asked.RequestId, reply, words: "as you like");
+        await stream.EndedAsync();
 
         (File.Exists(file) ? await File.ReadAllTextAsync(file) : null).Should().Be(wrote);
     }
@@ -384,12 +381,12 @@ public class ShellTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         fx.Scheduler.Enqueue(Steps.Call((ShellTool.Name, Args("ls *.none"))), Steps.Say("Done."));
         await using var stream = await fx.OpenTurnAsync(hash);
-        var asked = (await stream.UntilAsync(FrameTypes.PermissionAsked)).Found.Data.GetProperty("request");
-        (asked.TryGetProperty("always", out var always) ? always.GetArrayLength() : 0).Should().Be(0, "a saved * would allow more than was seen");
+        var asked = (await stream.AskedAsync()).Request;
+        asked.Always.Should().BeEmpty("a saved * would allow more than was seen");
 
         await fx.AllowAsync(Una, "c1", ShellTool.Name);
 
-        (await stream.ReadToEndAsync()).Should().Contain(f => f.Type == FrameTypes.ToolSuccess, "the rule lets the waiting command go on");
+        (await stream.EndedAsync()).Done().Should().NotBeEmpty("the rule lets the waiting command go on");
     }
 
     [Fact]
@@ -399,7 +396,7 @@ public class ShellTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         var word = "needle" + Guid.NewGuid().ToString("N");
 
-        Success(await TurnAsync(fx, hash, Args($"pkill -f {word}; echo went on"))).Str("text").Should().Contain("went on").And.EndWith("Exit code: 0");
+        Success(await TurnAsync(fx, hash, Args($"pkill -f {word}; echo went on"))).Text.Should().Contain("went on").And.EndWith("Exit code: 0");
     }
 
     [Fact]
@@ -408,7 +405,7 @@ public class ShellTests
         await using var fx = Fixture();
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
 
-        Success(await TurnAsync(fx, hash, Args($"wc -c <<'END'\n{new string('x', 300_000)}\nEND"))).Str("text").Should().Contain("300001");
+        Success(await TurnAsync(fx, hash, Args($"wc -c <<'END'\n{new string('x', 300_000)}\nEND"))).Text.Should().Contain("300001");
     }
 
     // ---- the background -----------------------------------------------------------------------
@@ -422,7 +419,7 @@ public class ShellTests
 
         var started = Success(await TurnAsync(fx, hash, Args($"until [ -e {go} ]; do sleep 0.01; done; echo built; exit 2", ",\"background\":true")));
 
-        started.Str("text").Should().StartWith("Running in the background as sh_").And.Contain("the person does not need to ask");
+        started.Text.Should().StartWith("Running in the background as sh_").And.Contain("the person does not need to ask");
         Harness(fx).InboxOf("kgsm", Una, "c1").Inputs.Should().BeEmpty();
 
         await File.WriteAllTextAsync(go, "");
@@ -446,7 +443,7 @@ public class ShellTests
         var moved = Success(await TurnAsync(fx, hash, Args($"until [ -e {go} ]; do sleep 0.01; done; echo passed")));
         await File.WriteAllTextAsync(go, "");
 
-        moved.Str("text").Should().Contain("so it continues in the background as sh_");
+        moved.Text.Should().Contain("so it continues in the background as sh_");
         (await ReportAsync(fx)).Text.Should().Contain("passed").And.Contain("Exit code: 0");
     }
 
@@ -459,12 +456,12 @@ public class ShellTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         var pid = Path.Combine(fx.Root, "pid");
         var started = Success(await TurnAsync(fx, hash, Args($"echo serving; echo $$ > {pid}; sleep 600", ",\"background\":true")));
-        var id = System.Text.RegularExpressions.Regex.Match(started.Str("text")!, "sh_[0-9a-f]+").Value;
+        var id = System.Text.RegularExpressions.Regex.Match(started.Text, "sh_[0-9a-f]+").Value;
         var serving = await PidAsync(pid);
 
         var stopped = Success(await TurnAsync(fx, hash, call.Replace("ID", id, StringComparison.Ordinal)));
 
-        stopped.Str("text").Should().StartWith($"Stopped {id}").And.Contain("serving");
+        stopped.Text.Should().StartWith($"Stopped {id}").And.Contain("serving");
         await GoneAsync(serving);
         Harness(fx).InboxOf("kgsm", Una, "c1").Inputs.Should().BeEmpty();
     }
@@ -476,13 +473,13 @@ public class ShellTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         var pid = Path.Combine(fx.Root, "pid");
         var started = Success(await TurnAsync(fx, hash, Args($"echo $$ > {pid}; sleep 600 &", ",\"background\":true")));
-        var id = System.Text.RegularExpressions.Regex.Match(started.Str("text")!, "sh_[0-9a-f]+").Value;
+        var id = System.Text.RegularExpressions.Regex.Match(started.Text, "sh_[0-9a-f]+").Value;
         var serving = await PidAsync(pid);
         Runs(serving).Should().BeTrue();
 
         var stopped = Success(await TurnAsync(fx, hash, Args($"# start over\nstop {id}\necho next")));
 
-        stopped.Str("text").Should().Contain($"Stopped {id}.\nnext");
+        stopped.Text.Should().Contain($"Stopped {id}.\nnext");
         await GoneAsync(serving);
         while (fx.Services.GetRequiredService<ShellBook>().Busy)
             await Task.Delay(10);
@@ -500,7 +497,7 @@ public class ShellTests
         {
             fx.Scheduler.Enqueue(Steps.Call((ShellTool.Name, Args("sleep 600", more))), Steps.Say(promise), Steps.Say(promise), Steps.Say(promise));
             await using var stream = await fx.OpenTurnAsync(hash, messageId: "m" + more.Length);
-            return (await stream.ReadToEndAsync()).Single(f => f.Type == FrameTypes.TurnFinal).Str("text")!;
+            return (await stream.EndedAsync()).Reply;
         }
 
         (await ReplyAsync(",\"timeout\":1")).Should().Contain("nothing is set up to follow up");
@@ -515,7 +512,7 @@ public class ShellTests
         fx.Scheduler.Enqueue(Steps.Call(("monitor", """{"description":"the tests","prompt":"tell","repeat":false,"watch":"shell(command='make test')"}""")), Steps.Say("Done."));
         await using var stream = await fx.OpenTurnAsync(hash);
 
-        Success(await stream.ReadToEndAsync()).Str("text").Should().Contain("you are woken with a background command's result when it ends");
+        Success(await stream.EndedAsync()).Text.Should().Contain("you are woken with a background command's result when it ends");
     }
 
     [Fact]
@@ -526,7 +523,7 @@ public class ShellTests
 
         var frames = await TurnAsync(fx, hash, Args("sleep 600", ",\"background\":true"), Args("sleep 601", ",\"background\":true"));
 
-        frames.Single(f => f.Type == FrameTypes.ToolFailed).Str("text").Should().Contain("which is the maximum").And.Contain(": sleep 600");
+        frames.Failed().Single().Text.Should().Contain("which is the maximum").And.Contain(": sleep 600");
     }
 
     [Theory]

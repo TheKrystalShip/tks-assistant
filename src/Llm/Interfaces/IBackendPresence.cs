@@ -36,9 +36,9 @@ public interface IBackendPresence
     /// <summary>
     /// <see cref="EnterAsync"/> for a whole turn: the assistant counts as in use until the answer is disposed and, when
     /// <paramref name="used"/>, for a while after it. A turn a person started is use; one nobody started keeps the server no
-    /// longer than it runs. <paramref name="preparing"/> runs once, before the wait, when the server has to be brought back.
+    /// longer than it runs.
     /// </summary>
-    Task<IDisposable> AttendAsync(bool used, Action? preparing = null, CancellationToken cancellationToken = default);
+    Task<IDisposable> AttendAsync(bool used, CancellationToken cancellationToken = default);
 }
 
 /// <summary>A model server that is never stopped.</summary>
@@ -68,7 +68,7 @@ public sealed class AlwaysPresent : IBackendPresence
     public IDisposable? TryEnter() => Nothing;
 
     /// <inheritdoc/>
-    public Task<IDisposable> AttendAsync(bool used, Action? preparing = null, CancellationToken cancellationToken = default) => Task.FromResult(Nothing);
+    public Task<IDisposable> AttendAsync(bool used, CancellationToken cancellationToken = default) => Task.FromResult(Nothing);
 
     private sealed class Held : IDisposable
     {

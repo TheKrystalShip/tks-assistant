@@ -59,7 +59,7 @@ public class McpWorkTests
 
         public IDisposable? TryEnter() => _present ? AlwaysPresent.Instance.TryEnter() : null;
 
-        public Task<IDisposable> AttendAsync(bool used, Action? preparing = null, CancellationToken cancellationToken = default)
+        public Task<IDisposable> AttendAsync(bool used, CancellationToken cancellationToken = default)
         {
             Used.Add(used);
             return EnterAsync(cancellationToken);
@@ -89,7 +89,7 @@ public class McpWorkTests
         if (reply is not null)
             world.Harness.Scheduler.Enqueue(Steps.Say(reply));
         await using (var stream = await world.Harness.OpenTurnAsync(hash, messageId, prompt, "c1", agent: "sample"))
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
         await Turns(world).TurnsIdleAsync();
     }
 
@@ -216,7 +216,7 @@ public class McpWorkTests
         await LookAsync(world);
         Inbox(world).Should().BeEmpty();
         gate.SetResult();
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
         await Turns(world).TurnsIdleAsync();
         await WakeAsync(world, Steps.Say("[SILENT]"));
 
@@ -373,21 +373,18 @@ public class McpWorkTests
     {
         await using var world = new McpWorld();
         var hash = await world.ReadyAsync();
-        await using var follower = await SseStream.OpenAsync(world.Client(), new HttpRequestMessage(HttpMethod.Get, HarnessRoutes.PersonEvents(Una)));
+        await using var follower = await world.FollowAsync(Una);
         await ImportAsync(world, hash, "soups");
         world.Recipes.EndBook("i1", "soups");
         world.Harness.Scheduler.Enqueue(Steps.Call(("delete_recipe", """{"id":"ramen"}""")), Steps.Say("The soups are in, and the ramen is gone."));
         await LookAsync(world);
         await world.Harness.Services.GetRequiredService<WorkDriver>().PassAsync(CancellationToken.None);
 
-        var asked = (await follower.UntilAsync(FrameTypes.PermissionAsked)).Found;
-        using var client = world.Client();
-        (await client.PostAsync(
-            HarnessRoutes.PermissionReply(Una, asked.Str("turnId")!, asked.Data.GetProperty("request").GetProperty("requestId").GetString()!),
-            JsonContent.Create(new PermissionReplyPost { Reply = PermissionReplies.Once }, AgentContractsJsonContext.Default.PermissionReplyPost)))
-            .StatusCode.Should().Be(HttpStatusCode.NoContent);
+        var asked = await follower.HappenedAsync<PermissionAskedEvent>();
+        await world.AnswerAskAsync(asked.TurnId, asked.Request.RequestId, PermissionReplies.Once);
         await Turns(world).TurnsIdleAsync();
 
+        using var client = world.Client();
         world.Recipes.Find("ramen").Should().BeNull("a run nobody started may not delete, but this one goes on with what the person asked for");
         (await client.GetFromJsonAsync(HarnessRoutes.Notices(Una), AgentContractsJsonContext.Default.NoticeList))!.Notices.Should().BeEmpty();
     }

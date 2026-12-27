@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Net.WebSockets;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -76,7 +77,7 @@ internal sealed class WatchStore(IOptions<FrontOptions> options, ILogger<WatchSt
 }
 
 /// <summary>
-/// Follows each signed-in person's event stream at the harness, per agent, for as long as the front has seen them within
+/// Follows each signed-in person at the harness, per agent, for as long as the front has seen them within
 /// <see cref="FrontOptions.WatchRetention"/>. What the harness says it owes them reaches <see cref="Away"/>, which decides
 /// whether the person has left. The people followed are kept across restarts.
 /// </summary>
@@ -88,7 +89,7 @@ internal sealed class PersonWatcher(
     TimeProvider clock,
     ILogger<PersonWatcher> logger) : BackgroundService
 {
-    // A stream that ended is opened again after a moment, since a harness that restarts is back within a second or two; each attempt
+    // A connection that ended is opened again after a moment, since a harness that restarts is back within a second or two; each attempt
     // that fails doubles the wait.
     private static readonly TimeSpan FirstBackoff = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan MaxBackoff = TimeSpan.FromSeconds(30);
@@ -187,46 +188,40 @@ internal sealed class PersonWatcher(
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(stopping, watch.Stop.Token);
         var ct = linked.Token;
         var (agent, subject) = (watch.Entry.Agent, watch.Entry.Subject);
-        long after = 0;
         var delay = FirstBackoff;
         while (!ct.IsCancellationRequested)
         {
             try
             {
-                await using var stream = await harness.FollowPersonAsync(agent, subject, after, watch: true, ct);
-                delay = FirstBackoff;
-
-                // Whatever the harness owes the person is told, however long the front was away from their stream.
-                await away.FollowingAsync(agent, subject, ct);
-                await foreach (var frame in stream.ReadAsync(ct))
-                {
-                    if (frame is HeartbeatFrame)
-                        continue;
-
-                    // A reader whose position is gone is told where the log resumes, and takes what it holds from there.
-                    after = frame is LogGapFrame gap ? Math.Max(0, gap.FirstSeq - 1) : frame.Seq;
-                    await away.HandleAsync(agent, subject, frame, ct);
-                }
+                await harness.FollowPersonAsync(
+                    agent, subject,
+                    () =>
+                    {
+                        delay = FirstBackoff;
+                        // Whatever the harness owes the person is told, however long the front was not following them.
+                        return away.FollowingAsync(agent, subject, ct);
+                    },
+                    happened => away.HandleAsync(agent, subject, happened, ct), ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 return;
             }
-            catch (HarnessException ex) when (ex.Error is HarnessErrors.AgentUnknown)
+            catch (Exception ex) when (ex is HarnessException or IOException or WebSocketException)
             {
-                // The harness serves no such agent now; the next time the person signs in they are followed again.
-                logger.LogInformation("Stopped following {Subject} under {Agent}: {Error}", subject, agent, ex.Error);
-                lock (_gate)
+                logger.LogDebug("The connection that follows {Subject} under {Agent} broke: {Reason}", subject, agent, ex.Message);
+                if (await GoneAsync(agent, ct))
                 {
-                    Drop((agent, subject), watch);
-                    Persist();
-                }
+                    // The next time the person signs in they are followed again.
+                    logger.LogInformation("Stopped following {Subject}: the harness serves no agent {Agent}", subject, agent);
+                    lock (_gate)
+                    {
+                        Drop((agent, subject), watch);
+                        Persist();
+                    }
 
-                return;
-            }
-            catch (Exception ex) when (ex is HarnessException or IOException or HttpRequestException)
-            {
-                logger.LogDebug("The event stream of {Subject} under {Agent} broke: {Reason}", subject, agent, ex.Message);
+                    return;
+                }
             }
 
             try
@@ -239,6 +234,19 @@ internal sealed class PersonWatcher(
             }
 
             delay = delay * 2 > MaxBackoff ? MaxBackoff : delay * 2;
+        }
+    }
+
+    // Whether the harness is there and serves no such agent.
+    private async Task<bool> GoneAsync(string agent, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return (await harness.AgentsAsync(cancellationToken)).Agents.All(a => a.Id != agent);
+        }
+        catch (Exception ex) when (ex is HarnessException or OperationCanceledException)
+        {
+            return false;
         }
     }
 

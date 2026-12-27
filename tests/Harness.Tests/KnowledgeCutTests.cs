@@ -118,13 +118,13 @@ public sealed class KnowledgeCutTests : IDisposable
         await fx.RunKnowledgeAsync();
     }
 
-    private static async Task<(string Message, List<Frame> Frames)> MessageAsync(HarnessFixture fx, string prompt, string? conversation = null)
+    private static async Task<(string Message, AcpToldTurn Frames)> MessageAsync(HarnessFixture fx, string prompt, string? conversation = null)
     {
         var hash = fx.Services.GetRequiredService<ProfileRegistry>().Current("kgsm")!.Hash;
         fx.Scheduler.Enqueue(Steps.Say("Done."));
         var id = Guid.NewGuid().ToString("N");
         await using var stream = await fx.OpenTurnAsync(hash, messageId: id, prompt: prompt, conversation: conversation ?? "c-" + id);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
         return (fx.Scheduler.Requests.Last().Messages[^1].Content, frames);
     }
 
@@ -266,8 +266,8 @@ public sealed class KnowledgeCutTests : IDisposable
 
         message.Should().Contain("- Grappling (/knowledge/rules/grappling.md)\n<quoted source=\"/knowledge/rules/grappling.md\">\n# Grappling\n\nA grapple ends when the creature escapes. See Conditions.\n</quoted>\n- Conditions")
             .And.EndWith("- Conditions > Restrained (/knowledge/rules/conditions.md)\n<quoted source=\"/knowledge/rules/conditions.md\">\n## Restrained\n\nSpeed is 0.\n</quoted>\n</system-reminder>");
-        var used = frames.Single(f => f.Type == "memory.used").Data.GetProperty("entries").EnumerateArray()
-            .Select(e => (Key: e.GetProperty("key").GetString()!, Match: e.GetProperty("match").GetString()!)).ToList();
+        var used = frames.Memories
+            .Select(e => (e.Key, e.Match)).ToList();
         used.Should().HaveCount(2);
         used[0].Key.Should().StartWith("document:");
         used[0].Match.Should().Be(MemoryMatchKinds.Meaning);

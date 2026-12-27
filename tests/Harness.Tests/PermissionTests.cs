@@ -38,27 +38,22 @@ public class PermissionTests
         return (response.StatusCode, response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync(Json.PermissionDecision) : null);
     }
 
-    private static async Task<HttpResponseMessage> ReplyAsync(
+    private static Task ReplyAsync(
         HarnessFixture fx, string turnId, string requestId, string reply, string? message = null, string subject = "user-1",
-        string? source = null)
-    {
-        using var client = fx.Client();
-        return await client.PostAsync(
-            HarnessRoutes.PermissionReply(subject, turnId, requestId),
-            JsonContent.Create(new PermissionReplyPost { Reply = reply, Message = message, Source = source }, Json.PermissionReplyPost));
-    }
+        string? source = null) =>
+        fx.AnswerAskAsync(turnId, requestId, reply, words: message, source: source, subject: subject);
 
     // Opens a turn that calls server_action and returns the turn, the call and the stream.
-    private static Task<(SseStream Stream, string TurnId, string CallId)> CallAsync(HarnessFixture fx, string hash, params ModelStep[] after) =>
+    private static Task<(Turn Stream, string TurnId, string CallId)> CallAsync(HarnessFixture fx, string hash, params ModelStep[] after) =>
         CallAsync(fx, hash, "m1", after);
 
-    private static async Task<(SseStream Stream, string TurnId, string CallId)> CallAsync(
+    private static async Task<(Turn Stream, string TurnId, string CallId)> CallAsync(
         HarnessFixture fx, string hash, string messageId, params ModelStep[] after)
     {
         fx.Scheduler.Enqueue([Steps.Call(("server_action", """{"name":"valheim"}""")), .. after]);
         var stream = await fx.OpenTurnAsync(hash, prompt: "stop valheim", messageId: messageId);
-        var (called, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
-        return (stream, before.First().Str("turnId")!, called.Str("callId")!);
+        var called = await stream.CalledAsync();
+        return (stream, stream.Id, called.CallId);
     }
 
     [Fact]
@@ -71,8 +66,8 @@ public class PermissionTests
 
         await AskAsync(fx, turnId, callId, Stop() with { Reasked = true });
 
-        var (asked, _) = await stream.UntilAsync(FrameTypes.PermissionAsked);
-        asked.Data.GetProperty("request").GetProperty("reasked").GetBoolean().Should().BeTrue();
+        var asked = await stream.AskedAsync();
+        asked.Request.Reasked.Should().BeTrue();
     }
 
     [Fact]
@@ -80,7 +75,7 @@ public class PermissionTests
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profile());
-        await using var follower = await SseStream.OpenAsync(fx.Client(), new HttpRequestMessage(HttpMethod.Get, HarnessRoutes.PersonEvents("user-1")));
+        await using var follower = await fx.FollowAsync("user-1");
         var (stream, turnId, callId) = await CallAsync(fx, hash, Steps.Say("Valheim is stopped."));
         await using var open = stream;
 
@@ -88,23 +83,23 @@ public class PermissionTests
 
         status.Should().Be(HttpStatusCode.OK);
         decision!.Effect.Should().Be(PermissionActions.Ask);
-        var (asked, _) = await stream.UntilAsync(FrameTypes.PermissionAsked);
-        var request = asked.Data.GetProperty("request");
-        request.GetProperty("requestId").GetString().Should().Be(decision.RequestId);
-        request.GetProperty("callId").GetString().Should().Be(callId);
-        request.GetProperty("permission").GetString().Should().Be("server_action", "the permission is the tool's name when the ask names none");
-        request.GetProperty("title").GetString().Should().Be("Stop valheim");
-        var told = (await follower.UntilAsync(FrameTypes.PermissionAsked)).Found;
-        told.Str("turnId").Should().Be(turnId);
-        told.Str("conversationId").Should().Be("c1");
+        var asked = await stream.AskedAsync();
+        var request = asked.Request;
+        request.RequestId.Should().Be(decision.RequestId);
+        request.CallId.Should().Be(callId);
+        request.Permission.Should().Be("server_action", "the permission is the tool's name when the ask names none");
+        request.Title.Should().Be("Stop valheim");
+        var told = await follower.HappenedAsync<PermissionAskedEvent>();
+        told.TurnId.Should().Be(turnId);
+        told.ConversationId.Should().Be("c1");
 
-        (await ReplyAsync(fx, turnId, decision.RequestId, PermissionReplies.Once)).StatusCode.Should().Be(HttpStatusCode.NoContent);
-        var (replied, _) = await stream.UntilAsync(FrameTypes.PermissionReplied);
-        replied.Str("callId").Should().Be(callId);
-        replied.Str("reply").Should().Be(PermissionReplies.Once);
+        await ReplyAsync(fx, turnId, decision.RequestId, PermissionReplies.Once);
+        var (replied, asking) = await stream.RepliedAsync();
+        asking.Should().Be(callId);
+        replied.Reply.Should().Be(PermissionReplies.Once);
         (await fx.PostResultAsync(turnId, callId, new ToolResultPost { Text = "valheim stopped" })).StatusCode.Should().Be(HttpStatusCode.NoContent);
 
-        (await stream.ReadToEndAsync()).Last().Str("text").Should().Be("Valheim is stopped.");
+        (await stream.EndedAsync()).Reply.Should().Be("Valheim is stopped.");
         fx.Scheduler.Requests.Last().Messages.Should().Contain(m => m.Role == LlmRole.Tool && m.Content == "valheim stopped");
         using var client = fx.Client();
         var history = (await client.GetFromJsonAsync(HarnessRoutes.Conversation("user-1", "c1"), Json.ConversationHistory))!;
@@ -118,21 +113,21 @@ public class PermissionTests
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profile());
-        await using var follower = await SseStream.OpenAsync(fx.Client(), new HttpRequestMessage(HttpMethod.Get, HarnessRoutes.PersonEvents("user-1")));
+        await using var follower = await fx.FollowAsync("user-1");
         var (stream, turnId, callId) = await CallAsync(fx, hash, Steps.Say("Valheim is stopped."));
         await using var open = stream;
         var (_, decision) = await AskAsync(fx, turnId, callId, Stop());
 
         fx.Clock.Advance(TimeSpan.FromMinutes(5));
         var answeredAt = fx.Clock.GetUtcNow();
-        (await ReplyAsync(fx, turnId, decision!.RequestId, PermissionReplies.Once, source: "  Cinema ")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        await ReplyAsync(fx, turnId, decision!.RequestId, PermissionReplies.Once, source: "  Cinema ");
 
-        (await stream.UntilAsync(FrameTypes.PermissionReplied)).Found.Str("source").Should().Be("Cinema");
-        var told = (await follower.UntilAsync(FrameTypes.PermissionReplied)).Found;
-        told.Str("source").Should().Be("Cinema");
-        told.Data.GetProperty("repliedAt").GetDateTimeOffset().Should().Be(answeredAt);
+        (await stream.RepliedAsync()).Reply.Source.Should().Be("Cinema");
+        var told = (await follower.HappenedAsync<PermissionRepliedEvent>());
+        told.Source.Should().Be("Cinema");
+        told.RepliedAt.Should().Be(answeredAt);
         await fx.PostResultAsync(turnId, callId, new ToolResultPost { Text = "valheim stopped" });
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
         using var client = fx.Client();
         var history = (await client.GetFromJsonAsync(HarnessRoutes.Conversation("user-1", "c1"), Json.ConversationHistory))!;
         history.Entries.Single().Turn!.Tools.Single().Permission!.Should().BeEquivalentTo(new { Source = "Cinema", RepliedAt = (DateTimeOffset?)answeredAt }, o => o.ExcludingMissingMembers());
@@ -148,9 +143,9 @@ public class PermissionTests
         {
             var (_, decision) = await AskAsync(fx, turnId, callId, Stop());
             await ReplyAsync(fx, turnId, decision!.RequestId, PermissionReplies.Once, source: AnswerSources.Notification);
-            (await first.UntilAsync(FrameTypes.PermissionReplied)).Found.Str("source").Should().Be("a notification");
+            (await first.RepliedAsync()).Reply.Source.Should().Be("a notification");
             await fx.PostResultAsync(turnId, callId, new ToolResultPost { Text = "stopped" });
-            await first.ReadToEndAsync();
+            await first.EndedAsync();
         }
 
         var (second, secondTurn, secondCall) = await CallAsync(fx, hash, "m2", Steps.Say("Stopped."));
@@ -158,9 +153,9 @@ public class PermissionTests
         {
             var (_, decision) = await AskAsync(fx, secondTurn, secondCall, Stop());
             await ReplyAsync(fx, secondTurn, decision!.RequestId, PermissionReplies.Once);
-            (await second.UntilAsync(FrameTypes.PermissionReplied)).Found.Data.TryGetProperty("source", out _).Should().BeFalse();
+            (await second.RepliedAsync()).Reply.Source.Should().BeNull();
             await fx.PostResultAsync(secondTurn, secondCall, new ToolResultPost { Text = "stopped" });
-            await second.ReadToEndAsync();
+            await second.EndedAsync();
         }
 
         using var client = fx.Client();
@@ -177,12 +172,10 @@ public class PermissionTests
         await using var open = stream;
         var (_, decision) = await AskAsync(fx, turnId, callId, Stop());
 
-        (await ReplyAsync(fx, turnId, decision!.RequestId, PermissionReplies.Once, source: new string('x', AnswerSources.MaxLength + 1)))
-            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await ReplyAsync(fx, turnId, decision.RequestId, PermissionReplies.Once, source: new string('x', AnswerSources.MaxLength)))
-            .StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await HarnessFixture.RefusedAsync(() => ReplyAsync(fx, turnId, decision!.RequestId, PermissionReplies.Once, source: new string('x', AnswerSources.MaxLength + 1)))).Status.Should().Be(400);
+        await ReplyAsync(fx, turnId, decision.RequestId, PermissionReplies.Once, source: new string('x', AnswerSources.MaxLength));
         await fx.PostResultAsync(turnId, callId, new ToolResultPost { Text = "stopped" });
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
     }
 
     [Fact]
@@ -192,7 +185,7 @@ public class PermissionTests
         var hash = await fx.RegisterAsync(Offering());
         fx.Scheduler.Enqueue(Steps.Say("One."));
         await using (var one = await fx.OpenTurnAsync(hash, messageId: "m1"))
-            await one.ReadToEndAsync();
+            await one.EndedAsync();
 
         fx.Clock.Advance(TimeSpan.FromMinutes(1));
         await fx.AllowAsync("user-1", "c1", "server_action", true);
@@ -203,7 +196,7 @@ public class PermissionTests
         fx.Clock.Advance(TimeSpan.FromMinutes(1));
         fx.Scheduler.Enqueue(Steps.Say("Two."));
         await using (var two = await fx.OpenTurnAsync(hash, messageId: "m2"))
-            await two.ReadToEndAsync();
+            await two.EndedAsync();
         await fx.AllowAsync("user-1", "c2", "server_action");
 
         using var client = fx.Client();
@@ -248,9 +241,9 @@ public class PermissionTests
         await ReplyAsync(fx, turnId, decision!.RequestId, PermissionReplies.Reject);
         await fx.PostResultAsync(turnId, callId, new ToolResultPost { Text = "The server_action call was not allowed (reject).", IsError = true });
 
-        var rest = await stream.ReadToEndAsync();
-        rest.Should().Contain(f => f.Type == FrameTypes.ToolFailed && f.Str("text")!.EndsWith(PermissionRules.Rejected));
-        rest.Last().Type.Should().Be(FrameTypes.TurnFinal);
+        var rest = await stream.EndedAsync();
+        rest.Failed().Should().Contain(f => f.Text.EndsWith(PermissionRules.Rejected));
+        rest.StopReason.Should().Be("end_turn");
         fx.Scheduler.Requests.Should().ContainSingle("the turn ends on the rejection, as OpenCode's loop stops");
     }
 
@@ -266,7 +259,7 @@ public class PermissionTests
         await ReplyAsync(fx, turnId, decision!.RequestId, PermissionReplies.Reject, "people are playing");
         await fx.PostResultAsync(turnId, callId, new ToolResultPost { Text = "not allowed", IsError = true });
 
-        (await stream.ReadToEndAsync()).Last().Str("text").Should().Be("I left it running.");
+        (await stream.EndedAsync()).Reply.Should().Be("I left it running.");
         fx.Scheduler.Requests.Last().Messages.Should().Contain(m =>
             m.Role == LlmRole.Tool && m.Content.EndsWith(PermissionRules.Corrected("people are playing")));
     }
@@ -283,16 +276,16 @@ public class PermissionTests
         await ReplyAsync(fx, turnId, decision!.RequestId, PermissionReplies.Reject, "not now");
         await fx.PostResultAsync(turnId, callId, new ToolResultPost { Text = "not allowed", IsError = true });
 
-        var (again, _) = await stream.UntilAsync(FrameTypes.ToolCalled);
-        var againId = again.Str("callId")!;
+        var again = await stream.CalledAsync();
+        var againId = again.CallId;
         var (_, second) = await AskAsync(fx, turnId, againId, Stop());
         second!.Effect.Should().Be(PermissionActions.Deny, "the person already said no to this exact call");
         await fx.PostResultAsync(turnId, againId, new ToolResultPost { Text = "not allowed", IsError = true });
 
-        var rest = await stream.ReadToEndAsync();
-        rest.Should().NotContain(f => f.Type == FrameTypes.PermissionAsked);
-        rest.Should().Contain(f => f.Type == FrameTypes.ToolFailed && f.Str("text")!.EndsWith(PermissionRules.RejectedAgain));
-        rest.Last().Str("text").Should().Be("I left Valheim running.");
+        var rest = await stream.EndedAsync();
+        rest.Asks.Should().ContainSingle("the second call is not put to them");
+        rest.Failed().Should().Contain(f => f.Text.EndsWith(PermissionRules.RejectedAgain));
+        rest.Reply.Should().Be("I left Valheim running.");
         fx.Scheduler.Requests.Should().HaveCount(3);
         fx.Scheduler.Requests.Last().Options!.ToolChoice.Should().Be("none", "the model answers the person instead of calling again");
     }
@@ -309,7 +302,7 @@ public class PermissionTests
 
         decision!.Effect.Should().Be(PermissionActions.Allow);
         await fx.PostResultAsync(turnId, callId, new ToolResultPost { Text = "stopped" });
-        (await stream.ReadToEndAsync()).Should().NotContain(f => f.Type == FrameTypes.PermissionAsked);
+        (await stream.EndedAsync()).Asks.Should().BeEmpty();
     }
 
     [Fact]
@@ -323,7 +316,7 @@ public class PermissionTests
             var (_, decision) = await AskAsync(fx, turnId, callId, Stop());
             await ReplyAsync(fx, turnId, decision!.RequestId, PermissionReplies.Always);
             await fx.PostResultAsync(turnId, callId, new ToolResultPost { Text = "stopped" });
-            await first.ReadToEndAsync();
+            await first.EndedAsync();
         }
 
         using var client = fx.Client();
@@ -339,7 +332,7 @@ public class PermissionTests
             (await AskAsync(fx, turn2, call2, Stop())).Decision!.Effect.Should().Be(PermissionActions.Allow);
             (await AskAsync(fx, turn2, call2, Stop())).Status.Should().Be(HttpStatusCode.OK, "an allowed ask leaves the call free to ask again");
             await fx.PostResultAsync(turn2, call2, new ToolResultPost { Text = "stopped" });
-            await second.ReadToEndAsync();
+            await second.EndedAsync();
         }
 
         (await client.DeleteAsync(HarnessRoutes.Approval("user-1", saved.Id))).StatusCode.Should().Be(HttpStatusCode.NoContent);
@@ -375,20 +368,18 @@ public class PermissionTests
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Offering());
-        await using var follower = await SseStream.OpenAsync(fx.Client(), new HttpRequestMessage(HttpMethod.Get, HarnessRoutes.PersonEvents("user-1")));
+        await using var follower = await fx.FollowAsync("user-1");
 
         var set = await fx.AllowAsync("user-1", "c1", "server_action", true);
         set.Rules.Single(r => r.Permission == "server_action").Allowed.Should().BeTrue();
-        var told = (await follower.UntilAsync(FrameTypes.ConversationRules)).Found;
-        told.Str("conversationId").Should().Be("c1");
 
         var (stream, turnId, callId) = await CallAsync(fx, hash, Steps.Say("Stopped."));
         await using (stream)
         {
             (await AskAsync(fx, turnId, callId, Stop())).Decision!.Effect.Should().Be(PermissionActions.Allow);
             await fx.PostResultAsync(turnId, callId, new ToolResultPost { Text = "stopped" });
-            var frames = await stream.ReadToEndAsync();
-            frames.Single(f => f.Type == FrameTypes.ToolSuccess).Data.GetProperty("allowedHere").GetBoolean().Should().BeTrue();
+            var frames = await stream.EndedAsync();
+            frames.Done().Single().AllowedHere.Should().BeTrue();
         }
 
         using var client = fx.Client();
@@ -411,11 +402,11 @@ public class PermissionTests
 
             await fx.AllowAsync("user-1", "c1", ConversationRules.EveryAsk, true);
 
-            var (replied, _) = await stream.UntilAsync(FrameTypes.PermissionReplied);
-            replied.Str("reply").Should().Be(PermissionReplies.Once);
+            var (replied, asking) = await stream.RepliedAsync();
+            replied.Reply.Should().Be(PermissionReplies.Once);
             (await AskAsync(fx, turnId, callId, Stop("ketchup"))).Decision!.Effect.Should().Be(PermissionActions.Deny);
             await fx.PostResultAsync(turnId, callId, new ToolResultPost { Text = "stopped" });
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
         }
     }
 
@@ -437,7 +428,7 @@ public class PermissionTests
             decision!.Effect.Should().Be(PermissionActions.Ask);
             await ReplyAsync(fx, turnId, decision.RequestId, PermissionReplies.Once);
             await fx.PostResultAsync(turnId, callId, new ToolResultPost { Text = "stopped" });
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
         }
     }
 
@@ -452,7 +443,7 @@ public class PermissionTests
             var (_, decision) = await AskAsync(fx, turnId, callId, Stop());
             await ReplyAsync(fx, turnId, decision!.RequestId, PermissionReplies.Always);
             await fx.PostResultAsync(turnId, callId, new ToolResultPost { Text = "stopped" });
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
         }
 
         using var client = fx.Client();
@@ -468,18 +459,18 @@ public class PermissionTests
             Steps.Call(("server_action", """{"name":"valheim"}"""), ("server_action", """{"name":"terraria"}""")),
             Steps.Say("unused"));
         await using var stream = await fx.OpenTurnAsync(hash);
-        var (first, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
-        var (second, _) = await stream.UntilAsync(FrameTypes.ToolCalled);
-        var turnId = before.First().Str("turnId")!;
-        var (_, one) = await AskAsync(fx, turnId, first.Str("callId")!, Stop());
-        var (_, two) = await AskAsync(fx, turnId, second.Str("callId")!, Stop("terraria"));
+        var first = await stream.CalledAsync();
+        var second = await stream.CalledAsync();
+        var turnId = stream.Id;
+        var (_, one) = await AskAsync(fx, turnId, first.CallId, Stop());
+        var (_, two) = await AskAsync(fx, turnId, second.CallId, Stop("terraria"));
 
         await ReplyAsync(fx, turnId, one!.RequestId, PermissionReplies.Reject);
 
-        (await ReplyAsync(fx, turnId, two!.RequestId, PermissionReplies.Once)).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await HarnessFixture.RefusedAsync(() => ReplyAsync(fx, turnId, two!.RequestId, PermissionReplies.Once))).Status.Should().Be(404);
         var replies = new List<string>();
         while (replies.Count < 2)
-            replies.Add((await stream.UntilAsync(FrameTypes.PermissionReplied)).Found.Str("reply")!);
+            replies.Add((await stream.RepliedAsync()).Reply.Reply);
         replies.Should().Equal(PermissionReplies.Reject, PermissionReplies.Reject);
     }
 
@@ -492,12 +483,12 @@ public class PermissionTests
         await using var open = stream;
         var (_, decision) = await AskAsync(fx, turnId, callId, Stop());
 
-        (await ReplyAsync(fx, turnId, decision!.RequestId, PermissionReplies.Once)).StatusCode.Should().Be(HttpStatusCode.NoContent);
-        (await ReplyAsync(fx, turnId, decision.RequestId, PermissionReplies.Reject)).StatusCode.Should().Be(HttpStatusCode.Conflict);
-        (await ReplyAsync(fx, turnId, "per_none", PermissionReplies.Once)).StatusCode.Should().Be(HttpStatusCode.NotFound);
-        (await ReplyAsync(fx, turnId, decision.RequestId, PermissionReplies.Once, subject: "someone-else")).StatusCode
-            .Should().Be(HttpStatusCode.NotFound, "another person's turn answers as an unknown one");
-        (await ReplyAsync(fx, turnId, decision.RequestId, "maybe")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        await ReplyAsync(fx, turnId, decision!.RequestId, PermissionReplies.Once);
+        (await HarnessFixture.RefusedAsync(() => ReplyAsync(fx, turnId, decision.RequestId, PermissionReplies.Reject))).Status.Should().Be(404);
+        (await HarnessFixture.RefusedAsync(() => ReplyAsync(fx, turnId, "per_none", PermissionReplies.Once))).Status.Should().Be(404);
+        (await HarnessFixture.RefusedAsync(() => ReplyAsync(fx, turnId, decision.RequestId, PermissionReplies.Once, subject: "someone-else"))).Status
+            .Should().Be(404, "another person's turn answers as an unknown one");
+        (await HarnessFixture.RefusedAsync(() => ReplyAsync(fx, turnId, decision.RequestId, "maybe"))).Status.Should().Be(400);
     }
 
     [Fact]
@@ -518,17 +509,17 @@ public class PermissionTests
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profile());
-        await using var follower = await SseStream.OpenAsync(fx.Client(), new HttpRequestMessage(HttpMethod.Get, HarnessRoutes.PersonEvents("user-1")));
+        await using var follower = await fx.FollowAsync("user-1");
         var (stream, turnId, callId) = await CallAsync(fx, hash);
         await using var open = stream;
         var (_, decision) = await AskAsync(fx, turnId, callId, Stop());
 
         using var client = fx.Client();
-        await client.DeleteAsync(HarnessRoutes.Turn(turnId));
+        fx.Core.Cancel("kgsm", turnId);
 
-        var replied = (await follower.UntilAsync(FrameTypes.PermissionReplied)).Found;
-        replied.Str("requestId").Should().Be(decision!.RequestId);
-        replied.Str("reply").Should().Be(PermissionReplies.Reject);
+        var replied = (await follower.HappenedAsync<PermissionRepliedEvent>());
+        replied.RequestId.Should().Be(decision!.RequestId);
+        replied.Reply.Should().Be(PermissionReplies.Reject);
     }
 
     [Fact]

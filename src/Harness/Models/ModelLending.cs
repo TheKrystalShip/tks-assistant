@@ -138,7 +138,7 @@ internal sealed class ModelLending : IBackendPresence, IHostedService, IAsyncDis
 
         _lender.Yielding = LeaveAsync;
         _lender.Returned = _ => ComeBack();
-        _voice.Published += OnVoice;
+        _voice.Opened += OnVoice;
         _lender.Start(lent: !runs);
         _logger.LogInformation(
             "The language model lends the card when nobody has used the assistant for {IdleAfter}; its server is {State}",
@@ -154,15 +154,15 @@ internal sealed class ModelLending : IBackendPresence, IHostedService, IAsyncDis
     {
         if (_stopping.IsCancellationRequested)
             return;
-        _voice.Published -= OnVoice;
+        _voice.Opened -= OnVoice;
         await _stopping.CancelAsync();
         await _lender.DisposeAsync();
     }
 
     // A person who opened a voice session is about to speak.
-    private void OnVoice(string plugin, string subject, Agent.Contracts.HarnessFrame frame)
+    private void OnVoice()
     {
-        if (frame is Agent.Contracts.VoiceOpenedEvent && !Present)
+        if (!Present)
             _ = ComeBack();
     }
 
@@ -189,7 +189,7 @@ internal sealed class ModelLending : IBackendPresence, IHostedService, IAsyncDis
         }
     }
 
-    public async Task<IDisposable> AttendAsync(bool used, Action? preparing = null, CancellationToken cancellationToken = default)
+    public async Task<IDisposable> AttendAsync(bool used, CancellationToken cancellationToken = default)
     {
         bool here;
         lock (_gate)
@@ -204,7 +204,6 @@ internal sealed class ModelLending : IBackendPresence, IHostedService, IAsyncDis
 
         try
         {
-            preparing?.Invoke();
             // Counted already, so once it is back it stays.
             while (!Present)
                 await WaitForReturnAsync(cancellationToken);

@@ -102,11 +102,9 @@ public sealed record MonitorList
     public IReadOnlyList<MonitorInfo> Monitors { get; set; } = [];
 }
 
-/// <summary><c>monitors.updated</c> — on a person's event stream: a conversation's monitors changed, looked, fired or ended.</summary>
-public sealed record MonitorsUpdatedEvent : HarnessFrame
+/// <summary><c>monitors.updated</c> — of a person: a conversation's monitors changed, looked, fired or ended.</summary>
+public sealed record MonitorsUpdatedEvent : PersonEvent
 {
-    public override string Type => FrameTypes.MonitorsUpdated;
-
     public string ConversationId { get; set; } = "";
 
     /// <summary>The conversation's monitors as they now stand, ended ones included.</summary>

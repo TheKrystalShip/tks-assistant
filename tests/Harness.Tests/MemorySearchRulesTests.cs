@@ -68,13 +68,13 @@ public class MemorySearchRulesTests
         (await harness.EmbedMemoriesAsync("kgsm", Una, 64, CancellationToken.None)).Value!.Waiting.Should().Be(0);
     }
 
-    private static async Task<List<Frame>> TurnAsync(HarnessFixture fx, string prompt, params ModelStep[] steps)
+    private static async Task<AcpToldTurn> TurnAsync(HarnessFixture fx, string prompt, params ModelStep[] steps)
     {
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         fx.Scheduler.Enqueue(steps);
         var id = Guid.NewGuid().ToString("N");
         await using var stream = await fx.OpenTurnAsync(hash, messageId: id, prompt: prompt, conversation: "c-" + id);
-        return await stream.ReadToEndAsync();
+        return await stream.EndedAsync();
     }
 
     private static async Task<string> MessageAsync(HarnessFixture fx, string prompt)
@@ -190,8 +190,7 @@ public class MemorySearchRulesTests
 
         var frames = await TurnAsync(fx, "Where is the bicycle pump? And how do I get online?");
 
-        var used = frames.Single(f => f.Event == FrameTypes.MemoryUsed);
-        var entries = JsonSerializer.Deserialize(used.Data.GetRawText(), AgentContractsJsonContext.Default.MemoryUsedFrame)!.Entries;
+        var entries = frames.Memories;
         entries[0].Key.Should().Be("router");
         entries.ToDictionary(e => e.Key, e => e.Match).Should().Equal(new Dictionary<string, string>
         {

@@ -27,7 +27,7 @@ public static class ImageStates
     public const string Kept = "kept";
 }
 
-/// <summary>Why a job produced no picture (<see cref="ImageFailedFrame.Reason"/>).</summary>
+/// <summary>Why a job produced no picture (<see cref="ImageFailedEvent.Reason"/>).</summary>
 public static class ImageFailures
 {
     /// <summary>The job breaks a bound; the message says which.</summary>
@@ -221,10 +221,8 @@ public sealed record ImageList
 /// <c>image.queued</c> — a job waits for the card, or for the daemon's queue. Sent when it is queued and
 /// whenever its place changes.
 /// </summary>
-public sealed record ImageQueuedFrame : HarnessFrame
+public sealed record ImageQueuedEvent : PersonEvent
 {
-    public override string Type => FrameTypes.ImageQueued;
-
     public string ImageId { get; set; } = "";
 
     public string ConversationId { get; set; } = "";
@@ -237,10 +235,8 @@ public sealed record ImageQueuedFrame : HarnessFrame
 /// <c>image.progress</c> — a job has its turn. <see cref="Step"/> 0 means the models are loading;
 /// otherwise the sampler is at this step of <see cref="Of"/>.
 /// </summary>
-public sealed record ImageProgressFrame : HarnessFrame
+public sealed record ImageProgressEvent : PersonEvent
 {
-    public override string Type => FrameTypes.ImageProgress;
-
     public string ImageId { get; set; } = "";
 
     public string ConversationId { get; set; } = "";
@@ -251,10 +247,8 @@ public sealed record ImageProgressFrame : HarnessFrame
 }
 
 /// <summary><c>image.ready</c> — the picture is drawn and kept, undecided.</summary>
-public sealed record ImageReadyFrame : HarnessFrame
+public sealed record ImageReadyEvent : PersonEvent
 {
-    public override string Type => FrameTypes.ImageReady;
-
     public string ImageId { get; set; } = "";
 
     public string ConversationId { get; set; } = "";
@@ -263,10 +257,8 @@ public sealed record ImageReadyFrame : HarnessFrame
 }
 
 /// <summary><c>image.failed</c> — the job produced no picture.</summary>
-public sealed record ImageFailedFrame : HarnessFrame
+public sealed record ImageFailedEvent : PersonEvent
 {
-    public override string Type => FrameTypes.ImageFailed;
-
     public string ImageId { get; set; } = "";
 
     public string ConversationId { get; set; } = "";
@@ -279,20 +271,16 @@ public sealed record ImageFailedFrame : HarnessFrame
 }
 
 /// <summary><c>image.kept</c> — the person kept a picture, on this surface or another.</summary>
-public sealed record ImageKeptFrame : HarnessFrame
+public sealed record ImageKeptEvent : PersonEvent
 {
-    public override string Type => FrameTypes.ImageKept;
-
     public string ImageId { get; set; } = "";
 
     public string ConversationId { get; set; } = "";
 }
 
 /// <summary><c>image.discarded</c> — a picture was deleted: the person discarded it, or its time ran out.</summary>
-public sealed record ImageDiscardedFrame : HarnessFrame
+public sealed record ImageDiscardedEvent : PersonEvent
 {
-    public override string Type => FrameTypes.ImageDiscarded;
-
     public string ImageId { get; set; } = "";
 
     public string ConversationId { get; set; } = "";

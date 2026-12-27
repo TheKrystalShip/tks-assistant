@@ -5,6 +5,8 @@ using System.Threading.Channels;
 
 using Microsoft.Extensions.Logging;
 
+using TheKrystalShip.Agent.Contracts;
+
 namespace TheKrystalShip.Harness.Acp;
 
 /// <summary>A request that is answered with an error.</summary>
@@ -139,6 +141,10 @@ internal sealed class Connection(ILogger logger)
 
     public void Tell(string sessionId, SessionUpdate update) =>
         Write(new Outgoing<UpdateParams>("session/update", new UpdateParams(sessionId, update)), Json.OutgoingUpdateParams);
+
+    /// <summary>Tells the client that follows the person what happened to them.</summary>
+    public void Tell(PersonEvent happened) =>
+        Write(new Outgoing<PersonHappened>(AcpExtensions.Person, new PersonHappened { Event = happened }), Json.OutgoingPersonHappened);
 
     /// <summary>
     /// Asks the person, through the client. <paramref name="answered"/> is given their answer, or null for an error or an

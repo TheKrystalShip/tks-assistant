@@ -209,60 +209,60 @@ public class VoiceMeaningTests
 
     // ---- the session's clock ------------------------------------------------------------------
 
-    private static (VoiceSessions Sessions, FakeTimeProvider Clock, List<(string Subject, HarnessFrame Frame)> Told) Store(HarnessOptions? options = null)
+    private static (VoiceSessions Sessions, FakeTimeProvider Clock, Func<string, IReadOnlyList<PersonEvent>> Told) Store(HarnessOptions? options = null)
     {
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 15, 9, 0, 0, TimeSpan.Zero));
         var chosen = Options.Create(options ?? new HarnessOptions());
-        var sessions = new VoiceSessions(chosen, clock, new PersonEvents(chosen, clock));
-        var told = new List<(string, HarnessFrame)>();
-        sessions.Published += (_, subject, frame) => told.Add((subject, frame));
-        return (sessions, clock, told);
+        var events = new PersonEvents(chosen, clock);
+        return (new VoiceSessions(chosen, clock, events), clock, subject => events.Follow("kgsm", subject).Held);
     }
 
     private static VoiceOpen Open(string conversation) => new() { ConversationId = conversation, Opener = VoiceOpeners.Trigger };
 
     [Fact]
-    public void A_session_ends_gone_ninety_seconds_after_the_last_call_that_reached_it_and_not_before()
+    public void A_session_ends_gone_ninety_seconds_after_its_page_was_there_last_and_not_before()
     {
         var (sessions, clock, told) = Store();
-        sessions.Open("kgsm", "una", Open("c1"), []);
+        var page = new VoiceHolder();
+        sessions.Open("kgsm", "una", Open("c1"), page, []);
+        clock.Advance(TimeSpan.FromHours(1));
+        sessions.Sweep();
 
+        page.IsHere = false;
         clock.Advance(TimeSpan.FromSeconds(89));
-        sessions.Reach("kgsm", "una").Should().NotBeNull();
-        clock.Advance(TimeSpan.FromSeconds(89));
+        sessions.Sweep();
         sessions.Reach("kgsm", "una").Should().NotBeNull();
 
         clock.Advance(TimeSpan.FromSeconds(90));
         sessions.Reach("kgsm", "una").Should().BeNull();
-        told.Select(t => t.Frame).OfType<VoiceClosedEvent>().Should().ContainSingle().Which.Reason.Should().Be(VoiceCloseReasons.Gone);
+        told("una").OfType<VoiceClosedEvent>().Should().ContainSingle().Which.Reason.Should().Be(VoiceCloseReasons.Gone);
     }
 
     [Fact]
     public void An_app_s_session_has_no_gone_window()
     {
         var (sessions, clock, told) = Store(new HarnessOptions { VoiceGone = TimeSpan.Zero });
-        sessions.Open("kgsm", "una", Open("c1"), []);
+        sessions.Open("kgsm", "una", Open("c1"), new VoiceHolder { IsHere = false }, []);
 
         clock.Advance(TimeSpan.FromDays(3));
         sessions.Sweep();
 
         sessions.Reach("kgsm", "una").Should().NotBeNull();
-        told.Select(t => t.Frame).OfType<VoiceClosedEvent>().Should().BeEmpty();
+        told("una").OfType<VoiceClosedEvent>().Should().BeEmpty();
     }
 
     [Fact]
     public void The_sweep_tells_each_person_whose_session_ended_and_only_them()
     {
         var (sessions, clock, told) = Store();
-        sessions.Open("kgsm", "una", Open("c1"), []);
-        clock.Advance(TimeSpan.FromSeconds(60));
-        sessions.Open("kgsm", "bo", Open("c2"), []);
-        told.Clear();
+        sessions.Open("kgsm", "una", Open("c1"), new VoiceHolder { IsHere = false }, []);
+        sessions.Open("kgsm", "bo", Open("c2"), new VoiceHolder(), []);
 
-        clock.Advance(TimeSpan.FromSeconds(40));
+        clock.Advance(TimeSpan.FromSeconds(100));
         sessions.Sweep();
 
-        told.Should().ContainSingle().Which.Subject.Should().Be("una");
+        told("una").OfType<VoiceClosedEvent>().Should().ContainSingle();
+        told("bo").OfType<VoiceClosedEvent>().Should().BeEmpty();
         sessions.Reach("kgsm", "bo").Should().NotBeNull();
     }
 
@@ -270,13 +270,13 @@ public class VoiceMeaningTests
     public void Opening_over_a_session_ends_it_moved_and_a_close_names_its_reason()
     {
         var (sessions, _, told) = Store();
-        var first = sessions.Open("kgsm", "una", Open("c1"), []);
-        var second = sessions.Open("kgsm", "una", Open("c2"), []);
+        var first = sessions.Open("kgsm", "una", Open("c1"), new VoiceHolder(), []);
+        var second = sessions.Open("kgsm", "una", Open("c2"), new VoiceHolder(), []);
 
         sessions.Close("kgsm", "una", VoiceCloseReasons.Spoken).Should().BeTrue();
         sessions.Close("kgsm", "una", VoiceCloseReasons.Spoken).Should().BeFalse();
 
-        told.Select(t => t.Frame).Select(f => f switch
+        told("una").Select(f => f switch
         {
             VoiceOpenedEvent o => $"opened {o.Session.SessionId}",
             VoiceClosedEvent c => $"closed {c.SessionId} {c.Reason}",

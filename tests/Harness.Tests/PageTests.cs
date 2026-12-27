@@ -74,11 +74,11 @@ public class PageTests
             Steps.Say("TOTAL 549,00\nIt is: a receipt."), Steps.Say("Total: 549,00"), Steps.Say("Total: 549,00"), Steps.Say("Total: 549,00"),
             Steps.Say("Kept."));
 
-        await using var stream = await fx.OpenTurnAsync(hash, shape: r => r.Attachments = [id]);
-        var frames = await stream.ReadToEndAsync();
+        await using var stream = await fx.OpenTurnAsync(hash, files: [id]);
+        var frames = await stream.EndedAsync();
 
-        var card = frames.Single(f => f.Type == "tool.success" && f.Data.TryGetProperty("card", out var c) && c.ValueKind == System.Text.Json.JsonValueKind.Object)
-            .Data.GetProperty("card");
+        var card = frames.Done().Single(c => c.Card?.StartsWith('{') == true)
+            .Drawn();
         (card.GetProperty("kind").GetString(), card.GetProperty("action").GetString(), card.GetProperty("summary").GetString())
             .Should().Be(("memory", "remembered", "Bosch dishwasher"));
         var page = (await ListAsync(fx)).Should().ContainSingle().Subject;
@@ -102,7 +102,7 @@ public class PageTests
             Steps.LoadSkill("papers"), Steps.Call(("keep", """{"title":"Bosch dishwasher","text":"Total 549.00 EUR"}""")), Steps.Say("Kept now."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
 
         (await ListAsync(fx)).Should().ContainSingle(m => m.Summary == "Bosch dishwasher");
     }
@@ -114,13 +114,13 @@ public class PageTests
         var plain = await fx.RegisterAsync(Profiles.Kgsm());
         fx.Scheduler.Enqueue(Steps.Say("Hi."));
         await using (var stream = await fx.OpenTurnAsync(plain))
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
         fx.Scheduler.Requests.Last().Tools!.Select(t => t.Name).Should().NotContain("keep");
 
         var keeping = await fx.RegisterAsync(Keeping);
         fx.Scheduler.Enqueue(Steps.Say("Hi."));
         await using (var stream = await fx.OpenTurnAsync(keeping, messageId: "m2", conversation: "c2"))
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
         fx.Scheduler.Requests.Last().Tools!.Select(t => t.Name).Should().Contain("keep");
     }
 
@@ -227,8 +227,8 @@ public class PageTests
             Steps.Say("Serial 2001241548821\nIt is: a label."), Steps.Say("Serial: 2001241548821"), Steps.Say("Serial: 7001"), Steps.Say("Serial: 2001241548821"),
             Steps.Say("I could not read it."));
 
-        await using var stream = await fx.OpenTurnAsync(hash, shape: r => r.Attachments = [id]);
-        await stream.ReadToEndAsync();
+        await using var stream = await fx.OpenTurnAsync(hash, files: [id]);
+        await stream.EndedAsync();
 
         fx.Scheduler.Requests.Last().Messages.Last(m => m.Role == LlmRole.Tool).Content.Should().Contain("hard to read")
             .And.Contain("its serial reads another way each time").And.NotContain("7001").And.Contain("does not show \"2001241540321\"");
@@ -331,7 +331,7 @@ public class PageTests
         fx.Scheduler.Enqueue(Steps.Call(("recall", $$"""{"query":"{{page.Key}} pictures"}""")), Steps.Say("Here."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
 
         var result = fx.Scheduler.Requests.Last().Messages.Last(m => m.Role == LlmRole.Tool).Content;
         result.Should().Contain("Not shown, their words are above: 1.png, 2.png.").And.Contain("Its 3 pictures are attached");
@@ -347,7 +347,7 @@ public class PageTests
         fx.Scheduler.Enqueue(Steps.Call(("recall", $$"""{"query":"{{page.Key}}"}""")), Steps.Say("Here."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
 
         var after = fx.Scheduler.Requests.Last().Messages;
         after.Last(m => m.Role == LlmRole.Tool).Content.Should().EndWith($"with \"{page.Key} pictures\".");
@@ -365,7 +365,7 @@ public class PageTests
         fx.Scheduler.Enqueue(Steps.Call(("recall", """{"query":"Bosch dishwasher"}""")), Steps.Say("Not sure."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
 
         fx.Scheduler.Requests.Last().Messages.Last(m => m.Role == LlmRole.Tool).Content
             .Should().StartWith($"key {page.Key}: Bosch dishwasher (saved Friday 2026-10-09; some of its numbers are UNSURE")

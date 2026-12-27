@@ -49,7 +49,7 @@ public sealed class MemorySwitchTests : IDisposable
     {
         fx.Scheduler.Enqueue(steps.Length > 0 ? steps : [Steps.Say("Done.")]);
         await using var stream = await fx.OpenTurnAsync(hash, messageId: Guid.NewGuid().ToString("N"), prompt: prompt, conversation: conversation);
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
         return fx.Scheduler.Requests.Last().Messages[^1].Content;
     }
 

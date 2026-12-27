@@ -121,7 +121,7 @@ public static class VoiceCloseReasons
     /// <summary>The person opened a session on another conversation or surface.</summary>
     public const string Moved = "moved";
 
-    /// <summary>The client stopped calling: a host session no call reached for the keep-alive window.</summary>
+    /// <summary>The page that held it has been gone for longer than one takes to come back.</summary>
     public const string Gone = "gone";
 }
 
@@ -149,7 +149,7 @@ public static class VoiceSlotKinds
     public const string Text = "text";
 }
 
-/// <summary>The body of <c>PUT /people/{subject}/voice</c>: the session to open or move.</summary>
+/// <summary>The parameters of <see cref="AcpExtensions.VoiceOpen"/>: the session to open or move.</summary>
 public sealed record VoiceOpen
 {
     /// <summary>The conversation the session talks in.</summary>
@@ -163,18 +163,6 @@ public sealed record VoiceOpen
 
     /// <summary>The format spoken audio is sent in, one of <see cref="SpeechFormats"/>; absent: <c>wav</c>.</summary>
     public string? SpeechFormat { get; set; }
-
-    /// <summary>
-    /// Set by the front from the person's tokens, as for a typed turn (<see cref="TurnRequest.MayDraw"/>), and applied to every turn
-    /// the session opens; whatever a browser sent is overwritten. Absent: no.
-    /// </summary>
-    public bool? MayDraw { get; set; }
-
-    /// <summary>Set by the front like <see cref="MayDraw"/> (<see cref="TurnRequest.MayManageKnowledge"/>). Absent: no.</summary>
-    public bool? MayManageKnowledge { get; set; }
-
-    /// <summary>The person's name, set by the front like <see cref="TurnPerson.DisplayName"/>; absent: the conversation's last, else the subject.</summary>
-    public string? DisplayName { get; set; }
 
     /// <summary>
     /// One of <see cref="VoiceEndpointing"/>: the client sends segments and settles, and the harness judges where a turn ends, on
@@ -200,7 +188,7 @@ public sealed record VoiceEndpointingSettings
     public int FallbackMs { get; set; }
 }
 
-/// <summary>An open session, as <c>PUT</c> and <c>GET /people/{subject}/voice</c> answer it and <c>voice.opened</c> carries it.</summary>
+/// <summary>An open session, as its opening answers it, a client that begins to follow the person reads it and <c>voice.opened</c> carries it.</summary>
 public sealed record VoiceSession
 {
     public string SessionId { get; set; } = "";
@@ -229,26 +217,31 @@ public sealed record VoiceSession
 }
 
 /// <summary>
-/// The body of <c>POST /people/{subject}/voice/utterances</c> when the utterance is text: from an on-device recogniser, or a
-/// client that already holds a transcript. The same route takes the recording itself as <c>audio/L16; rate=16000</c>, with the
-/// utterance it carries on in <see cref="HarnessRoutes.VoiceContinuesHeader"/>. Text with no <c>endOfTurn</c> is typed, and
+/// The parameters of <see cref="AcpExtensions.VoiceHear"/>: something said in the session, as its recording or as text from an on-device
+/// recogniser or a client that already holds a transcript. Text with no <c>endOfTurn</c> is typed, and
 /// always a complete utterance; text with one is a spoken segment the client judged, in a session opened with
 /// <c>client-verdict</c>; <c>unheard</c> with no text is speech the client's recogniser put into no words.
 /// </summary>
 public sealed record VoiceUtterance
 {
     /// <summary>
-    /// What was said. Absent with <see cref="Continues"/> set is a settle; absent with <c>unheard</c> is unheard speech;
-    /// absent otherwise is <c>400 bad-request</c>; empty is an utterance that became <see cref="VoiceBecame.Empty"/>.
+    /// What was said. Absent with a recording is what the recording says; with <see cref="Continues"/> alone a settle; with
+    /// <c>unheard</c> unheard speech; absent otherwise is refused; empty is an utterance that became <see cref="VoiceBecame.Empty"/>.
     /// </summary>
     public string? Text { get; set; }
+
+    /// <summary>The recording, as the protocol's own audio content; given without <c>text</c>.</summary>
+    public SpokenAudio? Audio { get; set; }
+
+    /// <summary>Names and words the recogniser is to expect in the recording.</summary>
+    public IReadOnlyList<string>? Vocabulary { get; set; }
 
     /// <summary>The language the person spoke, when the client knows it; the harness reads every language it has phrases for.</summary>
     public string? Language { get; set; }
 
     /// <summary>
     /// The <see cref="VoiceOutcome.UtteranceId"/> this utterance carries on, the newest the client holds of the utterance still
-    /// open. One that names no utterance of the session is <c>400 bad-request</c>. With no text it is a settle: the client has
+    /// open. One that names no utterance of the session is refused. With no text and no recording it is a settle: the client has
     /// been quiet for <see cref="VoiceEndpointingSettings.FallbackMs"/>, and what the harness holds of the utterance is final.
     /// </summary>
     public string? Continues { get; set; }
@@ -272,17 +265,32 @@ public sealed record VoiceUtterance
     /// understood. Where an answer is awaited (an ask waits, or the conversation's last turn ended with a question) it becomes
     /// <see cref="VoiceBecame.Unclear"/> and the person is asked again; otherwise <see cref="VoiceBecame.Empty"/>. It is whole
     /// and final, in a session of any endpointing, and changes nothing the session holds. It carries no <c>text</c>,
-    /// <c>endOfTurn</c>, <c>audioMs</c> or <c>continues</c>, or is <c>400 bad-request</c>. Absent: false.
+    /// <c>endOfTurn</c>, <c>audioMs</c> or <c>continues</c>, or is refused. Absent: false.
     /// </summary>
     public bool? Unheard { get; set; }
 
     /// <summary>
     /// True when the client is muted by voice (<see cref="VoiceBecame.Mute"/>). The words are read for <c>unmute</c> before every
     /// other rule and become <see cref="VoiceBecame.Unmute"/> or <see cref="VoiceBecame.Muted"/>; nothing the session holds
-    /// changes. It carries <c>text</c> and no <c>endOfTurn</c>, <c>audioMs</c>, <c>continues</c> or <c>unheard</c>, or is
-    /// <c>400 bad-request</c>. A recording says it in <see cref="HarnessRoutes.VoiceMutedHeader"/>. Absent: false.
+    /// changes. It carries <c>text</c> or a recording, and no <c>endOfTurn</c>, <c>audioMs</c>, <c>continues</c> or <c>unheard</c>,
+    /// or is refused. Absent: false.
     /// </summary>
     public bool? Muted { get; set; }
+}
+
+/// <summary>A recording of what was said: the protocol's audio content block.</summary>
+public sealed record SpokenAudio
+{
+    /// <summary>The only kind taken: 16 kHz mono signed 16-bit PCM, little-endian.</summary>
+    public const string Pcm = "audio/L16; rate=16000";
+
+    public string Type { get; set; } = "audio";
+
+    /// <summary>The samples, base64.</summary>
+    public byte[] Data { get; set; } = [];
+
+    /// <summary><see cref="Pcm"/>.</summary>
+    public string MimeType { get; set; } = "";
 }
 
 /// <summary>
@@ -336,7 +344,7 @@ public sealed record VoiceCommandCall
     public IReadOnlyDictionary<string, VoiceArgument> Args { get; set; } = new Dictionary<string, VoiceArgument>();
 }
 
-/// <summary>What an utterance became: the answer of <c>POST /people/{subject}/voice/utterances</c>.</summary>
+/// <summary>What an utterance became: the answer of <see cref="AcpExtensions.VoiceHear"/>.</summary>
 public sealed record VoiceOutcome
 {
     /// <summary>Names the utterance; a later one may continue it.</summary>
@@ -372,19 +380,15 @@ public sealed record VoiceOutcome
     public bool Provisional { get; set; }
 }
 
-/// <summary><c>voice.opened</c> — on a person's event stream: a session opened, or moved here.</summary>
-public sealed record VoiceOpenedEvent : HarnessFrame
+/// <summary><c>voice.opened</c> — of a person: a session opened, or moved here.</summary>
+public sealed record VoiceOpenedEvent : PersonEvent
 {
-    public override string Type => FrameTypes.VoiceOpened;
-
     public VoiceSession Session { get; set; } = new();
 }
 
-/// <summary><c>voice.closed</c> — on a person's event stream: a session ended.</summary>
-public sealed record VoiceClosedEvent : HarnessFrame
+/// <summary><c>voice.closed</c> — of a person: a session ended.</summary>
+public sealed record VoiceClosedEvent : PersonEvent
 {
-    public override string Type => FrameTypes.VoiceClosed;
-
     public string SessionId { get; set; } = "";
 
     public string ConversationId { get; set; } = "";
@@ -394,13 +398,11 @@ public sealed record VoiceClosedEvent : HarnessFrame
 }
 
 /// <summary>
-/// <c>voice.heard</c> — on a person's event stream: an utterance was heard and what it became, so every open surface shows
+/// <c>voice.heard</c> — of a person: an utterance was heard and what it became, so every open surface shows
 /// the exchange. The outcome carries no <see cref="VoiceOutcome.Say"/>, which is for the client that sent the utterance.
 /// </summary>
-public sealed record VoiceHeardEvent : HarnessFrame
+public sealed record VoiceHeardEvent : PersonEvent
 {
-    public override string Type => FrameTypes.VoiceHeard;
-
     public string SessionId { get; set; } = "";
 
     public string ConversationId { get; set; } = "";

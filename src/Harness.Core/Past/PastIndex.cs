@@ -351,16 +351,11 @@ internal sealed partial class PastIndex : ITurnIndex
         }
 
         if (erases)
-            EmbeddingEngine.Checkpoint(connection);
+            ClearLog(connection);
     }
 
     /// <summary>A connection to the conversation database.</summary>
-    internal SqliteConnection Open()
-    {
-        var connection = new SqliteConnection(_connectionString);
-        connection.Open();
-        return connection;
-    }
+    internal SqliteConnection Open() => ConversationDatabase.Open(_connectionString);
 
     private static void Run(SqliteConnection connection, string sql, params (string Name, object? Value)[] values)
     {

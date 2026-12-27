@@ -9,15 +9,13 @@ namespace TheKrystalShip.Harness.Tests;
 public class TurnTests
 {
     [Fact]
-    public async Task A_turn_of_an_unknown_profile_is_refused_with_profile_unknown()
+    public async Task A_turn_of_an_agent_with_no_profile_is_refused_as_unavailable()
     {
         await using var fx = new HarnessFixture();
 
-        await using var stream = await fx.OpenTurnAsync("0000");
+        var refused = await HarnessFixture.RefusedAsync(() => fx.OpenTurnAsync(null));
 
-        stream.Status.Should().Be(HttpStatusCode.Conflict);
-        var body = await stream.Response.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.HarnessError);
-        body!.Error.Should().Be("profile-unknown");
+        (refused.Status, refused.Code).Should().Be((503, "assistant-unavailable"));
     }
 
     [Fact]
@@ -26,38 +24,26 @@ public class TurnTests
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
 
-        await using var stream = await fx.OpenTurnAsync(hash, prompt: "  ", shape: r => r.Person.Subject = "");
+        var stream = await HarnessFixture.RefusedAsync(() => fx.OpenTurnAsync(hash, prompt: "  "));
 
-        stream.Status.Should().Be(HttpStatusCode.BadRequest);
-        var body = await stream.Response.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.HarnessError);
-        body!.Error.Should().Be(HarnessErrors.BadRequest);
-        body.Problems.Should().Contain(p => p.Contains("prompt")).And.Contain(p => p.Contains("person.subject"));
+        (stream.Code, stream.Message).Should().Be(("rpc-32602", "The message is empty."));
     }
 
     [Fact]
-    public async Task A_turn_opens_with_admitted_and_numbers_every_frame()
+    public async Task A_reply_is_told_as_it_is_written_and_its_end_says_what_it_took()
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         fx.Scheduler.Enqueue(Steps.Say("Hello there.", pieces: 3));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        stream.Response.Headers.CacheControl!.NoCache.Should().BeTrue();
-        stream.Response.Headers.CacheControl.NoTransform.Should().BeTrue();
-        stream.Response.Content.Headers.ContentType!.MediaType.Should().Be("text/event-stream");
-        stream.Response.Headers.GetValues("X-Accel-Buffering").Should().Equal("no");
-        frames.First().Type.Should().Be("turn.admitted");
-        frames.First().Str("turnId").Should().StartWith("t_");
-        frames.Select(f => f.Seq).Should().Equal(Enumerable.Range(1, frames.Count).Select(i => (long)i));
-        frames.Select(f => f.Id).Should().Equal(frames.Select(f => (long?)f.Seq));
-        frames.Select(f => f.Event).Should().Equal(frames.Select(f => f.Type));
-        frames.Where(f => f.Type == "text.delta").Select(f => f.Str("text")).Should().Equal("Hell", "o th", "ere.");
-        var last = frames.Last();
-        last.Type.Should().Be("turn.final");
-        last.Str("text").Should().Be("Hello there.");
-        last.Data.GetProperty("usage").GetProperty("promptTokens").GetInt32().Should().Be(100);
+        stream.Id.Should().StartWith("t_");
+        frames.Updates.Where(u => u.SessionUpdate == "agent_message_chunk").Select(u => u.Content!.Text).Should().Equal("Hell", "o th", "ere.");
+        frames.Reply.Should().Be("Hello there.");
+        frames.StopReason.Should().Be("end_turn");
+        frames.End.Usage!.PromptTokens.Should().Be(100);
     }
 
     [Fact]
@@ -68,11 +54,11 @@ public class TurnTests
         fx.Scheduler.Enqueue(Steps.Say("Once."));
 
         await using var first = await fx.OpenTurnAsync(hash, messageId: "same");
-        var firstFrames = await first.ReadToEndAsync();
+        var firstFrames = await first.EndedAsync();
         await using var second = await fx.OpenTurnAsync(hash, messageId: "same");
-        var secondFrames = await second.ReadToEndAsync();
+        var secondFrames = await second.EndedAsync();
 
-        secondFrames.Select(f => f.Data.ToString()).Should().Equal(firstFrames.Select(f => f.Data.ToString()));
+        (second.Id, secondFrames.Reply).Should().Be((first.Id, firstFrames.Reply));
         fx.Scheduler.Requests.Should().HaveCount(1);
     }
 
@@ -84,11 +70,11 @@ public class TurnTests
         var movies = await fx.RegisterAsync(Profiles.Kgsm() with { Id = "movies" }, "movies");
 
         await using var one = await fx.OpenTurnAsync(kgsm, messageId: "shared");
-        var oneFrames = await one.ReadToEndAsync();
+        await one.EndedAsync();
         await using var other = await fx.OpenTurnAsync(movies, messageId: "shared", agent: "movies");
-        var otherFrames = await other.ReadToEndAsync();
+        await other.EndedAsync();
 
-        otherFrames.First().Str("turnId").Should().NotBe(oneFrames.First().Str("turnId"));
+        other.Id.Should().NotBe(one.Id);
         fx.Scheduler.Requests.Should().HaveCount(2);
     }
 
@@ -100,11 +86,8 @@ public class TurnTests
         var hash = await fx.RegisterAsync(profile);
 
         await using var stream = await fx.OpenTurnAsync(
-            hash, prompt: "status?", shape: r =>
-            {
-                r.Switches = new TurnSwitches { VoiceStyle = true };
-            });
-        await stream.ReadToEndAsync();
+            hash, prompt: "status?", terms: new AcpTerms { Style = "voice" });
+        await stream.EndedAsync();
 
         var request = fx.Scheduler.Requests.Single();
         request.Family.Should().Be($"kgsm:{hash}");
@@ -132,8 +115,8 @@ public class TurnTests
                 AgentContractsJsonContext.Default.PersonFactWrite)).StatusCode.Should().Be(HttpStatusCode.OK);
         }
 
-        await using var stream = await fx.OpenTurnAsync(hash, shape: r => r.TimeZone = zone);
-        await stream.ReadToEndAsync();
+        await using var stream = await fx.OpenTurnAsync(hash, opened: o => o with { TimeZone = zone });
+        await stream.EndedAsync();
         return fx.Scheduler.Requests.Last().Messages[^1].Content;
     }
 
@@ -178,11 +161,10 @@ public class TurnTests
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
 
-        await using var stream = await fx.OpenTurnAsync(hash, shape: r => r.TimeZone = "Mars/Olympus");
+        var stream = await HarnessFixture.RefusedAsync(() => fx.OpenTurnAsync(hash, opened: o => o with { TimeZone = "Mars/Olympus" }));
 
-        stream.Status.Should().Be(HttpStatusCode.BadRequest);
-        var error = await stream.Response.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.HarnessError);
-        error!.Problems.Should().Contain(p => p.Contains("timeZone"));
+        stream.Status.Should().Be(400);
+        stream.Message.Should().Contain("timeZone");
     }
 
     [Fact]
@@ -192,9 +174,9 @@ public class TurnTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
 
         await using (var first = await fx.OpenTurnAsync(hash, messageId: "m1", prompt: "first"))
-            await first.ReadToEndAsync();
+            await first.EndedAsync();
         await using (var second = await fx.OpenTurnAsync(hash, messageId: "m2", prompt: "second"))
-            await second.ReadToEndAsync();
+            await second.EndedAsync();
 
         var requests = fx.Scheduler.Requests.ToArray();
         var before = requests[0].Messages.Select(m => m.Content).ToList();
@@ -209,8 +191,8 @@ public class TurnTests
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
 
-        await using var stream = await fx.OpenTurnAsync(hash, shape: r => r.Switches = new TurnSwitches { Think = true });
-        await stream.ReadToEndAsync();
+        await using var stream = await fx.StartTurnAsync(hash, r => r.Switches = new TurnSwitches { Think = true });
+        await stream.EndedAsync();
 
         fx.Scheduler.Requests.Single().Options!.Think.Should().BeTrue();
     }
@@ -226,10 +208,10 @@ public class TurnTests
             Steps.Say("I've saved that."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        frames.Single(f => f.Type == "tool.success").Str("tool").Should().Be("remember");
-        frames.Last().Str("text").Should().Be("I've saved that.");
+        frames.Done().Single().Tool.Should().Be("remember");
+        frames.Reply.Should().Be("I've saved that.");
         fx.Scheduler.Requests.ElementAt(1).Messages[^1].Content.Should().Contain("Do it now");
     }
 
@@ -244,11 +226,11 @@ public class TurnTests
             Steps.Say("Yes, I've saved that."));
 
         await using (var first = await fx.OpenTurnAsync(hash, messageId: "m1"))
-            await first.ReadToEndAsync();
+            await first.EndedAsync();
         await using var second = await fx.OpenTurnAsync(hash, messageId: "m2", prompt: "did you save it?");
-        var frames = await second.ReadToEndAsync();
+        var frames = await second.EndedAsync();
 
-        frames.Last().Str("text").Should().Be("Yes, I've saved that.");
+        frames.Reply.Should().Be("Yes, I've saved that.");
         fx.Scheduler.Requests.Count.Should().Be(3);
     }
 
@@ -260,12 +242,11 @@ public class TurnTests
         fx.Scheduler.Enqueue((_, _) => Fail());
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        var last = frames.Last();
-        last.Type.Should().Be("turn.error");
-        last.Str("code").Should().Be("assistant_failed");
-        last.Str("message").Should().Contain("backend is down");
+        frames.StopReason.Should().Be("error");
+        frames.End.Code.Should().Be("assistant_failed");
+        frames.Failure.Should().Contain("backend is down");
 
         static async IAsyncEnumerable<LlmStreamChunk> Fail()
         {
@@ -289,14 +270,14 @@ public class TurnTests
         fx.Scheduler.Enqueue(Steps.Call(("skill", """{"name":"backup-guide"}""")), Steps.Say("Done."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        frames.Select(f => f.Type).Should().NotContain("tool.called");
-        var result = frames.Single(f => f.Type == "tool.success");
-        result.Str("tool").Should().Be("skill");
-        result.Str("text").Should().Contain("Back up before changing anything.");
-        result.Long("durationMs").Should().BeGreaterThanOrEqualTo(0);
-        frames.Last().Type.Should().Be("turn.final");
+        stream.Handed.Should().BeEmpty();
+        var result = frames.Done().Single();
+        result.Tool.Should().Be("skill");
+        result.Text.Should().Contain("Back up before changing anything.");
+        result.DurationMs.Should().BeGreaterThanOrEqualTo(0);
+        frames.StopReason.Should().Be("end_turn");
     }
 
     [Fact]
@@ -307,9 +288,9 @@ public class TurnTests
         fx.Scheduler.Enqueue(Steps.Call(("get_status", """{"wrong":1}""")), Steps.Say("Sorry."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        frames.Select(f => f.Type).Should().NotContain("tool.called");
-        frames.Single(f => f.Type == "tool.failed").Str("tool").Should().Be("get_status");
+        stream.Handed.Should().BeEmpty();
+        frames.Failed().Single().Tool.Should().Be("get_status");
     }
 }

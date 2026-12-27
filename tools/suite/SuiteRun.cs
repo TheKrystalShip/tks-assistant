@@ -7,6 +7,7 @@ using TheKrystalShip.Assistant.Suite.Hosting;
 using TheKrystalShip.Assistant.Suite.Report;
 using TheKrystalShip.Assistant.Suite.Turns;
 using TheKrystalShip.Assistant.Suite.World;
+using TheKrystalShip.Hosting;
 
 namespace TheKrystalShip.Assistant.Suite;
 
@@ -63,6 +64,7 @@ public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeHeaderSource
         await harness.ClearAsync(loaded.Subject, cancellationToken);
 
         using var client = harness.Client();
+        await using var surface = await harness.SurfaceAsync(loaded.Subject, DisplayName, spec.ManagesKnowledge, cancellationToken);
         var conversation = $"{ConversationPrefix}{spec.Id}-{runId}";
         var order = 0;
         // The case's own clock for its steps of time: the harness's clock plus the time the steps let pass.
@@ -78,7 +80,7 @@ public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeHeaderSource
             if (turn.Wake is { } wake)
             {
                 passed += Span(wake.After);
-                var stepped = await WakeAsync(harness, client, loaded.Subject, conversation, passed, wake.After, wakes,
+                var stepped = await WakeAsync(harness, surface, loaded.Subject, conversation, passed, wake.After, wakes,
                     turn.Expect?.Allow ?? spec.Expect.Allow ?? false, order, cancellationToken);
                 order += stepped.Calls.Count;
                 outcome.Turns.Add(stepped);
@@ -89,7 +91,7 @@ public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeHeaderSource
 
             if (turn.Reports)
             {
-                var reported = await ReportsAsync(harness, client, loaded.Subject, conversation, reports,
+                var reported = await ReportsAsync(harness, client, surface, loaded.Subject, conversation, reports,
                     turn.Expect?.Allow ?? spec.Expect.Allow ?? false, order, cancellationToken);
                 order += reported.Calls.Count;
                 outcome.Turns.Add(reported);
@@ -106,18 +108,11 @@ public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeHeaderSource
                 conversation = $"{ConversationPrefix}{spec.Id}-{runId}-{index + 1}";
             }
 
-            var request = new TurnRequest
-            {
-                MessageId = $"{conversation}-{index + 1}",
-                ConversationId = conversation,
-                Person = new TurnPerson { Subject = loaded.Subject, DisplayName = DisplayName },
-                Prompt = turn.Say ?? "",
-                Answers = turn.Answers is { Count: > 0 } answers ? Answers(answers, outcome.Turns.LastOrDefault()) : null,
-                MayManageKnowledge = spec.ManagesKnowledge,
-                Attachments = turn.Attach.Count == 0 ? null : await AttachAsync(client, loaded.Subject, spec.Path, turn.Attach, cancellationToken),
-            };
             var allow = turn.Expect?.Allow ?? spec.Expect.Allow ?? false;
-            var result = await TurnClient.RunAsync(client, request, allow, setup.TurnTimeout, order, cancellationToken);
+            var result = await TurnClient.SayAsync(
+                new TurnTerms(surface, conversation, allow, setup.TurnTimeout, order), $"{conversation}-{index + 1}", turn.Say ?? "",
+                turn.Answers is { Count: > 0 } answers ? Answers(answers, outcome.Turns.LastOrDefault()) : null,
+                turn.Attach.Count == 0 ? null : await AttachAsync(client, loaded.Subject, spec.Path, turn.Attach, cancellationToken), cancellationToken);
             order += result.Calls.Count;
             outcome.Turns.Add(result);
             if (result.Error is not null)
@@ -153,7 +148,7 @@ public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeHeaderSource
     // A step of time: the monitors run once as of the harness's clock plus what has passed, and each wake they hold runs, as
     // one turn of the case: its calls together, its replies one after another.
     private async Task<TurnResult> WakeAsync(
-        SuiteHarness harness, HttpClient client, string subject, string conversation, TimeSpan passed, string after,
+        SuiteHarness harness, AcpSurface surface, string subject, string conversation, TimeSpan passed, string after,
         Dictionary<string, int> known, bool allow, int order, CancellationToken cancellationToken)
     {
         var step = new TurnResult { Say = $"(time passes: {after})" };
@@ -163,27 +158,15 @@ public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeHeaderSource
         var silent = 0;
         foreach (var (messageId, inputId) in held)
         {
-            var request = new TurnRequest
-            {
-                MessageId = messageId,
-                ConversationId = conversation,
-                Person = new TurnPerson { Subject = subject, DisplayName = DisplayName },
-                InputId = inputId,
-                // The harness's own driver may have started the wake already, taking its input: the message id then
-                // answers with the turn it opened, and the prompt only satisfies the route.
-                Prompt = inputId is null ? "(monitor wake)" : "",
-            };
-            var woken = await TurnClient.RunAsync(client, request, allow, setup.TurnTimeout, order + step.Calls.Count, cancellationToken);
             // A wake for followed work with nothing left to tell starts no turn: the person stopped it, or was told already.
-            if (woken.Error?.Contains(HarnessErrors.NothingToTell, StringComparison.Ordinal) == true)
+            if (await harness.WakeAsync(subject, conversation, messageId, inputId, cancellationToken) is not { } turnId)
             {
                 silent++;
                 continue;
             }
 
-            // The harness's own driver took the input first: the turn it started answers to the message id.
-            if (woken.Error is { } refused && refused.Contains("inbox held", StringComparison.Ordinal) && inputId is not null)
-                woken = await TurnClient.RunAsync(client, request with { InputId = null, Prompt = "(monitor wake)" }, allow, setup.TurnTimeout, order + step.Calls.Count, cancellationToken);
+            var woken = await TurnClient.FollowAsync(
+                new TurnTerms(surface, conversation, allow, setup.TurnTimeout, order + step.Calls.Count), turnId, cancellationToken);
             // What woke the conversation is what the turn was given, as a person's message is: the checks read it.
             if (await harness.LatestPromptAsync(subject, conversation, cancellationToken) is { Length: > 0 } woke)
                 step.Say += "\n" + woke;
@@ -211,7 +194,7 @@ public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeHeaderSource
     // reports is followed, as one turn of the case: its calls together, its replies one after another. The time a turn may take
     // is also the longest the sub-agents may work without one.
     private async Task<TurnResult> ReportsAsync(
-        SuiteHarness harness, HttpClient client, string subject, string conversation, HashSet<string> followed, bool allow,
+        SuiteHarness harness, HttpClient client, AcpSurface surface, string subject, string conversation, HashSet<string> followed, bool allow,
         int order, CancellationToken cancellationToken)
     {
         var step = new TurnResult { Say = "(the sub-agents work)", Turns = 0 };
@@ -223,14 +206,9 @@ public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeHeaderSource
             while (step.Error is null && await harness.NextReportsAsync(subject, conversation, followed, limit.Token) is { } messageId)
             {
                 followed.Add(messageId);
-                // The harness's own driver started the turn: the message id answers with it, and the prompt only satisfies the route.
-                var told = await TurnClient.RunAsync(client, new TurnRequest
-                {
-                    MessageId = messageId,
-                    ConversationId = conversation,
-                    Person = new TurnPerson { Subject = subject, DisplayName = DisplayName },
-                    Prompt = "(sub-agents' reports)",
-                }, allow, setup.TurnTimeout, order + step.Calls.Count, cancellationToken);
+                var told = await TurnClient.FollowAsync(
+                    new TurnTerms(surface, conversation, allow, setup.TurnTimeout, order + step.Calls.Count),
+                    (await harness.WakeAsync(subject, conversation, messageId, null, cancellationToken))!, cancellationToken);
                 // What the turn was given is what the reports said: the checks read it.
                 if (await harness.LatestPromptAsync(subject, conversation, cancellationToken) is { Length: > 0 } reports)
                     step.Say += "\n" + reports;
@@ -267,7 +245,7 @@ public sealed class SuiteRun(RunSetup setup, WorldClient world, FakeHeaderSource
         step.Asks.AddRange(turn.Asks);
         step.Questions.AddRange(turn.Questions);
         step.Gates.AddRange(turn.Gates);
-        step.Frames.AddRange(turn.Frames);
+        step.Messages.AddRange(turn.Messages);
         step.Seconds += turn.Seconds;
         step.PromptTokens = turn.PromptTokens ?? step.PromptTokens;
         step.CachedTokens = turn.CachedTokens ?? step.CachedTokens;

@@ -43,7 +43,7 @@ public class SaidDaysTests
         fx.Scheduler.Enqueue(Steps.Call(("monitor", wrong)), Steps.Call(("monitor", wrong.Replace("10-12", "10-14"))), Steps.Say("Done."));
 
         await using (var stream = await fx.OpenTurnAsync(hash, prompt: "Remind me on Wednesday at six to call the plumber"))
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
 
         var read = fx.Scheduler.Requests.ElementAt(1).Messages[^1].Content;
         read.Should().Contain("2026-10-12 is a Monday").And.Contain("at 2026-10-14 18:00 (Wednesday)");
@@ -60,7 +60,7 @@ public class SaidDaysTests
         fx.Scheduler.Enqueue(Steps.Call(("monitor", """{"watch":"at 18:00","description":"the plumber","repeat":false}""")), Steps.Say("Done."));
 
         await using (var stream = await fx.OpenTurnAsync(hash, prompt: said))
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
 
         fx.Scheduler.Requests.ElementAt(1).Messages[^1].Content.Should().Contain("at 2026-10-14 18:00 (Wednesday)");
     }
@@ -74,7 +74,7 @@ public class SaidDaysTests
         fx.Scheduler.Enqueue(Steps.Call(("monitor", meant)), Steps.Call(("monitor", meant)), Steps.Say("Done."));
 
         await using (var stream = await fx.OpenTurnAsync(hash, prompt: "We play every Wednesday. Remind me at six to eat."))
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
 
         fx.Scheduler.Requests.ElementAt(2).Messages[^1].Content.Should().Contain("Fri 9 Oct");
     }

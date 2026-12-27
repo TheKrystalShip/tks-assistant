@@ -28,11 +28,7 @@ internal sealed class FrontRelay(
     HarnessClient harness,
     PersonWatcher watcher,
     Notices notices,
-    PresenceBook presence,
-    FrontEventHub hub,
     AcpLinks acp,
-    IHostApplicationLifetime lifetime,
-    TimeProvider clock,
     ILogger<FrontRelay> logger)
 {
     /// <summary>How long a stream may be silent before it carries a comment line, so no idle reaper drops the socket.</summary>
@@ -51,14 +47,10 @@ internal sealed class FrontRelay(
         Map(routes, "GET", "/agent", AgentAsync);
         routes.MapMethods("/holdings", ["GET"], AuthedBy(callers.SignInForHoldingsAsync, HoldingsAsync));
         routes.MapMethods("/holdings", ["DELETE"], AuthedBy(callers.SignInForHoldingsAsync, DeleteHoldingsAsync));
-        Map(routes, "POST", "/confirm", ConfirmAsync);
-        Map(routes, "GET", "/events", PersonEventsAsync);
         Map(routes, "POST", "/acp", AcpOpenAsync);
         // Signed by the ticket in its address, and answered by the same path.
         routes.MapMethods("/acp", ["GET"], acp.ServeAsync);
         Map(routes, "POST", "/commands/{name}", CommandAsync);
-        Map(routes, "PUT", "/voice", VoiceOpenAsync);
-        Map(routes, "POST", "/voice/utterances", VoiceUtteranceAsync);
         Map(routes, "POST", "/speech/transcribe", SpeechTranscribeAsync);
         Map(routes, "POST", "/speech/scan", SpeechScanAsync);
         Map(routes, "POST", "/speech/say", SpeechSayAsync);
@@ -274,178 +266,6 @@ internal sealed class FrontRelay(
             await acp.OpenAsync(caller, body, TimeZoneOf(http), http.Request.Headers.Origin.ToString()), FrontJsonContext.Default.AcpOpened);
     }
 
-    // ---- changes ------------------------------------------------------------------------------
-
-    private async Task ConfirmAsync(HttpContext http, Caller caller)
-    {
-        var body = await ReadAsync(http, FrontJsonContext.Default.ConfirmBody);
-        var decision = body?.Decision?.Trim().ToLowerInvariant();
-        if (string.IsNullOrWhiteSpace(body?.Handle) || string.IsNullOrWhiteSpace(body.ConversationId)
-            || decision is not (ConfirmationDecisions.Keep or ConfirmationDecisions.Undo))
-        {
-            await Refusals.WriteAsync(
-                http.Response, StatusCodes.Status400BadRequest,
-                "A handle, a conversation and a decision are required: keep or undo.", HarnessErrors.BadRequest);
-            return;
-        }
-
-        var ct = http.RequestAborted;
-
-        // Keeping runs nothing. An undo is run by the harness, as the person, and can be slow and silent, so it streams
-        // when asked to: buffered into one response that silence is what an idle-connection reaper drops.
-        if (decision == ConfirmationDecisions.Undo)
-            hub.Publish(caller.Agent, caller.Subject, SurfaceStream.Encode(
-                new ConfirmationRunningFrame { ConversationId = body.ConversationId, Handle = body.Handle }));
-
-        var work = DecideAsync(caller, body.ConversationId, body.Handle, decision, TimeZoneOf(http));
-        if (!WantsStream(http))
-        {
-            await WriteConfirmationAsync(http, await work);
-            return;
-        }
-
-        try
-        {
-            await SurfaceStream.StartAsync(http);
-            while (!work.IsCompleted)
-                if (await Task.WhenAny(work, Task.Delay(Keepalive, clock, ct)) != work)
-                    await SurfaceStream.WriteTextAsync(http.Response, ": keepalive\n\n", ct);
-
-            var decided = await work;
-            await SurfaceStream.WriteTextAsync(
-                http.Response, decided.Result is { } result ? SurfaceStream.Encode(result) : ErrorBlock(decided), ct);
-        }
-        catch (OperationCanceledException)
-        {
-            // The caller went away. The undo goes on running and the harness records its end all the same.
-        }
-        catch (IOException)
-        {
-        }
-    }
-
-    private static string ErrorBlock(Decided decided) =>
-        SurfaceStream.Encode(new ConfirmResultFrame { Status = ConfirmationStatuses.Failed, Text = decided.Refusal!.Error });
-
-    // What the harness answered to a decision: the result, or the refusal with its status.
-    private sealed record Decided(int Status, ConfirmResultFrame? Result, RefusalBody? Refusal);
-
-    private async Task<Decided> DecideAsync(Caller caller, string conversationId, string handle, string decision, string? timeZone)
-    {
-        try
-        {
-            var resolution = await harness.DecideChangeAsync(caller.Agent, caller.Subject, conversationId, handle, decision, timeZone, CancellationToken.None);
-            var undone = resolution.Status == ConfirmationStatuses.Undone;
-            return new Decided(StatusCodes.Status200OK, new ConfirmResultFrame
-            {
-                Handle = handle,
-                Decision = decision,
-                Status = resolution.Status,
-                Success = resolution.Status is ConfirmationStatuses.Kept or ConfirmationStatuses.Undone,
-                Text = resolution.Result is { Length: > 0 } said ? said
-                    : decision == ConfirmationDecisions.Keep ? "Kept."
-                    : undone ? "Undone." : "The change could not be undone.",
-            }, null);
-        }
-        catch (HarnessException ex) when (ex.Error == HarnessErrors.ConfirmationUnknown)
-        {
-            return new Decided(StatusCodes.Status404NotFound, null, new RefusalBody("There is nothing waiting under that handle.", "confirmation-unknown"));
-        }
-        catch (HarnessException ex) when (ex.Error == HarnessErrors.ConfirmationHandled)
-        {
-            return new Decided(StatusCodes.Status409Conflict, null, new RefusalBody("That change was already decided.", "confirmation-handled"));
-        }
-        catch (HarnessException ex) when (ex.Error == HarnessErrors.ConfirmationForeign)
-        {
-            return new Decided(StatusCodes.Status403Forbidden, null, new RefusalBody("That change is not yours to decide.", HarnessErrors.ConfirmationForeign));
-        }
-        catch (HarnessException ex)
-        {
-            logger.LogWarning("A change could not be decided: {Error}", ex.Error);
-            var (status, body) = Refusals.Describe(ex);
-            return new Decided(status, null, body);
-        }
-    }
-
-    private static async Task WriteConfirmationAsync(HttpContext http, Decided decided)
-    {
-        if (decided.Result is { } result)
-            await WriteJsonAsync(http.Response, StatusCodes.Status200OK, result, FrontJsonContext.Default.ConfirmResultFrame);
-        else
-            await Refusals.WriteAsync(http.Response, decided.Status, decided.Refusal!);
-    }
-
-    // ---- person events ------------------------------------------------------------------------
-
-    private async Task PersonEventsAsync(HttpContext http, Caller caller)
-    {
-        var ct = http.RequestAborted;
-        using var present = presence.Enter(caller.Agent, caller.Subject);
-        var stream = await harness.FollowPersonAsync(caller.Agent, caller.Subject, AfterOf(http), watch: false, ct);
-        await using (stream)
-        {
-            using var follower = hub.Follow(caller.Agent, caller.Subject);
-
-            // A person's events have no end, so the stream ends with the first that goes: its reader, the harness's stream, or the
-            // front, whose server would wait for it. The reader opens another from the last id it saw.
-            using var ending = CancellationTokenSource.CreateLinkedTokenSource(ct, lifetime.ApplicationStopping);
-
-            // Each item is a block ready to write; null is a comment line. The harness's events and the front's own meet
-            // here, so one writer owns the response.
-            var merged = Channel.CreateUnbounded<string?>();
-            var relay = Task.Run(async () =>
-            {
-                try
-                {
-                    await foreach (var frame in stream.ReadAsync(ending.Token))
-                    {
-                        if (frame is HeartbeatFrame)
-                            merged.Writer.TryWrite(null);
-                        else if (SurfaceStream.Project(frame) is { } shown)
-                            merged.Writer.TryWrite(SurfaceStream.Encode(shown));
-                    }
-                }
-                catch (Exception ex) when (ex is OperationCanceledException or IOException)
-                {
-                }
-                finally
-                {
-                    merged.Writer.TryComplete();
-                    await ending.CancelAsync();
-                }
-            }, CancellationToken.None);
-            var own = Task.Run(async () =>
-            {
-                try
-                {
-                    await foreach (var block in follower.Blocks.ReadAllAsync(ending.Token))
-                        merged.Writer.TryWrite(block);
-                }
-                catch (OperationCanceledException)
-                {
-                }
-            }, CancellationToken.None);
-
-            try
-            {
-                await SurfaceStream.StartAsync(http);
-                await foreach (var block in merged.Reader.ReadAllAsync(ct))
-                    await SurfaceStream.WriteTextAsync(http.Response, block ?? ": keepalive\n\n", ct);
-            }
-            catch (OperationCanceledException)
-            {
-            }
-            catch (IOException)
-            {
-            }
-            finally
-            {
-                await ending.CancelAsync();
-                await Task.WhenAll(relay, own);
-            }
-        }
-    }
-
     // ---- commands and speech ------------------------------------------------------------------
 
     private async Task CommandAsync(HttpContext http, Caller caller)
@@ -462,53 +282,6 @@ internal sealed class FrontRelay(
 
     // Opens the signed-in person's voice session. What a typed turn takes from the person's tokens (drawing, managing the
     // knowledge, their name) is set here from the same, over whatever the page sent.
-    private async Task VoiceOpenAsync(HttpContext http, Caller caller)
-    {
-        var body = await ReadAsync(http, Contracts.VoiceOpen);
-        if (body is null)
-        {
-            await Refusals.WriteAsync(http.Response, StatusCodes.Status400BadRequest, "The body is not a voice session to open.", HarnessErrors.BadRequest);
-            return;
-        }
-
-        body.MayDraw = caller.MayDraw;
-        body.MayManageKnowledge = caller.MaySeeModels;
-        body.DisplayName = caller.DisplayName;
-        var json = JsonSerializer.SerializeToUtf8Bytes(body, Contracts.VoiceOpen);
-        await ForwardAsync(
-            http,
-            () => harness.ForwardAsync(
-                caller.Agent, HttpMethod.Put, HarnessRoutes.Voice(caller.Subject), json, "application/json", http.RequestAborted));
-    }
-
-    // An utterance of the signed-in person's voice session: a recording or a JSON text or settle, sent as it came with the live
-    // vocabulary, the utterance it continues and whether the page is muted, to the session of that person and no other.
-    private async Task VoiceUtteranceAsync(HttpContext http, Caller caller)
-    {
-        var body = await ReadBoundedAsync(http, SpeechLimits.MaxTranscribeBytes);
-        if (body is null)
-        {
-            await Refusals.WriteAsync(
-                http.Response, StatusCodes.Status400BadRequest,
-                $"That recording is too long: keep it under {SpeechLimits.MaxTranscribeSeconds / 60} minutes.", HarnessErrors.BadRequest);
-            return;
-        }
-
-        var headers = new Dictionary<string, string>(StringComparer.Ordinal);
-        if (http.Request.Headers[HarnessRoutes.SpeechVocabularyHeader].ToString() is { Length: > 0 } vocabulary)
-            headers[HarnessRoutes.SpeechVocabularyHeader] = vocabulary;
-        if (http.Request.Headers[HarnessRoutes.VoiceContinuesHeader].ToString() is { Length: > 0 } continues)
-            headers[HarnessRoutes.VoiceContinuesHeader] = continues;
-        if (http.Request.Headers[HarnessRoutes.VoiceMutedHeader].ToString() is { Length: > 0 } muted)
-            headers[HarnessRoutes.VoiceMutedHeader] = muted;
-
-        await ForwardAsync(
-            http,
-            () => harness.ForwardAsync(
-                caller.Agent, HttpMethod.Post, HarnessRoutes.VoiceUtterances(caller.Subject), body,
-                http.Request.ContentType ?? "application/json", http.RequestAborted, headers: headers));
-    }
-
     private Task SpeechTranscribeAsync(HttpContext http, Caller caller) =>
         SpeechBodyAsync(
             http, caller, "/speech/transcribe", SpeechLimits.MaxTranscribeBytes,
@@ -538,11 +311,6 @@ internal sealed class FrontRelay(
 
     private static string? TimeZoneOf(HttpContext http) =>
         http.Request.Headers["X-Time-Zone"].ToString().Trim() is { Length: > 0 and <= 64 } id && TimeZoneInfo.TryFindSystemTimeZoneById(id, out _) ? id : null;
-
-    private static long AfterOf(HttpContext http) =>
-        Math.Max(0, http.Request.Query.TryGetValue("after", out var query) && long.TryParse(query, out var fromQuery)
-            ? fromQuery
-            : long.TryParse(http.Request.Headers["Last-Event-ID"].ToString(), out var fromHeader) ? fromHeader : 0);
 
     private static string Value(HttpContext http, string name) => http.Request.RouteValues[name]?.ToString() ?? "";
 
@@ -582,9 +350,6 @@ internal sealed class FrontRelay(
         var (status, body) = Refusals.Describe(ex);
         return Refusals.WriteAsync(http.Response, status, body);
     }
-
-    private static bool WantsStream(HttpContext http) =>
-        http.Request.Headers.Accept.Any(v => v is not null && v.Contains("text/event-stream", StringComparison.OrdinalIgnoreCase));
 
     // The body, read with a hard ceiling rather than by trusting Content-Length. Null when it is longer.
     private static async Task<byte[]?> ReadBoundedAsync(HttpContext http, int max)

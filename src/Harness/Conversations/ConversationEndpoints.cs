@@ -84,22 +84,9 @@ internal static class ConversationEndpoints
             .Produces<HarnessError>(StatusCodes.Status400BadRequest)
             .Produces<HarnessError>(StatusCodes.Status404NotFound);
 
-        routes.MapPost("/people/{subject}/conversations/{id}/confirmations/{handle}", ConfirmationAsync)
-            .WithName("recordConfirmation").WithTags(Tag)
-            .Accepts<ConfirmationOutcomePost>(Json)
-            .Produces<Agent.Contracts.ConfirmationResolution>()
-            .Produces(StatusCodes.Status204NoContent)
-            .Produces<HarnessError>(StatusCodes.Status400BadRequest)
-            .Produces<HarnessError>(StatusCodes.Status404NotFound);
-
         routes.MapGet("/people/{subject}/conversations/{id}/changes", ChangesAsync)
             .WithName("readHeldChanges").WithTags(Tag)
             .Produces<HeldChanges>()
-            .Produces<HarnessError>(StatusCodes.Status400BadRequest);
-
-        routes.MapGet("/people/{subject}/events", EventsAsync)
-            .WithName("personEvents").WithTags("events")
-            .Produces<string>(StatusCodes.Status200OK, "text/event-stream")
             .Produces<HarnessError>(StatusCodes.Status400BadRequest);
 
         routes.MapPost("/people/{subject}/conversations/{id}/compact", CompactAsync)
@@ -277,61 +264,6 @@ internal static class ConversationEndpoints
 
         return HarnessEndpoints.NoContentOr(
             await harness.RateTurnAsync(AgentScope.AgentOf(http), subject, id, recordId, request, http.RequestAborted));
-    }
-
-    // A decision acts on the change: keeping it records that, undoing it calls its undo on the agent's server as the person.
-    // A status alone records an outcome the caller already brought about, as an app that embeds the harness does.
-    private static async Task<IResult> ConfirmationAsync(
-        string subject,
-        string id,
-        string handle,
-        HttpContext http,
-        [FromServices] LocalHarness harness)
-    {
-        if (Blank(subject))
-            return NoSubject();
-
-        var request = await HarnessEndpoints.ReadAsync(http, AgentContractsJsonContext.Default.ConfirmationOutcomePost);
-        var plugin = AgentScope.AgentOf(http);
-        if (request?.Decision is { } decision)
-        {
-            var decided = await harness.DecideChangeAsync(plugin, subject, id, handle, decision, http.RequestAborted, request.TimeZone);
-            return decided.Refusal is { } refusal
-                ? HarnessEndpoints.Refusal(refusal)
-                : Results.Json(decided.Value!, AgentContractsJsonContext.Default.ConfirmationResolution);
-        }
-
-        if (request is null || !ConfirmationStatuses.All.Contains(request.Status))
-            return HarnessEndpoints.Refusal(
-                StatusCodes.Status400BadRequest, HarnessErrors.BadRequest,
-                $"decision is one of {string.Join(", ", ConfirmationDecisions.All)}, or status is one of {string.Join(", ", ConfirmationStatuses.All)}.");
-
-        await harness.RecordChangeAsync(plugin, subject, id, handle, request.Status, request.Result, http.RequestAborted);
-        return Results.NoContent();
-    }
-
-    private static async Task EventsAsync(
-        string subject, HttpContext http, [FromServices] PersonEvents events, [FromServices] IOptions<HarnessOptions> options,
-        [FromServices] IHostApplicationLifetime lifetime)
-    {
-        if (Blank(subject))
-        {
-            var refusal = NoSubject();
-            await refusal.ExecuteAsync(http);
-            return;
-        }
-
-        // `after` names the last event the reader has; a browser's EventSource sends the same thing as Last-Event-ID.
-        var named = http.Request.Query["after"].ToString();
-        if (named.Length == 0)
-            named = http.Request.Headers["Last-Event-ID"].ToString();
-        var after = long.TryParse(named, out var parsed) && parsed > 0 ? parsed : 0;
-
-        // A reader that sends watch=1 only watches the log; the front keeps one open for each person it serves.
-        var watching = http.Request.Query["watch"].ToString() is "1" or "true";
-        await TurnStream.WriteAsync(
-            http, events.Follow(AgentScope.AgentOf(http), subject), after, options.Value.Heartbeat, surface: !watching,
-            until: lifetime.ApplicationStopping);
     }
 
     private static async Task<IResult> CompactAsync(

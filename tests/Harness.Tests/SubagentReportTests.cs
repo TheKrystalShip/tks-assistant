@@ -28,17 +28,15 @@ public class SubagentReportTests
     {
         fx.Scheduler.Enqueue(Spawn("Backups"), Steps.Say("Launched."));
         await using var stream = await fx.OpenTurnAsync(hash, messageId: "p1", prompt: "check the backups");
-        return (await stream.ReadToEndAsync()).Single(f => f.Type == FrameTypes.ToolSuccess).Data
-            .GetProperty("card").GetProperty("id").GetString()!;
+        return (await stream.EndedAsync()).Done().Single().Drawn().GetProperty("id").GetString()!;
     }
 
-    private static async Task<IReadOnlyList<Frame>> RunAsync(HarnessFixture fx, string hash, string childId, params ModelStep[] steps)
+    private static async Task<AcpToldTurn> RunAsync(HarnessFixture fx, string hash, string childId, params ModelStep[] steps)
     {
         fx.Scheduler.Enqueue(steps);
         var task = (await Harness(fx).WorkAsync("kgsm")).Queued.Single(q => q.ConversationId == childId);
-        await using var stream = await fx.OpenTurnAsync(
-            hash, messageId: task.MessageId, prompt: "", conversation: childId, shape: r => r.InputId = task.InputId);
-        return await stream.ReadToEndAsync();
+        await using var stream = await fx.StartWorkAsync(task);
+        return await stream.EndedAsync();
     }
 
     private static async Task<(PendingInput Input, SourceReport Report)> ReportAsync(HarnessFixture fx)
@@ -64,7 +62,7 @@ public class SubagentReportTests
         var frames = await RunAsync(
             fx, hash, childId, Steps.Call(("get_status", Invalid)), Steps.Call(("get_status", Invalid)), Steps.Say("Two of nine looked at."));
 
-        frames[^1].Str("outcome").Should().Be("capHit");
+        frames.End.Outcome.Should().Be("capHit");
         var (input, report) = await ReportAsync(fx);
         input.Text.Should().Be(
             $"<background-result kind=\"subagent\" sessionID=\"{childId}\" state=\"partial\" description=\"Backups\">\n"
@@ -90,7 +88,7 @@ public class SubagentReportTests
         var frames = await RunAsync(
             fx, hash, childId, [.. Enumerable.Repeat(Steps.Call(("get_status", Invalid)), 6), Steps.Say("I could not read it.")]);
 
-        frames[^1].Str("outcome").Should().Be("ok");
+        frames.End.Outcome.Should().Be("ok");
         var (input, report) = await ReportAsync(fx);
         input.Text.Should().Contain("state=\"partial\"").And.Contain(
             "This is only part of the work. The subagent went on repeating the same calls and was ended before it was done.");
@@ -108,8 +106,8 @@ public class SubagentReportTests
 
         var frames = await RunAsync(fx, hash, childId, SayAndCall("Terraria has none so far.", "get_status", """{"name":"terraria-1"}"""));
 
-        frames[^1].Str("code").Should().Be("interrupted");
-        var why = frames[^1].Str("message")!;
+        frames.End.Code.Should().Be("interrupted");
+        var why = frames.Failure;
         var (input, report) = await ReportAsync(fx);
         input.Text.Should().Contain("state=\"error\"").And.Contain($"{why}\n\nBefore that it had written:\n<quoted source=\"report\">\nTerraria has none so far.\n</quoted>\n{SubagentTools.AsData}\n</background-result>");
         report.Should().BeEquivalentTo(new SourceReport

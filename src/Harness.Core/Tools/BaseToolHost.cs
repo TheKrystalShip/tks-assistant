@@ -1,5 +1,6 @@
 using TheKrystalShip.Llm.Agent;
 using TheKrystalShip.Harness.Subagents;
+using TheKrystalShip.Harness.Turns;
 using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Agent.Contracts;
@@ -38,7 +39,7 @@ internal sealed class BaseToolHost : IToolDispatcher
     private readonly SkillTools _skills;
     private readonly DeferredTools _deferred;
     private readonly HarnessOptions _options;
-    private readonly Func<HarnessFrame, long> _publish;
+    private readonly Func<TurnEvent, bool> _publish;
     private readonly ImageService _images;
     private readonly PictureReading _imageInput;
     private readonly ImageContext _imageContext;
@@ -53,7 +54,7 @@ internal sealed class BaseToolHost : IToolDispatcher
 
     /// <param name="imageContext">Whose pictures the turn's image tools draw and show, and for which conversation.</param>
     /// <param name="mayDraw">Whether the plugin vouched that this person may draw pictures.</param>
-    /// <param name="publish">Writes a frame to the turn's stream and returns its number, or 0 when the stream accepts no more.</param>
+    /// <param name="publish">Adds what a tool did to the turn; false when the turn takes no more.</param>
     /// <param name="plugin">The plugin the turn belongs to; recorded on every memory the turn writes.</param>
     /// <param name="subject">The person the turn is for; the owner of the memory the tools touch.</param>
     /// <param name="conversationId">The plugin's id for the conversation; a suite's searches are answered from recordings.</param>
@@ -83,7 +84,7 @@ internal sealed class BaseToolHost : IToolDispatcher
         PictureReading imageInput,
         ImageContext imageContext,
         bool mayDraw,
-        Func<HarnessFrame, long> publish,
+        Func<TurnEvent, bool> publish,
         SubagentBook? subagents = null,
         SubagentScope? subagentScope = null,
         MemorySource? memorySource = null,
@@ -202,11 +203,11 @@ internal sealed class BaseToolHost : IToolDispatcher
 
             case BaseTools.Question:
                 return QuestionTool.Ask(
-                    call, asked => _publish(new QuestionFrame { CallId = call.Id ?? "", Questions = asked }) > 0);
+                    call, asked => _publish(new QuestionsAsked(call.Id ?? "", asked)));
 
             case BaseTools.GenerateImage:
                 return await ImageTools.GenerateAsync(
-                    call, _images, _imageContext, _mayDraw, frame => _publish(frame), cancellationToken);
+                    call, _images, _imageContext, _mayDraw, course => _publish(new PictureCourse(course)), cancellationToken);
 
             case BaseTools.ViewImage:
                 return await ImageTools.ViewAsync(call, _images, _imageInput, _imageContext, cancellationToken);

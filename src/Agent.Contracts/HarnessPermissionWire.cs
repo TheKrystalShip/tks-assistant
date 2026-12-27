@@ -258,7 +258,7 @@ public static class AnswerSources
     public const int MaxLength = 64;
 }
 
-/// <summary>The body of <c>POST /people/{subject}/turns/{turnId}/permissions/{requestId}</c>: the person's answer.</summary>
+/// <summary>The person's answer to an ask.</summary>
 public sealed record PermissionReplyPost
 {
     /// <summary>One of <see cref="PermissionReplies"/>.</summary>
@@ -276,19 +276,17 @@ public sealed record PermissionReplyPost
 }
 
 /// <summary>
-/// <c>permission.asked</c> — a call waits on the person's answer. On a person's event stream it also names the
+/// <c>permission.asked</c> — a call waits on the person's answer. Said of a person it also names the
 /// conversation and the turn it waits in.
 /// </summary>
-public sealed record PermissionAskedFrame : HarnessFrame
+public sealed record PermissionAskedEvent : PersonEvent
 {
-    public override string Type => FrameTypes.PermissionAsked;
-
     public PermissionRequest Request { get; set; } = new();
 
-    /// <summary>The conversation the ask waits in; on a person's event stream only.</summary>
+    /// <summary>The conversation the ask waits in; only as said of a person.</summary>
     public string? ConversationId { get; set; }
 
-    /// <summary>The turn the ask waits in; on a person's event stream only.</summary>
+    /// <summary>The turn the ask waits in; only as said of a person.</summary>
     public string? TurnId { get; set; }
 
     /// <summary>
@@ -300,12 +298,10 @@ public sealed record PermissionAskedFrame : HarnessFrame
 
 /// <summary>
 /// <c>permission.replied</c> — an ask was answered, or ended with its turn. On the turn's stream it is what the
-/// waiting call goes on from; on a person's event stream it also names the conversation and the turn.
+/// waiting call goes on from; said of a person it also names the conversation and the turn.
 /// </summary>
-public sealed record PermissionRepliedFrame : HarnessFrame
+public sealed record PermissionRepliedEvent : PersonEvent
 {
-    public override string Type => FrameTypes.PermissionReplied;
-
     public string RequestId { get; set; } = "";
 
     public string CallId { get; set; } = "";
@@ -324,10 +320,10 @@ public sealed record PermissionRepliedFrame : HarnessFrame
     /// <summary>True when nobody answered: the ask ended with its turn, and <see cref="Reply"/> is a rejection. Absent otherwise.</summary>
     public bool? Lapsed { get; set; }
 
-    /// <summary>The conversation the ask waited in; on a person's event stream only.</summary>
+    /// <summary>The conversation the ask waited in; only as said of a person.</summary>
     public string? ConversationId { get; set; }
 
-    /// <summary>The turn the ask waited in; on a person's event stream only.</summary>
+    /// <summary>The turn the ask waited in; only as said of a person.</summary>
     public string? TurnId { get; set; }
 }
 
@@ -402,17 +398,4 @@ public sealed record ConversationRulePost
     public string Permission { get; set; } = "";
 
     public bool Allowed { get; set; }
-}
-
-/// <summary>
-/// <c>conversation.rules</c> — on a person's event stream: a conversation's own rules changed, on whichever surface.
-/// </summary>
-public sealed record ConversationRulesEvent : HarnessFrame
-{
-    public override string Type => FrameTypes.ConversationRules;
-
-    public string ConversationId { get; set; } = "";
-
-    /// <summary>The conversation's rules as they now stand.</summary>
-    public IReadOnlyList<ConversationRule> Rules { get; set; } = [];
 }

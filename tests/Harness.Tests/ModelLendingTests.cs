@@ -15,6 +15,14 @@ using TheKrystalShip.Testing;
 
 namespace TheKrystalShip.Harness.Tests;
 
+/// <summary>The surface that opened a voice session, there until a test takes it away.</summary>
+internal sealed class VoiceHolder : Voice.IVoiceHolder
+{
+    public AcpOpening Opening { get; init; } = new() { Subject = "user-1", DisplayName = "Una" };
+
+    public bool IsHere { get; set; } = true;
+}
+
 /// <summary>
 /// The language model gives the card up while nobody uses the assistant and comes back for whoever needs it. The broker,
 /// the model server's unit and the clock are the test's.
@@ -120,12 +128,11 @@ public sealed class ModelLendingTests
         world.Fx.Scheduler.Enqueue(Steps.SayAfter(gate.Task, "Done."));
 
         await using var stream = await world.Fx.OpenTurnAsync(hash);
-        await stream.NextAsync();
         world.Clock.Advance(TimeSpan.FromHours(1));
         (await world.Lender.YieldAsync()).Should().BeFalse("a turn runs");
 
         gate.SetResult();
-        (await stream.ReadToEndAsync()).Select(f => f.Type).Should().NotContain(FrameTypes.TurnPreparing, "the model was there");
+        (await stream.EndedAsync()).StopReason.Should().Be("end_turn");
         world.Clock.Advance(TimeSpan.FromSeconds(50));
         (await world.Lender.YieldAsync()).Should().BeFalse("the turn ended fifty seconds ago");
 
@@ -165,7 +172,7 @@ public sealed class ModelLendingTests
         await using var world = new World();
         world.Clock.Advance(TimeSpan.FromMinutes(10));
         var sessions = world.Fx.Services.GetRequiredService<VoiceSessions>();
-        sessions.Open("kgsm", Una, new VoiceOpen { ConversationId = "c1", Opener = VoiceOpeners.Button }, []);
+        sessions.Open("kgsm", Una, new VoiceOpen { ConversationId = "c1", Opener = VoiceOpeners.Button }, new VoiceHolder(), []);
 
         (await world.Lender.YieldAsync()).Should().BeFalse();
 
@@ -208,15 +215,13 @@ public sealed class ModelLendingTests
         world.Fx.Scheduler.Enqueue(Steps.Say("Hello."));
 
         await using var stream = await world.Fx.OpenTurnAsync(hash);
-        (await stream.NextAsync())!.Type.Should().Be(FrameTypes.TurnAdmitted);
-        (await stream.NextAsync())!.Type.Should().Be(FrameTypes.TurnPreparing);
         await Eventually.Holds(() => world.Lender.Reclaims == 1, "the card is asked for");
         world.Unit.Starts.Should().Be(0, "the work on the card has not ended");
         world.Fx.Scheduler.Requests.Should().BeEmpty();
 
         await world.Lender.GiveBack();
 
-        (await stream.ReadToEndAsync())[^1].Str("text").Should().Be("Hello.");
+        (await stream.EndedAsync()).Reply.Should().Be("Hello.");
         world.Unit.Runs.Should().BeTrue();
         (await world.Lender.YieldAsync()).Should().BeFalse("the turn has just ended");
     }
@@ -232,13 +237,11 @@ public sealed class ModelLendingTests
         world.Fx.Scheduler.Enqueue(Steps.Say("Hello."));
 
         await using var stream = await world.Fx.OpenTurnAsync(hash);
-        await stream.NextAsync();
-        (await stream.NextAsync())!.Type.Should().Be(FrameTypes.TurnPreparing);
         world.Unit.Starts.Should().Be(0);
         world.Unit.HoldStop.SetResult();
 
         (await leaving).Should().BeTrue();
-        (await stream.ReadToEndAsync())[^1].Str("text").Should().Be("Hello.");
+        (await stream.EndedAsync()).Reply.Should().Be("Hello.");
         world.Unit.Starts.Should().Be(1);
     }
 
@@ -250,10 +253,9 @@ public sealed class ModelLendingTests
         await world.LendAsync();
 
         await using var stream = await world.Fx.OpenTurnAsync(hash);
-        var turn = (await stream.NextAsync())!.Str("turnId")!;
-        await stream.NextAsync();
+        var turn = stream.Id;
         world.Fx.Services.GetRequiredService<LocalHarness>().Cancel("kgsm", turn).Should().BeTrue();
-        (await stream.ReadToEndAsync())[^1].Str("code").Should().Be("cancelled");
+        (await stream.EndedAsync()).End.Code.Should().Be("cancelled");
         await Eventually.Holds(() => world.Lender.Reclaims == 1, "the card is asked for");
 
         await world.Lender.GiveBack();
@@ -270,12 +272,12 @@ public sealed class ModelLendingTests
         world.Unit.Refuses = true;
 
         await using (var stream = await world.Fx.OpenTurnAsync(hash))
-            (await stream.ReadToEndAsync())[^1].Str("message").Should().Contain("could not get ready");
+            (await stream.EndedAsync()).Failure.Should().Contain("could not get ready");
 
         world.Unit.Refuses = false;
         world.Fx.Scheduler.Enqueue(Steps.Say("Hello."));
         await using (var stream = await world.Fx.OpenTurnAsync(hash, messageId: "m2"))
-            (await stream.ReadToEndAsync())[^1].Str("text").Should().Be("Hello.");
+            (await stream.EndedAsync()).Reply.Should().Be("Hello.");
     }
 
     [Fact]
@@ -286,7 +288,7 @@ public sealed class ModelLendingTests
         await world.LendAsync();
 
         await using var stream = await world.Fx.OpenTurnAsync(hash);
-        var ending = stream.ReadToEndAsync();
+        var ending = stream.EndedAsync();
         await Eventually.Holds(
             () =>
             {
@@ -295,7 +297,7 @@ public sealed class ModelLendingTests
             },
             "the turn has given up");
 
-        (await ending)[^1].Str("message").Should().Contain("busy with other work");
+        (await ending).Failure.Should().Contain("busy with other work");
     }
 
     [Fact]
@@ -305,7 +307,7 @@ public sealed class ModelLendingTests
         await world.LendAsync();
 
         world.Fx.Services.GetRequiredService<VoiceSessions>()
-            .Open("kgsm", Una, new VoiceOpen { ConversationId = "c1", Opener = VoiceOpeners.Button }, []);
+            .Open("kgsm", Una, new VoiceOpen { ConversationId = "c1", Opener = VoiceOpeners.Button }, new VoiceHolder(), []);
 
         await Eventually.Holds(() => world.Lending.Present, "the model is back");
     }

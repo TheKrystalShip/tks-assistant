@@ -313,7 +313,7 @@ public class BaseToolTests
         var hash = await fx.RegisterAsync(WithDeferred());
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
 
         fx.Scheduler.Requests.Single().Tools!.Select(t => t.Name).Should().Equal(
             "remember", "forget", "recall", "search_conversations", "webfetch", "question", "read", "grep", "glob", "todowrite", "monitor", "subagent", "tool_search", "skill",
@@ -331,16 +331,15 @@ public class BaseToolTests
             Steps.Say("Restored."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var (called, before) = await stream.UntilAsync("tool.called");
-        var turnId = before.First(f => f.Type == "turn.admitted").Str("turnId")!;
-        called.Str("tool").Should().Be("restore_backup");
-        (await fx.PostResultAsync(turnId, called.Str("callId")!, new ToolResultPost { Text = "restored terraria" }))
+        var called = await stream.CalledAsync();
+        var turnId = stream.Id;
+        called.Tool.Should().Be("restore_backup");
+        (await fx.PostResultAsync(turnId, called.CallId, new ToolResultPost { Text = "restored terraria" }))
             .EnsureSuccessStatusCode();
-        var rest = await stream.ReadToEndAsync();
+        var rest = await stream.EndedAsync();
 
-        var all = before.Concat(rest).ToList();
-        all.Where(f => f.Type == "tool.success").Select(f => f.Str("tool")).Should().Equal("tool_search", "restore_backup");
-        all.First(f => f.Type == "tool.success").Str("text").Should().Contain("restore_backup").And.Contain("list_backups");
+        rest.Done().Select(f => f.Tool).Should().Equal("tool_search", "restore_backup");
+        rest.Done().First().Text.Should().Contain("restore_backup").And.Contain("list_backups");
 
         var requests = fx.Scheduler.Requests.ToArray();
         requests.Should().HaveCount(3);
@@ -354,23 +353,23 @@ public class BaseToolTests
         var hash = await fx.RegisterAsync(WithDeferred());
         fx.Scheduler.Enqueue(Steps.Call(("tool_search", """{"query":"set_motd"}""")), Steps.Say("Found."));
         await using (var first = await fx.OpenTurnAsync(hash, messageId: "m1", conversation: "c1"))
-            await first.ReadToEndAsync();
+            await first.EndedAsync();
 
         fx.Scheduler.Enqueue(Steps.Call(("set_motd", """{"name":"terraria"}""")), Steps.Say("Set."));
         await using (var second = await fx.OpenTurnAsync(hash, messageId: "m2", conversation: "c1"))
         {
-            var (called, before) = await second.UntilAsync("tool.called");
-            var turnId = before.First(f => f.Type == "turn.admitted").Str("turnId")!;
-            called.Str("tool").Should().Be("set_motd");
-            (await fx.PostResultAsync(turnId, called.Str("callId")!, new ToolResultPost { Text = "set" })).EnsureSuccessStatusCode();
-            await second.ReadToEndAsync();
+            var called = await second.CalledAsync();
+            var turnId = second.Id;
+            called.Tool.Should().Be("set_motd");
+            (await fx.PostResultAsync(turnId, called.CallId, new ToolResultPost { Text = "set" })).EnsureSuccessStatusCode();
+            await second.EndedAsync();
         }
 
         fx.Scheduler.Enqueue(Steps.Call(("set_motd", """{"name":"terraria"}""")), Steps.Say("Could not."));
         await using var other = await fx.OpenTurnAsync(hash, messageId: "m3", conversation: "c2");
-        var frames = await other.ReadToEndAsync();
-        frames.Select(f => f.Type).Should().NotContain("tool.called");
-        frames.Single(f => f.Type == "tool.failed").Str("text").Should().Contain("set_motd is a step of the restore-backup skill");
+        var frames = await other.EndedAsync();
+        other.Handed.Should().BeEmpty();
+        frames.Failed().Single().Text.Should().Contain("set_motd is a step of the restore-backup skill");
     }
 
     [Fact]
@@ -384,20 +383,20 @@ public class BaseToolTests
             Steps.Say("Restored."));
 
         await using var stream = await fx.OpenTurnAsync(hash, messageId: "m1", conversation: "c1");
-        var (called, before) = await stream.UntilAsync("tool.called");
-        var turnId = before.First(f => f.Type == "turn.admitted").Str("turnId")!;
-        (await fx.PostResultAsync(turnId, called.Str("callId")!, new ToolResultPost { Text = "restored" })).EnsureSuccessStatusCode();
-        var all = before.Concat(await stream.ReadToEndAsync()).ToList();
+        var called = await stream.CalledAsync();
+        var turnId = stream.Id;
+        (await fx.PostResultAsync(turnId, called.CallId, new ToolResultPost { Text = "restored" })).EnsureSuccessStatusCode();
+        var all = await stream.EndedAsync();
 
-        var failed = all.Single(f => f.Type == "tool.failed");
-        failed.Str("tool").Should().Be("restore_backup");
-        failed.Str("text").Should().Contain("Nothing was done yet: restore_backup is a step of the restore-backup skill, whose instructions follow");
-        called.Str("tool").Should().Be("restore_backup");
+        var failed = all.Failed().Single();
+        failed.Tool.Should().Be("restore_backup");
+        failed.Text.Should().Contain("Nothing was done yet: restore_backup is a step of the restore-backup skill, whose instructions follow");
+        called.Tool.Should().Be("restore_backup");
 
         // It is brought in for the rest of the conversation.
         fx.Scheduler.Enqueue(Steps.Call(("restore_backup", """{"name":"terraria"}""")), Steps.Say("Again."));
         await using var next = await fx.OpenTurnAsync(hash, messageId: "m2", conversation: "c1");
-        (await next.UntilAsync("tool.called")).Found.Str("tool").Should().Be("restore_backup");
+        (await next.CalledAsync()).Tool.Should().Be("restore_backup");
     }
 
     // A skill longer than any result limit of the tools that bring it in.
@@ -426,9 +425,9 @@ public class BaseToolTests
         fx.Scheduler.Enqueue(Steps.Call(("restore_backup", """{"name":"terraria"}""")), Steps.Say("Which backup?"));
         await using (var first = await fx.OpenTurnAsync(hash, messageId: "m1", conversation: "c1"))
         {
-            var frames = await first.ReadToEndAsync();
-            frames.Should().NotContain(f => f.Type == FrameTypes.ToolCalled);
-            frames.Single(f => f.Type == FrameTypes.ToolFailed).Str("text").Should().NotContain("First step", "a surface shows the answer, not the instructions");
+            var frames = await first.EndedAsync();
+            first.Handed.Should().BeEmpty();
+            frames.Failed().Single().Text.Should().NotContain("First step", "a surface shows the answer, not the instructions");
         }
 
         fx.Scheduler.Requests.Last().Messages[^1].Content.Should().StartWith("Error: Nothing was done yet")
@@ -436,9 +435,9 @@ public class BaseToolTests
 
         fx.Scheduler.Enqueue(Steps.LoadSkill("restore-backup"), Steps.Say("Ready."));
         await using var next = await fx.OpenTurnAsync(hash, messageId: "m2", conversation: "c1");
-        var again = await next.ReadToEndAsync();
+        var again = await next.EndedAsync();
 
-        again.Single(f => f.Type == FrameTypes.ToolSuccess).Str("text").Should().Contain("is already loaded above");
+        again.Done().Single().Text.Should().Contain("is already loaded above");
         fx.Scheduler.Requests.Last().Messages.Count(m => m.Content.Contains("First step.", StringComparison.Ordinal)).Should().Be(1);
     }
 
@@ -450,12 +449,12 @@ public class BaseToolTests
         fx.Scheduler.Enqueue(Steps.Call(("list_saves", """{"name":"terraria"}""")), Steps.Say("Two saves."));
 
         await using var stream = await fx.OpenTurnAsync(hash, messageId: "m1", conversation: "c1");
-        var (called, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
-        var turnId = before.First(f => f.Type == "turn.admitted").Str("turnId")!;
-        (await fx.PostResultAsync(turnId, called.Str("callId")!, new ToolResultPost { Text = "monday, tuesday" })).EnsureSuccessStatusCode();
-        var rest = await stream.ReadToEndAsync();
+        var called = await stream.CalledAsync();
+        var turnId = stream.Id;
+        (await fx.PostResultAsync(turnId, called.CallId, new ToolResultPost { Text = "monday, tuesday" })).EnsureSuccessStatusCode();
+        var rest = await stream.EndedAsync();
 
-        rest.Should().NotContain(f => f.Type == FrameTypes.ToolFailed);
+        rest.Failed().Should().BeEmpty();
         fx.Scheduler.Requests.Last().Messages[^1].Content.Should().StartWith("monday, tuesday\n\n<skill_content name=\"restore-backup\">")
             .And.Contain("Last step.");
     }
@@ -468,12 +467,12 @@ public class BaseToolTests
         fx.Scheduler.Enqueue(Steps.Call(("webfetch", """{"url":"http://127.0.0.1:9/secret"}""")), Steps.Say("Could not."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        var failed = frames.Single(f => f.Type == "tool.failed");
-        failed.Str("tool").Should().Be("webfetch");
-        failed.Str("text").Should().StartWith("Error: Could not fetch http://127.0.0.1:9/secret").And.Contain("private or internal");
-        frames.Select(f => f.Type).Should().NotContain("tool.called");
+        var failed = frames.Failed().Single();
+        failed.Tool.Should().Be("webfetch");
+        failed.Text.Should().StartWith("Error: Could not fetch http://127.0.0.1:9/secret").And.Contain("private or internal");
+        stream.Handed.Should().BeEmpty();
     }
 
     [Fact]
@@ -494,8 +493,8 @@ public class BaseToolTests
         fx.Scheduler.Enqueue(Steps.Call(("webfetch", """{"url":""}""")), Steps.Say("Hm."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        frames.Single(f => f.Type == "tool.failed").Str("text").Should().Contain("needs a url");
+        frames.Failed().Single().Text.Should().Contain("needs a url");
     }
 }

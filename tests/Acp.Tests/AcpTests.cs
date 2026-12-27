@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Turns;
 
 namespace TheKrystalShip.Harness.Acp.Tests;
 
@@ -36,12 +37,11 @@ public sealed class AcpTests
         await client.OpenAsync();
         client.Request(3, "session/prompt", Prompt);
         client.Harness.Begin("t1", "Hello");
-        client.Harness.Publish("t1", new TextDeltaFrame { Text = "Wait" });
-        client.Harness.Publish("t1", JsonSerializer.Deserialize(
-            """{"callId":"a","tool":"what_time","arguments":{},"title":"Reads the clock","class":"read"}""", AgentContractsJsonContext.Default.ToolStartedFrame)!);
-        client.Harness.Publish("t1", new ToolSuccessFrame { CallId = "a", Tool = "what_time", Text = "Noon" });
-        client.Harness.Publish("t1", new TextDeltaFrame { Text = "It is noon." });
-        client.Harness.Publish("t1", new TurnFinalFrame { Text = "Wait It is noon." });
+        client.Harness.Publish("t1", new TextWritten("Wait"));
+        client.Harness.Publish("t1", Did.Start("a", "what_time", "Reads the clock", "read"));
+        client.Harness.Publish("t1", Did.Succeed("a", "what_time", "Noon"));
+        client.Harness.Publish("t1", new TextWritten("It is noon."));
+        client.Harness.Publish("t1", Did.Reply("Wait It is noon."));
 
         var lines = await client.UntilAsync(Idle("end_turn"));
         var id = Regex.Match(lines.Single(l => l.Contains("\"id\":3")), "\"messageId\":\"(\\w+)\"").Groups[1].Value;
@@ -59,9 +59,9 @@ public sealed class AcpTests
         await using var client = new FakeClient();
         await client.OpenAsync();
         client.Harness.Begin("t1", "Hello");
-        client.Harness.Publish("t1", new TextDeltaFrame { Text = "Wrong" });
-        client.Harness.Publish("t1", new TextResetFrame());
-        client.Harness.Publish("t1", new TextDeltaFrame { Text = "Right" });
+        client.Harness.Publish("t1", new TextWritten("Wrong"));
+        client.Harness.Publish("t1", new TextTakenBack(null));
+        client.Harness.Publish("t1", new TextWritten("Right"));
 
         var lines = await client.UntilAsync("Right");
         lines[^2].Should().Contain("\"agent_message\",\"messageId\":\"t1/1\",\"content\":[]");
@@ -79,10 +79,10 @@ public sealed class AcpTests
         client.Request(3, "session/prompt", Prompt);
         (await client.ChangeAsync()).Call.Should().Be("send");
 
-        client.Harness.Publish("t1", new TurnFinalFrame { Text = "Done" });
+        client.Harness.Publish("t1", Did.Reply("Done"));
         (await client.UntilAsync(Idle("end_turn"))).Should().NotContain(l => l.Contains("\"id\":3"));
         client.Harness.Release("t2");
-        client.Harness.Publish("t2", new TurnFinalFrame { Text = "Done" });
+        client.Harness.Publish("t2", Did.Reply("Done"));
         var lines = await client.UntilAsync(Idle("end_turn"));
         lines.Should().ContainSingle(l => l.Contains("\"id\":3") && l.Contains("\"messageId\":\"acp_"));
         lines.Should().ContainSingle(l => l.Contains("user_message") && l.Contains("Hello") && l.Contains("\"messageId\":\"acp_"));
@@ -103,7 +103,7 @@ public sealed class AcpTests
         List<string> calls = [(await client.ChangeAsync()).Call, (await client.ChangeAsync()).Call];
         calls.Should().BeEquivalentTo("withdraw", "cancel t1");
         client.Harness.Release(null);
-        client.Harness.Publish("t1", new TurnErrorFrame { Code = "cancelled", Message = "Stopped" });
+        client.Harness.Publish("t1", new TurnFailed("cancelled", "Stopped"));
         var lines = await client.UntilAsync(Idle("cancelled"));
         if (!lines.Any(l => l.Contains("\"id\":3")))
             lines.AddRange(await client.UntilAsync("\"id\":3"));
@@ -152,7 +152,7 @@ public sealed class AcpTests
         call.Should().Be("reply t1/p1");
         body.Should().Be(reply);
 
-        client.Harness.Publish("t1", new PermissionRepliedFrame { RequestId = "p1", Reply = reply });
+        client.Harness.Publish("t1", new AskAnswered("p1", "", reply, null, null, null));
         (await client.UntilAsync("\"running\"")).Should().NotContain(l => l.Contains("cancel_request"));
     }
 
@@ -164,14 +164,12 @@ public sealed class AcpTests
         client.Harness.Begin("t1", "Stop it");
         client.Harness.Publish("t1", Ask(rule: "delete"));
         (await client.UntilAsync("request_permission"))[^1].Should().NotContain("allow_always");
-        client.Harness.Publish("t1", new PermissionRepliedFrame { RequestId = "p1", Reply = "once" });
+        client.Harness.Publish("t1", new AskAnswered("p1", "", "once", null, null, null));
         (await client.UntilAsync("\"running\"")).Should().ContainSingle(l => l.Contains("""cancel_request","params":{"requestId":1}"""));
     }
 
-    private static PermissionAskedFrame Ask(string? rule = null) => new()
-    {
-        Request = new PermissionRequest { RequestId = "p1", CallId = "a", Permission = "server", Always = ["stop"], Title = "Stop the server?", Rule = rule },
-    };
+    private static AskPut Ask(string? rule = null) => new(
+        new PermissionRequest { RequestId = "p1", CallId = "a", Permission = "server", Always = ["stop"], Title = "Stop the server?", Rule = rule });
 
     [Fact]
     public async Task The_history_is_replayed_and_a_message_it_holds_is_not_sent_again()
@@ -223,7 +221,7 @@ public sealed class AcpTests
         client.Harness.Conversations.Add(new ConversationInfo { Id = "c1", Title = "Greetings" });
         client.Harness.Running.Add(new TurnStartedEvent { TurnId = "t1", ConversationId = "c1", Prompt = "Hello" });
         client.Harness.History = """{"kind":"turn","turn":{"prompt":"Hello","messageId":"m1","outcome":"unfinished"}}""";
-        client.Harness.Publish("t1", new TextDeltaFrame { Text = "So far" });
+        client.Harness.Publish("t1", new TextWritten("So far"));
         await client.InitializeAsync();
         client.Request(2, "session/resume", Resume);
         var lines = await client.UntilAsync("\"id\":2");
@@ -239,8 +237,8 @@ public sealed class AcpTests
         await using var client = new FakeClient();
         await client.OpenAsync();
         client.Harness.Begin("t1", "Hello");
-        client.Harness.Publish("t1", new QuestionFrame { CallId = "q", Questions = [new AskedQuestion { Question = "Which?", Options = [new() { Label = "Red" }, new() { Label = "Blue" }] }] });
-        client.Harness.Publish("t1", new TurnFinalFrame());
+        client.Harness.Publish("t1", new QuestionsAsked("q", [new AskedQuestion { Question = "Which?", Options = [new() { Label = "Red" }, new() { Label = "Blue" }] }]));
+        client.Harness.Publish("t1", Did.Reply());
         (await client.UntilAsync(Idle("end_turn"))).Should().Contain(l => l.Contains("Which?") && l.Contains("- Red"));
 
         client.Request(3, "session/prompt", Prompt.Replace("Hello", "blue"));
@@ -261,7 +259,7 @@ public sealed class AcpTests
         client.Request(4, "session/close", """{"sessionId":"c1"}""");
         (await client.ChangeAsync()).Call.Should().Be("cancel t1");
         client.Harness.Begin("t1", "Hello");
-        client.Harness.Publish("t1", new TurnErrorFrame { Code = "cancelled" });
+        client.Harness.Publish("t1", new TurnFailed("cancelled", ""));
         var lines = await client.UntilAsync("\"id\":4");
         lines.Should().ContainSingle(l => l.Contains(Idle("cancelled")));
         client.Request(5, "session/prompt", Prompt);
@@ -334,7 +332,7 @@ public sealed class AcpTests
         client.Request(7, "session/set_config_option", """{"sessionId":"c1","configId":"model","type":"id","value":"other"}""");
         (await client.UntilAsync("\"id\":7"))[^1].Should().Contain("-32602").And.Contain("There is no model other.");
 
-        client.Harness.Publish("person", new ConversationSwitchesEvent { ConversationId = "c1", Think = false });
+        client.Harness.Publish(new Conversations.SwitchesChanged("c1", Think: false, Mode: null));
         (await client.UntilAsync("config_option_update"))[^1].Should().Contain("\"currentValue\":false,\"category\":\"thought_level\"");
     }
 
@@ -356,7 +354,7 @@ public sealed class AcpTests
         client.Request(4, "session/set_config_option", """{"sessionId":"c1","configId":"mode","type":"id","value":"reckless"}""");
         (await client.UntilAsync("\"id\":4"))[^1].Should().Contain("-32602");
 
-        client.Harness.Publish("person", new ConversationSwitchesEvent { ConversationId = "c1", Think = false, Mode = "ask" });
+        client.Harness.Publish(new Conversations.SwitchesChanged("c1", Think: false, Mode: "ask"));
         (await client.UntilAsync("config_option_update"))[^1].Should().Contain(Mode("ask"));
     }
 
@@ -408,15 +406,12 @@ public sealed class AcpTests
         await using var client = new FakeClient();
         await client.OpenAsync();
         client.Harness.Begin("t1", "Hello");
-        client.Harness.Publish("t1", new CompactingFrame { Stage = "clearing" });
-        client.Harness.Publish("t1", Started("""{"callId":"a","tool":"todowrite","arguments":{"todos":[{"content":"Paint","status":"in_progress"}]}}"""));
-        client.Harness.Publish("t1", new ToolSuccessFrame { CallId = "a", Tool = "todowrite", Text = "Written" });
-        client.Harness.Publish("t1", Started("""{"callId":"b","tool":"edit","arguments":{"path":"/a.txt"}}"""));
-        client.Harness.Publish("t1", new ToolSuccessFrame { CallId = "b", Tool = "edit", Text = "Edited" });
-        client.Harness.Publish("t1", new ToolConfirmationFrame
-        {
-            CallId = "b", Tool = "edit", Confirmation = new PendingConfirmation { Edits = [new ChangeEdit { Path = "/a.txt", Before = "x\n", After = "y\n" }] },
-        });
+        client.Harness.Publish("t1", new MakingRoom("clearing"));
+        client.Harness.Publish("t1", Did.Start("a", "todowrite", arguments: Arguments("""{"todos":[{"content":"Paint","status":"in_progress"}]}""")));
+        client.Harness.Publish("t1", Did.Succeed("a", "todowrite", "Written"));
+        client.Harness.Publish("t1", Did.Start("b", "edit", arguments: Arguments("""{"path":"/a.txt"}""")));
+        client.Harness.Publish("t1", Did.Succeed("b", "edit", "Edited"));
+        client.Harness.Publish("t1", new ChangeMade("b", new PendingConfirmation { Edits = [new ChangeEdit { Path = "/a.txt", Before = "x\n", After = "y\n" }] }));
 
         var lines = await client.UntilAsync("git_patch");
         Kinds(lines).Should().Be(
@@ -438,5 +433,5 @@ public sealed class AcpTests
         (await client.UntilAsync("\"id\":4"))[^1].Should().Contain("-32002");
     }
 
-    private static ToolStartedFrame Started(string frame) => JsonSerializer.Deserialize(frame, AgentContractsJsonContext.Default.ToolStartedFrame)!;
+    private static JsonElement Arguments(string json) => JsonDocument.Parse(json).RootElement;
 }

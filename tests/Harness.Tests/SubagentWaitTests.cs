@@ -34,8 +34,8 @@ public class SubagentWaitTests
     {
         fx.Scheduler.Enqueue(Spawning(descriptions), Steps.Say("Launched."));
         await using var stream = await fx.OpenTurnAsync(hash, messageId: "p1", prompt: "check everything");
-        return [.. (await stream.ReadToEndAsync()).Where(f => f.Type == FrameTypes.ToolSuccess)
-            .Select(f => f.Data.GetProperty("card").GetProperty("id").GetString()!)];
+        return [.. (await stream.EndedAsync()).Done()
+            .Select(f => f.Drawn().GetProperty("id").GetString()!)];
     }
 
     private static ModelStep Spawning(params string[] descriptions) =>
@@ -44,9 +44,8 @@ public class SubagentWaitTests
     private static async Task<IReadOnlyList<QueuedWork>> DueAsync(HarnessFixture fx, string conversation = "c1") =>
         [.. (await Harness(fx).WorkAsync("kgsm")).Queued.Where(q => q.ConversationId == conversation)];
 
-    private static async Task<SseStream> StartAsync(HarnessFixture fx, string hash, QueuedWork work) =>
-        await fx.OpenTurnAsync(
-            hash, messageId: work.MessageId, prompt: "", conversation: work.ConversationId, shape: r => r.InputId = work.InputId);
+    private static async Task<Turn> StartAsync(HarnessFixture fx, string hash, QueuedWork work) =>
+        await fx.StartWorkAsync(work);
 
     // A sub-agent's turn, run to its answer, and its report in the parent's inbox with everything that follows its end done.
     private static async Task ReportsAsync(HarnessFixture fx, string hash, string childId, string answer)
@@ -54,7 +53,7 @@ public class SubagentWaitTests
         var held = Harness(fx).InboxOf("kgsm", Una, "c1").Inputs.Count;
         fx.Scheduler.Enqueue(Steps.Say(answer));
         await using (var stream = await StartAsync(fx, hash, (await DueAsync(fx, childId)).Single()))
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
         await Eventually.Holds(
             async () => Harness(fx).InboxOf("kgsm", Una, "c1").Inputs.Count == held + 1
                         && (await Subagents(fx).AtWorkAsync("kgsm", "user-1:c1", new HashSet<string>(), CancellationToken.None))
@@ -102,8 +101,7 @@ public class SubagentWaitTests
         fx.Scheduler.Enqueue(Steps.Say("Here is all of it."));
         await using (var stream = await StartAsync(fx, hash, work))
         {
-            var admitted = (await stream.ReadToEndAsync())[0];
-            admitted.Data.GetProperty("source").GetProperty("reports").GetArrayLength().Should().Be(3);
+            (await stream.EndedAsync()).Source!.Reports.Should().HaveCount(3);
         }
 
         var read = Asked(fx);
@@ -135,7 +133,7 @@ public class SubagentWaitTests
         work.Source!.Reports.Should().HaveCount(2);
         fx.Scheduler.Enqueue(Steps.Say("So far."));
         await using (var stream = await StartAsync(fx, hash, work))
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
         Asked(fx).Should().StartWith(Still + "Updates.").And.Contain("All backed up.").And.Contain("Two mods are old.");
 
         await ReportsAsync(fx, hash, children[2], "One update waits.");
@@ -150,10 +148,10 @@ public class SubagentWaitTests
         var children = await SpawnAsync(fx, hash, "Backups", "Mods");
         fx.Scheduler.Enqueue(Steps.Call(("get_status", """{"name":"terraria-1"}""")));
         await using var asking = await StartAsync(fx, hash, (await DueAsync(fx, children[1])).Single());
-        var called = (await asking.UntilAsync(FrameTypes.ToolCalled)).Found;
+        var called = (await asking.CalledAsync());
         var turnId = Turns(fx).OpenTurns("kgsm").Single().Id;
-        _ = fx.AskAsync(turnId, called.Str("callId")!, new PermissionAskPost { Permission = "status", Title = "Read it?" });
-        await asking.UntilAsync(FrameTypes.PermissionAsked);
+        _ = fx.AskAsync(turnId, called.CallId, new PermissionAskPost { Permission = "status", Title = "Read it?" });
+        await asking.AskedAsync();
 
         await ReportsAsync(fx, hash, children[0], "All backed up.");
 
@@ -201,12 +199,12 @@ public class SubagentWaitTests
         var first = (await DueAsync(fx)).Should().ContainSingle().Subject;
         first.Source!.Reports!.Select(r => r.Id).Should().Equal("a", "c");
         await using (var stream = await StartAsync(fx, hash, first))
-            (await stream.ReadToEndAsync())[0].Data.TryGetProperty("unattended", out _).Should().BeFalse();
+            (await stream.EndedAsync()).Unattended.Should().BeFalse();
 
         var second = (await DueAsync(fx)).Should().ContainSingle().Subject;
         second.Source!.Reports!.Select(r => r.Id).Should().Equal("b");
         await using (var stream = await StartAsync(fx, hash, second))
-            (await stream.ReadToEndAsync())[0].Data.GetProperty("unattended").GetBoolean().Should().BeTrue();
+            (await stream.EndedAsync()).Unattended.Should().BeTrue();
     }
 
     [Fact]
@@ -222,7 +220,7 @@ public class SubagentWaitTests
 
         (work.Source!.Kind, work.Source.Title).Should().Be((InputSources.Shell, "sh_1, sh_2"));
         await using (var stream = await StartAsync(fx, hash, work))
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
         Asked(fx).Should().StartWith("<background-result sh_1>\n\n<background-result sh_2>");
         Harness(fx).InboxOf("kgsm", Una, "c1").Inputs.Should().BeEmpty();
     }
@@ -255,13 +253,9 @@ public class SubagentWaitTests
         var gate = new TaskCompletionSource();
         fx.Scheduler.Enqueue(Steps.SayAfter(gate.Task, "The backups are done."));
 
-        Frame held;
-        await using (var stream = await fx.OpenTurnAsync(hash, messageId: "m2", prompt: "any news?"))
-            held = (await stream.ReadToEndAsync()).Should().ContainSingle("the message is held, and its answer is that alone").Subject;
-
-        held.Type.Should().Be(FrameTypes.InputHeld);
-        held.Str("delivery").Should().Be(InputDeliveries.Queue);
-        var telling = Turns(fx).Find("kgsm", held.Str("turnId")!)!;
+        await using var held = await fx.OpenTurnAsync(hash, messageId: "m2", prompt: "any news?");
+        held.Held.Should().BeTrue();
+        var telling = Turns(fx).Find("kgsm", held.Id)!;
         telling.Source!.Reports.Should().ContainSingle();
         await fx.Scheduler.WaitForRequestsAsync(4);
         Asked(fx).Should().StartWith(Still + "Mods.");
@@ -271,7 +265,7 @@ public class SubagentWaitTests
         await Eventually.Holds(async () => (await DueAsync(fx)).Count == 1, "the message's turn is due");
         fx.Scheduler.Enqueue(Steps.Say("Only that so far."));
         await using (var stream = await StartAsync(fx, hash, (await DueAsync(fx)).Single()))
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
 
         (await TurnsAsync(fx)).Select(t => t.Final).Should().Equal("Launched.", "The backups are done.", "Only that so far.");
         fx.Scheduler.Requests.Last().Messages.Should().Contain(m => m.Content.Contains("The backups are done."), "it is answered by one who has read them");
@@ -285,21 +279,21 @@ public class SubagentWaitTests
         var gate = new TaskCompletionSource();
         fx.Scheduler.Enqueue(Spawning("Backups", "Mods"), Steps.SayAfter(gate.Task, "Launched."));
         await using var parent = await fx.OpenTurnAsync(hash, messageId: "p1", prompt: "check everything");
-        await parent.UntilAsync(FrameTypes.ToolSuccess);
+        await parent.UntilAsync(t => t.Done().Any());
         await fx.Scheduler.WaitForRequestsAsync(2);
         await using (var stream = await fx.OpenTurnAsync(hash, messageId: "m2", prompt: "any news?"))
-            await stream.ReadToEndAsync();
+            stream.Held.Should().BeTrue();
         var children = (await Subagents(fx).InfosAsync("kgsm", "user-1:c1", CancellationToken.None)).Select(i => i.Id).ToList();
         await ReportsAsync(fx, hash, children[0], "All backed up.");
 
         gate.SetResult();
-        await parent.ReadToEndAsync();
+        await parent.EndedAsync();
         await Eventually.Holds(async () => (await DueAsync(fx)).Count == 1, "the parent's turn has ended");
 
         var first = (await DueAsync(fx)).Single();
         first.Source!.Kind.Should().Be(InputSources.SubagentReport, "one of the two still works, and the message ends the wait");
         await using (var stream = await StartAsync(fx, hash, first))
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
         await Eventually.Holds(async () => (await DueAsync(fx)).Count == 1, "the reports' turn has ended");
         (await DueAsync(fx)).Single().MessageId.Should().Be("m2");
     }
@@ -314,21 +308,16 @@ public class SubagentWaitTests
         var gate = new TaskCompletionSource();
         fx.Scheduler.Enqueue(Steps.SayAfter(gate.Task, "The backups are done."), Steps.Say("Only that so far."));
 
-        Frame held;
-        await using (var stream = await fx.OpenTurnAsync(hash, messageId: "m2", prompt: "any news?", shape: r =>
-            {
-                r.Delivery = InputDeliveries.Steer;
-                r.Speak = true;
-            }))
-            held = (await stream.ReadToEndAsync()).Single();
-        held.Str("delivery").Should().Be(InputDeliveries.Steer);
-        var telling = Turns(fx).Find("kgsm", held.Str("turnId")!)!;
+        await using var held = await fx.OpenTurnAsync(
+            hash, messageId: "m2", prompt: "any news?", terms: new AcpTerms { Delivery = InputDeliveries.Steer, Speak = true });
+        held.Held.Should().BeTrue();
+        var telling = Turns(fx).Find("kgsm", held.Id)!;
         gate.SetResult();
-        await using (var stream = await fx.ReattachAsync(telling.Id))
+        await using (var stream = await held.Page.ShowAsync(telling.Id))
         {
-            var frames = await stream.ReadToEndAsync();
-            frames.Should().ContainSingle(f => f.Type == FrameTypes.InputDelivered);
-            frames[^1].Type.Should().Be(FrameTypes.TurnFinal);
+            var frames = await stream.EndedAsync();
+            frames.Steered.Should().ContainSingle();
+            frames.StopReason.Should().Be("end_turn");
         }
 
         telling.Request.Speak.Should().BeTrue("the message was to be answered aloud, and this turn answers it");
@@ -345,9 +334,12 @@ public class SubagentWaitTests
         await ReportsAsync(fx, hash, children[0], "All backed up.");
         fx.Scheduler.Enqueue(Steps.Say("Valheim it is."));
 
-        await using (var stream = await fx.OpenTurnAsync(hash, messageId: "m2", prompt: "", shape: r =>
-                         r.Answers = [new QuestionAnswer { Header = "Game", Question = "Which?", Text = "Valheim" }]))
-            (await stream.ReadToEndAsync())[0].Type.Should().Be(FrameTypes.TurnAdmitted);
+        await using (var stream = await fx.OpenTurnAsync(hash, messageId: "m2", prompt: "",
+                         terms: new AcpTerms { Answers = [new QuestionAnswer { Header = "Game", Question = "Which?", Text = "Valheim" }] }))
+        {
+            stream.Held.Should().BeFalse();
+            await stream.EndedAsync();
+        }
 
         await Eventually.Holds(async () => (await Harness(fx).WorkAsync("kgsm")).Running.Count == 0, "the answer's turn has ended");
         (await DueAsync(fx)).Should().BeEmpty();
@@ -368,7 +360,7 @@ public class SubagentWaitTests
 
         await using var stream = await fx.OpenTurnAsync(hash, messageId: "m2", prompt: "and the mods?");
 
-        (await stream.ReadToEndAsync()).Should().ContainSingle().Which.Type.Should().Be(FrameTypes.InputHeld);
+        stream.Held.Should().BeTrue();
         gate.SetResult();
     }
 
@@ -393,7 +385,7 @@ public class SubagentWaitTests
 
         var work = (await DueAsync(after)).Should().ContainSingle().Subject;
         await using (var stream = await StartAsync(after, hash, work))
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
 
         work.Source!.Reports!.Select(r => r.Text).Should().Equal("All backed up.", "Two mods are old.", "One update waits.");
         (await DueAsync(after)).Should().BeEmpty();
@@ -414,7 +406,7 @@ public class SubagentWaitTests
         before.Scheduler.Enqueue(Steps.Call(("get_status", """{"name":"terraria-1"}""")));
         await using (var cut = await StartAsync(before, hash, (await DueAsync(before, children[1])).Single()))
         {
-            await cut.UntilAsync(FrameTypes.ToolCalled);
+            await cut.CalledAsync();
 
             await using var after = new HarnessFixture(
                 new Dictionary<string, string?> { ["Conversation:DatabasePath"] = Path.Combine(before.Root, "state.db") });
@@ -424,8 +416,8 @@ public class SubagentWaitTests
             work.Unfinished.Should().ContainSingle().Which.ConversationId.Should().Be(children[1]);
             work.Queued.Should().BeEmpty("the report waits for the one to resume");
 
-            await using (var resumed = await after.OpenTurnAsync(hash, "resume", "", children[1], shape: r => r.Resume = true))
-                await resumed.ReadToEndAsync();
+            await using (var resumed = await after.OpenTurnAsync(hash, "resume", "", children[1], terms: new AcpTerms { Resume = true }))
+                await resumed.EndedAsync();
             await Eventually.Holds(async () => (await DueAsync(after)).Count == 1, "both are in");
             (await DueAsync(after)).Single().Source!.Reports.Should().HaveCount(2);
         }
@@ -441,7 +433,7 @@ public class SubagentWaitTests
         var rows = Harness(fx).InboxOf("kgsm", Una, "c1").Inputs;
         var work = (await DueAsync(fx)).Single();
         await using (var stream = await StartAsync(fx, hash, work))
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
         var told = Turns(fx).FindByMessage("kgsm", Una, work.MessageId)!;
 
         foreach (var row in rows)
@@ -484,7 +476,7 @@ public class SubagentWaitTests
         meanwhile = () => inbox.Rewrite("kgsm", second.Id, "<background-result b, and more>", second.Request, second.Source!).Should().BeTrue();
 
         await using (var stream = await StartAsync(fx, hash, work))
-            (await stream.ReadToEndAsync())[0].Data.GetProperty("source").GetProperty("reports").GetArrayLength().Should().Be(2);
+            (await stream.EndedAsync()).Source!.Reports.Should().HaveCount(2);
 
         meanwhile.Should().BeNull();
         Asked(fx).Should().Contain("<background-result a>").And.Contain("<background-result b, and more>");
@@ -511,7 +503,7 @@ public class SubagentWaitTests
 
         Harness(fx).InboxOf("kgsm", Una, "c1").Inputs.Should().ContainSingle().Which.Should().BeEquivalentTo(held);
         gate.SetResult();
-        (await running.ReadToEndAsync()).Should().NotContain(f => f.Type == FrameTypes.InputDelivered);
+        (await running.EndedAsync()).Steered.Should().BeEmpty();
         await Harness(fx).TurnsIdleAsync();
         (await DueAsync(fx)).Should().ContainSingle().Which.InputId.Should().Be(held.InputId);
     }
@@ -573,7 +565,7 @@ public class SubagentWaitTests
             (request.Messages.Any(m => m.Content.Contains("Check Mods", StringComparison.Ordinal)) ? Steps.Hang() : Steps.Say("All in order."))(request, ct);
         fx.Scheduler.Enqueue(Spawning("Backups", "Mods"), answer, answer, answer);
         await using (var stream = await world.OpenTurnAsync(hash, prompt: "check everything"))
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
         await Eventually.Holds(() => Harness(fx).InboxOf("sample", Una, "c1").Inputs.Count == 1, "one has reported");
         await fx.Scheduler.WaitForRequestsAsync(4);
         fx.Scheduler.Requests.Should().HaveCount(4, "the report waits for the other");

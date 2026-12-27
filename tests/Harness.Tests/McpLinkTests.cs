@@ -46,7 +46,7 @@ public class McpLinkTests
 
         for (var turn = 1; turn <= 3; turn++)
             await using (var stream = await world.OpenTurnAsync(hash, messageId: $"m{turn}"))
-                await stream.ReadToEndAsync();
+                await stream.EndedAsync();
 
         world.Tap.Bodies.Count(b => b.Contains("\"tools/call\"")).Should().Be(3);
         (Discoveries(world) - before).Should().Be(1, "the connection the first call opened served all three");
@@ -109,8 +109,8 @@ public class McpLinkTests
 
         await using var una = await world.Harness.OpenTurnAsync(hash, "m1", "hello", "c-una", agent: "sample");
         await using var bo = await world.Harness.OpenTurnAsync(
-            hash, "m1", "hello", "c-bo", shape: r => r.Person = new TurnPerson { Subject = Bo, DisplayName = "Bo" }, agent: "sample");
-        await Task.WhenAll(una.ReadToEndAsync(), bo.ReadToEndAsync());
+            hash, "m1", "hello", "c-bo", subject: Bo, agent: "sample");
+        await Task.WhenAll(una.EndedAsync(), bo.EndedAsync());
 
         var calls = world.Tap.Sent.Where(s => s.Body.Contains("\"tools/call\"", StringComparison.Ordinal)).ToList();
         calls.Should().HaveCount(2);
@@ -183,17 +183,11 @@ public class McpLinkTests
     {
         world.Harness.Scheduler.Enqueue(Steps.Call(("rename_recipe", """{"id":"ramen","title":"Shoyu Ramen"}""")), Steps.Say("Renamed."));
         await using (var stream = await world.OpenTurnAsync(hash))
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
         using var client = world.Client();
         var held = (await client.GetFromJsonAsync(HarnessRoutes.Changes(Una, "c1"), AgentContractsJsonContext.Default.HeldChanges))!.Changes.Single();
         return (held.ConversationId, held.Confirmation.Handle);
     }
-
-    private static Task<HttpResponseMessage> DecideAsync(HttpClient client, string subject, string conversation, string handle, string decision) =>
-        client.PostAsJsonAsync(
-            HarnessRoutes.Confirmation(subject, conversation, handle),
-            new ConfirmationOutcomePost { Decision = decision },
-            AgentContractsJsonContext.Default.ConfirmationOutcomePost);
 
     [Fact]
     public async Task A_change_already_decided_is_handled_one_nobody_holds_is_unknown_and_another_persons_is_forbidden()
@@ -201,19 +195,19 @@ public class McpLinkTests
         await using var world = new McpWorld();
         var hash = await world.ReadyAsync();
         var (conversation, handle) = await RenameAsync(world, hash);
-        using var client = world.Client();
 
-        var foreign = await DecideAsync(client, Bo, conversation, handle, ConfirmationDecisions.Keep);
-        var unknown = await DecideAsync(client, Una, conversation, new string('a', 32), ConfirmationDecisions.Keep);
-        var first = await DecideAsync(client, Una, conversation, handle, ConfirmationDecisions.Keep);
-        var again = await DecideAsync(client, Una, conversation, handle, ConfirmationDecisions.Undo);
+        async Task<(int?, string)> RefusedAsync(string subject, string change, string decision)
+        {
+            var decide = () => world.Harness.DecideAsync(conversation, change, decision, subject, "sample");
+            var refused = (await decide.Should().ThrowAsync<AcpRefusedException>()).Which;
+            return (refused.Status, refused.Code);
+        }
 
-        async Task<string> CodeOf(HttpResponseMessage response) =>
-            (await response.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.HarnessError))!.Error;
-        (foreign.StatusCode, await CodeOf(foreign)).Should().Be((HttpStatusCode.Forbidden, HarnessErrors.ConfirmationForeign));
-        (unknown.StatusCode, await CodeOf(unknown)).Should().Be((HttpStatusCode.NotFound, HarnessErrors.ConfirmationUnknown));
-        first.StatusCode.Should().Be(HttpStatusCode.OK, "the other person's try left the change standing");
-        (again.StatusCode, await CodeOf(again)).Should().Be((HttpStatusCode.Conflict, HarnessErrors.ConfirmationHandled));
+        (await RefusedAsync(Bo, handle, ConfirmationDecisions.Keep)).Should().Be((403, HarnessErrors.ConfirmationForeign));
+        (await RefusedAsync(Una, new string('a', 32), ConfirmationDecisions.Keep)).Should().Be((404, HarnessErrors.ConfirmationUnknown));
+        (await world.Harness.DecideAsync(conversation, handle, ConfirmationDecisions.Keep, Una, "sample")).Status
+            .Should().Be(ConfirmationStatuses.Kept, "the other person's try left the change standing");
+        (await RefusedAsync(Una, handle, ConfirmationDecisions.Undo)).Should().Be((409, HarnessErrors.ConfirmationHandled));
         world.Recipes.Find("ramen")!.Title.Should().Be("Shoyu Ramen", "a decision already made is not made twice");
     }
 }

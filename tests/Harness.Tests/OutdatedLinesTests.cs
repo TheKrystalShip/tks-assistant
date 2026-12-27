@@ -147,10 +147,10 @@ public class OutdatedLinesTests
         fx.Scheduler.Enqueue(Steps.Call(("remember", """{"text":"Has moved to Figueres."}""")), Steps.Say("Noted."), Steps.Say("Hello."));
 
         await using (var stream = await fx.OpenTurnAsync(hash, messageId: "m1", prompt: "I moved to Figueres"))
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
         await fx.Services.GetRequiredService<OutdatedLines>().IdleAsync();
         await using (var stream = await fx.OpenTurnAsync(hash, messageId: "m2", conversation: "c2", prompt: "hello"))
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
 
         var read = string.Join('\n', fx.Scheduler.Requests.Last().Messages.Select(m => m.Content));
         read.Should().Contain("Has moved to Figueres.").And.NotContain("Lives in Girona.");

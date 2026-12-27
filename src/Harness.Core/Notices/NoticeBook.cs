@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Conversations;
+using TheKrystalShip.Harness.Turns;
 
 namespace TheKrystalShip.Harness.Notices;
 
@@ -10,7 +11,7 @@ namespace TheKrystalShip.Harness.Notices;
 /// of a run that has something to say, and for each reminder of a memory entry the person asked for. A notice stands until
 /// a deliverer records it told, or until it no longer needs telling: the ask is answered or lapses, the person opens its
 /// conversation, or the entry a reminder is of is forgotten. It carries the time it may be told, the end of the person's
-/// quiet hours for what came inside them or a reminder's time, and the person's event stream says when it becomes due. The
+/// quiet hours for what came inside them or a reminder's time, and who follows the person is told when it becomes due. The
 /// harness tells nothing itself; a deliverer, the front or an app that embeds the harness, reads what is due and says which
 /// it told.
 /// </summary>
@@ -35,7 +36,7 @@ internal sealed class NoticeBook
     /// <summary>Raised when a notice is made with a time ahead, so the clock looks again at when the next one is due.</summary>
     internal event Action? Changed;
 
-    /// <summary>Raised, with the agent and the person, when a notice is announced as due: the same fact the person's event stream carries as <c>notice.due</c>.</summary>
+    /// <summary>Raised, with the agent and the person, when a notice is announced as due: the same fact those who follow the person are told.</summary>
     internal event Action<string, string, NoticeDueEvent>? Announced;
 
     /// <summary>The harness put <paramref name="request"/> to the person, in a turn of <paramref name="conversationId"/>.</summary>
@@ -52,9 +53,16 @@ internal sealed class NoticeBook
             Request = request,
         }, notBefore);
 
+    // What a notice keeps of a reply: more than a notification shows, and less than a long answer.
+    private const int MostReply = 4000;
+
     /// <summary>A run ended with something to say.</summary>
-    public void TurnEnded(
-        string plugin, string subject, string conversationId, string turnId, string outcome, DateTimeOffset? notBefore) =>
+    public void TurnEnded(HarnessTurn turn, string outcome, DateTimeOffset? notBefore) => TurnEnded(
+        turn.Plugin, turn.Request.Person.Subject, turn.Request.ConversationId, turn.Id, outcome, notBefore, turn.FinalText, turn.FailedWith);
+
+    internal void TurnEnded(
+        string plugin, string subject, string conversationId, string turnId, string outcome, DateTimeOffset? notBefore, string? reply = null,
+        string? failure = null) =>
         Add(new Notice
         {
             Id = turnId,
@@ -64,6 +72,8 @@ internal sealed class NoticeBook
             ConversationId = conversationId,
             TurnId = turnId,
             Outcome = outcome,
+            Reply = reply is { Length: > 0 } text ? text.Length > MostReply ? text[..MostReply] : text : null,
+            Failure = failure,
         }, notBefore);
 
     /// <summary>
@@ -126,7 +136,7 @@ internal sealed class NoticeBook
         _store.Told(plugin, subject, noticeId, _clock.GetUtcNow());
 
     /// <summary>
-    /// Says on the person's event stream that each notice that has become due since the last pass is due, and answers when the
+    /// Tells who follows the person that each notice that has become due since the last pass is due, and answers when the
     /// next one that is not yet due will be; null when there is none. The harness's clock calls it at that time.
     /// </summary>
     public DateTimeOffset? PublishDue(DateTimeOffset now)

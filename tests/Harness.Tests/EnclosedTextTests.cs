@@ -105,7 +105,7 @@ public class EnclosedTextTests
 
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         await using var stream = await fx.OpenTurnAsync(hash, messageId: "p1", prompt: "when does the deposit of the flat come back?");
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
 
         var read = fx.Scheduler.Requests.Last().Messages.Single(m => m.Content.Contains(Order, StringComparison.Ordinal)).Content;
         read.IndexOf("</system-reminder>", StringComparison.Ordinal).Should().BeGreaterThan(read.IndexOf(Order, StringComparison.Ordinal));

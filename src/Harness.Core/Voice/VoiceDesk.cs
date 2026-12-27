@@ -14,8 +14,7 @@ namespace TheKrystalShip.Harness.Voice;
 /// <summary>
 /// What a hands-free voice session does with what the person says: opens, moves and closes the session, and decides what
 /// each utterance means (<c>docs/harness-protocol.md</c>). Every act goes through the harness's own mechanisms: the inbox, a
-/// turn's cancellation, the answer to an ask, a turn's answers and a new turn. The host's routes and an app's native methods
-/// call the same operations, so a surface behaves as every other does.
+/// turn's cancellation, the answer to an ask, a turn's answers and a new turn.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -25,7 +24,7 @@ namespace TheKrystalShip.Harness.Voice;
 /// </para>
 /// <para>
 /// An utterance of a client that is muted (<see cref="VoiceUtterance.Muted"/>) is read for <c>unmute</c> and nothing else, before
-/// every other rule: its words go to no conversation, frame or log, and what the session holds is left as it is.
+/// every other rule: its words go to no conversation, event or log, and what the session holds is left as it is.
 /// </para>
 /// <para>
 /// A segment is routed in this order. (1) A whole-utterance match acts at once, whatever the verdict: the common set, an agent's
@@ -79,10 +78,7 @@ public sealed class VoiceDesk
     private readonly Lock _gate = new();
     private readonly Dictionary<string, (IReadOnlyList<VoiceCommand> Commands, VoiceMatcher Matcher)> _matchers = new(StringComparer.Ordinal);
 
-    /// <summary>Has the sessions' frames reach <c>signals.next</c>: for an app that follows its person's session there.</summary>
-    public void Listen() => _harness.Hear(_sessions);
-
-    /// <summary>Ends sessions no call has reached for the gone window; a host calls it on a timer.</summary>
+    /// <summary>Ends the sessions whose surface has been gone too long; a host calls it on a timer.</summary>
     public void Sweep() => _sessions.Sweep();
 
     // ---- the session --------------------------------------------------------------------------
@@ -91,7 +87,7 @@ public sealed class VoiceDesk
     /// Opens the person's session on the conversation, or moves it there. It answers endpointing settings when the client asked
     /// the harness to judge where a turn ends and a verdict will come: the client's, or the speech daemon's when it gives one.
     /// </summary>
-    public async Task<Answer<VoiceSession>> OpenAsync(string plugin, string subject, VoiceOpen body, CancellationToken cancellationToken)
+    internal async Task<Answer<VoiceSession>> OpenAsync(string plugin, string subject, VoiceOpen body, IVoiceHolder holder, CancellationToken cancellationToken)
     {
         var problems = new List<string>();
         if (string.IsNullOrWhiteSpace(body.ConversationId) || body.ConversationId.Length > 200 || body.ConversationId.Contains('/'))
@@ -114,14 +110,11 @@ public sealed class VoiceDesk
         var settings = judges
             ? new VoiceEndpointingSettings { StopMs = _options.VoiceStopMs, FallbackMs = _options.VoiceFallbackMs }
             : null;
-        return Answer<VoiceSession>.Of(_sessions.Open(plugin, subject, body, [.. VoiceMatcher.Common, .. _registry.VoiceCommands(plugin)], settings));
+        return Answer<VoiceSession>.Of(_sessions.Open(plugin, subject, body, holder, [.. VoiceMatcher.Common, .. _registry.VoiceCommands(plugin)], settings));
     }
 
     /// <summary>The person's session; null when none is open.</summary>
     public VoiceSession? Get(string plugin, string subject) => _sessions.Reach(plugin, subject)?.Info;
-
-    /// <summary>The client is still there: false when no session is open.</summary>
-    public bool Alive(string plugin, string subject) => _sessions.Reach(plugin, subject) is not null;
 
     /// <summary>Closes the person's session with <paramref name="reason"/>; false when none was open.</summary>
     public bool Close(string plugin, string subject, string reason = VoiceCloseReasons.Button) => _sessions.Close(plugin, subject, reason);
@@ -150,29 +143,38 @@ public sealed class VoiceDesk
     // ---- an utterance -------------------------------------------------------------------------
 
     /// <summary>
-    /// What the harness does with a text utterance, said in the person's open session; a text with no words and a
-    /// <see cref="VoiceUtterance.Continues"/> is a settle. Typed text is always a complete utterance; text with the client's
-    /// verdict is a spoken segment, judged as a recording is; <see cref="VoiceUtterance.Unheard"/> is speech the client could
-    /// not put into words; <see cref="VoiceUtterance.Muted"/> is something said while the client is muted.
+    /// What the harness does with something said in the person's open session. A recording that carries on a held utterance is joined to
+    /// its audio and read as a whole, and one made while the client is muted is read for <c>unmute</c> alone. Typed text is always a
+    /// complete utterance; text with the client's verdict is a spoken segment, judged as a recording is. An utterance with no words, no
+    /// recording and a <see cref="VoiceUtterance.Continues"/> is a settle.
     /// </summary>
-    public Task<Answer<VoiceOutcome>> HearAsync(string plugin, string subject, VoiceUtterance utterance, CancellationToken cancellationToken) =>
-        HearAsync(
+    internal async Task<Answer<VoiceOutcome>> HearAsync(
+        string plugin, string subject, VoiceUtterance utterance, IVoiceHolder surface, CancellationToken cancellationToken)
+    {
+        if (_sessions.Reach(plugin, subject) is not { } live)
+            return Answer<VoiceOutcome>.Refused(HarnessErrors.VoiceClosed);
+        live.SpokenFrom(surface);
+        if (utterance.Audio is { } audio && Unreadable(audio, utterance.Text) is { } problem)
+            return Answer<VoiceOutcome>.Refused(HarnessErrors.BadRequest, problem);
+        if (utterance.Audio is not null && !_speech.Available)
+            return Answer<VoiceOutcome>.Refused(HarnessErrors.SpeechUnavailable, "This host has no speech engine, so it cannot hear a recording. Send text instead.");
+
+        return await HearAsync(
             plugin, subject,
             new Segment(
-                utterance.Text, null, [], utterance.Continues,
+                utterance.Text, utterance.Audio?.Data, utterance.Vocabulary ?? [], string.IsNullOrWhiteSpace(utterance.Continues) ? null : utterance.Continues,
                 utterance.EndOfTurn is null && utterance.AudioMs is null ? null : new ClientVerdict(utterance.EndOfTurn, utterance.AudioMs),
                 utterance.Unheard == true, utterance.Muted == true),
             cancellationToken);
+    }
 
-    /// <summary>
-    /// What the harness does with a recording of 16 kHz mono 16-bit PCM, said in the person's open session. A recording that
-    /// carries on a held utterance (<paramref name="continues"/>) is joined to its audio and read as a whole; one made while the
-    /// client is <paramref name="muted"/> is read for <c>unmute</c> alone.
-    /// </summary>
-    public Task<Answer<VoiceOutcome>> HearRecordingAsync(
-        string plugin, string subject, byte[] pcm, IReadOnlyList<string> vocabulary, string? continues, bool muted,
-        CancellationToken cancellationToken) =>
-        HearAsync(plugin, subject, new Segment(null, pcm, vocabulary, continues, null, false, muted), cancellationToken);
+    private static string? Unreadable(SpokenAudio audio, string? text) =>
+        text is not null ? "An utterance is a recording or text, and not both."
+        : !string.Equals(audio.MimeType.Replace(" ", ""), SpokenAudio.Pcm.Replace(" ", ""), StringComparison.OrdinalIgnoreCase) ? $"A recording is {SpokenAudio.Pcm}."
+        : audio.Data.Length == 0 ? "No audio was sent."
+        : audio.Data.Length > SpeechLimits.MaxTranscribeBytes ? $"That recording is too long: keep it under {SpeechLimits.MaxTranscribeSeconds / 60} minutes."
+        : audio.Data.Length % 2 != 0 ? "The audio is not 16-bit samples."
+        : null;
 
     private sealed record Segment(
         string? Text, byte[]? Pcm, IReadOnlyList<string> Vocabulary, string? Continues, ClientVerdict? Verdict, bool Unheard,
@@ -775,26 +777,32 @@ public sealed class VoiceDesk
         return Told(Opened(outcome with { Became = VoiceBecame.Turn }, admitted.Value));
     }
 
+    // What the session's surface said of the person last goes with every turn it opens, as with a message they type there.
     private async Task<TurnRequest> RequestAsync(
-        string plugin, string subject, LiveVoice live, VoiceOutcome outcome, string prompt, CancellationToken cancellationToken) => new()
+        string plugin, string subject, LiveVoice live, VoiceOutcome outcome, string prompt, CancellationToken cancellationToken)
     {
-        MessageId = "voice-" + outcome.UtteranceId,
-        ConversationId = live.Info.ConversationId,
-        Person = new TurnPerson
+        var opening = live.Holder.Opening;
+        return new TurnRequest
         {
-            Subject = subject,
-            DisplayName = live.Opened.DisplayName is { Length: > 0 } named
-                ? named
-                : await DisplayNameAsync(plugin, subject, live.Info.ConversationId, cancellationToken),
-        },
-        MayDraw = live.Opened.MayDraw == true,
-        MayManageKnowledge = live.Opened.MayManageKnowledge == true,
-        Prompt = prompt,
-        Switches = new TurnSwitches { VoiceStyle = true },
-        Speak = live.Info.Speak,
-        SpeechFormat = live.Info.SpeechFormat,
-        Delivery = InputDeliveries.Steer,
-    };
+            MessageId = "voice-" + outcome.UtteranceId,
+            ConversationId = live.Info.ConversationId,
+            Person = new TurnPerson
+            {
+                Subject = subject,
+                DisplayName = opening.DisplayName is { Length: > 0 } named
+                    ? named
+                    : await DisplayNameAsync(plugin, subject, live.Info.ConversationId, cancellationToken),
+            },
+            TimeZone = opening.TimeZone,
+            MayDraw = opening.MayDraw,
+            MayManageKnowledge = opening.MayManageKnowledge,
+            Prompt = prompt,
+            Switches = new TurnSwitches { VoiceStyle = true },
+            Speak = live.Info.Speak,
+            SpeechFormat = live.Info.SpeechFormat,
+            Delivery = InputDeliveries.Steer,
+        };
+    }
 
     private static Answer<VoiceOutcome> Told(VoiceOutcome outcome) => Answer<VoiceOutcome>.Of(outcome);
 

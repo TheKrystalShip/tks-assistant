@@ -2,9 +2,8 @@ using System.Text.Json;
 
 namespace TheKrystalShip.Agent.Contracts;
 
-// A turn seen from a person's other surfaces. The person's event stream carries a turn's start and end, so a
-// second tab or device learns that one is running (or waiting behind another), and the routes below let it
-// list the person's turns and follow one frame by frame with the turn's own stream.
+// A turn seen from a person's other surfaces. Who follows the person is told of a turn's start and end, so a
+// second tab or device learns that one is running (or waiting behind another), and shows it by opening its conversation.
 
 /// <summary>How a turn ended, in <see cref="TurnEndedEvent.Outcome"/>.</summary>
 public static class TurnEndOutcomes
@@ -33,17 +32,15 @@ public static class TurnStates
 }
 
 /// <summary>
-/// <c>turn.started</c> on a person's event stream — a turn of theirs was opened. A surface that did not
-/// open it follows it through <c>GET /people/{subject}/turns/{turnId}/events</c>.
+/// <c>turn.started</c> of a person — a turn of theirs was opened. A surface that did not
+/// open it is told what it says once it has the conversation open.
 /// </summary>
-public sealed record TurnStartedEvent : HarnessFrame
+public sealed record TurnStartedEvent : PersonEvent
 {
-    public override string Type => FrameTypes.TurnStarted;
-
     /// <summary>The plugin's id for the conversation.</summary>
     public string ConversationId { get; set; } = "";
 
-    /// <summary>The turn's id: what its stream is attached by.</summary>
+    /// <summary>The turn's id: what it is followed by.</summary>
     public string TurnId { get; set; } = "";
 
     /// <summary>What the person wrote, with their answers to questions rendered into it as the model reads them.</summary>
@@ -68,11 +65,9 @@ public sealed record TurnStartedEvent : HarnessFrame
     public InputSource? Source { get; set; }
 }
 
-/// <summary><c>turn.ended</c> on a person's event stream — a turn of theirs finished, failed or was cancelled.</summary>
-public sealed record TurnEndedEvent : HarnessFrame
+/// <summary><c>turn.ended</c> of a person — a turn of theirs finished, failed or was cancelled.</summary>
+public sealed record TurnEndedEvent : PersonEvent
 {
-    public override string Type => FrameTypes.TurnEnded;
-
     public string ConversationId { get; set; } = "";
 
     public string TurnId { get; set; } = "";
@@ -111,6 +106,12 @@ public sealed record RunningTurn
 
     /// <summary>The turn directly ahead of it when it was opened; absent if none was.</summary>
     public string? QueuedBehind { get; set; }
+
+    /// <summary>True on a turn nobody started, which runs unattended; absent on one a person started.</summary>
+    public bool? Unattended { get; set; }
+
+    /// <summary>What started the turn when it was not the person; absent on a person's message.</summary>
+    public InputSource? Source { get; set; }
 }
 
 /// <summary>A turn of the plugin's that is running or waiting at the harness, which the plugin reads to run its tools.</summary>
@@ -354,19 +355,17 @@ public sealed record InboxDeliveryPatch
 }
 
 /// <summary>
-/// <c>inbox.updated</c> on a person's event stream — what a conversation's inbox holds changed: an input arrived, was
+/// <c>inbox.updated</c> of a person — what a conversation's inbox holds changed: an input arrived, was
 /// changed between steer and queue, was cancelled or was delivered. It carries the whole inbox.
 /// </summary>
-public sealed record InboxUpdatedEvent : HarnessFrame
+public sealed record InboxUpdatedEvent : PersonEvent
 {
-    public override string Type => FrameTypes.InboxUpdated;
-
     public string ConversationId { get; set; } = "";
 
     public IReadOnlyList<PendingInput> Inputs { get; set; } = [];
 }
 
-/// <summary>The answer to <c>GET /people/{subject}/turns</c>: the person's turns that have not ended, oldest first.</summary>
+/// <summary>The person's turns that have not ended, oldest first.</summary>
 public sealed record RunningTurns
 {
     public IReadOnlyList<RunningTurn> Turns { get; set; } = [];

@@ -39,18 +39,7 @@ public class MonitorEventTests
         world.Harness.Scheduler.Enqueue(
             Steps.Call(("monitor", $$"""{"description":"New recipes","watch":"recipe_added()","repeat":{{(repeat ? "true" : "false")}}}""")), Steps.Say("I will."));
         await using var stream = await world.OpenTurnAsync(hash, "m1", "tell me about new recipes");
-        while (await stream.NextAsync() is { } frame)
-            if (frame.Type == FrameTypes.PermissionAsked)
-            {
-                using var client = world.Client();
-                var request = frame.Data.GetProperty("request").GetProperty("requestId").GetString()!;
-                var turn = world.Harness.Services.GetRequiredService<TurnManager>().OpenTurns("sample").Single().Id;
-                (await client.PostAsync(
-                        HarnessRoutes.PermissionReply(Una, turn, request),
-                        System.Net.Http.Json.JsonContent.Create(
-                            new PermissionReplyPost { Reply = PermissionReplies.Once }, AgentContractsJsonContext.Default.PermissionReplyPost)))
-                    .IsSuccessStatusCode.Should().BeTrue();
-            }
+        await stream.EndedAsync(PermissionReplies.Once);
         await world.Harness.Services.GetRequiredService<LocalHarness>().TurnsIdleAsync();
     }
 

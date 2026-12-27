@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Turns;
 
 namespace TheKrystalShip.Harness.Acp.Tests;
 
@@ -51,57 +52,54 @@ public class SurfaceTests
         client.Harness.Changes.Reader.TryRead(out _).Should().BeFalse();
     }
 
-    // What the protocol says of a frame, and what stands beside it: no frame that a surface draws goes untold.
+    // What the protocol says of an event, and what stands beside it: nothing that a turn does goes untold.
     [Fact]
-    public async Task Every_frame_of_a_turn_is_told()
+    public async Task All_that_a_turn_does_is_told()
     {
         await using var client = await OpenAsync();
         client.Request(2, "session/prompt", """{"sessionId":"c1","prompt":[{"type":"text","text":"Go"}]}""");
         await client.UntilAsync("\"id\":2");
 
         var arguments = JsonSerializer.Deserialize<JsonElement>("""{"a":1}""");
-        (HarnessFrame Frame, string Told)[] told =
+        (TurnEvent Did, string Told)[] told =
         [
-            (new TurnAdmittedFrame { TurnId = "t1", Unattended = true, Source = new InputSource { Kind = "monitor" } }, "\"unattended\":true,\"source\":{\"kind\":\"monitor\""),
-            (new MemoryUsedFrame { Entries = [new MemoryUse { Key = "k1" }] }, "\"memories\":[{\"key\":\"k1\""),
-            (new PastFoundFrame { Turns = [new PastTurn { ConversationId = "c7" }] }, "\"pastFound\":[{\"conversationId\":\"c7\""),
-            (new ThinkingDeltaFrame { Text = "Hm" }, "agent_thought_chunk"),
-            (new TextDeltaFrame { Text = "First" }, "\"content\":{\"type\":\"text\",\"text\":\"First\"}"),
-            (new TextResetFrame { Hook = new HistoryHook { Title = "Check" } }, "\"content\":[],\"_meta\":{\"thekrystalship.com/hook\":{"),
-            (new AudioDeltaFrame { Mime = "audio/wav", Data = "AAA=" }, "\"type\":\"audio\",\"data\":\"AAA=\",\"mimeType\":\"audio/wav\""),
-            (new InputDeliveredFrame { InputId = "i2", MessageId = "m2", Text = "And this" }, "\"thekrystalship.com/inputId\":\"i2\""),
-            (new CompactingFrame { Stage = "summarizing" }, "\"thekrystalship.com/stage\":\"summarizing\""),
-            (new TurnGatedFrame { Gate = "todo", Open = ["one"] }, "\"gate\":{\"gate\":\"todo\",\"open\":[\"one\"]}"),
-            (new TurnResumedFrame { After = 2 }, "\"resumed\":2"),
-            (new ToolStartedFrame { CallId = "a", Tool = "shell", Title = "Run", Class = "shell", Arguments = arguments }, "\"status\":\"in_progress\",\"rawInput\":{\"a\":1},\"_meta\":{\"thekrystalship.com/call\":{\"callId\":\"a\",\"class\":\"shell\"}}"),
-            (new ToolProgressFrame { CallId = "a", Text = "half" }, "\"progress\":\"half\""),
-            (new ImageQueuedFrame { ImageId = "p", Place = 1 }, "\"picture\":{\"state\":\"queued\",\"imageId\":\"p\",\"place\":1}"),
-            (new ImageProgressFrame { ImageId = "p", Step = 1, Of = 4 }, "\"state\":\"progress\""),
-            (new ImageReadyFrame { ImageId = "p" }, "\"state\":\"ready\""),
-            (new ImageFailedFrame { ImageId = "p", Reason = "busy", Message = "Later" }, "\"reason\":\"busy\",\"message\":\"Later\""),
-            (new ToolSuccessFrame { CallId = "a", Tool = "shell", Text = "ok", Card = arguments, Outcome = "Fine", DurationMs = 5 }, "\"card\":{\"a\":1},\"outcome\":\"Fine\",\"durationMs\":5"),
-            (new ToolConfirmationFrame { CallId = "a", Confirmation = new PendingConfirmation { Handle = "h", Payload = arguments } }, "\"confirmation\":{\"handle\":\"h\""),
-            (new QuestionFrame { CallId = "a", Questions = [new AskedQuestion { Question = "Which?" }] }, "\"questions\":[{\"question\":\"Which?\""),
-            (new ToolFailedFrame { CallId = "b", Tool = "edit", Text = "No", Refused = true, Hook = new HistoryHook { Title = "Stop" } }, "\"refused\":true"),
-            (new StepEndedFrame { Usage = new TurnUsage { UsedTokens = 3, ContextWindow = 9 } }, "\"used\":3,\"size\":9"),
-            (new TextDeltaFrame { Text = "Last" }, "\"text\":\"Last\""),
-            (new TurnFinalFrame { Text = "Last.", RecordId = 7, Outcome = "ok", Usage = new TurnUsage { UsedTokens = 3 }, Past = [new PastTurn { ConversationId = "c7" }] },
+            (new TurnAdmitted(true, new InputSource { Kind = "monitor" }), "\"unattended\":true,\"source\":{\"kind\":\"monitor\""),
+            (new MemoryUsed([new MemoryUse { Key = "k1" }]), "\"memories\":[{\"key\":\"k1\""),
+            (new PastFound([new PastTurn { ConversationId = "c7" }]), "\"pastFound\":[{\"conversationId\":\"c7\""),
+            (new ThoughtWritten("Hm"), "agent_thought_chunk"),
+            (new TextWritten("First"), "\"content\":{\"type\":\"text\",\"text\":\"First\"}"),
+            (new TextTakenBack(new HistoryHook { Title = "Check" }), "\"content\":[],\"_meta\":{\"thekrystalship.com/hook\":{"),
+            (new SentenceSpoken("audio/wav", "AAA="), "\"type\":\"audio\",\"data\":\"AAA=\",\"mimeType\":\"audio/wav\""),
+            (new InputDelivered("i2", "And this", "m2"), "\"thekrystalship.com/inputId\":\"i2\""),
+            (new MakingRoom("summarizing"), "\"thekrystalship.com/stage\":\"summarizing\""),
+            (new TurnGated("todo", ["one"]), "\"gate\":{\"gate\":\"todo\",\"open\":[\"one\"]}"),
+            (new TurnResumed(2), "\"resumed\":2"),
+            (Did.Start("a", "shell", "Run", "shell", arguments), "\"status\":\"in_progress\",\"rawInput\":{\"a\":1},\"_meta\":{\"thekrystalship.com/call\":{\"callId\":\"a\",\"class\":\"shell\"}}"),
+            (new CallProgressed("a", "shell", "half"), "\"progress\":\"half\""),
+            (new PictureCourse(new ImageQueuedEvent { ImageId = "p", Place = 1 }), "\"picture\":{\"state\":\"queued\",\"imageId\":\"p\",\"place\":1}"),
+            (new PictureCourse(new ImageProgressEvent { ImageId = "p", Step = 1, Of = 4 }), "\"state\":\"progress\""),
+            (new PictureCourse(new ImageReadyEvent { ImageId = "p" }), "\"state\":\"ready\""),
+            (new PictureCourse(new ImageFailedEvent { ImageId = "p", Reason = "busy", Message = "Later" }), "\"reason\":\"busy\",\"message\":\"Later\""),
+            (Did.Succeed("a", "shell", "ok", arguments, "Fine", 5), "\"card\":{\"a\":1},\"outcome\":\"Fine\",\"durationMs\":5"),
+            (new ChangeMade("a", new PendingConfirmation { Handle = "h", Payload = arguments }), "\"confirmation\":{\"handle\":\"h\""),
+            (new QuestionsAsked("a", [new AskedQuestion { Question = "Which?" }]), "\"questions\":[{\"question\":\"Which?\""),
+            (new CallFailed("b", "edit", "No", null, 0, null, false, Refused: true, new HistoryHook { Title = "Stop" }), "\"refused\":true"),
+            (new StepEnded(new TurnUsage { UsedTokens = 3, ContextWindow = 9 }), "\"used\":3,\"size\":9"),
+            (new TextWritten("Last"), "\"text\":\"Last\""),
+            (new TurnReplied("Last.", new TurnUsage { UsedTokens = 3 }, 7, "ok") { Past = [new PastTurn { ConversationId = "c7" }] },
                 "\"stopReason\":\"end_turn\",\"_meta\":{\"thekrystalship.com/turnId\":\"t1\",\"thekrystalship.com/turn\":{\"recordId\":7,\"outcome\":\"ok\",\"text\":\"Last.\""),
         ];
         var lines = new List<string>();
-        foreach (var (frame, part) in told)
+        foreach (var (did, part) in told)
         {
-            client.Harness.Publish("t1", frame);
+            client.Harness.Publish("t1", did);
             lines.AddRange(await client.UntilAsync(part));
         }
 
         lines.Should().NotContain(l => l.Contains("payload"), "how a change is reversed stays with the assistant");
-        // A frame that is new to the harness is told here too, or named as one that a surface is not shown.
-        var shown = told.Select(t => t.Frame.GetType()).Append(typeof(PermissionAskedFrame)).Append(typeof(PermissionRepliedFrame)).Append(typeof(TurnErrorFrame));
-        Type[] untold = [typeof(HeartbeatFrame), typeof(LogGapFrame), typeof(ToolCalledFrame), typeof(InputHeldFrame), typeof(TurnPreparingFrame), typeof(MemoryOpenFrame),
-            typeof(ImageKeptFrame), typeof(ImageDiscardedFrame)];
-        typeof(HarnessFrame).Assembly.GetTypes().Where(t => t.IsSubclassOf(typeof(HarnessFrame)) && t.Name.EndsWith("Frame", StringComparison.Ordinal))
-            .Except(shown).Should().BeEquivalentTo(untold);
+        // What is new to a turn is told here too.
+        typeof(TurnEvent).Assembly.GetTypes().Where(t => t.IsSubclassOf(typeof(TurnEvent)) && !t.IsAbstract)
+            .Except(told.Select(t => t.Did.GetType())).Should().BeEquivalentTo([typeof(AskPut), typeof(AskAnswered), typeof(TurnFailed)], "their own tests tell of these");
     }
 
     [Fact]
@@ -158,14 +156,14 @@ public class SurfaceTests
         await using var client = await OpenAsync();
         client.Request(2, "session/prompt", """{"sessionId":"c1","prompt":[{"type":"text","text":"Go"}]}""");
         await client.ChangeAsync();
-        client.Harness.Publish("t1", new PermissionAskedFrame { Request = new PermissionRequest { RequestId = "r1", CallId = "a", Tool = "shell", Permission = "shell", Title = "Run it", Patterns = ["ls"] } });
+        client.Harness.Publish("t1", new AskPut(new PermissionRequest { RequestId = "r1", CallId = "a", Tool = "shell", Permission = "shell", Title = "Run it", Patterns = ["ls"] }));
         var ask = (await client.UntilAsync("session/request_permission"))[^1];
         ask.Should().Contain("\"thekrystalship.com/ask\":{\"request\":{\"requestId\":\"r1\"").And.Contain("\"patterns\":[\"ls\"]");
 
         client.Write($$$$"""{"jsonrpc":"2.0","id":{{{{IdOf(ask)}}}},"result":{"outcome":{"outcome":"selected","optionId":"reject"},"_meta":{"thekrystalship.com/words":" Not there "}}}""");
         var reply = await client.ChangeAsync();
         reply.Should().Be(("reply t1/r1", "reject: Not there"));
-        client.Harness.Publish("t1", new PermissionRepliedFrame { RequestId = "r1", CallId = "a", Reply = "reject", Source = "Cinema" });
+        client.Harness.Publish("t1", new AskAnswered("r1", "a", "reject", null, "Cinema", null));
         (await client.UntilAsync("\"reply\":{"))[^1].Should().Contain("\"source\":\"Cinema\"");
     }
 
@@ -175,7 +173,7 @@ public class SurfaceTests
         await using var client = await OpenAsync();
         client.Request(2, "session/prompt", """{"sessionId":"c1","prompt":[{"type":"text","text":"Go"}]}""");
         await client.ChangeAsync();
-        client.Harness.Publish("t1", new PermissionAskedFrame { Request = new PermissionRequest { RequestId = "r1", CallId = "a", Tool = "shell", Permission = "shell", Title = "Run it" } });
+        client.Harness.Publish("t1", new AskPut(new PermissionRequest { RequestId = "r1", CallId = "a", Tool = "shell", Permission = "shell", Title = "Run it" }));
         var ask = (await client.UntilAsync("session/request_permission"))[^1];
         client.Write($$$$"""{"jsonrpc":"2.0","id":{{{{IdOf(ask)}}}},"result":{"outcome":{"outcome":"cancelled"}}}""");
         client.Write("""{"jsonrpc":"2.0","method":"session/cancel","params":{"sessionId":"c1","_meta":{"thekrystalship.com/turnId":"t1"}}}""");
@@ -188,17 +186,102 @@ public class SurfaceTests
         await using var client = await OpenAsync();
         client.Harness.Running.Add(new TurnStartedEvent { TurnId = "t5", ConversationId = "c1" });
         client.Harness.Running.Add(new TurnStartedEvent { TurnId = "t6", ConversationId = "c2" });
-        client.Harness.Publish("t5", new TextDeltaFrame { Text = "So far" });
-        client.Harness.Publish("t4", new TurnFinalFrame { Text = "Earlier", Outcome = "ok" });
+        client.Harness.Publish("t5", new TextWritten("So far"));
+        client.Harness.Publish("t4", Did.Reply("Earlier"));
         client.Request(2, "session/resume", """{"sessionId":"c1","cwd":"/","_meta":{"thekrystalship.com/turnId":"t4"}}""");
         var lines = await client.UntilAsync("So far");
         lines.Single(l => l.Contains("Earlier")).Should().Contain("\"thekrystalship.com/turnId\":\"t4\"", "it is what the surface came for");
 
-        client.Harness.Publish("t5", new TurnErrorFrame { Code = "cancelled", Message = "Stopped." });
+        client.Harness.Publish("t5", new TurnFailed("cancelled", "Stopped."));
         client.Harness.Begin("t7", "From the phone");
-        client.Harness.Publish("t7", new TextDeltaFrame { Text = "Next" });
+        client.Harness.Publish("t7", new TextWritten("Next"));
         lines = await client.UntilAsync("Next");
         lines.Single(l => l.Contains("\"stopReason\":\"cancelled\"")).Should().Contain("\"code\":\"cancelled\"");
         lines.Should().NotContain(l => l.Contains("t6"));
+    }
+
+    // ---- what the protocol has no method for ---------------------------------------------------
+
+    [Fact]
+    public async Task Who_follows_the_person_is_told_how_things_stand_and_then_each_thing_that_happens()
+    {
+        await using var client = await OpenAsync();
+        client.Harness.Publish(new ConversationDeletedEvent { ConversationId = "before" });
+        client.Harness.Standing.Turns = [new RunningTurn { TurnId = "t5", ConversationId = "c1" }];
+
+        client.Request(2, "_thekrystalship.com/person/follow", "{}");
+        (await client.UntilAsync("\"id\":2"))[^1].Should().Contain("\"turns\":[{").And.Contain("\"turnId\":\"t5\"").And.Contain("\"asks\":[]");
+        client.Harness.Publish(new NoticeDueEvent { NoticeId = "n1" });
+
+        var told = await client.UntilAsync("n1");
+        told[^1].Should().Contain("""{"method":"_thekrystalship.com/person","params":{"event":{"type":"notice.due",""");
+        told.Should().NotContain(l => l.Contains("before"), "what is past stands in the answer");
+
+        client.Request(3, "_thekrystalship.com/person/follow", "{}");
+        (await client.UntilAsync("\"id\":3"))[^1].Should().Contain("\"code\":-32600");
+    }
+
+    [Fact]
+    public async Task A_surface_nobody_can_tell_everything_any_more_is_ended_so_that_it_begins_anew()
+    {
+        await using var client = await OpenAsync();
+        client.Request(2, "_thekrystalship.com/person/follow", "{}");
+        await client.UntilAsync("\"id\":2");
+        client.Harness.Lost = true;
+        client.Harness.Publish(new NoticeDueEvent { NoticeId = "n1" });
+
+        var read = () => client.UntilAsync("n1");
+
+        (await read.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should().StartWith("The agent ended");
+    }
+
+    [Fact]
+    public async Task A_voice_session_is_opened_heard_and_closed_and_sound_is_the_protocol_s()
+    {
+        await using var client = await OpenAsync();
+        client.Request(2, "_thekrystalship.com/voice/open", """{"conversationId":"c1","opener":"button"}""");
+        (await client.UntilAsync("\"id\":2"))[^1].Should().Contain("\"sessionId\":\"vs_1\"");
+        client.Request(3, "_thekrystalship.com/voice/hear", """{"audio":{"type":"audio","data":"AAAA","mimeType":"audio/L16; rate=16000"}}""");
+        (await client.UntilAsync("\"id\":3"))[^1].Should().Contain("\"became\":\"turn\",").And.Contain("\"turnId\":\"t1\"");
+        client.Request(4, "_thekrystalship.com/voice/hear", """{"audio":{"type":"audio","data":"not base64!","mimeType":"audio/L16; rate=16000"}}""");
+        (await client.UntilAsync("\"id\":4"))[^1].Should().Contain("-32602");
+        client.Request(5, "_thekrystalship.com/voice/close", "{}");
+        (await client.UntilAsync("\"id\":5"))[^1].Should().Contain("\"result\":{}");
+        (await client.ChangeAsync(), await client.ChangeAsync(), await client.ChangeAsync()).Should()
+            .Be((("voice open", "c1"), ("voice hear", "3 bytes of audio/L16; rate=16000"), ("voice close", "")));
+
+        client.Harness.Refusal = new HarnessError { Error = HarnessErrors.VoiceClosed };
+        client.Request(6, "_thekrystalship.com/voice/hear", """{"text":"hello"}""");
+        (await client.UntilAsync("\"id\":6"))[^1].Should().Contain("\"data\":{\"status\":409,\"code\":\"voice-closed\"}");
+    }
+
+    [Fact]
+    public async Task An_ask_is_answered_and_a_change_decided_by_who_does_not_show_their_turn()
+    {
+        await using var client = await OpenAsync();
+        client.Request(2, "_thekrystalship.com/ask/reply", """{"turnId":"t1","requestId":"r1","reply":"once","source":"a notification"}""");
+        (await client.UntilAsync("\"id\":2"))[^1].Should().Contain("\"result\":{}");
+        (await client.ChangeAsync()).Should().Be(("reply t1/r1", "once: a notification"));
+        client.Request(3, "_thekrystalship.com/change/decide", """{"conversationId":"c1","handle":"h1","decision":"undo"}""");
+        (await client.UntilAsync("\"id\":3"))[^1].Should().Contain("\"status\":\"undone\",\"result\":\"Put back.\"");
+        (await client.ChangeAsync()).Should().Be(("decide c1/h1", "undo"));
+
+        client.Harness.Refusal = new HarnessError { Error = HarnessErrors.TurnUnknown };
+        client.Request(4, "_thekrystalship.com/ask/reply", """{"turnId":"t9","requestId":"r1","reply":"once"}""");
+        (await client.UntilAsync("\"id\":4"))[^1].Should().Contain("\"status\":404");
+    }
+
+    [Theory]
+    [InlineData("_thekrystalship.com/person/follow")]
+    [InlineData("_thekrystalship.com/voice/open")]
+    [InlineData("_thekrystalship.com/ask/reply")]
+    [InlineData("_thekrystalship.com/change/decide")]
+    public async Task A_client_that_is_no_surface_of_ours_has_none_of_it(string method)
+    {
+        await using var client = new FakeClient();
+        await client.InitializeAsync();
+        client.Request(2, method, "{}");
+        (await client.UntilAsync("\"id\":2"))[^1].Should().Contain("\"code\":-32601");
+        client.Harness.Changes.Reader.TryRead(out _).Should().BeFalse();
     }
 }

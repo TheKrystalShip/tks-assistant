@@ -154,8 +154,8 @@ public class DocumentTests
         var document = await UploadAsync(fx, Accented, "poliza.pdf");
         fx.Scheduler.Enqueue(Steps.Say("Yes, the windscreen is covered."));
 
-        await using var stream = await fx.OpenTurnAsync(hash, prompt: "is the windscreen covered?", shape: r => r.Attachments = [document.Id]);
-        await stream.ReadToEndAsync();
+        await using var stream = await fx.OpenTurnAsync(hash, prompt: "is the windscreen covered?", files: [document.Id]);
+        await stream.EndedAsync();
 
         fx.Scheduler.Requests.First().Messages.Last(m => m.Role == LlmRole.User).Content.Should().StartWith(
             $"Attached file `poliza.pdf`:\n```\n--- Page 1 ---\n{FirstPage}\n\n--- Page 2 ---\n{SecondPage}\n```\n\nis the windscreen covered?");
@@ -170,10 +170,10 @@ public class DocumentTests
         fx.Scheduler.Enqueue(
             Steps.Call(("read", """{"path":"/conversation/attachments/poliza.pdf"}""")), Steps.Say("It is a car policy."), Steps.Say("Yes."));
 
-        await using (var stream = await fx.OpenTurnAsync(hash, prompt: "what is it?", shape: r => r.Attachments = [document.Id]))
-            await stream.ReadToEndAsync();
+        await using (var stream = await fx.OpenTurnAsync(hash, prompt: "what is it?", files: [document.Id]))
+            await stream.EndedAsync();
         await using (var stream = await fx.OpenTurnAsync(hash, messageId: "m2", prompt: "sure?"))
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
 
         var shown = fx.Scheduler.Requests.First().Messages.Last(m => m.Role == LlmRole.User).Content;
         shown.Should().Contain(FirstPage).And.NotContain("Página dos")
@@ -192,8 +192,8 @@ public class DocumentTests
         var document = await UploadAsync(fx, Scan, "scan.pdf");
         fx.Scheduler.Enqueue(Steps.Call(("glob", """{"pattern":"**/*","path":"/conversation/attachments"}"""), ("read", """{"path":"/conversation/attachments/scan.pdf/page-1"}""")), Steps.Say("It is a letter."));
 
-        await using var stream = await fx.OpenTurnAsync(hash, prompt: "what does it say?", shape: r => r.Attachments = [document.Id]);
-        await stream.ReadToEndAsync();
+        await using var stream = await fx.OpenTurnAsync(hash, prompt: "what does it say?", files: [document.Id]);
+        await stream.EndedAsync();
 
         var asked = fx.Scheduler.Requests.First().Messages.Last(m => m.Role == LlmRole.User);
         asked.Content.Should().StartWith("[The person attached `scan.pdf`, a scan of 1 page, shown to you as a picture.]\n\nwhat does it say?");
@@ -211,8 +211,8 @@ public class DocumentTests
         var document = await UploadAsync(fx, Blank, "scan.pdf");
         fx.Scheduler.Enqueue(Steps.Say("I cannot read it."));
 
-        await using var stream = await fx.OpenTurnAsync(hash, prompt: "what does it say?", shape: r => r.Attachments = [document.Id]);
-        await stream.ReadToEndAsync();
+        await using var stream = await fx.OpenTurnAsync(hash, prompt: "what does it say?", files: [document.Id]);
+        await stream.EndedAsync();
 
         fx.Scheduler.Requests.First().Messages.Last(m => m.Role == LlmRole.User).Content.Should().StartWith(
             "[The person attached `scan.pdf`, a PDF of 1 page with no text in it: a scan, whose pages you cannot read.]\n\nwhat does it say?");

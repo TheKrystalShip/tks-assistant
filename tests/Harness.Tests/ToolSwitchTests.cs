@@ -66,8 +66,8 @@ public sealed class ToolSwitchTests
             .Should().Match<ToolSwitchInfo>(t => !t.On && t.By == "rae" && t.At == fx.Clock.GetUtcNow());
         Current(fx).Hash.Should().NotBe(first, "the profile the model is offered changed");
 
-        await using (var turn = await fx.OpenTurnAsync(hash: ""))
-            await turn.ReadToEndAsync();
+        await using (var turn = await fx.OpenTurnAsync(hash: null))
+            await turn.EndedAsync();
 
         fx.Scheduler.Requests.Last().Tools!.Select(t => t.Name).Should().NotContain("monitor", "a turn naming no profile runs under the current one");
     }

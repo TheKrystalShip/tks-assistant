@@ -85,8 +85,9 @@ internal sealed class PastRunner
     }
 
     // Between two pieces the database is free for as long as the last one held it: the stores that ask it for its lock again and again get
-    // it within a few tries.
-    private static Task RestAsync(long began, CancellationToken cancellationToken) => Task.Delay(Stopwatch.GetElapsedTime(began), cancellationToken);
+    // it within a few tries, and one who reads what stood before is through.
+    private static Task RestAsync(long began, CancellationToken cancellationToken) =>
+        Task.Delay(TimeSpan.FromMilliseconds(Math.Max(5, Stopwatch.GetElapsedTime(began).TotalMilliseconds)), cancellationToken);
 
     /// <summary>
     /// Reads conversations, the newest first, until about <paramref name="turns"/> turns are in or <paramref name="mayGoOn"/> says no more;

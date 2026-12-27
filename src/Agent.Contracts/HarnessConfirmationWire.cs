@@ -1,6 +1,6 @@
 namespace TheKrystalShip.Agent.Contracts;
 
-// Changes and the per-person event stream. A change is an action a tool already took that has a clean undo,
+// Changes, and what is told of a person. A change is an action a tool already took that has a clean undo,
 // which the person may undo later: what reverses it is a payload the harness stores with the conversation,
 // so it outlives the plugin, and it never expires. They follow the compatibility rule of PluginProfile.
 // docs/harness-protocol.md is the prose.
@@ -139,7 +139,7 @@ public sealed record HeldChanges
     public IReadOnlyList<HeldChange> Changes { get; set; } = [];
 }
 
-/// <summary>The decisions a person makes on a change, as <see cref="ConfirmationOutcomePost.Decision"/> names them.</summary>
+/// <summary>The decisions a person makes on a change, as <see cref="ChangeDecision.Decision"/> names them.</summary>
 public static class ConfirmationDecisions
 {
     /// <summary>The person keeps the change.</summary>
@@ -152,48 +152,9 @@ public static class ConfirmationDecisions
     public static IReadOnlyList<string> All { get; } = [Keep, Undo];
 }
 
-/// <summary>
-/// The body of the request that decides a change, or records how an app embedding the harness decided it.
-/// </summary>
-public sealed record ConfirmationOutcomePost
-{
-    /// <summary>
-    /// One of <see cref="ConfirmationDecisions"/>: the harness acts on the person's decision and answers the
-    /// resolution. Absent, <see cref="Status"/> records an outcome the caller already brought about.
-    /// </summary>
-    public string? Decision { get; set; }
-
-    /// <summary>The deciding person's IANA time zone, which an undo runs in; blank is UTC.</summary>
-    public string? TimeZone { get; set; }
-
-    /// <summary>One of <see cref="ConfirmationStatuses"/>; read only when <see cref="Decision"/> is absent.</summary>
-    public string Status { get; set; } = "";
-
-    /// <summary>What running the action came to; absent when it never ran.</summary>
-    public string? Result { get; set; }
-}
-
-/// <summary>
-/// <c>tool.confirmation</c> — a tool made a change the person may undo. Follows the
-/// call's <c>tool.success</c>, and is the frame a plugin turns into the change its person is shown.
-/// </summary>
-public sealed record ToolConfirmationFrame : HarnessFrame
-{
-    public override string Type => FrameTypes.ToolConfirmation;
-
-    /// <summary>The call that made it.</summary>
-    public string CallId { get; set; } = "";
-
-    public string Tool { get; set; } = "";
-
-    public PendingConfirmation Confirmation { get; set; } = new();
-}
-
 /// <summary><c>conversation.started</c> — a conversation exists and is listable.</summary>
-public sealed record ConversationStartedEvent : HarnessFrame
+public sealed record ConversationStartedEvent : PersonEvent
 {
-    public override string Type => FrameTypes.ConversationStarted;
-
     public string ConversationId { get; set; } = "";
 
     /// <summary>The conversation this one was branched from; absent when it is not a branch.</summary>
@@ -226,10 +187,8 @@ public static class ConversationChanges
 /// <c>conversation.updated</c> — the conversation's log grew or changed. A reader re-reads the
 /// conversation, or the list, to see how; the event carries no content.
 /// </summary>
-public sealed record ConversationUpdatedEvent : HarnessFrame
+public sealed record ConversationUpdatedEvent : PersonEvent
 {
-    public override string Type => FrameTypes.ConversationUpdated;
-
     public string ConversationId { get; set; } = "";
 
     /// <summary>One of <see cref="ConversationChanges"/>.</summary>
@@ -237,42 +196,31 @@ public sealed record ConversationUpdatedEvent : HarnessFrame
 }
 
 /// <summary><c>conversation.deleted</c> — a conversation was hidden and leaves the list.</summary>
-public sealed record ConversationDeletedEvent : HarnessFrame
+public sealed record ConversationDeletedEvent : PersonEvent
 {
-    public override string Type => FrameTypes.ConversationDeleted;
-
     public string ConversationId { get; set; } = "";
-}
-
-/// <summary><c>conversation.switches</c> — where a conversation's switches now stand, resolved as the list resolves them.</summary>
-public sealed record ConversationSwitchesEvent : HarnessFrame
-{
-    public override string Type => FrameTypes.ConversationSwitches;
-
-    public string ConversationId { get; set; } = "";
-
-    /// <summary>Whether the conversation's next turn reasons first.</summary>
-    public bool Think { get; set; }
-
-    /// <summary>The mode it is in, one of <see cref="ConversationModes"/>; absent for an agent that offers none.</summary>
-    public string? Mode { get; set; }
 }
 
 /// <summary><c>confirmation.pending</c> — a change waits on the person's decision, in the named conversation.</summary>
-public sealed record ConfirmationPendingEvent : HarnessFrame
+public sealed record ConfirmationPendingEvent : PersonEvent
 {
-    public override string Type => FrameTypes.ConfirmationPending;
-
     public string ConversationId { get; set; } = "";
 
     public PendingConfirmation Confirmation { get; set; } = new();
 }
 
-/// <summary><c>confirmation.resolved</c> — a change was kept or undone.</summary>
-public sealed record ConfirmationResolvedEvent : HarnessFrame
+/// <summary><c>confirmation.running</c> — the person takes a change back, and that is being done.</summary>
+public sealed record ConfirmationRunningEvent : PersonEvent
 {
-    public override string Type => FrameTypes.ConfirmationResolved;
+    public string ConversationId { get; set; } = "";
 
+    /// <summary>The change's handle.</summary>
+    public string Handle { get; set; } = "";
+}
+
+/// <summary><c>confirmation.resolved</c> — a change was kept or undone.</summary>
+public sealed record ConfirmationResolvedEvent : PersonEvent
+{
     public string ConversationId { get; set; } = "";
 
     /// <summary>The change's handle.</summary>

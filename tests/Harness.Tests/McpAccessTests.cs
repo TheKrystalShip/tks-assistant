@@ -57,7 +57,7 @@ public class McpAccessTests
         world.Harness.Scheduler.Enqueue(Steps.Call(("list_recipes", """{"query":"pan"}""")), Steps.Say("Pancakes."));
 
         await using var stream = await world.OpenTurnAsync(hash);
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
 
         var asked = world.Source.Asked.Last(a => a.Subject is not null);
         (asked.Agent, asked.Subject, asked.Attended).Should().Be(("sample", Una, true));
@@ -140,9 +140,9 @@ public class McpAccessTests
         world.Harness.Scheduler.Enqueue(Steps.Call(("delete_recipe", """{"id":"ramen"}""")), Steps.Say("Sign in again."));
 
         await using var stream = await world.OpenTurnAsync(hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        frames.Single(f => f.Type == FrameTypes.ToolFailed).Str("text").Should().Contain(FakeHeaderSource.Ended.Text);
+        frames.Failed().Single().Text.Should().Contain(FakeHeaderSource.Ended.Text);
         world.Recipes.Find("ramen").Should().NotBeNull();
         world.Harness.Scheduler.Requests.Should().ContainSingle("the turn ends after the round that met the refusal");
     }
@@ -156,9 +156,9 @@ public class McpAccessTests
         world.Harness.Scheduler.Enqueue(Steps.Call(("list_recipes", """{"query":"pan"}""")), Steps.Say("Recipes is busy."));
 
         await using var stream = await world.OpenTurnAsync(hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        frames.Single(f => f.Type == FrameTypes.ToolFailed).Str("text").Should().Contain(FakeHeaderSource.Passing.Text);
+        frames.Failed().Single().Text.Should().Contain(FakeHeaderSource.Passing.Text);
         world.Harness.Scheduler.Requests.Should().HaveCount(2);
     }
 
@@ -171,9 +171,9 @@ public class McpAccessTests
         world.Harness.Scheduler.Enqueue(Steps.Call(("list_recipes", """{"query":"pan"}""")), Steps.Say("Not now."));
 
         await using var stream = await world.OpenTurnAsync(hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        frames.Single(f => f.Type == FrameTypes.ToolFailed).Str("text").Should().Contain("Recipes could not be reached").And.Contain("nothing was done");
+        frames.Failed().Single().Text.Should().Contain("Recipes could not be reached").And.Contain("nothing was done");
         (await world.Headers.AccessAsync("sample", Una, CancellationToken.None)).State.Should().Be(AgentAccessState.Unknown);
     }
 
@@ -213,9 +213,9 @@ public class McpAccessTests
         world.Source.Refused.Remove(Una);
         await world.ResumeAsync();
         world.Harness.Scheduler.Enqueue(Steps.Say("Here is the book."));
-        await using var follower = await SseStream.OpenAsync(world.Client(), new HttpRequestMessage(HttpMethod.Get, HarnessRoutes.PersonEvents(Una)));
+        await using var follower = await world.FollowAsync(Una);
         await PassAsync(world);
-        await follower.UntilAsync(FrameTypes.TurnEnded);
+        await follower.HappenedAsync<TurnEndedEvent>();
 
         world.Harness.Scheduler.Requests.Should().ContainSingle();
     }

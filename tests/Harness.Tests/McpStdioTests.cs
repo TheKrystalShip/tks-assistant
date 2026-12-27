@@ -46,7 +46,7 @@ public class McpStdioTests
     {
         harness.Scheduler.Enqueue(Steps.Call(("what_time", "{}")), Steps.Say("It is late."));
         await using var stream = await harness.OpenTurnAsync(hash, messageId, "Whose machine is this?", "c1", agent: Agent);
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
         return harness.Scheduler.Requests.Last().Messages.Last(m => m.Role == LlmRole.Tool).Content;
     }
 
@@ -155,14 +155,14 @@ public class McpStdioTests
         harness.Scheduler.Enqueue(Steps.Call(("what_time", "{}")), Steps.Say("It could not be read."));
         await using (var stream = await harness.OpenTurnAsync(hash, "m1", "What time is it?", "c1", agent: Agent))
         {
-            await stream.UntilAsync("tool.started");
+            await stream.UntilAsync(t => t.Calls.Count > 0);
             await Eventually.Holds(() => Unread(first) > 0, "the call waits in the stopped program's input");
             using (var running = Process.GetProcessById(first))
             {
                 running.Kill();
                 await running.WaitForExitAsync();
             }
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
         }
         var failed = harness.Scheduler.Requests.Last().Messages.Last(m => m.Role == LlmRole.Tool).Content;
 
@@ -262,7 +262,7 @@ public class McpStdioTests
             var hash = await ReadyAsync(harness);
             harness.Scheduler.Enqueue(Steps.Say("Good evening."));
             await using (var stream = await harness.OpenTurnAsync(hash, "m1", "Good evening.", "c0", agent: Agent))
-                await stream.ReadToEndAsync();
+                await stream.EndedAsync();
             File.Exists(written).Should().BeFalse();
 
             await AskTheTimeAsync(harness, hash, "m2");
@@ -335,7 +335,7 @@ public class McpStdioTests
         var arguments = $"{{\"path\":\"{System.Text.Json.JsonEncodedText.Encode(path)}\"}}";
         harness.Scheduler.Enqueue(Steps.Call(("show_picture", arguments)), Steps.Say("It shows a picture."));
         await using var stream = await harness.OpenTurnAsync(hash, "m1", "What is in the picture?", "c1", agent: Agent);
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
         return harness.Scheduler.Requests.Last().Messages;
     }
 

@@ -72,14 +72,14 @@ public class KnowledgeTests
         HarnessFixture fx, string subject, string heading, string text, string kind = "", string? credit = Attribution) =>
         SeedAsync(fx, subject.ToLowerInvariant(), $"{subject} {heading}", $"# {subject}\n\n## {heading}\n\n{text}\n", subject, kind, credit);
 
-    private static async Task<List<Frame>> TurnAsync(
+    private static async Task<AcpToldTurn> TurnAsync(
         HarnessFixture fx, PluginProfile profile, bool mayKeep, params ModelStep[] steps)
     {
         var hash = await fx.RegisterAsync(profile);
         fx.Scheduler.Enqueue(steps);
         var id = Guid.NewGuid().ToString("N");
-        await using var stream = await fx.OpenTurnAsync(hash, messageId: id, conversation: "c-" + id, shape: r => r.MayManageKnowledge = mayKeep);
-        return await stream.ReadToEndAsync();
+        await using var stream = await fx.OpenTurnAsync(hash, messageId: id, conversation: "c-" + id, opened: o => o with { MayManageKnowledge = mayKeep });
+        return await stream.EndedAsync();
     }
 
     // One write_knowledge call: one section of a source, as the model writes it.
@@ -132,7 +132,7 @@ public class KnowledgeTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         var id = Guid.NewGuid().ToString("N");
         await using var stream = await fx.OpenTurnAsync(hash, messageId: id, prompt: prompt, conversation: conversation ?? "c-" + id);
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
         return fx.Scheduler.Requests.Last().Messages[^1].Content;
     }
 
@@ -146,7 +146,7 @@ public class KnowledgeTests
         var frames = await TurnAsync(
             fx, Writer(), true, Steps.LoadSkill("write-up"), Steps.Call(TwoSections), Steps.Say("Done."));
 
-        frames.Where(f => f.Type == "tool.success" && f.Str("tool") == WriteKnowledgeTool.Name).Select(f => f.Str("text")).Should().Equal(
+        frames.Done().Where(f => f.Tool == WriteKnowledgeTool.Name).Select(f => f.Text).Should().Equal(
             "Wrote the draft \"Valheim: friends cannot join\" into \"Valheim troubleshooting\", which holds 1 draft. No conversation uses them until someone who manages the notes confirms them.",
             "Wrote the draft \"Valheim: server lags\" into \"Valheim troubleshooting\", which holds 2 drafts. No conversation uses them until someone who manages the notes confirms them.");
         (await EntriesAsync(fx)).Documents.Should().BeEmpty();
@@ -305,7 +305,7 @@ public class KnowledgeTests
             Steps.Call(Section("", "No heading.")),
             Steps.Say("Done."));
 
-        var failures = frames.Where(f => f.Type == "tool.failed" && f.Str("tool") == WriteKnowledgeTool.Name).Select(f => f.Str("text")!).ToList();
+        var failures = frames.Failed().Where(f => f.Tool == WriteKnowledgeTool.Name).Select(f => f.Text).ToList();
         failures.Should().HaveCount(2);
         failures[0].Should().Contain("301 words and the most is 300");
         failures[1].Should().Contain("needs a heading");
@@ -326,7 +326,7 @@ public class KnowledgeTests
             Steps.Call(Section("Valheim: friends cannot join", "Forward two ports.", "valheim/valheim-valheim-friends-cannot-join.md")),
             Steps.Say("Done."));
 
-        var failures = frames.Where(f => f.Type == "tool.failed" && f.Str("tool") == WriteKnowledgeTool.Name).Select(f => f.Str("text")!).ToList();
+        var failures = frames.Failed().Where(f => f.Tool == WriteKnowledgeTool.Name).Select(f => f.Text).ToList();
         failures[0].Should().Contain("The notes already hold \"valheim: Friends cannot join\" in ");
         failures[1].Should().Contain("This write-up already holds \"Valheim: server lags\" (kn-valheim-server-lags)");
         failures.Should().HaveCount(2);
@@ -343,8 +343,8 @@ public class KnowledgeTests
         var frames = await TurnAsync(
             fx, Writer(), false, Steps.LoadSkill("write-up"), Steps.Call(TwoSections), Steps.Say("Done."));
 
-        frames.Where(f => f.Type == "tool.failed" && f.Str("tool") == WriteKnowledgeTool.Name).Should().HaveCount(2)
-            .And.AllSatisfy(f => f.Str("text").Should().EndWith(WriteKnowledgeTool.Refused));
+        frames.Failed().Where(f => f.Tool == WriteKnowledgeTool.Name).Should().HaveCount(2)
+            .And.AllSatisfy(f => f.Text.Should().EndWith(WriteKnowledgeTool.Refused));
         (await DraftsAsync(fx)).WriteUps.Should().BeEmpty();
     }
 
@@ -373,7 +373,7 @@ public class KnowledgeTests
 
         var frames = await TurnAsync(fx, Writer(), true, Steps.Call(TwoSections[0]), Steps.Say("Done."));
 
-        frames.Single(f => f.Type == "tool.failed" && f.Str("tool") == WriteKnowledgeTool.Name).Str("text").Should().Contain("write-up");
+        frames.Failed().Single(f => f.Tool == WriteKnowledgeTool.Name).Text.Should().Contain("write-up");
         (await DraftsAsync(fx)).WriteUps.Should().BeEmpty();
     }
 
@@ -408,12 +408,12 @@ public class KnowledgeTests
 
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         await using var stream = await fx.OpenTurnAsync(hash, prompt: "Friends cannot join my Valheim server");
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        var used = frames.Single(f => f.Type == "memory.used").Data.GetProperty("entries").EnumerateArray().ToList();
+        var used = frames.Memories.ToList();
         used.Should().HaveCount(2);
-        used[0].GetProperty("key").GetString().Should().Be("valheim-server");
-        used[1].GetProperty("knowledge").GetBoolean().Should().BeTrue();
+        used[0].Key.Should().Be("valheim-server");
+        used[1].Knowledge.Should().BeTrue();
         var message = fx.Scheduler.Requests.Last().Messages[^1].Content;
         message.Should().Contain("Open the game port.").And.Contain("(" + Attribution + ")").And.Contain("/knowledge/folder/valheim/");
         message.IndexOf("Saved entries", StringComparison.Ordinal).Should().BeLessThan(message.IndexOf("Reference notes", StringComparison.Ordinal));
@@ -421,7 +421,7 @@ public class KnowledgeTests
         using var history = fx.Client();
         var read = await history.GetFromJsonAsync(
             HarnessRoutes.Conversation("user-1", "c1"), AgentContractsJsonContext.Default.ConversationHistory);
-        read!.Entries.Single(e => e.Turn is not null).Turn!.Memories.Should().Contain(m => m.Knowledge == true && m.Key == used[1].GetProperty("key").GetString());
+        read!.Entries.Single(e => e.Turn is not null).Turn!.Memories.Should().Contain(m => m.Knowledge == true && m.Key == used[1].Key);
     }
 
     [Fact]
@@ -560,13 +560,13 @@ public class KnowledgeTests
             Steps.Call(("read", $$"""{"path":"{{AgentKnowledge.MountPath}}/folder/../../etc"}""")),
             Steps.Say("Done."));
 
-        var results = frames.Where(f => f.Type is "tool.success" or "tool.failed").Select(f => f.Str("text")!).ToList();
+        var results = frames.Calls.Select(f => f.Text).ToList();
         results[0].Should().Contain("- key valheim-server: Valheim world is Midgard").And.Contain("Reference notes of this assistant's knowledge match");
         results[0].IndexOf("valheim-server", StringComparison.Ordinal).Should().BeLessThan(results[0].IndexOf("Reference notes", StringComparison.Ordinal));
         results[0].Should().Contain(path);
         results[1].Should().Contain("## Friends cannot join").And.Contain("Open the game port.").And.Contain("Then restart.");
         results[2].Should().Contain("valheim-friends-cannot-join.md:").And.Contain("Then restart.");
-        frames.Should().Contain(f => f.Type == "tool.failed" && f.Str("text")!.Contains("is outside every mount"));
+        frames.Failed().Should().Contain(f => f.Text.Contains("is outside every mount"));
     }
 
     [Fact]
@@ -583,7 +583,7 @@ public class KnowledgeTests
 
         var frames = await TurnAsync(fx, Profiles.Kgsm(), false, Steps.Call(("recall", """{"query":"crossplay"}""")), Steps.Say("Done."));
 
-        var result = frames.Single(f => f.Type == "tool.success").Str("text")!;
+        var result = frames.Done().Single().Text;
         var whole = Enumerable.Range(1, 6).Count(i => result.Contains($"End {i}: open 2459.", StringComparison.Ordinal));
         whole.Should().BeInRange(1, 5, "the room of a result is a share of the window");
         Enumerable.Range(1, 6).Should().OnlyContain(i => result.Contains($"Crossplay {i} (", StringComparison.Ordinal), "each match is named, whole or not");
@@ -602,7 +602,7 @@ public class KnowledgeTests
 
         var frames = await TurnAsync(fx, Profiles.Kgsm(), false, Steps.Call(("forget", """{"text":"kn-95-masks"}""")), Steps.Say("Done."));
 
-        frames.Should().NotContain(f => f.Type == "tool.failed");
+        frames.Failed().Should().BeEmpty();
         using var read = fx.Client();
         (await read.GetFromJsonAsync(HarnessRoutes.Memories("user-1"), AgentContractsJsonContext.Default.MemoryList))!.Memories.Should().BeEmpty();
     }

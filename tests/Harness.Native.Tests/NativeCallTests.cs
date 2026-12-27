@@ -174,7 +174,7 @@ public sealed class NativeCallTests : IAsyncLifetime
     [Fact]
     public async Task AMessageToAnAgentWithNoProfile_IsRefused()
     {
-        (await _app.RequestAsync("session/prompt", """{"sessionId":"c1","prompt":[{"type":"text","text":"hi"}]}""")).Error.Should().NotBeNull();
+        (await _app.RequestAsync("session/prompt", """{"sessionId":"c1","prompt":[{"type":"text","text":"hi"}]}""")).Should().Contain("\"error\"");
     }
 
     [Fact]
@@ -517,7 +517,7 @@ public sealed class NativeCallTests : IAsyncLifetime
         var store = _services.GetRequiredService<IConversationStore>();
         var scope = Conversations.ConversationKeys.ScopeOf("owner");
 
-        (await _app.RequestAsync("session/delete", """{"sessionId":"c1"}""")).Error.Should().BeNull();
+        (await _app.RequestAsync("session/delete", """{"sessionId":"c1"}""")).Should().NotContain("\"error\"");
 
         (await store.ListConversationsAsync(Plugin, scope)).Should().BeEmpty();
         (await store.ListConversationsAsync(Plugin, scope, includeDeleted: true)).Should().ContainSingle().Which.Deleted.Should().BeTrue();
@@ -528,7 +528,7 @@ public sealed class NativeCallTests : IAsyncLifetime
     {
         await TurnAsync("c1", "m1", "turn on the flashlight", "Done.");
         await TurnAsync("c2", "m2", "set a timer", "Set.");
-        (await _app.RequestAsync("session/delete", """{"sessionId":"c2"}""")).Error.Should().BeNull();
+        (await _app.RequestAsync("session/delete", """{"sessionId":"c2"}""")).Should().NotContain("\"error\"");
 
         var list = Read(
             await CallAsync("conversations.list", new ListConversationsCall(Plugin, "owner"), NativeJsonContext.Default.ListConversationsCall),
@@ -727,5 +727,4 @@ public sealed record ToolParameters
 [System.Text.Json.Serialization.JsonSourceGenerationOptions(PropertyNamingPolicy = System.Text.Json.Serialization.JsonKnownNamingPolicy.CamelCase)]
 [System.Text.Json.Serialization.JsonSerializable(typeof(ToolParameters))]
 [System.Text.Json.Serialization.JsonSerializable(typeof(string))]
-[System.Text.Json.Serialization.JsonSerializable(typeof(AcpApp.Line))]
 internal sealed partial class NativeTestJson : System.Text.Json.Serialization.JsonSerializerContext;

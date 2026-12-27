@@ -3,26 +3,24 @@
 The types here are read by the harness, the front, products' servers, Pocket's Kotlin and rows written long ago. An
 edit that compiles can still be lost in any of them.
 
-## A new frame or event
+## A new event
 
-The build does not tell which of these is missing, and a test only where one is named:
+What a turn does stays inside the harness: a record in `src/Harness.Core/Turns/TurnEvents.cs`, told by `SurfaceTurn` and `ShownTurn`
+(`src/Harness.Core/Acp/CLAUDE.md`). For something the loop reports it also takes a case in `TurnManager.EventOf`, which drops an
+event kind it does not know without a word.
 
-1. The record, named `*Frame` for a turn's and `*Event` for a person's, its name in `FrameTypes` (`HarnessWire.cs`),
-   and its `[JsonSerializable]` line in `AgentContractsJsonContext`: without that line publishing it throws inside the
-   turn.
-2. For something the loop reports: a case in `TurnManager.FrameOf` (`src/Harness.Core/Turns`), which drops an event
-   kind it does not know without a word.
-3. For a person's event: a case in `HarnessFrameStream.Decode` (`src/Front/Harness`). Its default is null, so without
-   one no site hears the event and nothing is logged; `HarnessFrameStreamTests` asks for it. `SurfaceStream.Project`
-   takes out what a page may not see.
-4. For a turn's frame: `SurfaceTurn` and `ShownTurn` (`src/Harness.Core/Acp/CLAUDE.md`).
-5. `docs/harness-protocol.md`, `docs/wire-contract.md`, and `docs/harness-openapi.json` written again.
+What happens to a person is a `*Event` record here, derived from `PersonEvent`:
+
+1. Its `[JsonDerivedType]` line on `PersonEvent` (`HarnessPersonEventsWire.cs`) names it. Without that line telling it throws.
+2. `PersonEvents.Publish` tells every client that follows the person. What a surface may not see is taken out before that.
+3. The chat acts on it by its name (`krystal-chat`'s `Chat.jsx`), and passes over one it does not know.
+4. `docs/harness-protocol.md`, `docs/wire-contract.md`, and `docs/harness-openapi.json` written again.
 
 ## A new refusal code
 
 A code of `HarnessErrors` has two tables besides the documents: `HarnessEndpoints.StatusOf` (`src/Harness`), whose
 default is 400, and `PersonRefusals.Of` (`src/Shared`), whose default is a 502 that throws the harness's sentence
-away. The second is what a person reads, on the front's routes and over ACP. `HarnessFrameStreamTests` holds the
+away. The second is what a person reads, on the front's routes and over ACP. `RefusalsTests` holds the
 second to the list, and nothing holds the first.
 
 ## A setting of an agent: in the profile's hash or out of it

@@ -44,7 +44,7 @@ internal sealed record ImageResult(ConversationImage? Image, ImageRefusal? Refus
 /// Draws pictures for people: validates a job against the daemon's presets, holds the person to their share
 /// of the queue, runs it, keeps the picture undecided with the conversation and tells every surface how it
 /// went. A job is the model's call (its frames go to the turn) or the person's form (its frames go to the
-/// person's event stream, and the finished picture is recorded in the conversation as a call of the tool).
+/// person's followers, and the finished picture is recorded in the conversation as a call of the tool).
 /// </summary>
 internal sealed class ImageService(
     IImageBackend backend,
@@ -197,11 +197,10 @@ internal sealed class ImageService(
     }
 
     /// <summary>
-    /// Runs the model's job: prepared, drawn and kept, its frames handed to <paramref name="report"/> (the turn's
-    /// stream). Cancelling <paramref name="cancellationToken"/> withdraws it.
+    /// Runs the model's job: prepared, drawn and kept, its course told to <paramref name="report"/>. Cancelling <paramref name="cancellationToken"/> withdraws it.
     /// </summary>
     public async Task<ImageResult> DrawAsync(
-        ImageContext context, ImageJobBody body, Action<HarnessFrame> report, CancellationToken cancellationToken)
+        ImageContext context, ImageJobBody body, Action<PersonEvent> report, CancellationToken cancellationToken)
     {
         var imageId = NewId();
         var (job, refusal) = await PrepareAsync(body, cancellationToken);
@@ -225,7 +224,7 @@ internal sealed class ImageService(
 
     /// <summary>
     /// Starts the person's job in the background and answers with the id its picture will have. The picture, or
-    /// the failure, arrives as a frame on the person's event stream; a picture drawn is also recorded in the
+    /// the failure, is told to whoever follows the person; a picture drawn is also recorded in the
     /// conversation as a call of <c>generate_image</c>.
     /// </summary>
     public async Task<(string? ImageId, ImageRefusal? Refusal)> SubmitAsync(
@@ -246,7 +245,7 @@ internal sealed class ImageService(
             try
             {
                 var result = await RunAsync(
-                    context, job, imageId, frame => events.Publish(context.Plugin, context.Subject, frame), cancel.Token);
+                    context, job, imageId, course => events.Publish(context.Plugin, context.Subject, course), cancel.Token);
                 if (result.Image is { } image)
                     await RecordAsync(context, job, image, cancel.Token);
             }
@@ -289,10 +288,10 @@ internal sealed class ImageService(
     }
 
     private async Task<ImageResult> RunAsync(
-        ImageContext context, ResolvedJob job, string imageId, Action<HarnessFrame> report, CancellationToken cancellationToken)
+        ImageContext context, ResolvedJob job, string imageId, Action<PersonEvent> report, CancellationToken cancellationToken)
     {
         var run = new ImageJob(job.Preset, job.Prompt, null, job.Width, job.Height, job.Seed, job.Steps, job.Cfg);
-        var progress = new InlineProgress(step => report(FrameOf(context, imageId, step)));
+        var progress = new InlineProgress(step => report(CourseOf(context, imageId, step)));
         try
         {
             var drawn = await backend.GenerateAsync(run, progress, cancellationToken);
@@ -313,7 +312,7 @@ internal sealed class ImageService(
                 MimeType = Png,
                 Size = drawn.Png.Length,
             };
-            report(new ImageReadyFrame { ImageId = imageId, ConversationId = context.ConversationId, Image = image });
+            report(new ImageReadyEvent { ImageId = imageId, ConversationId = context.ConversationId, Image = image });
             return ImageResult.Drew(image);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -341,9 +340,9 @@ internal sealed class ImageService(
     private static readonly ImageRefusal Busy = new(
         ImageFailures.Busy, "Too many pictures are waiting for the card. Try again in a moment.");
 
-    private static ImageResult Refuse(ImageContext context, string imageId, ImageRefusal refusal, Action<HarnessFrame> report)
+    private static ImageResult Refuse(ImageContext context, string imageId, ImageRefusal refusal, Action<PersonEvent> report)
     {
-        report(new ImageFailedFrame
+        report(new ImageFailedEvent
         {
             ImageId = imageId,
             ConversationId = context.ConversationId,
@@ -353,11 +352,11 @@ internal sealed class ImageService(
         return new ImageResult(null, refusal);
     }
 
-    private static HarnessFrame FrameOf(ImageContext context, string imageId, VisionProgress step) => step.Stage switch
+    private static PersonEvent CourseOf(ImageContext context, string imageId, VisionProgress step) => step.Stage switch
     {
-        ProgressStage.Queued => new ImageQueuedFrame { ImageId = imageId, ConversationId = context.ConversationId, Place = step.Place },
-        ProgressStage.Preparing => new ImageProgressFrame { ImageId = imageId, ConversationId = context.ConversationId },
-        _ => new ImageProgressFrame { ImageId = imageId, ConversationId = context.ConversationId, Step = step.Step, Of = step.Of },
+        ProgressStage.Queued => new ImageQueuedEvent { ImageId = imageId, ConversationId = context.ConversationId, Place = step.Place },
+        ProgressStage.Preparing => new ImageProgressEvent { ImageId = imageId, ConversationId = context.ConversationId },
+        _ => new ImageProgressEvent { ImageId = imageId, ConversationId = context.ConversationId, Step = step.Step, Of = step.Of },
     };
 
     // The finished picture of a submitted job, as the call it is: a turn with the job as the arguments and
@@ -413,7 +412,7 @@ internal sealed class ImageService(
             || !await store.KeepAsync(plugin, stored.Owner, imageId, cancellationToken))
             return false;
 
-        events.Publish(plugin, subject, new ImageKeptFrame { ImageId = imageId, ConversationId = ConversationKeys.IdOf(subject, stored.ConversationId) });
+        events.Publish(plugin, subject, new ImageKeptEvent { ImageId = imageId, ConversationId = ConversationKeys.IdOf(subject, stored.ConversationId) });
         return true;
     }
 
@@ -424,7 +423,7 @@ internal sealed class ImageService(
             || !await store.DiscardAsync(plugin, stored.Owner, imageId, cancellationToken))
             return false;
 
-        events.Publish(plugin, subject, new ImageDiscardedFrame { ImageId = imageId, ConversationId = ConversationKeys.IdOf(subject, stored.ConversationId) });
+        events.Publish(plugin, subject, new ImageDiscardedEvent { ImageId = imageId, ConversationId = ConversationKeys.IdOf(subject, stored.ConversationId) });
         return true;
     }
 
@@ -467,7 +466,7 @@ internal sealed class ImageService(
             var subject = Uri.UnescapeDataString(gone.Owner);
             events.Publish(
                 gone.Plugin, subject,
-                new ImageDiscardedFrame { ImageId = gone.Id, ConversationId = ConversationKeys.IdOf(subject, gone.ConversationId) });
+                new ImageDiscardedEvent { ImageId = gone.Id, ConversationId = ConversationKeys.IdOf(subject, gone.ConversationId) });
         }
 
         return removed.Count;

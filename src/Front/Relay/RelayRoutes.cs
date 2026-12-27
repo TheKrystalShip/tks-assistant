@@ -96,16 +96,12 @@ internal static class RelayRoutes
 
     private static IReadOnlyList<RelayRoute> Plain { get; } =
     [
-        new("GET", "/turns", "/people/{me}/turns"),
-
         new("GET", "/conversations", "/people/{me}/conversations"),
-        new("POST", "/conversations", "/people/{me}/conversations", Shape: Shape.JsonOrEmpty),
         new("GET", "/conversations/{id}", Conversation),
         new("POST", "/conversations/{id}/branches", Conversation + "/branches", Shape: Shape.JsonOrEmpty),
         new("POST", "/conversations/{id}/turns/{recordId}/feedback", Conversation + "/turns/{recordId}/feedback", Shape: Shape.JsonOrEmpty),
         new("GET", "/conversations/{id}/context", Conversation + "/context"),
         new("POST", "/conversations/{id}/compact", Conversation + "/compact", Shape: Shape.JsonOrEmpty),
-        new("POST", "/conversations/{id}/warm", Conversation + "/warm", Shape: Shape.JsonOrEmpty),
         new("GET", "/conversations/{id}/inbox", Conversation + "/inbox"),
         new("PATCH", "/conversations/{id}/inbox/{inputId}", Conversation + "/inbox/{inputId}"),
         new("DELETE", "/conversations/{id}/inbox/{inputId}", Conversation + "/inbox/{inputId}"),
@@ -169,10 +165,6 @@ internal static class RelayRoutes
         new("GET", "/review/usage", "/review/usage", Gate.Review),
 
         new("GET", "/models", "/models", Gate.Models),
-
-        new("GET", "/voice", "/people/{me}/voice"),
-        new("DELETE", "/voice", "/people/{me}/voice"),
-        new("POST", "/voice/alive", "/people/{me}/voice/alive", Shape: Shape.JsonOrEmpty),
 
         new("GET", "/speech", "/speech"),
         new("POST", "/speech/wake", "/speech/wake", Shape: Shape.JsonOrEmpty),

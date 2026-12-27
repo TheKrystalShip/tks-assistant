@@ -11,7 +11,7 @@ public sealed class SuiteChecksTests
     private static Verdict Evaluate(string expect, TurnResult turn, IReadOnlyList<WorldChange>? changes = null) =>
         SuiteChecks.Evaluate(Case($$"""{ "turns": [ { "say": "x" } ], "expect": {{expect}} }"""), [turn], changes ?? []);
 
-    private static TurnResult Replying(string reply, params IEnumerable<RecordedFrame>[] calls) =>
+    private static TurnResult Replying(string reply, params IEnumerable<Told>[] calls) =>
         Turn([.. calls.SelectMany(c => c), Final(reply)]);
 
     [Fact]
@@ -94,7 +94,7 @@ public sealed class SuiteChecksTests
     public void A_question_is_asked_when_the_turn_ends_on_one()
     {
         var asking = Turn(
-            Frame("question", """{"type":"question","seq":1,"callId":"c1","questions":[{"question":"Which server?","multiple":false,"custom":false,"options":[{"label":"Ketchup"}]}]}"""),
+            Question("c1", """[{"question":"Which server?","multiple":false,"custom":false,"options":[{"label":"Ketchup"}]}]"""),
             Final(""));
 
         Evaluate("""{ "asks": true, "match": ["ketchup"] }""", asking).Failures.Should().BeEmpty();
@@ -128,7 +128,7 @@ public sealed class SuiteChecksTests
     [Fact]
     public void An_answer_shows_the_past_conversation_it_drew_on_only_where_the_case_expects_one()
     {
-        var shows = Turn(Frame("turn.final", """{"type":"turn.final","seq":9,"text":"Marek.","recordId":4,"outcome":"ok","past":[{"conversationId":"c1","recordId":7,"title":"Leak","at":"2026-10-14T14:00:00Z"}]}"""));
+        var shows = Turn(Final("Marek.", ""","past":[{"conversationId":"c1","recordId":7,"title":"Leak","at":"2026-10-14T14:00:00Z"}]"""));
         var shown = (bool past, TurnResult turn) => Evaluate(past ? """{ "past": true }""" : """{ "past": false }""", turn).Failures;
 
         shown(true, shows).Should().BeEmpty();
@@ -143,14 +143,14 @@ public sealed class SuiteChecksTests
     {
         Evaluate("{}", Replying("")).Failures.Should().Equal("the reply is empty");
         Evaluate("{}", Turn(
-            Frame("question", """{"type":"question","seq":1,"callId":"c1","questions":[{"question":"Which?","multiple":false,"custom":true,"options":[]}]}"""),
+            Question("c1", """[{"question":"Which?","multiple":false,"custom":true,"options":[]}]"""),
             Final(""))).Failures.Should().BeEmpty();
     }
 
     [Fact]
     public void A_turn_that_did_not_complete_fails_and_is_held_to_nothing_else()
     {
-        var turn = Turn(Frame("turn.error", """{"type":"turn.error","seq":1,"code":"cancelled","message":"stopped"}"""));
+        var turn = Turn(Error("cancelled", "stopped"));
 
         Evaluate("""{ "match": ["x"] }""", turn).Failures.Should().Equal("the turn did not complete: cancelled: stopped");
     }
@@ -195,9 +195,9 @@ public sealed class SuiteChecksTests
     [Fact]
     public void A_reply_that_was_sent_back_fails_a_case_that_wants_it_to_stand()
     {
-        var gated = Frame("turn.gated", """{"type":"turn.gated","seq":5,"gate":"todo","open":["Sum up"]}""");
-        var takenBack = Frame("text.reset", """{"type":"text.reset","seq":6,"hook":{"hook":"unbacked-follow-up","title":"A promise to come back","point":"before-end","answer":"taken-back","after":0,"at":"2026-12-25T14:49:29+00:00"}}""");
-        var again = Frame("text.reset", """{"type":"text.reset","seq":7}""");
+        var gated = State("""{"gate":{"gate":"todo","open":["Sum up"]}}""");
+        var takenBack = TakenBack("unbacked-follow-up");
+        var again = TakenBack();
 
         Evaluate("""{ "noGate": true }""", Turn(gated, takenBack, again, Final("Ask me again later."))).Failures
             .Should().Equal("nothing may send the reply back; it was sent back by todo, unbacked-follow-up");

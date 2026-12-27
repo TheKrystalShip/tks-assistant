@@ -36,10 +36,10 @@ public class BranchTests
         fx.Scheduler.Enqueue(Steps.Call((tool, """{"name":"x"}""")), Steps.Say("ok"));
         await using var stream = await fx.OpenTurnAsync(
             hash, messageId: Guid.NewGuid().ToString("N"), prompt: prompt, conversation: conversation);
-        var (called, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
-        (await fx.PostResultAsync(before.First().Str("turnId")!, called.Str("callId")!,
+        var called = await stream.CalledAsync();
+        (await fx.PostResultAsync(stream.Id, called.CallId,
             new ToolResultPost { Text = "done", Pending = pending })).StatusCode.Should().Be(HttpStatusCode.NoContent);
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
     }
 
     private static async Task SpeakAsync(HarnessFixture fx, string hash, string conversation, string prompt)
@@ -47,17 +47,11 @@ public class BranchTests
         fx.Scheduler.Enqueue(Steps.Say("ok"));
         await using var stream = await fx.OpenTurnAsync(
             hash, messageId: Guid.NewGuid().ToString("N"), prompt: prompt, conversation: conversation);
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
     }
 
-    private static async Task DecideAsync(HarnessFixture fx, string conversation, string handle, string status)
-    {
-        using var client = fx.Client();
-        (await client.PostAsync(
-            HarnessRoutes.Confirmation(Una, conversation, handle),
-            JsonContent.Create(new ConfirmationOutcomePost { Status = status }, AgentContractsJsonContext.Default.ConfirmationOutcomePost)))
-            .StatusCode.Should().Be(HttpStatusCode.NoContent);
-    }
+    private static Task DecideAsync(HarnessFixture fx, string conversation, string handle, string status) =>
+        fx.RecordChangeAsync(conversation, handle, status);
 
     private static async Task<ConversationHistory> ReadAsync(HarnessFixture fx, string id)
     {

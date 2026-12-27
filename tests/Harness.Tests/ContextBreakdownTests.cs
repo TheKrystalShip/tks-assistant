@@ -54,7 +54,7 @@ public class ContextBreakdownTests
     {
         await using var stream = await fx.OpenTurnAsync(
             hash, messageId: Guid.NewGuid().ToString("N"), prompt: prompt, conversation: conversation);
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
     }
 
     [Fact]
@@ -124,11 +124,11 @@ public class ContextBreakdownTests
             Steps.Say("Terraria is running."));
         await using (var stream = await fx.OpenTurnAsync(hash, prompt: "status of terraria?"))
         {
-            var (called, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
+            var called = await stream.CalledAsync();
             await fx.PostResultAsync(
-                before.First(f => f.Type == "turn.admitted").Str("turnId")!, called.Str("callId")!,
+                stream.Id, called.CallId,
                 new ToolResultPost { Text = "running, 2 players, version 1.4.4.9" });
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
         }
 
         var breakdown = await ReadAsync(fx);
@@ -250,14 +250,14 @@ public class ContextBreakdownTests
             Steps.Say("Both are running."));
 
         await using var stream = await fx.OpenTurnAsync(hash, prompt: "status of both?");
-        var (first, admitted) = await stream.UntilAsync(FrameTypes.ToolCalled);
-        var turnId = admitted.First(f => f.Type == "turn.admitted").Str("turnId")!;
+        var first = await stream.CalledAsync();
+        var turnId = stream.Id;
         var firstRunning = await ReadAsync(fx);
-        await fx.PostResultAsync(turnId, first.Str("callId")!, new ToolResultPost { Text = new string('r', 1200) });
-        var (second, _) = await stream.UntilAsync(FrameTypes.ToolCalled);
+        await fx.PostResultAsync(turnId, first.CallId, new ToolResultPost { Text = new string('r', 1200) });
+        var second = await stream.CalledAsync();
         var secondRunning = await ReadAsync(fx);
-        await fx.PostResultAsync(turnId, second.Str("callId")!, new ToolResultPost { Text = "up" });
-        await stream.ReadToEndAsync();
+        await fx.PostResultAsync(turnId, second.CallId, new ToolResultPost { Text = "up" });
+        await stream.EndedAsync();
 
         idle.Running.Should().BeFalse();
         firstRunning.Running.Should().BeTrue();

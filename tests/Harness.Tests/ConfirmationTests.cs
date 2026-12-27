@@ -24,14 +24,14 @@ public class ConfirmationTests
     };
 
     // Opens a turn that calls start_server and answers the call with a change.
-    private static async Task<(SseStream Stream, string TurnId)> ChangeAsync(
+    private static async Task<(Turn Stream, string TurnId)> ChangeAsync(
         HarnessFixture fx, string hash, string reply, PendingConfirmation? proposal = null)
     {
         fx.Scheduler.Enqueue(Steps.Call(("start_server", """{"name":"Ketchup"}""")), Steps.Say(reply));
         var stream = await fx.OpenTurnAsync(hash, prompt: "start it");
-        var (called, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
-        var turnId = before.First().Str("turnId")!;
-        var answer = await fx.PostResultAsync(turnId, called.Str("callId")!, new ToolResultPost
+        var called = await stream.CalledAsync();
+        var turnId = stream.Id;
+        var answer = await fx.PostResultAsync(turnId, called.CallId, new ToolResultPost
         {
             Text = "Started Ketchup.",
             Pending = proposal ?? Change(),
@@ -54,18 +54,18 @@ public class ConfirmationTests
 
         var (stream, _) = await ChangeAsync(fx, hash, "I started it.");
         await using var open = stream;
-        var rest = await stream.ReadToEndAsync();
+        var rest = await stream.EndedAsync();
 
-        rest.Select(f => f.Type).Should().ContainInOrder(FrameTypes.ToolSuccess, FrameTypes.ToolConfirmation, FrameTypes.TurnFinal);
-        var frame = rest.Single(f => f.Type == FrameTypes.ToolConfirmation);
-        frame.Str("tool").Should().Be("start_server");
-        var proposal = frame.Data.GetProperty("confirmation");
-        proposal.GetProperty("handle").GetString().Should().Be(Change().Handle);
-        proposal.GetProperty("verb").GetString().Should().Be("start");
-        proposal.GetProperty("kind").GetString().Should().Be("change");
-        proposal.GetProperty("subject").GetString().Should().Be("Ketchup");
-        proposal.GetProperty("summary").GetString().Should().Be("Started the Ketchup server.");
-        proposal.TryGetProperty("resolution", out _).Should().BeFalse("it is waiting");
+        rest.StopReason.Should().Be("end_turn");
+        var call = rest.Done().Single();
+        call.Tool.Should().Be("start_server");
+        var proposal = call.Change!;
+        proposal.Handle.Should().Be(Change().Handle);
+        proposal.Verb.Should().Be("start");
+        proposal.Kind.Should().Be("change");
+        proposal.Subject.Should().Be("Ketchup");
+        proposal.Summary.Should().Be("Started the Ketchup server.");
+        proposal.Resolution.Should().BeNull("it is waiting");
 
         var tool = (await HistoryAsync(fx)).GetProperty("entries")[0].GetProperty("turn").GetProperty("tools")[0];
         tool.GetProperty("confirmation").GetProperty("handle").GetString().Should().Be(Change().Handle);
@@ -80,10 +80,10 @@ public class ConfirmationTests
         fx.Scheduler.Enqueue(Steps.Call(("get_status", """{"name":"x"}""")), Steps.Say("ok"));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var (called, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
-        var turnId = before.First().Str("turnId")!;
+        var called = await stream.CalledAsync();
+        var turnId = stream.Id;
 
-        var refused = await fx.PostResultAsync(turnId, called.Str("callId")!, new ToolResultPost { Text = "up", Pending = Change() });
+        var refused = await fx.PostResultAsync(turnId, called.CallId, new ToolResultPost { Text = "up", Pending = Change() });
 
         refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await refused.Content.ReadAsStringAsync()).Should().Contain("only a reversible tool makes a change, and get_status is not one");
@@ -97,9 +97,9 @@ public class ConfirmationTests
         fx.Scheduler.Enqueue(Steps.Call(("start_server", """{"name":"Ketchup"}""")), Steps.Say("ok"));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var (called, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
+        var called = await stream.CalledAsync();
 
-        var proposal = await fx.PostResultAsync(before.First().Str("turnId")!, called.Str("callId")!,
+        var proposal = await fx.PostResultAsync(stream.Id, called.CallId,
             new ToolResultPost { Text = "Proposed.", Pending = Change() with { Kind = "proposal" } });
 
         proposal.StatusCode.Should().Be(HttpStatusCode.BadRequest);
@@ -114,9 +114,9 @@ public class ConfirmationTests
         fx.Scheduler.Enqueue(Steps.Call(("start_server", """{"name":"x"}""")), Steps.Say("ok"));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var (called, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
-        var turnId = before.First().Str("turnId")!;
-        var callId = called.Str("callId")!;
+        var called = await stream.CalledAsync();
+        var turnId = stream.Id;
+        var callId = called.CallId;
 
         var failed = await fx.PostResultAsync(turnId, callId, new ToolResultPost { Text = "no", IsError = true, Pending = Change() });
         var blank = Change();
@@ -136,16 +136,10 @@ public class ConfirmationTests
         var hash = await fx.RegisterAsync(Profile);
         var (stream, _) = await ChangeAsync(fx, hash, "I started it.");
         await using var open = stream;
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
 
-        using var client = fx.Client();
-        var response = await client.PostAsync(
-            HarnessRoutes.Confirmation("user-1", "c1", Change().Handle),
-            JsonContent.Create(
-                new ConfirmationOutcomePost { Status = ConfirmationStatuses.Undone, Result = "Stopped Ketchup." },
-                AgentContractsJsonContext.Default.ConfirmationOutcomePost));
+        await fx.RecordChangeAsync("c1", Change().Handle, ConfirmationStatuses.Undone, "Stopped Ketchup.");
 
-        response.StatusCode.Should().Be(HttpStatusCode.NoContent);
         var confirmation = (await HistoryAsync(fx)).GetProperty("entries")[0].GetProperty("turn").GetProperty("tools")[0].GetProperty("confirmation");
         var resolution = confirmation.GetProperty("resolution");
         resolution.GetProperty("status").GetString().Should().Be("undone");
@@ -161,16 +155,17 @@ public class ConfirmationTests
         fx.Scheduler.Enqueue(Steps.Call(("start_server", """{"name":"x"}""")), Steps.Hang());
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var (called, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
-        await fx.PostResultAsync(before.First().Str("turnId")!, called.Str("callId")!, new ToolResultPost { Text = "Proposed.", Pending = Change() });
-        await stream.UntilAsync(FrameTypes.ToolConfirmation);
+        var called = await stream.CalledAsync();
+        await fx.PostResultAsync(stream.Id, called.CallId, new ToolResultPost { Text = "Proposed.", Pending = Change() });
+        await stream.UntilAsync(t => t.Calls.Any(c => c.Change is not null));
 
-        using var client = fx.Client();
-        var response = await client.PostAsync(
-            HarnessRoutes.Confirmation("user-1", "c1", Change().Handle),
-            JsonContent.Create(new ConfirmationOutcomePost { Status = ConfirmationStatuses.Kept }, AgentContractsJsonContext.Default.ConfirmationOutcomePost));
+        // The record of the turn does not exist yet, and the ending is read when it does.
+        await fx.RecordChangeAsync("c1", Change().Handle, ConfirmationStatuses.Kept);
+        await stream.StopAsync();
+        await stream.EndedAsync();
 
-        response.StatusCode.Should().Be(HttpStatusCode.NoContent, "the record of the turn does not exist yet, and the ending is read when it does");
+        (await HistoryAsync(fx)).GetProperty("entries")[0].GetProperty("turn").GetProperty("tools")[0]
+            .GetProperty("confirmation").GetProperty("resolution").GetProperty("status").GetString().Should().Be("kept");
     }
 
     [Fact]
@@ -180,13 +175,10 @@ public class ConfirmationTests
         var hash = await fx.RegisterAsync(Profile);
         var (stream, _) = await ChangeAsync(fx, hash, "I started it.");
         await using var open = stream;
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
 
-        using var client = fx.Client();
         foreach (var status in new[] { ConfirmationStatuses.Failed, ConfirmationStatuses.Undone })
-            await client.PostAsync(
-                HarnessRoutes.Confirmation("user-1", "c1", Change().Handle),
-                JsonContent.Create(new ConfirmationOutcomePost { Status = status }, AgentContractsJsonContext.Default.ConfirmationOutcomePost));
+            await fx.RecordChangeAsync("c1", Change().Handle, status);
 
         var resolution = (await HistoryAsync(fx)).GetProperty("entries")[0].GetProperty("turn").GetProperty("tools")[0]
             .GetProperty("confirmation").GetProperty("resolution");
@@ -194,17 +186,14 @@ public class ConfirmationTests
     }
 
     [Fact]
-    public async Task An_ending_that_is_not_one_of_the_three_is_refused()
+    public async Task A_decision_that_is_neither_of_the_two_is_refused()
     {
         await using var fx = new HarnessFixture();
-        using var client = fx.Client();
 
-        var response = await client.PostAsync(
-            HarnessRoutes.Confirmation("user-1", "c1", "h"),
-            JsonContent.Create(new ConfirmationOutcomePost { Status = "approved" }, AgentContractsJsonContext.Default.ConfirmationOutcomePost));
+        var approve = () => fx.DecideAsync("c1", "h", "approved");
 
-        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await response.Content.ReadAsStringAsync()).Should().Contain("failed, kept, undone");
+        (await approve.Should().ThrowAsync<AcpRefusedException>()).Which.Should()
+            .Match<AcpRefusedException>(e => e.Status == 400 && e.Message.Contains("keep, undo"));
     }
 
     [Fact]
@@ -214,13 +203,11 @@ public class ConfirmationTests
         var hash = await fx.RegisterAsync(Profile);
         var (stream, _) = await ChangeAsync(fx, hash, "I started it.");
         await using var open = stream;
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
         using var client = fx.Client();
         var before = await client.GetStringAsync("/people/user-1/conversations");
 
-        await client.PostAsync(
-            HarnessRoutes.Confirmation("user-1", "c1", Change().Handle),
-            JsonContent.Create(new ConfirmationOutcomePost { Status = ConfirmationStatuses.Kept }, AgentContractsJsonContext.Default.ConfirmationOutcomePost));
+        await fx.RecordChangeAsync("c1", Change().Handle, ConfirmationStatuses.Kept);
 
         (await client.GetStringAsync("/people/user-1/conversations")).Should().Be(before);
     }

@@ -6,3 +6,5 @@ These files are no project. Each project that needs one compiles it in with a `C
   diff. Find them with `grep -rn 'Shared' src tests --include=*.csproj` and bump each one's version.
 - **A project that sees another's internals does not link the same file**, or the type exists twice. The harness uses
   `PersonRefusals` out of Harness.Core and does not link it.
+- **`AcpClient` and `AcpSurface` are our own programs' end of the protocol:** the front, the suites' runner and the tests. The chat's end is `krystal-chat`'s
+  `assistantClient`, and Pocket's its `AcpConnection`: a change to what a surface sends or reads is made in all three.

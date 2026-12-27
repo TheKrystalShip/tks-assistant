@@ -111,23 +111,21 @@ public class PastPromisesTests
             return this;
         }
 
-        public Task<SseStream> OpenAsync(string conversation, string prompt, string? subject = null, string agent = Kgsm, Action<TurnRequest>? shape = null) =>
-            Fx.OpenTurnAsync(Hash, $"m-{Interlocked.Increment(ref _sent)}", prompt, conversation, agent, r =>
-            {
-                r.Person = new TurnPerson { Subject = subject ?? Una, DisplayName = "Una" };
-                shape?.Invoke(r);
-            });
+        public Task<Turn> OpenAsync(string conversation, string prompt, string? subject = null, string agent = Kgsm, AcpTerms? terms = null, Func<AcpOpening, AcpOpening>? opened = null, string? messageId = null) =>
+            Fx.OpenTurnAsync(Hash, messageId ?? $"m-{Interlocked.Increment(ref _sent)}", prompt, conversation, agent, subject ?? Una, terms, opened: opened);
 
         /// <summary>One turn: the model makes the steps, or answers <paramref name="reply"/>. Answers the turn's record.</summary>
-        public async Task<long> SayAsync(string conversation, string prompt, string reply, string? subject = null, string agent = Kgsm, Action<TurnRequest>? shape = null, params ModelStep[] before)
+        public async Task<long> SayAsync(string conversation, string prompt, string reply, string? subject = null, string agent = Kgsm, AcpTerms? terms = null, Func<AcpOpening, AcpOpening>? opened = null, string? messageId = null, params ModelStep[] before)
         {
             Model.Enqueue([.. before, Steps.Say(reply)]);
-            await using var stream = await OpenAsync(conversation, prompt, subject, agent, shape);
-            var frames = await stream.ReadToEndAsync();
+            await using var stream = await OpenAsync(conversation, prompt, subject, agent, terms, opened, messageId);
+            var frames = await stream.EndedAsync();
             Fx.Clock.Advance(TimeSpan.FromMinutes(1));
-            var final = frames.LastOrDefault(f => f.Type == FrameTypes.TurnFinal) ?? throw new InvalidOperationException(string.Join("\n", frames.Select(f => f.Data)));
+            frames.StopReason.Should().Be("end_turn", frames.Failure);
+            // What closes a turn still reads the file for a moment after its end was told.
+            await Harness.TurnsIdleAsync();
             await EmbedAsync();
-            return final.Long("recordId");
+            return frames.End.RecordId!.Value;
         }
 
         public Task EmbedAsync() => Engine.EmbedItemsAsync(null, 100_000, null, CancellationToken.None);
@@ -369,7 +367,7 @@ public class PastPromisesTests
         await w.SayAsync("a", $"The gate code is {Secret}.", "Noted.");
         await w.SayAsync("b", "What was the code?", "Got it.", before: [Find("code")]);
 
-        await w.SayAsync("a", "Never mind.", "Fine.", shape: r => r.RewindThrough = kept);
+        await w.SayAsync("a", "Never mind.", "Fine.", terms: new AcpTerms { RewindThrough = kept });
         (await w.FoundAsync()).Should().NotContain(Secret, "the turn itself left");
         await w.SayAsync("b", "Thanks.", "You are welcome.");
 
@@ -391,7 +389,7 @@ public class PastPromisesTests
             await w.DeleteAsync("a");
             (await w.FoundAsync()).Should().NotContain(Secret);
             gate.SetResult();
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
         }
 
         await w.EmbedAsync();
@@ -464,7 +462,7 @@ public class PastPromisesTests
             Steps.Call(("forget", $$"""{"text":"gate code","quote":"forget that the gate code is {{Secret}}"}""")),
             Steps.Say("Done."));
         await using (var stream = await w.OpenAsync("a", $"Please forget that the gate code is {Secret}."))
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
         await w.Harness.ReviewsIdleAsync();
         await w.EmbedAsync();
 
@@ -476,8 +474,8 @@ public class PastPromisesTests
     public async Task A_spoken_turn_that_a_joined_one_took_over_leaves_with_it()
     {
         await using var w = await new World().ReadyAsync();
-        await w.SayAsync("a", $"The gate code is {Secret}", "Go on.", shape: r => r.MessageId = "voice-1");
-        var joined = await w.SayAsync("a", $"The gate code is {Secret} and the bell is broken.", "Noted.", shape: r => r.MessageId = "voice-2");
+        await w.SayAsync("a", $"The gate code is {Secret}", "Go on.", messageId: "voice-1");
+        var joined = await w.SayAsync("a", $"The gate code is {Secret} and the bell is broken.", "Noted.", messageId: "voice-2");
         await w.Store.SupersedeTurnAsync(Kgsm, ConversationKeys.Of(Una, "a"), "voice-1", "voice-2");
         await w.PutAsync("gate", From("The gate code.", "a", joined));
 
@@ -500,24 +498,17 @@ public class PastPromisesTests
         w.Model.Enqueue(Steps.Call(("recall", """{"query":"gate"}""")), Steps.Hang(cut));
         await using (var stream = await w.OpenAsync("a", "What is the code of the gate?"))
         {
-            Frame? frame;
-            string? turnId = null;
-            while ((frame = await stream.NextAsync()) is not null)
-            {
-                turnId ??= frame.Str("turnId");
-                if (frame.Type == FrameTypes.MemoryOpen)
-                    w.Harness.OpenMemory(Kgsm, turnId!, frame.Str("callId")!, new MemoryOpening { Body = $"Code {Secret}" }).Should().BeNull();
-                if (frame.Type == "tool.success")
-                    break;
-            }
+            if (isPrivate)
+                w.Harness.OpenMemory(Kgsm, stream.Id, (await stream.CalledAsync()).CallId, new MemoryOpening { Body = $"Code {Secret}" }).Should().BeNull();
+            await stream.UntilAsync(t => t.Done().Any());
 
             await w.Model.WaitForRequestsAsync(2);
-            w.Fx.Abandon(turnId!);
-            await stream.ReadToEndAsync();
+            w.Fx.Abandon(stream.Id);
+            await stream.EndedAsync();
         }
 
         await w.Store.InterruptUnfinishedAsync(Kgsm, ConversationKeys.Of(Una, "a"));
-        await w.SayAsync("a", "", $"The code is {Secret}.", shape: r => r.Continue = true);
+        await w.SayAsync("a", "", $"The code is {Secret}.", terms: new AcpTerms { Continue = true });
         w.LastRead.Should().Contain(Secret, "the turn that goes on reads what the cut one opened");
 
         if (!isPrivate)
@@ -538,7 +529,7 @@ public class PastPromisesTests
             await w.Model.WaitForRequestsAsync(2);
             w.Harness.SetPastConversations(Kgsm, Una, false);
             gate.SetResult();
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
         }
 
         w.LastRead.Should().NotContain(Secret);
@@ -620,9 +611,9 @@ public class PastPromisesTests
         w.Model.Enqueue(Steps.Say("On Mondays, the gardener."));
 
         await using var stream = await w.OpenAsync("b", "When does he come?");
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        frames.Single(f => f.Type == FrameTypes.PastFound).Data.GetRawText().Should().Contain("Mondays").And.NotContain(Secret);
+        string.Join(' ', frames.PastFound).Should().Contain("Mondays").And.NotContain(Secret);
     }
 
     [Theory]
@@ -638,7 +629,7 @@ public class PastPromisesTests
             await w.SayAsync("b", "What was the code?", "Here you are.", before: [Find("code")]);
             w.Model.Enqueue(Steps.Say("Welcome."), save, Steps.Say("Done."));
             await using (var stream = await w.OpenAsync("b", "Thanks."))
-                await stream.ReadToEndAsync();
+                await stream.EndedAsync();
             await w.Harness.ReviewsIdleAsync();
             await w.EmbedAsync();
         }
@@ -736,7 +727,7 @@ public class PastPromisesTests
             await w.Model.WaitForRequestsAsync(2);
             await w.ForgetAsync("gate");
             gate.SetResult();
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
         }
 
         w.Scheduler.Aside = null;
@@ -760,7 +751,7 @@ public class PastPromisesTests
             await w.Model.WaitForRequestsAsync(2);
             await w.ForgetAsync((await w.MemoriesAsync()).Memories.Single().Key);
             gate.SetResult();
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
         }
 
         await w.EmbedAsync();
@@ -776,7 +767,7 @@ public class PastPromisesTests
         var kept = await w.SayAsync("a", "Hello.", "Hello.");
         await w.SayAsync("a", $"The gate code is {Secret}.", "Noted.");
         w.Harness.SetPastConversations(Kgsm, Una, false);
-        await w.SayAsync("a", "Never mind.", "Fine.", shape: r => r.RewindThrough = kept);
+        await w.SayAsync("a", "Never mind.", "Fine.", terms: new AcpTerms { RewindThrough = kept });
         w.Harness.SetPastConversations(Kgsm, Una, true);
         await w.ReadStoredAsync();
 
@@ -907,14 +898,14 @@ public class PastPromisesTests
         w.Model.Enqueue(Steps.Call((SubagentTools.Name, """{"description":"Find code","prompt":"Find the code"}""")), Steps.Say("Launched."));
         string child;
         await using (var stream = await w.OpenAsync("a", "Look it up."))
-            child = (await stream.ReadToEndAsync()).Single(f => f.Type == FrameTypes.ToolSuccess).Data.GetProperty("card").GetProperty("id").GetString()!;
+            child = (await stream.EndedAsync()).Done().Single().Drawn().GetProperty("id").GetString()!;
         foreach (var (conversation, reply) in new[] { (child, $"Child: {Secret}."), ("a", $"Report: {Secret}.") })
         {
             await w.Harness.TurnsIdleAsync();
             var due = (await w.Harness.WorkAsync(Kgsm)).Queued.Single(q => q.ConversationId == conversation);
             w.Model.Enqueue(Steps.Say(reply));
-            await using var stream = await w.Fx.OpenTurnAsync(w.Hash, due.MessageId, "", conversation, shape: r => r.InputId = due.InputId);
-            await stream.ReadToEndAsync();
+            await using var stream = await w.Fx.StartWorkAsync(due);
+            await stream.EndedAsync();
         }
 
         await w.Harness.TurnsIdleAsync();
@@ -978,11 +969,11 @@ public class PastPromisesTests
         w.Model.Enqueue(Steps.Call(("remember", $$"""{"text":"The gate code is {{Secret}}."}""")), Steps.Hang());
         await using (var stream = await w.OpenAsync("a", $"The gate code is {Secret}."))
         {
-            var turnId = (await stream.NextAsync())!.Str("turnId")!;
+            var turnId = stream.Id;
             await w.Model.WaitForRequestsAsync(2);
             await w.ForgetAsync((await w.MemoriesAsync()).Memories.Single().Key);
             w.Fx.Abandon(turnId);
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
         }
 
         await w.Store.InterruptUnfinishedAsync(Kgsm, ConversationKeys.Of(Una, "a"));
@@ -1080,7 +1071,7 @@ public class PastPromisesTests
             Steps.Call(("forget", """{"text":"Lives in Girona","quote":"I moved to Barcelona"}""")),
             Steps.Say("Done."));
         await using (var stream = await w.OpenAsync("a", "I moved to Barcelona."))
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
         await w.Harness.ReviewsIdleAsync();
         await w.EmbedAsync();
 
@@ -1136,9 +1127,9 @@ public class PastPromisesTests
         w.Model.Enqueue(Steps.Say("Hello."));
 
         await using var stream = await w.OpenAsync("b", "What was the code?");
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        frames.Last().Type.Should().Be(FrameTypes.TurnFinal, frames.Last().Data.GetRawText());
+        frames.StopReason.Should().Be("end_turn");
     }
 
     [Theory]
@@ -1154,10 +1145,10 @@ public class PastPromisesTests
         await using var w = await new World().ReadyAsync();
         await w.SayAsync("a", $"The gate code is {Secret}.", "Noted.");
         w.Model.Enqueue(Steps.Call(("search_conversations", call)), Steps.Say("Done."));
-        await using var stream = await w.OpenAsync("b", "What was the code?", shape: r => r.TimeZone = "Europe/Madrid");
-        var frames = await stream.ReadToEndAsync();
+        await using var stream = await w.OpenAsync("b", "What was the code?", opened: o => o with { TimeZone = "Europe/Madrid" });
+        var frames = await stream.EndedAsync();
 
-        frames.Last().Type.Should().Be(FrameTypes.TurnFinal, frames.Last().Data.GetRawText());
+        frames.StopReason.Should().Be("end_turn");
         w.LastRead.Should().Contain(Secret, "the search was asked for the code");
     }
 
@@ -1190,9 +1181,9 @@ public class PastPromisesTests
         w.Model.Enqueue(Steps.Say("Hello."));
 
         await using var stream = await w.OpenAsync("b", "What was the code?");
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        frames.Last().Type.Should().Be(FrameTypes.TurnFinal, frames.Last().Data.GetRawText());
+        frames.StopReason.Should().Be("end_turn");
     }
 
     [Fact]
@@ -1205,22 +1196,8 @@ public class PastPromisesTests
         {
             w.Model.Enqueue([.. before, fetch, Steps.Say("ok")]);
             await using var stream = await w.OpenAsync(conversation, "Look it up.");
-            string? turnId = null;
-            for (Frame? next; (next = await stream.NextAsync()) is not null;)
-            {
-                turnId ??= next.Str("turnId");
-                if (next.Type == FrameTypes.PermissionAsked)
-                {
-                    using var client = w.Fx.Client();
-                    await client.PostAsync(
-                        HarnessRoutes.PermissionReply(Una, turnId!, next.Data.GetProperty("request").GetProperty("requestId").GetString()!),
-                        JsonContent.Create(new PermissionReplyPost { Reply = PermissionReplies.Once }, AgentContractsJsonContext.Default.PermissionReplyPost));
-                    await stream.ReadToEndAsync();
-                    return true;
-                }
-            }
 
-            return false;
+            return (await stream.EndedAsync(PermissionReplies.Once)).Asks.Count > 0;
         }
 
         (await AsksAsync("plain")).Should().BeFalse("nothing was read");
@@ -1242,7 +1219,7 @@ public class PastPromisesTests
         await w.SayAsync("a", $"The gate code is {Secret}.", "Noted.");
         async Task<string> OnAsync(string from, string to)
         {
-            await w.SayAsync("b" + from + to, "And?", "ok", shape: r => r.TimeZone = "Europe/Madrid",
+            await w.SayAsync("b" + from + to, "And?", "ok", opened: o => o with { TimeZone = "Europe/Madrid" },
                 before: [Steps.Call(("search_conversations", $$"""{"query":"code","from":"{{from}}","to":"{{to}}"}"""))]);
             return w.LastRead;
         }
@@ -1285,9 +1262,7 @@ public class PastPromisesTests
         w.Model.Enqueue(Find("it"), Steps.Say(reply));
         await using var stream = await w.OpenAsync("b", asked);
 
-        var final = (await stream.ReadToEndAsync()).Single(f => f.Type == FrameTypes.TurnFinal);
-
-        final.Data.GetProperty("past").GetArrayLength().Should().Be(0, final.Data.GetProperty("past").GetRawText());
+        (await stream.EndedAsync()).End.Past.Should().BeNullOrEmpty();
     }
 
     [Fact]
@@ -1355,11 +1330,7 @@ public class PastPromisesTests
             }
 
             await using (var off = await new World(new() { ["Conversation:DatabasePath"] = path, ["Harness:PastConversations:Enabled"] = "false" }).ReadyAsync())
-                await off.SayAsync("a", "And the painter?", "Noted.", shape: r =>
-                {
-                    r.MessageId = "again";
-                    r.RewindThrough = kept;
-                });
+                await off.SayAsync("a", "And the painter?", "Noted.", messageId: "again", terms: new AcpTerms { RewindThrough = kept });
             await using var again = await new World(new() { ["Conversation:DatabasePath"] = path }).ReadyAsync();
             await again.ReadStoredAsync();
             var state = again.Index.StateOf(Kgsm, Una);
@@ -1430,9 +1401,9 @@ public class PastPromisesTests
     public async Task A_spoken_turn_a_joined_one_took_over_is_not_listed_beside_it()
     {
         await using var w = await new World().ReadyAsync();
-        await w.SayAsync("a", "The gardener comes on", "Go on.", shape: r => r.MessageId = "voice-1");
+        await w.SayAsync("a", "The gardener comes on", "Go on.", messageId: "voice-1");
         await w.Store.SupersedeTurnAsync(Kgsm, ConversationKeys.Of(Una, "a"), "voice-1", "voice-2");
-        await w.SayAsync("a", "The gardener comes on Mondays.", "Noted.", shape: r => r.MessageId = "voice-2");
+        await w.SayAsync("a", "The gardener comes on Mondays.", "Noted.", messageId: "voice-2");
 
         (await w.FoundAsync()).Should().Contain("Mondays").And.NotContain("Go on.");
     }
@@ -1441,9 +1412,9 @@ public class PastPromisesTests
     public async Task The_shorter_message_a_joined_one_took_over_leaves_with_it_and_gives_no_title()
     {
         await using var w = await new World().ReadyAsync();
-        await w.SayAsync("a", $"The gate code {Secret}", "Go on.", shape: r => r.MessageId = "voice-1");
+        await w.SayAsync("a", $"The gate code {Secret}", "Go on.", messageId: "voice-1");
         await w.Store.SupersedeTurnAsync(Kgsm, ConversationKeys.Of(Una, "a"), "voice-1", "voice-2");
-        var joined = await w.SayAsync("a", $"The gate code {Secret} is for the garden.", "Noted.", shape: r => r.MessageId = "voice-2");
+        var joined = await w.SayAsync("a", $"The gate code {Secret} is for the garden.", "Noted.", messageId: "voice-2");
         await w.SayAsync("a", "The gardener comes on Mondays.", "Good to know.");
         await w.PutAsync("gate", From($"The garden's gate code is {Secret}.", "a", joined));
 
@@ -1571,6 +1542,29 @@ public class PastPromisesTests
     }
 
     [Fact]
+    public async Task Words_that_leave_while_someone_reads_what_stood_before_leave_the_file_once_they_are_through()
+    {
+        await using var w = await new World().ReadyAsync();
+        await w.SayAsync("a", $"The gate code is {Secret}.", "Noted.");
+        w.FileHolds("lantern").Should().BeTrue();
+
+        using (var reader = new SqliteConnection($"Data Source={Path.Combine(w.Fx.Root, "state.db")};Pooling=False"))
+        {
+            reader.Open();
+            using var reading = reader.BeginTransaction(deferred: true);
+            using var read = new SqliteCommand("SELECT COUNT(*) FROM conversation_entries", reader, reading);
+            read.ExecuteScalar();
+
+            await w.DeleteAsync("a");
+            new HoldingsStore(w.Fx.Services.GetRequiredService<HarnessState>(), w.Fx.Services.GetRequiredService<MemoryIndex>(), w.Index).EraseConversations(Kgsm, Una, ["a"]);
+            w.FileHolds("lantern").Should().BeTrue("the reader still sees what stood before");
+        }
+
+        await w.Runner.SettledAsync();
+        w.FileHolds("lantern").Should().BeFalse();
+    }
+
+    [Fact]
     public async Task No_word_of_a_forgotten_entry_stays_in_the_file_but_where_the_conversation_keeps_it()
     {
         await using var w = await new World().ReadyAsync();
@@ -1629,9 +1623,7 @@ public class PastPromisesTests
         w.Model.Enqueue(Find("code"), Steps.Say("841, 941, 842, 942, 843, 943 and 844."));
         await using var stream = await w.OpenAsync("c", "Which were they?");
 
-        var final = (await stream.ReadToEndAsync()).Single(f => f.Type == FrameTypes.TurnFinal);
-
-        final.Data.GetProperty("past").EnumerateArray().Select(p => p.GetProperty("conversationId").GetString()).Should().BeEquivalentTo("a", "b");
+        (await stream.EndedAsync()).End.Past!.Select(p => p.ConversationId).Should().BeEquivalentTo("a", "b");
     }
 
     // Which of the talk before a save leaves with the line: what is found of it afterwards, and what is not.

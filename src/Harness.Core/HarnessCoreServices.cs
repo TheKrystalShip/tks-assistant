@@ -223,7 +223,9 @@ public static class HarnessCoreServices
             sp.GetRequiredService<ImageService>(),
             sp.GetRequiredService<Past.PastIndex>(),
             sp.GetRequiredService<Past.PastRunner>(),
-            sp.GetService<HostCalls>()));
+            sp.GetService<HostCalls>(),
+            // The desk acts through the harness, which gives it to a connection when one speaks.
+            () => sp.GetRequiredService<Voice.VoiceDesk>()));
         services.AddSingleton<Voice.VoiceSessions>();
         services.AddSingleton(sp => new Voice.VoiceDesk(
             sp.GetRequiredService<LocalHarness>(), sp.GetRequiredService<TurnManager>(), sp.GetRequiredService<ProfileRegistry>(),

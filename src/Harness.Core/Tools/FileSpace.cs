@@ -178,7 +178,7 @@ internal sealed class FileSpace(
 /// An agent's mount, read and written through its hidden storage tools (<see cref="AgentFileTools"/>) as the person,
 /// within one call of the turn: on its server when the harness reaches the agent itself, an ask the change puts going
 /// through the permission engine on that call; otherwise on the in-process host that serves the agent, each storage call
-/// a <c>tool.called</c> frame of its own that the host answers as it answers its tools. A host's mount is read: a change
+/// a call of its own (<see cref="HostCall"/>) that the host answers as it answers its tools. A host's mount is read: a change
 /// is made only on a server the harness reaches, which its undo goes back to.
 /// </summary>
 /// <param name="mount">The mount the agent's definition declared.</param>

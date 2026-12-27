@@ -14,23 +14,10 @@ public class EmptyReplyTests
         Profiles.Kgsm(Profiles.Tool("set_alarm", ToolClasses.Write), Profiles.Tool("get_status"));
 
     // Answers every tool call the turn makes with the result, and reads the turn to its end.
-    private static async Task<List<Frame>> RunAsync(HarnessFixture fx, string hash, string result = "done")
+    private static async Task<AcpToldTurn> RunAsync(HarnessFixture fx, string hash, string result = "done")
     {
         await using var stream = await fx.OpenTurnAsync(hash, prompt: "remind me to put the bins out at nine");
-        var frames = new List<Frame>();
-        string? turnId = null;
-        while (await stream.NextAsync() is { } frame)
-        {
-            frames.Add(frame);
-            if (frame.Type == "turn.admitted")
-                turnId = frame.Str("turnId");
-            if (frame.Type == FrameTypes.ToolCalled)
-                (await fx.PostResultAsync(turnId!, frame.Str("callId")!, new ToolResultPost { Text = result })).EnsureSuccessStatusCode();
-            if (frame.Type is FrameTypes.TurnFinal or "turn.error")
-                break;
-        }
-
-        return frames;
+        return await stream.EndedAsync(_ => new ToolResultPost { Text = result });
     }
 
     [Fact]
@@ -47,7 +34,7 @@ public class EmptyReplyTests
 
         var frames = await RunAsync(fx, hash);
 
-        frames.Last().Str("text").Should().Be("Your alarm for the bins is set for 21:00.");
+        frames.Reply.Should().Be("Your alarm for the bins is set for 21:00.");
         var requests = fx.Scheduler.Requests.ToArray();
         requests.Should().HaveCount(5);
         requests[^1].Options!.ToolChoice.Should().Be("none", "the second ask ends the turn on an answer, not another call");
@@ -70,7 +57,7 @@ public class EmptyReplyTests
 
         var frames = await RunAsync(fx, hash, result);
 
-        frames.Last().Str("text").Should().Be(told);
+        frames.Reply.Should().Be(told);
         fx.Scheduler.Requests.Should().HaveCount(4, "the model wrote nothing after its results and was asked twice, no more");
         fx.Scheduler.Requests.Last().Options!.ToolChoice.Should().Be("none");
     }
@@ -88,6 +75,6 @@ public class EmptyReplyTests
 
         var frames = await RunAsync(fx, hash);
 
-        frames.Last().Str("text").Should().Be(new LlmAgentOptions().EmptyReplyReply);
+        frames.Reply.Should().Be(new LlmAgentOptions().EmptyReplyReply);
     }
 }

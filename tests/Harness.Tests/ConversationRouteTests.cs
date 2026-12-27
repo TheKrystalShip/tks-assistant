@@ -21,8 +21,8 @@ public class ConversationRouteTests
             prompt: prompt,
             conversation: conversation,
             agent: agent,
-            shape: r => r.Person = new TurnPerson { Subject = subject, DisplayName = subject });
-        await stream.ReadToEndAsync();
+            subject: subject);
+        await stream.EndedAsync();
     }
 
     private static async Task<ConversationList> ListAsync(
@@ -157,7 +157,7 @@ public class ConversationRouteTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         fx.Scheduler.Enqueue(Steps.Say("the answer"));
         await using var stream = await fx.OpenTurnAsync(hash, prompt: "the question", conversation: "c1");
-        var final = (await stream.ReadToEndAsync()).Last();
+        var final = await stream.EndedAsync();
 
         using var client = fx.Client();
         var history = await client.GetFromJsonAsync(
@@ -166,7 +166,7 @@ public class ConversationRouteTests
         history!.Id.Should().Be("c1");
         var entry = history.Entries.Should().ContainSingle().Subject;
         entry.Kind.Should().Be("turn");
-        entry.RecordId.Should().Be(final.Long("recordId")).And.BeGreaterThan(0);
+        entry.RecordId.Should().Be(final.End.RecordId).And.BeGreaterThan(0);
         entry.Turn!.Prompt.Should().Be("the question");
         entry.Turn.Final.Should().Be("the answer");
         entry.Turn.Outcome.Should().Be("ok");
@@ -195,11 +195,11 @@ public class ConversationRouteTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         fx.Scheduler.Enqueue(Steps.Say("meh"));
         await using var stream = await fx.OpenTurnAsync(hash, conversation: "c1");
-        var recordId = (await stream.ReadToEndAsync()).Last().Long("recordId");
+        var recordId = (await stream.EndedAsync()).End.RecordId;
         using var client = fx.Client();
 
         var rated = await client.PostAsJsonAsync(
-            HarnessRoutes.Feedback(Una, "c1", recordId), new FeedbackRequest { Rating = "down", Note = "wrong server" },
+            HarnessRoutes.Feedback(Una, "c1", recordId!.Value), new FeedbackRequest { Rating = "down", Note = "wrong server" },
             AgentContractsJsonContext.Default.FeedbackRequest);
 
         rated.StatusCode.Should().Be(HttpStatusCode.NoContent);
@@ -210,7 +210,7 @@ public class ConversationRouteTests
         feedback.Note.Should().Be("wrong server");
 
         var withdrawn = await client.PostAsJsonAsync(
-            HarnessRoutes.Feedback(Una, "c1", recordId), new FeedbackRequest(), AgentContractsJsonContext.Default.FeedbackRequest);
+            HarnessRoutes.Feedback(Una, "c1", recordId!.Value), new FeedbackRequest(), AgentContractsJsonContext.Default.FeedbackRequest);
         withdrawn.StatusCode.Should().Be(HttpStatusCode.NoContent);
     }
 
@@ -221,11 +221,11 @@ public class ConversationRouteTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         fx.Scheduler.Enqueue(Steps.Say("private"));
         await using var stream = await fx.OpenTurnAsync(hash, conversation: "c1");
-        var recordId = (await stream.ReadToEndAsync()).Last().Long("recordId");
+        var recordId = (await stream.EndedAsync()).End.RecordId;
         using var client = fx.Client();
 
         var response = await client.PostAsJsonAsync(
-            HarnessRoutes.Feedback("user-2", "c1", recordId), new FeedbackRequest { Rating = "up" },
+            HarnessRoutes.Feedback("user-2", "c1", recordId!.Value), new FeedbackRequest { Rating = "up" },
             AgentContractsJsonContext.Default.FeedbackRequest);
 
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
@@ -336,11 +336,7 @@ public class ConversationRouteTests
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
 
-        await using var inSubject = await fx.OpenTurnAsync(
-            hash, shape: r => r.Person = new TurnPerson { Subject = "a/b", DisplayName = "x" });
-        await using var inId = await fx.OpenTurnAsync(hash, messageId: "m2", conversation: "x/y");
-
-        inSubject.Status.Should().Be(HttpStatusCode.BadRequest);
-        inId.Status.Should().Be(HttpStatusCode.BadRequest);
+        (await HarnessFixture.RefusedAsync(() => fx.OpenTurnAsync(hash, subject: "a/b"))).Status.Should().Be(400);
+        (await HarnessFixture.RefusedAsync(() => fx.OpenTurnAsync(hash, messageId: "m2", conversation: "x/y"))).Status.Should().Be(400);
     }
 }

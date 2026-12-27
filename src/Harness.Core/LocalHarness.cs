@@ -31,7 +31,16 @@ using TurnAttachment = TheKrystalShip.Llm.Models.TurnAttachment;
 namespace TheKrystalShip.Harness;
 
 /// <summary>What taking a message came to: the turn it started, or the turn that takes it when the inbox holds it (<paramref name="Held"/>).</summary>
-public sealed record TurnStart(string TurnId, InputHeldFrame? Held);
+public sealed record TurnStart(string TurnId, HeldInput? Held);
+
+/// <summary>
+/// A message its conversation's inbox holds: it was sent while a turn runs there, or while reports of its sub-agents wait to be told,
+/// whose turn the message starts and then waits for.
+/// </summary>
+/// <param name="InputId">Its id in the inbox, by which it is changed and cancelled.</param>
+/// <param name="Delivery">One of <see cref="InputDeliveries"/>.</param>
+/// <param name="TurnId">The turn that runs there. A steer is delivered into it; a queued message has a turn of its own after it.</param>
+public sealed record HeldInput(string InputId, string Delivery, string TurnId);
 
 /// <summary>A conversation that was asked for, and whether it was brought into being now.</summary>
 public sealed record ConversationStart(ConversationInfo Conversation, bool Created);
@@ -92,9 +101,10 @@ public sealed partial class LocalHarness
         ContextBreakdowns breakdowns, ConversationWarmer conversationWarmer, MemoryReading reading, MemoryProposals proposals,
         Models.ModelJobCatalog models, Knowledge.KnowledgeRunner knowledgeRunner, IAgentTools? agents = null, Shell.ShellBook? shell = null,
         Holdings.HoldingsStore? holdings = null, Holdings.IHoldingRules? holdingRules = null, ImageService? drawings = null,
-        Past.PastIndex? pastIndex = null, Past.PastRunner? pastRunner = null, HostCalls? hostCalls = null)
+        Past.PastIndex? pastIndex = null, Past.PastRunner? pastRunner = null, HostCalls? hostCalls = null,
+        Func<Voice.VoiceDesk>? voice = null)
     {
-        (_pastIndex, _pastRunner, _hostCalls) = (pastIndex, pastRunner, hostCalls);
+        (_pastIndex, _pastRunner, _hostCalls, _voice) = (pastIndex, pastRunner, hostCalls, voice);
         _shell = shell;
         _holdings = holdings;
         _holdingRules = holdingRules ?? new Holdings.NoHoldingRules();
@@ -366,13 +376,7 @@ public sealed partial class LocalHarness
             ? Answer<Admittance>.Refused(HarnessErrors.QueueFull)
             : Answer<Admittance>.Of(new Admittance(
                 hold.Taking!,
-                new InputHeldFrame
-                {
-                    InputId = hold.Row.Id,
-                    Delivery = hold.Row.Delivery,
-                    ConversationId = request.ConversationId,
-                    TurnId = hold.Taking?.Id ?? "",
-                }));
+                new HeldInput(hold.Row.Id, hold.Row.Delivery, hold.Taking?.Id ?? "")));
 
     internal HarnessTurn? Find(string plugin, string turnId) => _turns.Find(plugin, turnId);
 
@@ -381,7 +385,7 @@ public sealed partial class LocalHarness
         _turns.Find(plugin, turnId) is { } turn && string.Equals(turn.Request.Person.Subject, subject, StringComparison.Ordinal) ? turn : null;
 
     /// <summary>What happens to a person, as every surface of theirs is told it.</summary>
-    internal IFrameLog EventsOf(string plugin, string subject) => _events.Follow(plugin, subject);
+    internal EventLog<PersonEvent> EventsOf(string plugin, string subject) => _events.Follow(plugin, subject);
 
     /// <summary>A person's turns that have not ended.</summary>
     public RunningTurns RunningTurnsOf(string plugin, string subject) => new()
@@ -397,18 +401,26 @@ public sealed partial class LocalHarness
                 StartedAt = t.StartedAt,
                 State = t.Running ? TurnStates.Running : TurnStates.Queued,
                 QueuedBehind = t.QueuedBehind,
+                Unattended = t.Attended ? null : true,
+                Source = t.Source,
             }),
         ],
     };
+
+    /// <summary>What a person's turns ask of them and nobody has answered, oldest first.</summary>
+    internal IReadOnlyList<PermissionAskedEvent> WaitingAsksOf(string plugin, string subject) =>
+    [
+        .. _turns.OpenTurnsOf(plugin, subject).SelectMany(t => t.WaitingAsks().Select(ask => new PermissionAskedEvent
+        {
+            ConversationId = t.Request.ConversationId, TurnId = t.Id, Request = ask,
+        })),
+    ];
 
     /// <summary>
     /// Gives an embedding app the monitors to drive: their changes reach it as <c>clock.changed</c>. The app runs their
     /// rounds and answers their polls itself (<see cref="MonitorBook"/>).
     /// </summary>
     public void Drive(Monitors.MonitorBook monitors) => _signals.Watch(monitors);
-
-    /// <summary>Has the voice sessions' frames reach <see cref="NextSignalsAsync"/> as <c>voice.*</c> signals, for an app that follows them there.</summary>
-    internal void Hear(Voice.VoiceSessions sessions) => _signals.Watch(sessions);
 
     /// <summary>The time on the harness's clock.</summary>
     public DateTimeOffset Now => _turns.Now;
@@ -731,7 +743,7 @@ public sealed partial class LocalHarness
         foreach (var id in new[] { holder, conversationId }.Distinct(StringComparer.Ordinal))
         {
             var now = await ReadSettingsAsync(plugin, subject, id, cancellationToken);
-            _events.Publish(plugin, subject, new ConversationSwitchesEvent { ConversationId = id, Think = now.Think, Mode = now.Mode });
+            _events.Publish(plugin, subject, new SwitchesChanged(id, now.Think, now.Mode));
         }
 
         await _turns.SettleAllowedAsync(plugin, subject, cancellationToken);
@@ -943,8 +955,7 @@ public sealed partial class LocalHarness
     /// <summary>
     /// The person's decision on a change of their conversation. Keeping it records that. Undoing it runs the change's undo
     /// call, which the harness kept with the conversation, on the agent's server as the person who decides, and records
-    /// what came of it. A change an in-process host made is undone by that host, which records the outcome itself
-    /// (<see cref="ConfirmationOutcomePost.Status"/>).
+    /// what came of it.
     /// </summary>
     public async Task<Answer<ConfirmationResolution>> DecideChangeAsync(
         string plugin, string subject, string conversationId, string handle, string decision, CancellationToken cancellationToken,
@@ -983,10 +994,11 @@ public sealed partial class LocalHarness
         else if (_agents is null || !_agents.Serves(plugin) || held.Payload is not { } undo)
         {
             return Answer<ConfirmationResolution>.Refused(
-                HarnessErrors.BadRequest, "This change is undone by the app that made it, which records how it ended.");
+                HarnessErrors.BadRequest, "This change can no longer be taken back: what made it is not here.");
         }
         else
         {
+            _events.Publish(plugin, subject, new ConfirmationRunningEvent { ConversationId = conversationId, Handle = handle });
             var zone = timeZone is { Length: > 0 } && TimeZoneInfo.TryFindSystemTimeZoneById(timeZone, out _) ? timeZone : "UTC";
             var undone = await _agents.UndoAsync(
                 plugin, subject, conversationId, undo, zone, new UndoSession(this, plugin, subject, conversationId), cancellationToken);
@@ -1021,7 +1033,7 @@ public sealed partial class LocalHarness
     }
 
     /// <summary>Records how a change ended and tells the person's surfaces.</summary>
-    public async Task<ConfirmationResolution> RecordChangeAsync(
+    internal async Task<ConfirmationResolution> RecordChangeAsync(
         string plugin, string subject, string conversationId, string handle, string status, string? result,
         CancellationToken cancellationToken)
     {
@@ -1875,7 +1887,7 @@ public sealed partial class LocalHarness
             plugin, ConversationKeys.Of(subject, conversationId), offered.Permission, offered.Title, post.Allowed,
             _turns.Now, cancellationToken);
         var rules = await ListConversationRulesAsync(plugin, subject, conversationId, cancellationToken);
-        _events.Publish(plugin, subject, new ConversationRulesEvent { ConversationId = conversationId, Rules = rules.Rules });
+        _events.Publish(plugin, subject, new RulesChanged(conversationId, rules.Rules));
         if (post.Allowed)
             await _turns.SettleAllowedAsync(plugin, subject, cancellationToken);
         return Answer<ConversationRuleList>.Of(rules);

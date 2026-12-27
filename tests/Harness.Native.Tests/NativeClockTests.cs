@@ -132,10 +132,8 @@ public sealed class NativeClockTests : IAsyncLifetime
         (end.Text, end.Reason).Should().Be(("It is nine.", "end_turn"));
 
         // Its settings are read and changed there too, among them what it may do unasked.
-        (await _app.RequestAsync("session/options", """{"sessionId":"c1"}""")).Error.Should().BeNull();
-        _app.Told[^1].Should().Contain("\"configId\":\"allow:*\"").And.NotContain("\"currentValue\":true");
-        (await _app.RequestAsync("session/set_config_option", """{"sessionId":"c1","configId":"allow:*","type":"boolean","value":true}""")).Error.Should().BeNull();
-        _app.Told[^1].Should().Contain("\"configId\":\"allow:*\",\"name\":\"Allow everything here\",\"currentValue\":true");
+        (await _app.RequestAsync("session/options", """{"sessionId":"c1"}""")).Should().Contain("\"configId\":\"allow:*\"").And.NotContain("\"currentValue\":true");
+        (await _app.RequestAsync("session/set_config_option", """{"sessionId":"c1","configId":"allow:*","type":"boolean","value":true}""")).Should().Contain("\"configId\":\"allow:*\",\"name\":\"Allow everything here\",\"currentValue\":true");
 
         await _app.CloseAsync();
         var json = NativeJsonContext.Default;
@@ -160,8 +158,7 @@ public sealed class NativeClockTests : IAsyncLifetime
         await RegisterAsync();
         _engine.Answers.Enqueue([new(ToolCalls: [new LiteRtLmToolCall("send_text", "{}")]), new(Done: true, PromptTokens: 90, ResponseTokens: 5)]);
         var turn = await _app.SendAsync("c1", "m1", "text her");
-        await _app.UntilAsync(_ => _app.Told[^1].Contains("\"in_progress\""));
-        await _app.SayAsync($$$$"""{"jsonrpc":"2.0","method":"session/cancel","params":{"sessionId":"c1","_meta":{"thekrystalship.com/turnId":"{{{{turn}}}}"}}}""");
+        await (await _app.SurfaceAsync()).StopAsync(await _app.UntilAsync(turn, t => t.Calls.Count > 0), CancellationToken.None);
         (await _app.EndAsync(turn)).Reason.Should().Be("cancelled");
 
         var json = NativeJsonContext.Default;
@@ -274,18 +271,16 @@ public sealed class NativeClockTests : IAsyncLifetime
             "tools.ask",
             new AskCall(Plugin, turnId, called.CallId, new PermissionAskPost { Permission = "send_text", Patterns = ["*"], Title = "Send a text" }),
             NativeJsonContext.Default.AskCall, NativeJsonContext.Default.AskReply)).Decision!.Effect.Should().Be(PermissionActions.Ask);
-        var asked = await _app.UntilAsync(line => line.Method == "session/request_permission");
-        var request = asked.Params!.Meta!.Ask!.Request;
+        var asked = (await _app.UntilAsync(turnId, t => t.Asks.Count > 0)).Asks[0];
+        var request = asked.Request;
         request.Title.Should().Be("Send a text");
         if (source == "Pocket")
-            await _app.SayAsync($$$$"""{"jsonrpc":"2.0","id":{{{{asked.Id}}}},"result":{"outcome":{"outcome":"selected","optionId":"once"}}}""");
+            await (await _app.SurfaceAsync()).AnswerAsync(asked, "once", CancellationToken.None);
         else
-            (await CallAsync(
-                "permissions.reply",
-                new ReplyCall(Plugin, Subject, turnId, request.RequestId, new PermissionReplyPost { Reply = PermissionReplies.Once, Source = source }),
-                NativeJsonContext.Default.ReplyCall, NativeJsonContext.Default.DoneReply)).Error.Should().BeNull();
-        var answered = $"\"reply\":\"once\",\"source\":\"{source}\"";
-        await _app.UntilAsync(_ => _app.Told[^1].Contains(answered));
+            await (await _app.SurfaceAsync()).ReplyAsync(
+                new AskAnswer { TurnId = turnId, RequestId = request.RequestId, Reply = PermissionReplies.Once, Source = source }, CancellationToken.None);
+        var told = await _app.UntilAsync(turnId, t => t.Calls[0].Replies.Count > 0);
+        (told.Calls[0].Replies[0].Reply, told.Calls[0].Replies[0].Source).Should().Be(("once", source));
         await _app.AnswerAsync(called, "sent");
         await _app.EndAsync(turnId);
 

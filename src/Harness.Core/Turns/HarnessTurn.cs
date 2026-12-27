@@ -12,28 +12,6 @@ using TheKrystalShip.Llm.Models;
 
 namespace TheKrystalShip.Harness.Turns;
 
-/// <summary>One frame as the log holds it: as it was published, and already written as the SSE event it is sent as.</summary>
-/// <param name="Seq">The frame's position in its log.</param>
-/// <param name="Frame">The frame, which nothing changes once it is published.</param>
-/// <param name="Json">The frame's data, compact JSON on one line.</param>
-/// <param name="AudioBytes">The base64 characters of audio the frame holds; 0 for a frame that holds none.</param>
-internal sealed record LoggedFrame(long Seq, HarnessFrame Frame, string Json, int AudioBytes = 0)
-{
-    /// <summary>The SSE event name, which is also the in-band <c>type</c>.</summary>
-    public string Event => Frame.Type;
-}
-
-/// <summary>What reading a turn's log from a position found.</summary>
-/// <param name="Frames">Every held frame after the position, in order.</param>
-/// <param name="GapFirstSeq">
-/// The oldest frame the log still holds, when the position is older than that and frames between were
-/// dropped; null when nothing was missed.
-/// </param>
-/// <param name="Finished">Whether the turn has ended. With <paramref name="Frames"/> read to the end, nothing more will come.</param>
-/// <param name="Changed">Completes when the log grows or the turn ends after this read.</param>
-internal readonly record struct LogRead(
-    IReadOnlyList<LoggedFrame> Frames, long? GapFirstSeq, bool Finished, Task Changed);
-
 /// <summary>
 /// What a provisional turn waits on: a turn a voice session opened on the speech daemon's verdict, which the person may
 /// still go on speaking into. Until it is settled the turn's calls that change something wait, unseen by the model.
@@ -81,25 +59,6 @@ internal enum CallOutcome
 
     /// <summary>The call is no longer waiting: it was answered, timed out or its turn ended.</summary>
     Closed,
-}
-
-/// <summary>
-/// A numbered log of SSE frames that a reader follows from a position: a turn's, or a person's events.
-/// <see cref="TurnStream"/> writes any of them.
-/// </summary>
-internal interface IFrameLog
-{
-    /// <summary>
-    /// Registers a reader; disposing it detaches. A person's surface follows the log; a reader that only watches it
-    /// does not (<paramref name="surface"/> false).
-    /// </summary>
-    IDisposable Attach(bool surface = true);
-
-    /// <summary>The frames after <paramref name="after"/>, with a gap when some were dropped.</summary>
-    LogRead Read(long after);
-
-    /// <summary>The seq of the latest frame, or 0 when there is none.</summary>
-    long LastSeq { get; }
 }
 
 /// <summary>A call the model made to one of the agent's tools, waiting for its answer.</summary>
@@ -171,26 +130,16 @@ internal enum ReplyOutcome
 }
 
 /// <summary>
-/// One turn: its frames, the calls it is waiting on, and who is listening.
+/// One turn: what it did, the calls it is waiting on, and who is following.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <b>The log is the stream.</b> Every frame is numbered and kept, up to the configured bound, and each
-/// listener reads the log from a position of its own. A listener that attaches late, reattaches after a
-/// drop, or reads slowly is served from the same frames, and none of them can hold the turn up. The
-/// first listener attaches before the turn writes anything it has not already logged, so it misses
-/// nothing.
-/// </para>
-/// <para>
 /// <b>A turn outlives its readers.</b> It runs to its end whoever reads it, and only a stop ends it early: its
-/// person's, or the harness shutting down. Whether a person follows it, through a surface reading the turn or their
-/// event stream, decides what exists only for a reader (speech) and whether the loop guard's hard stops apply.
-/// </para>
+/// person's, or the harness shutting down. Whether a person follows it, through a surface that shows the turn or one that follows
+/// them, decides what exists only for a reader (speech) and whether the loop guard's hard stops apply.
 /// </remarks>
-internal sealed class HarnessTurn : IFrameLog, IDisposable
+internal sealed class HarnessTurn : IDisposable
 {
     private readonly Lock _gate = new();
-    private readonly List<LoggedFrame> _log = [];
     private readonly Dictionary<string, ToolCall> _calls = new(StringComparer.Ordinal);
     private readonly Dictionary<string, PendingAsk> _asks = new(StringComparer.Ordinal);
     private readonly Dictionary<string, PendingOpen> _opens = new(StringComparer.Ordinal);
@@ -198,16 +147,9 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
     // The signatures of the calls the person said no to in this turn; read and written under the lock.
     private readonly HashSet<string> _rejected = new(StringComparer.Ordinal);
     private readonly CancellationTokenSource _cts = new();
-    private readonly HarnessOptions _options;
     private readonly ILogger _logger;
 
-    private TaskCompletionSource _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private long _nextSeq = 1;
     private bool _finished;
-    private bool _terminal;
-    private int _listeners;
-    private int _surfaces;
-    private long _audioBytes;
     private readonly TimeProvider _clock;
 
     public HarnessTurn(string id, string plugin, TurnRequest request, RegisteredProfile profile, HarnessOptions options, ILogger logger, TimeProvider clock)
@@ -219,12 +161,15 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
         Request = request;
         Profile = profile;
         ConversationKey = ConversationKeys.Of(request.Person.Subject, request.ConversationId);
-        _options = options;
+        Log = new EventLog<TurnEvent>(options.MaxTurnEvents);
         _logger = logger;
         _clock = clock;
     }
 
     public string Id { get; }
+
+    /// <summary>What the turn did, from its opening to its end.</summary>
+    public EventLog<TurnEvent> Log { get; }
 
     /// <summary>When the turn was opened.</summary>
     public DateTimeOffset StartedAt { get; }
@@ -247,7 +192,7 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
     /// </summary>
     public volatile bool InputClosed;
 
-    /// <summary>Called once, before the turn's terminal frame is written, to close it to input.</summary>
+    /// <summary>Called once, before the turn's end is told, to close it to input.</summary>
     public Action? ClosingInput { get; init; }
 
     /// <summary>How the turn ended (<see cref="TurnEndOutcomes"/>); null while it has not.</summary>
@@ -278,37 +223,22 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
         get { lock (_gate) return _finished; }
     }
 
-    /// <summary>The base64 bytes of audio the turn's log holds now.</summary>
-    public long AudioBytes
-    {
-        get { lock (_gate) return _audioBytes; }
-    }
+    /// <summary>The base64 bytes of audio the turn's log holds; counted once, for a turn that has ended.</summary>
+    public long AudioBytes => _audioBytes ??= Log.Held.OfType<SentenceSpoken>().Sum(s => (long)s.Data.Length);
 
-    public int Listeners
-    {
-        get { lock (_gate) return _listeners; }
-    }
+    private long? _audioBytes;
 
     /// <summary>Hears what the turn asks of the app that embeds the harness.</summary>
     public Action<HarnessTurn, HostCall> AsksHost { get; init; } = static (_, _) => { };
 
-    /// <summary>Whether the person's event stream has a reader; set by the manager, never by default.</summary>
+    /// <summary>Whether a surface follows the person; set by the manager, never by default.</summary>
     public Func<bool> PersonFollows { get; init; } = static () => false;
 
     /// <summary>
-    /// Whether a person follows the turn now: a surface reads its log, or one of theirs reads their event stream. A
-    /// reader that only watches is not a person following it.
+    /// Whether a person follows the turn now: a surface shows it, or one follows them. A reader that only watches is not a person
+    /// following it.
     /// </summary>
-    public bool Followed
-    {
-        get
-        {
-            lock (_gate)
-                if (_surfaces > 0)
-                    return true;
-            return PersonFollows();
-        }
-    }
+    public bool Followed => Log.Followed || PersonFollows();
 
     /// <summary>
     /// Whether a person started the turn: one opened by a person's message is, and keeps their rules after they
@@ -347,7 +277,7 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
     /// <summary>How many model calls of the turn have ended.</summary>
     public int StepsEnded { get; private set; }
 
-    /// <summary>What the turn's error frame said; null while it runs or when it did not fail.</summary>
+    /// <summary>Why the turn failed; null while it runs or when it did not fail.</summary>
     public string? FailedWith { get; private set; }
 
     /// <summary>The reply the turn ended with; null while it runs or when it ended without one.</summary>
@@ -362,113 +292,48 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
     /// <summary>With the limit <see cref="Llm.Models.TurnLimits.Steps"/>: how many steps the turn took.</summary>
     public int? StepsTaken { get; set; }
 
-    // ---- the log ------------------------------------------------------------------------------
+    // ---- what it does -------------------------------------------------------------------------
 
     /// <summary>
-    /// Numbers <paramref name="frame"/>, adds it to the log and wakes the listeners. Returns the number,
-    /// or 0 when nothing more is accepted: the turn has ended, or a terminal frame (<c>turn.final</c> or
-    /// <c>turn.error</c>) was already written, which makes the first terminal frame the only one.
+    /// Adds what the turn did to its log. False when nothing more is taken: the turn is finished, or its end was told, which makes
+    /// the first end the only one.
     /// </summary>
-    public long Publish(HarnessFrame frame)
+    public bool Publish(TurnEvent did)
     {
-        // Input closes before the end is written, so whoever reads the end finds what the turn left queued.
-        if (frame is TurnFinalFrame or TurnErrorFrame && !InputClosed)
+        // Input closes before the end is told, so whoever reads the end finds what the turn left queued.
+        if (did is TurnOver && !InputClosed)
             ClosingInput?.Invoke();
 
         lock (_gate)
         {
-            if (_finished || _terminal)
-                return 0;
+            if (_finished || Outcome is not null)
+                return false;
 
-            _terminal = frame is TurnFinalFrame or TurnErrorFrame;
-            if (_terminal)
-                Outcome = frame is TurnErrorFrame { Code: "cancelled" } ? TurnEndOutcomes.Cancelled
-                    : frame is TurnErrorFrame { Code: "interrupted" } ? TurnEndOutcomes.Interrupted
-                    : frame is TurnErrorFrame ? TurnEndOutcomes.Error
-                    : TurnEndOutcomes.Ok;
-            if (frame is TurnFinalFrame final)
-                FinalText = final.Text;
-            if (frame is TurnErrorFrame failed)
-                FailedWith = failed.Message;
-            if (frame is StepEndedFrame)
-                StepsEnded++;
-            if (frame is TextDeltaFrame { Text: var written } && !string.IsNullOrWhiteSpace(written) || frame is ToolSuccessFrame or ToolFailedFrame)
-                _shown = true;
-            frame.Seq = _nextSeq++;
-            var json = JsonSerializer.Serialize(frame, frame.GetType(), AgentContractsJsonContext.Default);
-            var audio = frame is AudioDeltaFrame spoken ? spoken.Data.Length : 0;
-            _audioBytes += audio;
-            _log.Add(new LoggedFrame(frame.Seq, frame, json, audio));
-            while (_log.Count > Math.Max(1, _options.MaxLogFrames))
+            switch (did)
             {
-                _audioBytes -= _log[0].AudioBytes;
-                _log.RemoveAt(0);
+                case TurnReplied replied:
+                    (Outcome, FinalText) = (TurnEndOutcomes.Ok, replied.Text);
+                    break;
+                case TurnFailed failed:
+                    FailedWith = failed.Message;
+                    Outcome = failed.Code switch
+                    {
+                        "cancelled" => TurnEndOutcomes.Cancelled,
+                        "interrupted" => TurnEndOutcomes.Interrupted,
+                        _ => TurnEndOutcomes.Error,
+                    };
+                    break;
+                case StepEnded:
+                    StepsEnded++;
+                    break;
+                case CallEnded:
+                case TextWritten written when !string.IsNullOrWhiteSpace(written.Text):
+                    _shown = true;
+                    break;
             }
 
-            Wake();
-            return frame.Seq;
-        }
-    }
-
-    /// <summary>The frames after <paramref name="after"/>.</summary>
-    public LogRead Read(long after)
-    {
-        lock (_gate)
-        {
-            var first = _log.Count > 0 ? _log[0].Seq : _nextSeq;
-            long? gap = after + 1 < first ? first : null;
-            var start = (int)Math.Clamp(after + 1 - first, 0, _log.Count);
-            return new LogRead(_log.GetRange(start, _log.Count - start), gap, _finished, _changed.Task);
-        }
-    }
-
-    /// <summary>The seq of the latest frame, or 0 when there is none.</summary>
-    public long LastSeq
-    {
-        get { lock (_gate) return _nextSeq - 1; }
-    }
-
-    // Called under the lock.
-    private void Wake()
-    {
-        var woken = _changed;
-        _changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        woken.TrySetResult();
-    }
-
-    // ---- listeners ----------------------------------------------------------------------------
-
-    /// <summary>Registers a listener until it is disposed; a surface's counts as a person following the turn.</summary>
-    public IDisposable Attach(bool surface = true)
-    {
-        lock (_gate)
-        {
-            _listeners++;
-            if (surface)
-                _surfaces++;
-        }
-
-        return new Listener(this, surface);
-    }
-
-    private void Detach(bool surface)
-    {
-        lock (_gate)
-        {
-            _listeners--;
-            if (surface)
-                _surfaces--;
-        }
-    }
-
-    private sealed class Listener(HarnessTurn turn, bool surface) : IDisposable
-    {
-        private int _disposed;
-
-        public void Dispose()
-        {
-            if (Interlocked.Exchange(ref _disposed, 1) == 0)
-                turn.Detach(surface);
+            Log.Add(did);
+            return true;
         }
     }
 
@@ -501,19 +366,12 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
         }
     }
 
-    /// <summary>Completes when the turn has ended and its log is closed.</summary>
-    public async Task WaitFinishedAsync(CancellationToken cancellationToken)
-    {
-        while (true)
-        {
-            var read = Read(LastSeq);
-            if (read.Finished)
-                return;
-            await read.Changed.WaitAsync(cancellationToken);
-        }
-    }
+    /// <summary>Completes when the turn is finished.</summary>
+    public Task WaitFinishedAsync(CancellationToken cancellationToken) => _over.Task.WaitAsync(cancellationToken);
 
-    /// <summary>Closes the log: no frame is accepted after this, and the listeners are woken to finish.</summary>
+    private readonly TaskCompletionSource _over = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>Closes the turn: nothing it does is taken after this, and what waits on it goes on.</summary>
     public void Finish()
     {
         List<ToolCall> waiting;
@@ -533,9 +391,10 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
 
             foreach (var open in _opens.Values)
                 open.Answer.TrySetResult(null);
-
-            Wake();
         }
+
+        Log.End();
+        _over.TrySetResult();
 
         foreach (var call in waiting)
             call.Result.TrySetCanceled();
@@ -546,10 +405,9 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
     // ---- tool calls ---------------------------------------------------------------------------
 
     /// <summary>
-    /// Registers a call to a tool of the agent. A call an in-process host runs is announced as a <c>tool.called</c>
-    /// frame, which carries the person's answers and what the tool kept when it asked when the call delivers
-    /// <paramref name="resume"/>; a call the harness runs itself over MCP is not announced
-    /// (<paramref name="announce"/> false).
+    /// Registers a call to a tool of the agent. The app that embeds the harness is asked to run it, and given the person's answers and
+    /// what the tool kept when it asked when the call delivers <paramref name="resume"/>; a call the harness runs itself over MCP is
+    /// asked of nobody (<paramref name="announce"/> false).
     /// </summary>
     public ToolCall OpenCall(
         string callId, string tool, JsonElement arguments, TimeSpan timeout, ToolResume? resume = null, bool announce = true)
@@ -559,17 +417,7 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
             _calls[callId] = call;
 
         if (announce)
-        {
-            Publish(new ToolCalledFrame
-            {
-                CallId = callId,
-                Tool = tool,
-                Arguments = arguments,
-                Answers = resume?.Answers,
-                Resume = resume?.Payload,
-            });
             AsksHost(this, new HostCall(Id, callId, tool, arguments, resume?.Answers, resume?.Payload));
-        }
 
         return call;
     }
@@ -621,8 +469,8 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
     // ---- private entries ----------------------------------------------------------------------
 
     /// <summary>
-    /// Asks the host to open the private entry <paramref name="key"/> for the call <paramref name="callId"/>: a
-    /// <c>memory.open</c> frame, answered by <see cref="Open"/>. Null when the turn ends, or is cancelled, before an answer.
+    /// Asks the app that embeds the harness to open the private entry <paramref name="key"/> for the call <paramref name="callId"/>;
+    /// <see cref="Open"/> is its answer. Null when the turn ends, or is cancelled, before one.
     /// </summary>
     public async Task<MemoryOpening?> OpenPrivateAsync(string callId, string key, string summary, CancellationToken cancellationToken)
     {
@@ -634,15 +482,12 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
             _opens[callId] = open;
         }
 
-        if (Publish(new MemoryOpenFrame { CallId = callId, Key = key, Summary = summary }) == 0)
-            open.Answer.TrySetResult(null);
-        else
-            AsksHost(this, new HostCall(Id, callId, Open: new PrivateEntry(key, summary)));
+        AsksHost(this, new HostCall(Id, callId, Open: new PrivateEntry(key, summary)));
         await using var cancelled = cancellationToken.Register(() => open.Answer.TrySetResult(null));
         return await open.Answer.Task;
     }
 
-    /// <summary>The host's answer to the <c>memory.open</c> of the call <paramref name="callId"/>.</summary>
+    /// <summary>The app's answer to the opening the call asked for: <paramref name="callId"/>.</summary>
     public CallOutcome Open(string callId, MemoryOpening opening)
     {
         lock (_gate)
@@ -664,7 +509,7 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
     /// Evaluates a running call's ask against the profile's rules, the person's
     /// <paramref name="approvals"/>, on a turn nobody started the unattended set, and last the conversation's own
     /// rules (<paramref name="here"/>), which only allow. A call they allow only because of the conversation's rules
-    /// is recorded as allowed here. An ask they leave to the person is sent as <c>permission.asked</c> and returned;
+    /// is recorded as allowed here. An ask they leave to the person is put to them and returned;
     /// the call then waits on it without its timeout running.
     /// </summary>
     public (CallOutcome Outcome, PermissionDecision? Decision, PermissionRequest? Asked) Ask(
@@ -742,7 +587,7 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
         if (effect != PermissionActions.Ask)
             return (CallOutcome.Accepted, decision, null);
 
-        Publish(new PermissionAskedFrame { Request = request });
+        Publish(new AskPut(request));
         return (CallOutcome.Accepted, decision, request);
     }
 
@@ -796,15 +641,8 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
         }
 
         foreach (var answered in settled)
-            Publish(new PermissionRepliedFrame
-            {
-                RequestId = answered.Request.RequestId,
-                CallId = answered.Request.CallId,
-                Reply = answered.Reply,
-                Message = answered.Message,
-                Source = answered.Source,
-                RepliedAt = answered.RepliedAt,
-            });
+            Publish(new AskAnswered(
+                answered.Request.RequestId, answered.Request.CallId, answered.Reply, answered.Message, answered.Source, answered.RepliedAt));
         return (ReplyOutcome.Accepted, settled);
     }
 
@@ -872,7 +710,7 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
     // A call's tool and arguments as the model wrote them: two calls with the same signature ask the same thing.
     private static string Signature(ToolCall call) => call.Tool + "\n" + call.Arguments.GetRawText();
 
-    // A tool's question is sent to the person as the question frame the question tool sends, within the same
+    // A tool's question is put to the person as the question tool's is, within the same
     // bounds, and ends the turn; the model reads that the question was put. What the tool needs to finish
     // is recorded with the call, to go back to the tool with the answers.
     private ToolOutput Asked(string callId, string tool, ToolResultPost post, ToolAsk ask)
@@ -883,7 +721,7 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
             return ToolOutput.Failure(
                 $"The {tool} tool's question was not sent: {string.Join("; ", problems)}.");
 
-        if (Publish(new QuestionFrame { CallId = callId, Questions = questions }) == 0)
+        if (!Publish(new QuestionsAsked(callId, questions)))
             return ToolOutput.Failure($"The {tool} tool's question could not reach the person; the turn has ended.");
 
         return new ToolOutput(
@@ -922,7 +760,7 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
             call.LastActivityMs = Environment.TickCount64;
         }
 
-        Publish(new ToolProgressFrame { CallId = callId, Tool = call.Tool, Text = text ?? "" });
+        Publish(new CallProgressed(callId, call.Tool, text ?? ""));
         return CallOutcome.Accepted;
     }
 

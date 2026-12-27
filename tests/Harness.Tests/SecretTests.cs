@@ -56,20 +56,20 @@ public class SecretTests
     private static string Args(string command, string more = "") =>
         $$"""{"command":{{System.Text.Json.JsonSerializer.Serialize(command, ShellTestJson.Default.String)}}{{more}}}""";
 
-    private static async Task<List<Frame>> TurnAsync(HarnessFixture fx, string hash, params (string Tool, string Arguments)[] calls)
+    private static async Task<AcpToldTurn> TurnAsync(HarnessFixture fx, string hash, params (string Tool, string Arguments)[] calls)
     {
         fx.Scheduler.Enqueue([.. calls.Select(c => Steps.Call(c)), Steps.Say("Done.")]);
         await using var stream = await fx.OpenTurnAsync(hash, messageId: "m" + Guid.NewGuid().ToString("N"));
-        return await stream.ReadToEndAsync();
+        return await stream.EndedAsync();
     }
 
-    private static List<string> Results(IEnumerable<Frame> frames) =>
-        [.. frames.Where(f => f.Type is FrameTypes.ToolSuccess or FrameTypes.ToolFailed).Select(f => f.Str("text")!)];
+    private static List<string> Results(AcpToldTurn frames) =>
+        [.. frames.Calls.Select(f => f.Text)];
 
     // Everything that left the harness or stayed in it: the frames, what the model was asked, and every file of its state.
-    private static void HoldsNowhere(string value, HarnessFixture fx, IEnumerable<Frame> frames)
+    private static void HoldsNowhere(string value, HarnessFixture fx, AcpToldTurn frames)
     {
-        frames.Should().NotContain(f => f.Data.GetRawText().Contains(value));
+        frames.Wire().Should().NotContain(value);
         fx.Scheduler.Requests.SelectMany(r => r.Messages).Should().NotContain(m => m.Content.Contains(value));
         Directory.EnumerateFiles(fx.Root, "*", SearchOption.AllDirectories)
             .Where(f => ReadShared(f).AsSpan().IndexOf(Encoding.UTF8.GetBytes(value)) >= 0).Should().BeEmpty();
@@ -265,15 +265,15 @@ public class SecretTests
             Steps.Say("Done."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var (first, before) = await stream.UntilAsync(FrameTypes.ToolProgress);
-        first.Str("text").Should().Be("the key is");
+        var first = (await stream.UntilAsync(t => t.Calls.Any(c => c.Progress.Count > 0))).Calls[0];
+        first.Progress[0].Should().Be("the key is");
         var output = Directory.EnumerateFiles(fx.Root, "sh_*.log", SearchOption.AllDirectories).Single();
         Encoding.UTF8.GetString(ReadShared(output)).Should().Be("the key is ", "the start of a value waits for the rest");
         await File.WriteAllTextAsync(Path.Combine(project, "first"), "");
         await Eventually.Holds(() => Encoding.UTF8.GetString(ReadShared(output)) == $"the key is {Mark} ", "the rest has come");
         await File.WriteAllTextAsync(Path.Combine(project, "second"), "");
 
-        List<Frame> frames = [.. before, first, .. await stream.ReadToEndAsync()];
+        var frames = await stream.EndedAsync();
         Results(frames).Single().Should().Contain($"the key is {Mark} end\n");
         HoldsNowhere(Key, fx, frames);
     }
@@ -343,16 +343,11 @@ public class SecretTests
             Steps.Say("Done."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        List<Frame> frames = [];
         if (background.Length == 0)
-        {
-            var (shown, before) = await stream.UntilAsync(FrameTypes.ToolProgress);
-            shown.Str("text").Should().Be($"SHOP_KEY={Mark}");
-            frames = [.. before, shown];
-        }
+            (await stream.UntilAsync(t => t.Calls.Any(c => c.Progress.Count > 0))).Calls[0].Progress[0].Should().Be($"SHOP_KEY={Mark}");
 
         await File.WriteAllTextAsync(Path.Combine(project, "go"), "");
-        frames.AddRange(await stream.ReadToEndAsync());
+        var frames = await stream.EndedAsync();
         if (background.Length > 0)
         {
             var harness = fx.Services.GetRequiredService<LocalHarness>();
@@ -429,8 +424,8 @@ public class SecretTests
             Steps.Call(("grep", """{"pattern":"match|plain","path":"/conversation/attachments"}""")),
             Steps.Say("Done."));
 
-        await using var stream = await fx.OpenTurnAsync(hash, shape: r => r.Attachments = [file.Id]);
-        var results = Results(await stream.ReadToEndAsync());
+        await using var stream = await fx.OpenTurnAsync(hash, files: [file.Id]);
+        var results = Results(await stream.EndedAsync());
 
         results.Should().HaveCount(2);
         results.Where(r => r.Contains(Key[..8], StringComparison.Ordinal)).Should().BeEmpty();
@@ -632,9 +627,9 @@ public class SecretTests
         var file = (await response.Content.ReadFromJsonAsync(Json.AttachmentInfo))!;
         fx.Scheduler.Enqueue(Steps.Call(("read", """{"path":"/conversation/attachments/notes.txt"}""")), Steps.Say("Done."));
 
-        await using var stream = await fx.OpenTurnAsync(hash, shape: r => r.Attachments = [file.Id]);
+        await using var stream = await fx.OpenTurnAsync(hash, files: [file.Id]);
 
-        Results(await stream.ReadToEndAsync()).Single().Should().Contain($"1: {Key}");
+        Results(await stream.EndedAsync()).Single().Should().Contain($"1: {Key}");
     }
 
     // ---- the mark ------------------------------------------------------------------------------
@@ -646,11 +641,11 @@ public class SecretTests
         await using var fx = new HarnessFixture(Settings(project));
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
 
-        var refused = (await TurnAsync(fx, hash, (ShellTool.Name, Args($"echo 'SHOP_KEY={Mark}' > .env")))).Single(f => f.Type == FrameTypes.ToolFailed);
+        var refused = (await TurnAsync(fx, hash, (ShellTool.Name, Args($"echo 'SHOP_KEY={Mark}' > .env")))).Failed().Single();
 
-        refused.Data.GetProperty("refused").GetBoolean().Should().BeTrue();
-        refused.Str("outcome").Should().Be("it holds a hidden value");
-        refused.Str("text").Should().Contain($"Nothing was run: {Mark} stands for a hidden value").And.Contain("Write '\"$SHOP_KEY\"' in its place");
+        refused.Refused.Should().BeTrue();
+        refused.Outcome.Should().Be("it holds a hidden value");
+        refused.Text.Should().Contain($"Nothing was run: {Mark} stands for a hidden value").And.Contain("Write '\"$SHOP_KEY\"' in its place");
         (await File.ReadAllTextAsync(Path.Combine(project, ".env"))).Should().Contain(Key);
     }
 
@@ -708,12 +703,12 @@ public class SecretTests
         world.Harness.Scheduler.Enqueue(Steps.Call((tool, arguments)), Steps.Say("Left it."));
 
         await using var stream = await world.OpenTurnAsync(hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        frames.Should().NotContain(f => f.Type == FrameTypes.PermissionAsked);
-        var refused = frames.Single(f => f.Type == FrameTypes.ToolFailed);
-        refused.Str("text").Should().Contain($"Nothing was written: {Mark} stands for a hidden value");
-        refused.Data.GetProperty("refused").GetBoolean().Should().BeTrue();
+        frames.Asks.Should().BeEmpty();
+        var refused = frames.Failed().Single();
+        refused.Text.Should().Contain($"Nothing was written: {Mark} stands for a hidden value");
+        refused.Refused.Should().BeTrue();
         world.Tap.Bodies.Should().NotContain(b => b.Contains("files_write"));
     }
 
@@ -726,23 +721,19 @@ public class SecretTests
             Steps.Call(("edit", """{"path":"/notebook/pancakes.md","old_string":"eggs 2","new_string":"eggs 3"}""")), Steps.Say("Three eggs."));
 
         await using var stream = await world.OpenTurnAsync(hash);
-        var (asked, before) = await stream.UntilAsync(FrameTypes.PermissionAsked);
-        var request = asked.Data.GetProperty("request");
-        request.GetProperty("edits")[0].GetProperty("after").GetString().Should().Be("# Pancakes\nflour 200 g\n[secret MILK]\neggs 3\n");
+        var asked = await stream.AskedAsync();
+        var request = asked.Request;
+        request.Edits![0].After.Should().Be("# Pancakes\nflour 200 g\n[secret MILK]\neggs 3\n");
+        await world.AnswerAskAsync(stream.Id, request.RequestId, PermissionReplies.Once);
         using var client = world.Client();
-        (await client.PostAsJsonAsync(
-            HarnessRoutes.PermissionReply(McpWorld.Subject, before.First().Str("turnId")!, request.GetProperty("requestId").GetString()!),
-            new PermissionReplyPost { Reply = PermissionReplies.Once }, Json.PermissionReplyPost)).StatusCode.Should().Be(HttpStatusCode.NoContent);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        frames.Should().NotContain(f => f.Data.GetRawText().Contains("milk 300 ml"));
+        frames.Wire().Should().NotContain("milk 300 ml");
         world.Harness.Scheduler.Requests.SelectMany(r => r.Messages).Should().NotContain(m => m.Content.Contains("milk 300 ml"));
         (await client.GetStringAsync(HarnessRoutes.Conversation(McpWorld.Subject, "c1"))).Should().Contain("[secret MILK]").And.NotContain("milk 300 ml");
         world.Recipes.Notebook()["pancakes.md"].Text.Should().Be("# Pancakes\nflour 200 g\nmilk 300 ml\neggs 3\n");
         var held = (await client.GetFromJsonAsync(HarnessRoutes.Changes(McpWorld.Subject, "c1"), Json.HeldChanges))!.Changes.Single();
-        await client.PostAsJsonAsync(
-            HarnessRoutes.Confirmation(McpWorld.Subject, held.ConversationId, held.Confirmation.Handle),
-            new ConfirmationOutcomePost { Decision = ConfirmationDecisions.Undo }, Json.ConfirmationOutcomePost);
+        await world.DecideAsync(held, ConfirmationDecisions.Undo);
         world.Recipes.Notebook()["pancakes.md"].Text.Should().Be("# Pancakes\nflour 200 g\nmilk 300 ml\neggs 2\n");
     }
 }

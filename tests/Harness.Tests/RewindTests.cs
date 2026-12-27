@@ -22,14 +22,14 @@ public class RewindTests
         Profiles.Tool("get_status"),
         Profiles.Tool("set_motd", ToolClasses.Reversible));
 
-    private static async Task<IReadOnlyList<Frame>> SayAsync(
+    private static async Task<AcpToldTurn> SayAsync(
         HarnessFixture fx, string hash, string conversation, string prompt, long? rewindThrough = null)
     {
         fx.Scheduler.Enqueue(Steps.Say("ok"));
         await using var stream = await fx.OpenTurnAsync(
             hash, messageId: Guid.NewGuid().ToString("N"), prompt: prompt, conversation: conversation,
-            shape: r => r.RewindThrough = rewindThrough);
-        return await stream.ReadToEndAsync();
+            terms: new AcpTerms { RewindThrough = rewindThrough });
+        return await stream.EndedAsync();
     }
 
     private static async Task<ConversationHistory> ReadAsync(HarnessFixture fx, string id = "c1")
@@ -94,8 +94,8 @@ public class RewindTests
     {
         fx.Scheduler.Enqueue(Steps.Call(("set_motd", """{"name":"x"}""")), Steps.Say("ok"));
         await using var stream = await fx.OpenTurnAsync(hash, messageId: Guid.NewGuid().ToString("N"), prompt: prompt, conversation: conversation);
-        var (called, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
-        (await fx.PostResultAsync(before.First().Str("turnId")!, called.Str("callId")!, new ToolResultPost
+        var called = await stream.CalledAsync();
+        (await fx.PostResultAsync(stream.Id, called.CallId, new ToolResultPost
         {
             Text = "done",
             Pending = new Agent.Contracts.PendingConfirmation
@@ -104,7 +104,7 @@ public class RewindTests
                 Summary = summary, ExpiresAt = DateTimeOffset.MaxValue,
             },
         })).StatusCode.Should().Be(HttpStatusCode.NoContent);
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
     }
 
     [Fact]
@@ -146,9 +146,7 @@ public class RewindTests
         await SayAsync(fx, hash, "c1", "d", rewindThrough: b);
         (await PromptsAsync(fx)).Should().Equal("a", "b", "d");
 
-        await using (var refused = await fx.OpenTurnAsync(
-            hash, messageId: "taken-back", prompt: "x", shape: r => r.RewindThrough = c))
-            refused.Status.Should().Be(HttpStatusCode.BadRequest);
+        (await HarnessFixture.RefusedAsync(() => fx.OpenTurnAsync(hash, messageId: "taken-back", prompt: "x", terms: new AcpTerms { RewindThrough = c }))).Status.Should().Be(400);
 
         await SayAsync(fx, hash, "c1", "e", rewindThrough: a);
         (await PromptsAsync(fx)).Should().Equal("a", "e");
@@ -187,11 +185,11 @@ public class RewindTests
         await fx.Scheduler.WaitForRequestsAsync(1);
 
         fx.Scheduler.Enqueue(Steps.Say("fresh"));
-        await using var rewinding = await fx.OpenTurnAsync(hash, messageId: "m2", prompt: "second", shape: r => r.RewindThrough = 0);
-        var frames = await rewinding.ReadToEndAsync();
+        await using var rewinding = await fx.OpenTurnAsync(hash, messageId: "m2", prompt: "second", terms: new AcpTerms { RewindThrough = 0 });
+        var frames = await rewinding.EndedAsync();
 
-        frames.Should().Contain(f => f.Type == FrameTypes.TurnFinal);
-        (await running.ReadToEndAsync()).Should().Contain(f => f.Type == FrameTypes.TurnError && f.Str("code") == "cancelled");
+        frames.StopReason.Should().Be("end_turn");
+        (await running.EndedAsync()).StopReason.Should().Be("cancelled");
         (await PromptsAsync(fx)).Should().Equal("second");
         (await Store(fx).ListTurnsAsync(Plugin)).Should().HaveCount(2, "the stopped turn is kept");
         using var client = fx.Client();
@@ -210,9 +208,9 @@ public class RewindTests
 
         foreach (var cut in new[] { 9999L, await RecordOfAsync(fx, "someone else's", "other") })
         {
-            await using var refused = await fx.OpenTurnAsync(hash, messageId: $"m{cut}", prompt: "again", shape: r => r.RewindThrough = cut);
-            refused.Status.Should().Be(HttpStatusCode.BadRequest);
-            (await refused.Response.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.HarnessError))!.Error
+            var refused = await HarnessFixture.RefusedAsync(() => fx.OpenTurnAsync(hash, messageId: $"m{cut}", prompt: "again", terms: new AcpTerms { RewindThrough = cut }));
+            refused.Status.Should().Be(400);
+            refused.Code
                 .Should().Be(HarnessErrors.RewindUnknown);
         }
 

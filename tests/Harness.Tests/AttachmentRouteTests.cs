@@ -180,8 +180,8 @@ public sealed class AttachmentRouteTests
         var picture = await UploadedAsync(fx, Png(), "console.png");
         fx.Scheduler.Enqueue(Steps.Say("It allows 29 players."));
 
-        await using var stream = await fx.OpenTurnAsync(hash, prompt: "what is set?", shape: r => r.Attachments = [file.Id, picture.Id]);
-        await stream.ReadToEndAsync();
+        await using var stream = await fx.OpenTurnAsync(hash, prompt: "what is set?", files: [file.Id, picture.Id]);
+        await stream.EndedAsync();
 
         var user = fx.Scheduler.Requests.First().Messages.Last(m => m.Role == LlmRole.User);
         user.Content.Should().StartWith("Attached file `server.properties`:\n```\nmax-players=29\n```\n\nwhat is set?");
@@ -194,19 +194,19 @@ public sealed class AttachmentRouteTests
     /// was asked.
     /// </summary>
     private static async Task<(string? Reply, int Requests)> FigureAfterACallAsync(
-        HarnessFixture fx, string hash, string messageId, Action<TurnRequest>? shape = null, string? sentBack = null)
+        HarnessFixture fx, string hash, string messageId, string conversation = "c1", IReadOnlyList<string>? files = null, string? sentBack = null)
     {
         var asked = fx.Scheduler.Requests.Count;
         fx.Scheduler.Enqueue(Steps.Call(("get_status", """{"name":"terraria-1"}""")));
-        await using var stream = await fx.OpenTurnAsync(hash, messageId: messageId, prompt: "what port is it on?", shape: shape);
-        var (called, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
+        await using var stream = await fx.OpenTurnAsync(hash, messageId: messageId, prompt: "what port is it on?", conversation: conversation, files: files);
+        var called = await stream.CalledAsync();
         fx.Scheduler.Enqueue(Steps.Say("It is on 29718."));
         if (sentBack is not null)
             fx.Scheduler.Enqueue(Steps.Say(sentBack));
-        (await fx.PostResultAsync(before.First().Str("turnId")!, called.Str("callId")!, new ToolResultPost { Text = "running" }))
+        (await fx.PostResultAsync(stream.Id, called.CallId, new ToolResultPost { Text = "running" }))
             .EnsureSuccessStatusCode();
-        var frames = await stream.ReadToEndAsync();
-        return (frames.Last().Str("text"), fx.Scheduler.Requests.Count - asked);
+        var frames = await stream.EndedAsync();
+        return (frames.Reply, fx.Scheduler.Requests.Count - asked);
     }
 
     [Fact]
@@ -216,7 +216,7 @@ public sealed class AttachmentRouteTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         var picture = await UploadedAsync(fx, Png(), "console.png");
 
-        var (reply, requests) = await FigureAfterACallAsync(fx, hash, "m1", r => r.Attachments = [picture.Id]);
+        var (reply, requests) = await FigureAfterACallAsync(fx, hash, "m1", files: [picture.Id]);
 
         reply.Should().Be("It is on 29718.");
         requests.Should().Be(2, "the reply is not sent back");
@@ -229,11 +229,11 @@ public sealed class AttachmentRouteTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         var picture = await UploadedAsync(fx, Png(), "console.png");
         fx.Scheduler.Enqueue(Steps.Say("That is a console."));
-        await using (var first = await fx.OpenTurnAsync(hash, prompt: "look", shape: r => r.Attachments = [picture.Id]))
-            await first.ReadToEndAsync();
+        await using (var first = await fx.OpenTurnAsync(hash, prompt: "look", files: [picture.Id]))
+            await first.EndedAsync();
 
         var (reply, requests) = await FigureAfterACallAsync(fx, hash, "m2");
-        var (elsewhere, sentBack) = await FigureAfterACallAsync(fx, hash, "m3", r => r.ConversationId = "c2", "It is running.");
+        var (elsewhere, sentBack) = await FigureAfterACallAsync(fx, hash, "m3", conversation: "c2", sentBack: "It is running.");
 
         reply.Should().Be("It is on 29718.");
         requests.Should().Be(2);
@@ -249,9 +249,7 @@ public sealed class AttachmentRouteTests
         var picture = await UploadedAsync(fx, Png(), "console.png");
         fx.Scheduler.Enqueue(Steps.Say("That is a console."));
 
-        await using var stream = await fx.OpenTurnAsync(hash, prompt: "", shape: r => r.Attachments = [picture.Id]);
-
-        stream.Status.Should().Be(HttpStatusCode.OK);
+        await using var stream = await fx.OpenTurnAsync(hash, prompt: "", files: [picture.Id]);
     }
 
     [Fact]
@@ -261,8 +259,8 @@ public sealed class AttachmentRouteTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         var picture = await UploadedAsync(fx, JpegWithExif, "photo.jpg");
         fx.Scheduler.Enqueue(Steps.Say("A photo."));
-        await using (var stream = await fx.OpenTurnAsync(hash, prompt: "look", shape: r => r.Attachments = [picture.Id]))
-            await stream.ReadToEndAsync();
+        await using (var stream = await fx.OpenTurnAsync(hash, prompt: "look", files: [picture.Id]))
+            await stream.EndedAsync();
 
         var history = await fx.Client().GetStringAsync($"/people/{Subject}/conversations/c1");
         var listed = JsonDocument.Parse(history).RootElement.GetProperty("entries")[0].GetProperty("turn").GetProperty("attachments");
@@ -285,8 +283,8 @@ public sealed class AttachmentRouteTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         var picture = await UploadedAsync(fx, Png(), "console.png");
         fx.Scheduler.Enqueue(Steps.Say("ok"));
-        await using (var stream = await fx.OpenTurnAsync(hash, shape: r => r.Attachments = [picture.Id]))
-            await stream.ReadToEndAsync();
+        await using (var stream = await fx.OpenTurnAsync(hash, files: [picture.Id]))
+            await stream.EndedAsync();
 
         (await fx.Client().GetAsync($"/people/user-2/conversations/c1/attachments/{picture.Id}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await fx.Client().GetAsync($"/people/{Subject}/conversations/c2/attachments/{picture.Id}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
@@ -313,16 +311,14 @@ public sealed class AttachmentRouteTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         var picture = await UploadedAsync(fx, Png(), "console.png");
         fx.Scheduler.Enqueue(Steps.Say("ok"));
-        await using (var first = await fx.OpenTurnAsync(hash, prompt: "look", shape: r => r.Attachments = [picture.Id]))
-            await first.ReadToEndAsync();
+        await using (var first = await fx.OpenTurnAsync(hash, prompt: "look", files: [picture.Id]))
+            await first.EndedAsync();
         await BranchFromAsync(fx, "c1", "b1");
         fx.Scheduler.Enqueue(Steps.Say("still a console."));
 
         await using var again = await fx.OpenTurnAsync(
-            hash, messageId: "m2", prompt: "look again", conversation: "b1", shape: r => r.Attachments = [picture.Id]);
-        await again.ReadToEndAsync();
-
-        again.Status.Should().Be(HttpStatusCode.OK);
+            hash, messageId: "m2", prompt: "look again", conversation: "b1", files: [picture.Id]);
+        await again.EndedAsync();
         fx.Scheduler.Requests.Last().Messages.Last(m => m.Role == LlmRole.User).Images
             .Should().ContainSingle().Which.Name.Should().Be("console.png");
         var kept = JsonDocument.Parse(await fx.Client().GetStringAsync($"/people/{Subject}/conversations/b1")).RootElement
@@ -339,12 +335,12 @@ public sealed class AttachmentRouteTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         var picture = await UploadedAsync(fx, Png(), "console.png");
         fx.Scheduler.Enqueue(Steps.Say("ok"), Steps.Say("ok"), Steps.Say("ok"));
-        await using (var first = await fx.OpenTurnAsync(hash, prompt: "look", shape: r => r.Attachments = [picture.Id]))
-            await first.ReadToEndAsync();
+        await using (var first = await fx.OpenTurnAsync(hash, prompt: "look", files: [picture.Id]))
+            await first.EndedAsync();
         await BranchFromAsync(fx, "c1", "b1");
         await BranchFromAsync(fx, "b1", "bb1");
         await using (var other = await fx.OpenTurnAsync(hash, messageId: "m9", prompt: "unrelated", conversation: "c9"))
-            await other.ReadToEndAsync();
+            await other.EndedAsync();
 
         foreach (var route in new[] { "people", "review/people" })
         {
@@ -366,13 +362,13 @@ public sealed class AttachmentRouteTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         var picture = await UploadedAsync(fx, Png(), "console.png");
         fx.Scheduler.Enqueue(Steps.Say("ok"));
-        await using (var first = await fx.OpenTurnAsync(hash, prompt: "look", shape: r => r.Attachments = [picture.Id]))
-            await first.ReadToEndAsync();
+        await using (var first = await fx.OpenTurnAsync(hash, prompt: "look", files: [picture.Id]))
+            await first.EndedAsync();
 
-        await using var stranger = await fx.OpenTurnAsync(
-            hash, messageId: "m2", conversation: "c2", shape: r => r.Attachments = [picture.Id]);
+        var stranger = await HarnessFixture.RefusedAsync(() => fx.OpenTurnAsync(
+            hash, messageId: "m2", conversation: "c2", files: [picture.Id]));
 
-        stranger.Status.Should().Be(HttpStatusCode.BadRequest);
+        stranger.Status.Should().Be(400);
     }
 
     [Fact]
@@ -383,11 +379,10 @@ public sealed class AttachmentRouteTests
         var theirs = (await (await UploadAsync(fx, Png(), "x.png", subject: "user-2"))
             .Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.AttachmentInfo))!;
 
-        await using var stream = await fx.OpenTurnAsync(hash, shape: r => r.Attachments = [theirs.Id]);
+        var stream = await HarnessFixture.RefusedAsync(() => fx.OpenTurnAsync(hash, files: [theirs.Id]));
 
-        stream.Status.Should().Be(HttpStatusCode.BadRequest);
-        (await stream.Response.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.HarnessError))!
-            .Error.Should().Be(HarnessErrors.BadRequest);
+        stream.Status.Should().Be(400);
+        stream.Code.Should().Be(HarnessErrors.BadRequest);
     }
 
     [Fact]
@@ -399,17 +394,15 @@ public sealed class AttachmentRouteTests
         for (var i = 0; i < 6; i++)
             ids.Add((await UploadedAsync(fx, Png(), $"{i}.png")).Id);
 
-        await using var stream = await fx.OpenTurnAsync(hash, shape: r => r.Attachments = ids);
+        var stream = await HarnessFixture.RefusedAsync(() => fx.OpenTurnAsync(hash, files: ids));
 
-        stream.Status.Should().Be(HttpStatusCode.BadRequest);
-        var refusal = (await stream.Response.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.HarnessError))!;
-        refusal.Error.Should().Be(HarnessErrors.AttachmentRefused);
-        refusal.Message.Should().Contain("up to 5 pictures");
+        stream.Status.Should().Be(400);
+        stream.Code.Should().Be(HarnessErrors.AttachmentRefused);
+        stream.Message.Should().Contain("up to 5 pictures");
 
         // None was tied to c1, so another conversation may still carry them.
         fx.Scheduler.Enqueue(Steps.Say("ok"));
-        await using var other = await fx.OpenTurnAsync(hash, messageId: "m2", conversation: "c2", shape: r => r.Attachments = ids[..5]);
-        other.Status.Should().Be(HttpStatusCode.OK);
+        await using var other = await fx.OpenTurnAsync(hash, messageId: "m2", conversation: "c2", files: ids[..5]);
     }
 
     [Fact]
@@ -419,9 +412,9 @@ public sealed class AttachmentRouteTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         var picture = await UploadedAsync(fx, Png(), "a.png");
 
-        await using var stream = await fx.OpenTurnAsync(hash, shape: r => r.Attachments = [picture.Id, picture.Id]);
+        var stream = await HarnessFixture.RefusedAsync(() => fx.OpenTurnAsync(hash, files: [picture.Id, picture.Id]));
 
-        stream.Status.Should().Be(HttpStatusCode.BadRequest);
+        stream.Status.Should().Be(400);
     }
 
     /// <summary>A reader of its own that reads every picture as the same words and counts its readings.</summary>
@@ -453,10 +446,10 @@ public sealed class AttachmentRouteTests
         fx.Scheduler.Enqueue(Steps.Say("29 players."));
         fx.Scheduler.Enqueue(Steps.Say("Still 29."));
 
-        await using (var stream = await fx.OpenTurnAsync(hash, prompt: "what is set?", shape: r => r.Attachments = [picture.Id]))
-            await stream.ReadToEndAsync();
+        await using (var stream = await fx.OpenTurnAsync(hash, prompt: "what is set?", files: [picture.Id]))
+            await stream.EndedAsync();
         await using (var again = await fx.OpenTurnAsync(hash, messageId: "m2", prompt: "and now?"))
-            await again.ReadToEndAsync();
+            await again.EndedAsync();
 
         var first = fx.Scheduler.Requests.First().Messages.Last(m => m.Role == LlmRole.User);
         first.Images.Should().BeNullOrEmpty("the language model is given the reader's words in the picture's place");

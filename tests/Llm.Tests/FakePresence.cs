@@ -48,7 +48,7 @@ internal sealed class FakePresence : IBackendPresence
         return new Hold(this);
     }
 
-    public Task<IDisposable> AttendAsync(bool used, Action? preparing = null, CancellationToken cancellationToken = default) => EnterAsync(cancellationToken);
+    public Task<IDisposable> AttendAsync(bool used, CancellationToken cancellationToken = default) => EnterAsync(cancellationToken);
 
     private sealed class Hold(FakePresence owner) : IDisposable
     {

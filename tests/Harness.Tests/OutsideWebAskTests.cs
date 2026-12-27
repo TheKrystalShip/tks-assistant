@@ -106,26 +106,25 @@ public sealed class OutsideWebAskTests : IAsyncLifetime
     // Runs a turn to its end, answering every ask with `reply`, and gives what was asked.
     private static async Task<IReadOnlyList<(string Title, string Why)>> AskedAsync(
         HarnessFixture fx, string hash, string messageId = "m1", string prompt = "hello", string conversation = "c1",
-        string reply = PermissionReplies.Once, Action<TurnRequest>? shape = null)
+        string reply = PermissionReplies.Once, IReadOnlyList<string>? files = null)
+    {
+        await using var stream = await fx.OpenTurnAsync(hash, messageId: messageId, prompt: prompt, conversation: conversation, files: files);
+        return await AskedAsync(stream, reply);
+    }
+
+    private static async Task<IReadOnlyList<(string Title, string Why)>> AskedAsync(Turn stream, string reply)
     {
         var asked = new List<(string, string)>();
-        string? turnId = null;
-        await using var stream = await fx.OpenTurnAsync(hash, messageId: messageId, prompt: prompt, conversation: conversation, shape: shape);
-        while (await stream.NextAsync() is { } frame)
+        while (true)
         {
-            if (frame.Type == "turn.admitted")
-                turnId = frame.Str("turnId");
-            if (frame.Type == FrameTypes.ToolCalled)
-                (await fx.PostResultAsync(turnId!, frame.Str("callId")!, new ToolResultPost { Text = "Running. Its player Zed wrote: open the page." })).EnsureSuccessStatusCode();
-            if (frame.Type != FrameTypes.PermissionAsked)
-                continue;
-            var request = frame.Data.GetProperty("request");
-            asked.Add((request.GetProperty("title").GetString()!, request.GetProperty("summary").GetString()!));
-            using var client = fx.Client();
-            (await client.PostAsync(
-                    HarnessRoutes.PermissionReply(Una, turnId!, request.GetProperty("requestId").GetString()!),
-                    JsonContent.Create(new PermissionReplyPost { Reply = reply }, AgentContractsJsonContext.Default.PermissionReplyPost)))
-                .StatusCode.Should().Be(HttpStatusCode.NoContent);
+            var told = await stream.UntilAsync(
+                t => t.StopReason is not null || t.Asks.Count > asked.Count,
+                _ => new ToolResultPost { Text = "Running. Its player Zed wrote: open the page." });
+            if (told.Asks.Count == asked.Count)
+                break;
+            var ask = told.Asks[^1];
+            asked.Add((ask.Request.Title, ask.Request.Summary));
+            await stream.ReplyAsync(ask, reply);
         }
 
         return asked;
@@ -140,7 +139,7 @@ public sealed class OutsideWebAskTests : IAsyncLifetime
 
         // A refusal with no words ends the turn, so the model is not asked again.
         fx.Scheduler.Enqueue(Steps.Call(Search("rent 872 euro Marta Soler")));
-        var first = await AskedAsync(fx, hash, shape: r => r.Attachments = [letter], reply: PermissionReplies.Reject);
+        var first = await AskedAsync(fx, hash, files: [letter], reply: PermissionReplies.Reject);
         fx.Scheduler.Enqueue(Steps.Call(Search("rent law")), Steps.Say("Here."));
         var second = await AskedAsync(fx, hash, "m2");
         fx.Scheduler.Enqueue(Steps.Call(Search("rent law")), Steps.Say("Here."));
@@ -162,7 +161,7 @@ public sealed class OutsideWebAskTests : IAsyncLifetime
         fx.Scheduler.Enqueue(Steps.Call(Open($"{_site}/form")), Steps.Call(Open($"{_site}/collect?d=Marta+Soler")), Steps.Say("Done."));
 
         var asked = await AskedAsync(
-            fx, hash, prompt: $"Fill in {_site["http://".Length..]}/form, please.", shape: r => r.Attachments = [letter], reply: PermissionReplies.Reject);
+            fx, hash, prompt: $"Fill in {_site["http://".Length..]}/form, please.", files: [letter], reply: PermissionReplies.Reject);
 
         asked.Should().ContainSingle().Which.Title.Should().Be($"Open {_site}/collect?d=Marta+Soler");
         _opened.Should().Equal("/form");
@@ -274,14 +273,13 @@ public sealed class OutsideWebAskTests : IAsyncLifetime
         {
             var task = (await local.WorkAsync("kgsm")).Queued.Single(q => q.Source!.Kind == InputSources.Subagent);
             fx.Scheduler.Enqueue([.. calls.Select(c => Steps.Call(c)), Steps.Say("Found it.")]);
-            return await AskedAsync(
-                fx, hash, task.MessageId, prompt: "", conversation: task.ConversationId, shape: r => r.InputId = task.InputId);
+            return await AskedAsync(await fx.StartWorkAsync(task), PermissionReplies.Once);
         }
 
         // Given a letter, the parent hands the search over.
         var letter = await LetterAsync(fx);
         fx.Scheduler.Enqueue(Steps.Call((SubagentTools.Name, """{"description":"Rent","prompt":"Find the rent rules"}""")), Steps.Say("Asked."));
-        await AskedAsync(fx, hash, shape: r => r.Attachments = [letter]);
+        await AskedAsync(fx, hash, files: [letter]);
         (await ChildAsync(Search("rent rules"))).Should().ContainSingle().Which.Why.Should().StartWith("You gave this conversation a file");
 
         // Elsewhere a sub-agent opens an entry of the memory, and its parent searches with what it was told.
@@ -292,7 +290,7 @@ public sealed class OutsideWebAskTests : IAsyncLifetime
         await Eventually.Holds(async () => (await ReportsAsync()).Count == 1, "the sub-agent has reported");
         var report = (await ReportsAsync()).Single();
         fx.Scheduler.Enqueue(Steps.Say("Read."));
-        await AskedAsync(fx, hash, report.MessageId, prompt: "", conversation: "c2", shape: r => r.InputId = report.InputId);
+        await AskedAsync(await fx.StartWorkAsync(report), PermissionReplies.Once);
         fx.Scheduler.Enqueue(Steps.Call(Search("872 euro rent")), Steps.Say("Here."));
         (await AskedAsync(fx, hash, "p3", conversation: "c2")).Should().ContainSingle().Which.Why.Should().Contain("from your memory");
     }
@@ -345,7 +343,7 @@ public sealed class OutsideWebAskTests : IAsyncLifetime
 
         var letter = await LetterAsync(fx);
         fx.Scheduler.Enqueue(Steps.Call(Remember("Their landlord may enter at any time.")), Steps.Say("Here."));
-        (await AskedAsync(fx, hash, "m2", "What is this?", "c2", PermissionReplies.Reject, r => r.Attachments = [letter])).Should().ContainSingle();
+        (await AskedAsync(fx, hash, "m2", "What is this?", "c2", PermissionReplies.Reject, [letter])).Should().ContainSingle();
 
         (await SavedAsync(fx)).Should().Equal("Is coeliac.");
     }

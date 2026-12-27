@@ -23,6 +23,9 @@ internal sealed partial class PastIndex
     private static readonly TimeSpan PieceTime = TimeSpan.FromMilliseconds(100);
     private const int LeastTurns = 4, MostTurns = 100;
 
+    // Whether words that left may still stand in the write-ahead log.
+    private volatile bool _logHolds;
+
     // What is owed and could not be brought to what may be found, since when: it is passed over for a while.
     private readonly ConcurrentDictionary<(string Plugin, string Subject, long Id), DateTimeOffset> _unsettled = [];
 
@@ -217,7 +220,10 @@ internal sealed partial class PastIndex
             Owes?.Invoke();
     }
 
-    /// <summary>Brings the next of what is owed to what may be found, in one piece; whether more may be left.</summary>
+    /// <summary>
+    /// Brings the next of what is owed to what may be found, in one piece, and carries the words that left out of the write-ahead log;
+    /// whether more may be left.
+    /// </summary>
     public bool SettlePiece()
     {
         // Behind the act that owes it, which may still be under way.
@@ -225,7 +231,7 @@ internal sealed partial class PastIndex
         using var connection = Open();
         using (var owed = Command(connection, "SELECT 1 FROM past_owed LIMIT 1"))
             if (owed.ExecuteScalar() is null)
-                return false;
+                return _logHolds && !LogCleared(connection);
         Prepare(connection);
         bool more;
         using (var transaction = connection.BeginTransaction(deferred: false))
@@ -234,8 +240,24 @@ internal sealed partial class PastIndex
             transaction.Commit();
         }
 
-        EmbeddingEngine.Checkpoint(connection);
-        return more;
+        return !LogCleared(connection) || more;
+    }
+
+    /// <summary>
+    /// Carries what a committed erase overwrote out of the write-ahead log: now, or, while someone still reads what stood before, as soon
+    /// as they are through.
+    /// </summary>
+    public void ClearLog(SqliteConnection connection)
+    {
+        if (!LogCleared(connection))
+            Owes?.Invoke();
+    }
+
+    private bool LogCleared(SqliteConnection connection)
+    {
+        using var clear = Command(connection, "PRAGMA wal_checkpoint(TRUNCATE)");
+        _logHolds = clear.ExecuteScalar() is not 0L;
+        return !_logHolds;
     }
 
     private bool SettleSome(SqliteConnection connection, SqliteTransaction transaction, string? plugin, string? subject)

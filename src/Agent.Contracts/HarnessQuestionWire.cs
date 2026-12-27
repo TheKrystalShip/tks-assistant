@@ -34,22 +34,6 @@ public sealed record AskedQuestion
     public bool Custom { get; set; } = true;
 }
 
-/// <summary>
-/// <c>question</c> — the model, or one of the plugin's tools, asked the person one to four questions. The
-/// turn ends after the call's <c>tool.success</c> with its normal <c>turn.final</c>, which holds no reply
-/// text; the answer is the person's next message. Answers to a tool's question go to that tool
-/// (<see cref="ToolCalledFrame.Answers"/>), not through the model.
-/// </summary>
-public sealed record QuestionFrame : HarnessFrame
-{
-    public override string Type => FrameTypes.Question;
-
-    /// <summary>The <c>question</c> call, or the plugin tool's call, that asked them.</summary>
-    public string CallId { get; set; } = "";
-
-    public IReadOnlyList<AskedQuestion> Questions { get; set; } = [];
-}
-
 /// <summary>The person's answer to one question, in the next turn's request.</summary>
 public sealed record QuestionAnswer
 {

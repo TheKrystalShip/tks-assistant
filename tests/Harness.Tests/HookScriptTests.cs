@@ -59,12 +59,12 @@ public sealed class HookScriptTests
 
         (await TryAsync(operators, Script(KeepsKetchup), """{"name":"mustard"}""")).Outcome.Should().Be(HookTried.Passed);
         fx.Scheduler.Enqueue(Steps.Call(("remove_server", """{"name":"ketchup"}""")), Steps.Say("Ketchup stays."));
-        await using var stream = await fx.OpenTurnAsync(hash: "");
-        var frames = await stream.ReadToEndAsync();
+        await using var stream = await fx.OpenTurnAsync(hash: null);
+        var frames = await stream.EndedAsync();
 
-        frames.Should().NotContain(f => f.Type == FrameTypes.ToolCalled, "the agent never hears of it");
-        var stopped = frames.Single(f => f.Type == FrameTypes.ToolFailed).Data.GetProperty("hook");
-        (stopped.GetProperty("title").GetString(), stopped.GetProperty("answer").GetString()).Should().Be(("Ketchup stays", "refused"));
+        stream.Handed.Should().BeEmpty("the agent never hears of it");
+        var stopped = frames.Failed().Single().Hook!;
+        (stopped.Title, stopped.Answer).Should().Be(("Ketchup stays", "refused"));
         fx.Scheduler.Requests.Last().Messages.Last(m => m.Role == LlmRole.Tool).Content.Should().Be(
             "Error: Refused: Ketchup is never removed.\nremove_server did not run and nothing was changed. "
             + "This is a rule of this host, not a question for the person: their confirmation does not change it.");
@@ -81,11 +81,11 @@ public sealed class HookScriptTests
         await WriteAsync(operators, Script("if grep -q 'password'; then echo 'Leave the password out.' >&2; exit 2; fi", "before-end"));
         fx.Scheduler.Enqueue(Steps.Say("The password is 1234."), Steps.Say("Ask an operator for it."));
 
-        await using var stream = await fx.OpenTurnAsync(hash: "");
+        await using var stream = await fx.OpenTurnAsync(hash: null);
 
-        var frames = await stream.ReadToEndAsync();
-        frames[^1].Str("text").Should().Be("Ask an operator for it.");
-        frames.Single(f => f.Type == FrameTypes.TextReset).Data.GetProperty("hook").GetProperty("title").GetString().Should().Be("Ketchup stays");
+        var frames = await stream.EndedAsync();
+        frames.Reply.Should().Be("Ask an operator for it.");
+        frames.Updates.Single(u => u.Beside?.Hook is not null).Beside!.Hook!.Title.Should().Be("Ketchup stays");
         fx.Scheduler.Requests.Last().Messages[^1].Content.Should().Contain("taken back").And.Contain("Leave the password out.");
     }
 
@@ -97,8 +97,8 @@ public sealed class HookScriptTests
         var name = (await WriteAsync(operators, Script("echo 'no such list' >&2; exit 1"))).Name;
         fx.Scheduler.Enqueue(Steps.Call(("remove_server", """{"name":"ketchup"}""")));
 
-        await using (var stream = await fx.OpenTurnAsync(hash: ""))
-            (await stream.ReadToEndAsync())[^1].Str("message").Should().Be(
+        await using (var stream = await fx.OpenTurnAsync(hash: null))
+            (await stream.EndedAsync()).Failure.Should().Be(
                 "The hook \"Ketchup stays\" broke before remove_server ran, so it was not run.", "a script's own words are the operators'");
 
         (await fx.Client().GetStringAsync(HarnessRoutes.Conversation("user-1", "c1"))).Should().Contain("Ketchup stays").And.NotContain("no such list");

@@ -7,13 +7,14 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Hosting;
+using TheKrystalShip.Testing;
 
 namespace TheKrystalShip.Harness.Native.Tests;
 
 /// <summary>
-/// The voice session as an app drives it: <c>voice.open</c>, <c>voice.get</c>, <c>voice.close</c> and <c>voice.utterance</c> with
-/// text, and the session's frames among <c>signals.next</c>. The app's process is the session's life, so none of it ends by
-/// the clock.
+/// The voice session of an app: opened, heard and closed on its connection, and what it becomes told there. The app's process is the
+/// session's life, so none of it ends by the clock.
 /// </summary>
 public sealed class NativeVoiceTests : IAsyncLifetime
 {
@@ -24,6 +25,7 @@ public sealed class NativeVoiceTests : IAsyncLifetime
     private readonly NativeCallTests.ScriptedEngine _engine = new();
     private readonly ServiceProvider _services;
     private readonly LocalHarness _harness;
+    private readonly AcpApp _app;
 
     public NativeVoiceTests()
     {
@@ -39,8 +41,7 @@ public sealed class NativeVoiceTests : IAsyncLifetime
             new NativeOpen { StateDirectory = Path.Combine(_root, "state"), PromptsDirectory = prompts, ContextWindow = 8192 },
             _engine);
         _harness = _services.GetRequiredService<LocalHarness>();
-        NativeCalls.Voice = _services.GetRequiredService<Voice.VoiceDesk>();
-        NativeCalls.Voice.Listen();
+        _app = new AcpApp(_harness, Plugin, Subject);
     }
 
     public Task InitializeAsync() => Task.CompletedTask;
@@ -50,18 +51,18 @@ public sealed class NativeVoiceTests : IAsyncLifetime
     private async Task<TReply> CallAsync<TCall, TReply>(string method, TCall call, JsonTypeInfo<TCall> request, JsonTypeInfo<TReply> reply) =>
         JsonSerializer.Deserialize(await NativeCalls.Dispatch(_harness, method, JsonSerializer.Serialize(call, request)), reply)!;
 
-    private Task<VoiceSessionReply> OpenAsync(string conversation = "c1") =>
-        CallAsync(
-            "voice.open",
-            new VoiceOpenCall(Plugin, Subject, new VoiceOpen { ConversationId = conversation, Opener = VoiceOpeners.Button }),
-            NativeJsonContext.Default.VoiceOpenCall, NativeJsonContext.Default.VoiceSessionReply);
+    private async Task<VoiceSession> OpenAsync(string? endpointing = null) => await (await _app.SurfaceAsync()).OpenVoiceAsync(
+        new VoiceOpen { ConversationId = "c1", Opener = VoiceOpeners.Button, Endpointing = endpointing }, CancellationToken.None);
 
-    private Task<VoiceOutcomeReply> HearAsync(string text) => HearAsync(new VoiceUtterance { Text = text });
+    private Task<VoiceOutcome> HearAsync(string text) => HearAsync(new VoiceUtterance { Text = text });
 
-    private Task<VoiceOutcomeReply> HearAsync(VoiceUtterance utterance) =>
-        CallAsync(
-            "voice.utterance", new VoiceUtteranceCall(Plugin, Subject, utterance),
-            NativeJsonContext.Default.VoiceUtteranceCall, NativeJsonContext.Default.VoiceOutcomeReply);
+    private async Task<VoiceOutcome> HearAsync(VoiceUtterance utterance) => await (await _app.SurfaceAsync()).HearAsync(utterance, CancellationToken.None);
+
+    private async Task<string> RefusedAsync(VoiceUtterance utterance)
+    {
+        var hear = () => HearAsync(utterance);
+        return (await hear.Should().ThrowAsync<AcpRefusedException>()).Which.Code;
+    }
 
     private async Task<string> RegisterAsync(params VoiceCommand[] commands)
     {
@@ -80,9 +81,8 @@ public sealed class NativeVoiceTests : IAsyncLifetime
     // The reply of a turn the session opened, as the app is told it.
     private async Task<string> ReplyOfAsync(string turnId)
     {
-        var app = new AcpApp(_harness, Plugin, Subject);
-        await app.FollowAsync("c1", turnId);
-        return (await app.EndAsync(turnId)).Text;
+        await _app.FollowAsync("c1", turnId);
+        return (await _app.EndAsync(turnId)).Text;
     }
 
     [Fact]
@@ -92,17 +92,11 @@ public sealed class NativeVoiceTests : IAsyncLifetime
         _services.GetRequiredService<IOptions<HarnessOptions>>().Value.VoiceGone.Should().Be(TimeSpan.Zero);
 
         var opened = await OpenAsync();
-        opened.Error.Should().BeNull();
-        opened.Session!.Commands.Select(c => c.Name).Should().Equal("close", "stop", "repeat", "cancel", "mute", "unmute", "next");
+        opened.Commands.Select(c => c.Name).Should().Equal("close", "stop", "repeat", "cancel", "mute", "unmute", "next");
+        (await (await _app.SurfaceAsync()).FollowAsync(CancellationToken.None)).Voice!.SessionId.Should().Be(opened.SessionId);
 
-        var read = await CallAsync("voice.get", new VoiceCall(Plugin, Subject), NativeJsonContext.Default.VoiceCall, NativeJsonContext.Default.VoiceSessionReply);
-        read.Session!.SessionId.Should().Be(opened.Session.SessionId);
-
-        (await CallAsync("voice.close", new VoiceCall(Plugin, Subject), NativeJsonContext.Default.VoiceCall, NativeJsonContext.Default.DoneReply))
-            .Error.Should().BeNull();
-        (await CallAsync("voice.get", new VoiceCall(Plugin, Subject), NativeJsonContext.Default.VoiceCall, NativeJsonContext.Default.VoiceSessionReply))
-            .Error!.Error.Should().Be(HarnessErrors.VoiceClosed);
-        (await HearAsync("hello")).Error!.Error.Should().Be(HarnessErrors.VoiceClosed);
+        await (await _app.SurfaceAsync()).CloseVoiceAsync(CancellationToken.None);
+        (await RefusedAsync(new VoiceUtterance { Text = "hello" })).Should().Be(HarnessErrors.VoiceClosed);
     }
 
     [Fact]
@@ -112,12 +106,12 @@ public sealed class NativeVoiceTests : IAsyncLifetime
         await OpenAsync();
 
         var command = await HearAsync("Next step.");
-        (command.Outcome!.Became, command.Outcome.Command!.Name).Should().Be((VoiceBecame.Command, "next"));
-        (await HearAsync("")).Outcome!.Became.Should().Be(VoiceBecame.Empty);
-        (await HearAsync("stop")).Outcome!.Became.Should().Be(VoiceBecame.Stop);
+        (command.Became, command.Command!.Name).Should().Be((VoiceBecame.Command, "next"));
+        (await HearAsync("")).Became.Should().Be(VoiceBecame.Empty);
+        (await HearAsync("stop")).Became.Should().Be(VoiceBecame.Stop);
 
         _engine.Answers.Enqueue([new(Text: "It is half past nine."), new(Done: true, PromptTokens: 50, ResponseTokens: 6)]);
-        var turn = (await HearAsync("what time is it")).Outcome!;
+        var turn = await HearAsync("what time is it");
         turn.Became.Should().Be(VoiceBecame.Turn);
         turn.Say.Should().BeNull();
 
@@ -130,31 +124,26 @@ public sealed class NativeVoiceTests : IAsyncLifetime
         await RegisterAsync();
         await OpenAsync();
 
-        (await CallAsync(
-            "voice.utterance", new VoiceUtteranceCall(Plugin, Subject, new VoiceUtterance()),
-            NativeJsonContext.Default.VoiceUtteranceCall, NativeJsonContext.Default.VoiceOutcomeReply)).Error!.Error.Should().Be(HarnessErrors.BadRequest);
+        (await RefusedAsync(new VoiceUtterance())).Should().Be(HarnessErrors.BadRequest);
 
-        (await HearAsync("that's all")).Outcome!.Became.Should().Be(VoiceBecame.Close);
-        (await CallAsync("voice.get", new VoiceCall(Plugin, Subject), NativeJsonContext.Default.VoiceCall, NativeJsonContext.Default.VoiceSessionReply))
-            .Error!.Error.Should().Be(HarnessErrors.VoiceClosed);
+        (await HearAsync("that's all")).Became.Should().Be(VoiceBecame.Close);
+        (await RefusedAsync(new VoiceUtterance { Text = "hello" })).Should().Be(HarnessErrors.VoiceClosed);
     }
 
     [Fact]
-    public async Task TheSessionsFrames_ArriveAsSignals_WithTheirContent()
+    public async Task WhatTheSessionBecomes_IsToldToTheAppThatFollowsThePerson()
     {
         await RegisterAsync();
-        var opened = (await OpenAsync()).Session!;
+        var surface = await _app.SurfaceAsync();
+        await surface.FollowAsync(CancellationToken.None);
+        var opened = await OpenAsync();
         await HearAsync("");
-        await CallAsync("voice.close", new VoiceCall(Plugin, Subject), NativeJsonContext.Default.VoiceCall, NativeJsonContext.Default.DoneReply);
+        await surface.CloseVoiceAsync(CancellationToken.None);
 
-        var signals = (await CallAsync("signals.next", new SignalsCall(0), NativeJsonContext.Default.SignalsCall, NativeJsonContext.Default.SignalsReply)).Signals!
-            .Where(s => s.Type.StartsWith("voice.", StringComparison.Ordinal)).ToList();
-
-        signals.Select(s => s.Type).Should().Equal(SignalTypes.VoiceOpened, SignalTypes.VoiceHeard, SignalTypes.VoiceClosed);
-        signals[0].Session!.SessionId.Should().Be(opened.SessionId);
-        signals[1].Outcome!.Became.Should().Be(VoiceBecame.Empty);
-        (signals[2].Reason, signals[2].SessionId).Should().Be((VoiceCloseReasons.Button, opened.SessionId));
-        signals.Should().OnlyContain(s => s.Plugin == Plugin && s.Subject == Subject && s.ConversationId == "c1");
+        await Eventually.Holds(() => surface.HappenedSoFar.Count >= 3, "each step is told");
+        surface.HappenedSoFar.Select(h => h.GetType()).Should().Equal(typeof(VoiceOpenedEvent), typeof(VoiceHeardEvent), typeof(VoiceClosedEvent));
+        ((VoiceOpenedEvent)surface.HappenedSoFar[0]).Session.SessionId.Should().Be(opened.SessionId);
+        ((VoiceClosedEvent)surface.HappenedSoFar[2]).Reason.Should().Be(VoiceCloseReasons.Button);
     }
 
     [Fact]
@@ -162,14 +151,10 @@ public sealed class NativeVoiceTests : IAsyncLifetime
     {
         await RegisterAsync();
 
-        var opened = await CallAsync(
-            "voice.open",
-            new VoiceOpenCall(Plugin, Subject, new VoiceOpen { ConversationId = "c1", Opener = VoiceOpeners.Button, Endpointing = VoiceEndpointing.Harness }),
-            NativeJsonContext.Default.VoiceOpenCall, NativeJsonContext.Default.VoiceSessionReply);
+        var opened = await OpenAsync(VoiceEndpointing.Harness);
 
-        opened.Error.Should().BeNull();
-        opened.Session!.Endpointing.Should().BeNull();
-        (await HearAsync("")).Outcome!.Became.Should().Be(VoiceBecame.Empty);
+        opened.Endpointing.Should().BeNull();
+        (await HearAsync("")).Became.Should().Be(VoiceBecame.Empty);
     }
 
     [Fact]
@@ -177,21 +162,17 @@ public sealed class NativeVoiceTests : IAsyncLifetime
     {
         await RegisterAsync();
 
-        var opened = await CallAsync(
-            "voice.open",
-            new VoiceOpenCall(
-                Plugin, Subject, new VoiceOpen { ConversationId = "c1", Opener = VoiceOpeners.Button, Endpointing = VoiceEndpointing.ClientVerdict }),
-            NativeJsonContext.Default.VoiceOpenCall, NativeJsonContext.Default.VoiceSessionReply);
-        opened.Session!.Endpointing.Should().BeEquivalentTo(new VoiceEndpointingSettings { StopMs = 200, FallbackMs = 2000 });
+        var opened = await OpenAsync(VoiceEndpointing.ClientVerdict);
+        opened.Endpointing.Should().BeEquivalentTo(new VoiceEndpointingSettings { StopMs = 200, FallbackMs = 2000 });
 
-        var held = (await HearAsync(new VoiceUtterance { Text = "what time", EndOfTurn = 0.1, AudioMs = 700 })).Outcome!;
+        var held = await HearAsync(new VoiceUtterance { Text = "what time", EndOfTurn = 0.1, AudioMs = 700 });
         (held.Became, held.Provisional).Should().Be((VoiceBecame.Pending, true));
 
         _engine.Answers.Enqueue([new(Text: "It is half past nine."), new(Done: true, PromptTokens: 50, ResponseTokens: 6)]);
-        var turn = (await HearAsync(new VoiceUtterance { Text = "is it", EndOfTurn = 0.92, AudioMs = 1300, Continues = held.UtteranceId })).Outcome!;
+        var turn = await HearAsync(new VoiceUtterance { Text = "is it", EndOfTurn = 0.92, AudioMs = 1300, Continues = held.UtteranceId });
         (turn.Became, turn.Heard, turn.Provisional).Should().Be((VoiceBecame.Turn, "what time is it", true));
 
-        var settled = (await HearAsync(new VoiceUtterance { Continues = turn.UtteranceId })).Outcome!;
+        var settled = await HearAsync(new VoiceUtterance { Continues = turn.UtteranceId });
         (settled.Became, settled.TurnId, settled.Provisional).Should().Be((VoiceBecame.Settled, turn.TurnId, false));
 
         (await ReplyOfAsync(turn.TurnId!)).Should().Be("It is half past nine.");
@@ -203,15 +184,11 @@ public sealed class NativeVoiceTests : IAsyncLifetime
         await RegisterAsync();
         await OpenAsync();
 
-        (await HearAsync(new VoiceUtterance { Text = "what time is it", EndOfTurn = 0.9, AudioMs = 900 })).Error!.Error
+        (await RefusedAsync(new VoiceUtterance { Text = "what time is it", EndOfTurn = 0.9, AudioMs = 900 }))
             .Should().Be(HarnessErrors.BadRequest, "the session was opened with no endpointing");
 
-        await CallAsync(
-            "voice.open",
-            new VoiceOpenCall(
-                Plugin, Subject, new VoiceOpen { ConversationId = "c1", Opener = VoiceOpeners.Button, Endpointing = VoiceEndpointing.ClientVerdict }),
-            NativeJsonContext.Default.VoiceOpenCall, NativeJsonContext.Default.VoiceSessionReply);
-        (await HearAsync(new VoiceUtterance { Text = "what time is it", EndOfTurn = 1.2, AudioMs = 900 })).Error!.Error
+        await OpenAsync(VoiceEndpointing.ClientVerdict);
+        (await RefusedAsync(new VoiceUtterance { Text = "what time is it", EndOfTurn = 1.2, AudioMs = 900 }))
             .Should().Be(HarnessErrors.BadRequest);
     }
 
@@ -222,11 +199,9 @@ public sealed class NativeVoiceTests : IAsyncLifetime
         await OpenAsync();
 
         var unheard = await HearAsync(new VoiceUtterance { Unheard = true });
-        unheard.Error.Should().BeNull();
-        (unheard.Outcome!.Became, unheard.Outcome.Heard, unheard.Outcome.Say).Should().Be((VoiceBecame.Empty, "", null));
+        (unheard.Became, unheard.Heard, unheard.Say).Should().Be((VoiceBecame.Empty, "", null));
 
-        var withText = await HearAsync(new VoiceUtterance { Unheard = true, Text = "no" });
-        withText.Error!.Error.Should().Be(HarnessErrors.BadRequest);
+        (await RefusedAsync(new VoiceUtterance { Unheard = true, Text = "no" })).Should().Be(HarnessErrors.BadRequest);
     }
 
     [Fact]
@@ -235,10 +210,10 @@ public sealed class NativeVoiceTests : IAsyncLifetime
         await RegisterAsync();
         await OpenAsync();
 
-        (await HearAsync(new VoiceUtterance { Text = "mute" })).Outcome!.Became.Should().Be(VoiceBecame.Mute);
+        (await HearAsync(new VoiceUtterance { Text = "mute" })).Became.Should().Be(VoiceBecame.Mute);
         var room = await HearAsync(new VoiceUtterance { Text = "stop", Muted = true });
-        (room.Outcome!.Became, room.Outcome.Heard).Should().Be((VoiceBecame.Muted, ""));
-        (await HearAsync(new VoiceUtterance { Text = "unmute the microphone", Muted = true })).Outcome!.Became.Should().Be(VoiceBecame.Unmute);
-        (await HearAsync(new VoiceUtterance { Muted = true })).Error!.Error.Should().Be(HarnessErrors.BadRequest);
+        (room.Became, room.Heard).Should().Be((VoiceBecame.Muted, ""));
+        (await HearAsync(new VoiceUtterance { Text = "unmute the microphone", Muted = true })).Became.Should().Be(VoiceBecame.Unmute);
+        (await RefusedAsync(new VoiceUtterance { Muted = true })).Should().Be(HarnessErrors.BadRequest);
     }
 }

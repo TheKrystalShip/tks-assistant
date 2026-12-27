@@ -9,43 +9,12 @@ using TheKrystalShip.Notifications;
 
 namespace TheKrystalShip.Assistant.Front.Push;
 
-/// <summary>Reads how a turn that has ended came out.</summary>
-internal interface ITurnOutcomes
-{
-    /// <summary>The turn's reply or failure, or null when the harness no longer holds it.</summary>
-    Task<TurnOutcome?> ReadAsync(string agent, string subject, string turnId, CancellationToken cancellationToken);
-}
-
-/// <summary>A finished turn's outcome, read from the turn's own stream at the harness.</summary>
-internal sealed class HarnessTurnOutcomes(HarnessClient harness) : ITurnOutcomes
-{
-    public async Task<TurnOutcome?> ReadAsync(string agent, string subject, string turnId, CancellationToken cancellationToken)
-    {
-        try
-        {
-            await using var stream = await harness.FollowTurnAsync(agent, subject, turnId, 0, cancellationToken);
-            await foreach (var frame in stream.ReadAsync(cancellationToken))
-            {
-                if (frame is TurnFinalFrame final)
-                    return new TurnOutcome(final.Text, null);
-                if (frame is TurnErrorFrame error)
-                    return new TurnOutcome(null, error.Message);
-            }
-        }
-        catch (HarnessException)
-        {
-        }
-
-        return null;
-    }
-}
-
 /// <summary>
 /// Tells a person what the harness owes them while they are away (decision 0148). The harness keeps a notice for each ask
 /// that waits on a person and each run that ended with something to say; this reads the notices that are due, tells the person
 /// by push when they are away, and records each told. It keeps no notice of its own: it reads what is due when it starts to
-/// follow a person and whenever their event stream says a notice became due, and on a timer for what it could not tell or
-/// record. A person is away when no stream of the front's shows them the agent's chat, and has been for the presence grace;
+/// follow a person and whenever it is told that a notice became due, and on a timer for what it could not tell or
+/// record. A person is away when no page of theirs has the agent's chat open, and has been for the presence grace;
 /// the trigger is presence at the moment a notice is due. A person present then saw it: it is recorded told without a push,
 /// and is never pushed later. Delivery is at least once: a notice pushed but not recorded is pushed again.
 /// </summary>
@@ -53,7 +22,6 @@ internal sealed class Away(
     HarnessClient harness,
     Notices notices,
     PresenceBook presence,
-    ITurnOutcomes outcomes,
     IOptions<FrontOptions> options,
     ILogger<Away> logger)
 {
@@ -63,21 +31,20 @@ internal sealed class Away(
     // One pass at a time, so a notice is told once however many passes are asked for.
     private readonly SemaphoreSlim _telling = new(1, 1);
 
-    /// <summary>The front follows the person's event stream, from the start or again: what is due is told.</summary>
+    /// <summary>The front follows the person, from the start or again: what is due is told.</summary>
     public Task FollowingAsync(string agent, string subject, CancellationToken cancellationToken) =>
         TellDueAsync(agent, subject, cancellationToken);
 
-    /// <summary>Takes one frame of a person's event stream.</summary>
-    public async Task HandleAsync(string agent, string subject, HarnessFrame frame, CancellationToken cancellationToken)
+    /// <summary>Takes one thing that happened to a person.</summary>
+    public async Task HandleAsync(string agent, string subject, PersonEvent happened, CancellationToken cancellationToken)
     {
-        switch (frame)
+        switch (happened)
         {
-            // What became due is read; so is what is due when the harness began a log anew, since a frame may have been lost.
-            case NoticeDueEvent or LogGapFrame:
+            case NoticeDueEvent:
                 await TellDueAsync(agent, subject, cancellationToken);
                 break;
 
-            case PermissionRepliedFrame replied when notices.Active:
+            case PermissionRepliedEvent replied when notices.Active:
                 await notices.SettledAsync(subject, replied);
                 break;
 
@@ -133,7 +100,7 @@ internal sealed class Away(
                     {
                         NoticeKinds.Ask or NoticeKinds.TurnEnded when present => true,
                         NoticeKinds.Ask => await notices.TellAskAsync(notice, cancellationToken),
-                        NoticeKinds.TurnEnded => await TellEndedAsync(notice, cancellationToken),
+                        NoticeKinds.TurnEnded => await notices.TellTurnEndedAsync(notice),
                         // A reminder is for the evening before, wherever the person is, so it is told present or not.
                         NoticeKinds.Reminder => await notices.TellReminderAsync(notice, cancellationToken),
                         _ => null,
@@ -165,13 +132,6 @@ internal sealed class Away(
         {
             _telling.Release();
         }
-    }
-
-    private async Task<bool> TellEndedAsync(Notice notice, CancellationToken cancellationToken)
-    {
-        var outcome = await outcomes.ReadAsync(notice.Agent, notice.Subject, notice.TurnId, cancellationToken)
-            ?? new TurnOutcome(null, notice.Outcome == TurnEndOutcomes.Ok ? null : "It ended without a reply");
-        return await notices.TellTurnEndedAsync(notice.Agent, notice.Subject, notice.ConversationId, notice.TurnId, outcome);
     }
 }
 
@@ -219,6 +179,8 @@ internal sealed class NoticeActions(HarnessClient harness, ILogger<NoticeActions
 {
     public const string Handled = "That has already been answered, or its turn has ended.";
 
+    public const string Away = "The assistant can't be reached just now, so nothing was answered. Open the chat to answer it.";
+
     public const string Gone = "That entry is no longer in your memory.";
 
     public async Task<(bool Ok, string Message)> RedeemAsync(string person, string name, string argument, CancellationToken ct)
@@ -232,8 +194,12 @@ internal sealed class NoticeActions(HarnessClient harness, ILogger<NoticeActions
 
         try
         {
-            await harness.ReplyPermissionAsync(
-                agent, person, turnId, requestId, new PermissionReplyPost { Reply = name, Source = AnswerSources.Notification }, ct);
+            await harness.AnswerAskAsync(
+                agent, person, new AskAnswer { TurnId = turnId, RequestId = requestId, Reply = name, Source = AnswerSources.Notification }, ct);
+        }
+        catch (HarnessException ex) when (ex.Error == HarnessException.Unreachable)
+        {
+            return (false, Away);
         }
         catch (HarnessException ex)
         {

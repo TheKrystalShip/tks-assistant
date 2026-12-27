@@ -92,8 +92,7 @@ public sealed class DefinitionRetryTests
         world.Harness.Scheduler.Enqueue(Steps.Say("Good morning."));
 
         await clock.SetAsync(TimeSpan.FromSeconds(1));
-        await using (var early = await world.OpenTurnAsync(null, messageId: "early"))
-            early.Response.StatusCode.Should().Be(HttpStatusCode.Conflict, "the agent has no definition yet");
+        (await HarnessFixture.RefusedAsync(() => world.OpenTurnAsync(null, messageId: "early"))).Status.Should().Be(503, "the agent has no definition yet");
         clock.Advance(TimeSpan.FromSeconds(1));
         await clock.SetAsync(TimeSpan.FromSeconds(2));
         world.Source.Absent = false;
@@ -101,6 +100,6 @@ public sealed class DefinitionRetryTests
 
         await Eventually.Holds(() => world.Definitions.All().Single(a => a.Id == "sample").ProfileHash is not null, "the definition is read");
         await using var stream = await world.OpenTurnAsync(null);
-        (await stream.ReadToEndAsync()).Last().Type.Should().Be(FrameTypes.TurnFinal);
+        (await stream.EndedAsync()).StopReason.Should().Be("end_turn");
     }
 }

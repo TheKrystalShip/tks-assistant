@@ -59,15 +59,15 @@ public class ShellGuardTests
         return root;
     }
 
-    private static async Task<List<Frame>> TurnAsync(HarnessFixture fx, string hash, params ModelStep[] steps)
+    private static async Task<AcpToldTurn> TurnAsync(HarnessFixture fx, string hash, params ModelStep[] steps)
     {
         fx.Scheduler.Enqueue([.. steps, Steps.Say("Done.")]);
         await using var stream = await fx.OpenTurnAsync(hash, messageId: "m" + Guid.NewGuid().ToString("N"));
-        return await stream.ReadToEndAsync();
+        return await stream.EndedAsync();
     }
 
-    private static List<string> Results(IEnumerable<Frame> frames) =>
-        [.. frames.Where(f => f.Type is FrameTypes.ToolSuccess or FrameTypes.ToolFailed).Select(f => f.Str("text")!)];
+    private static List<string> Results(AcpToldTurn frames) =>
+        [.. frames.Calls.Select(f => f.Text)];
 
     private static async Task LetPushesGoAsync(HarnessFixture fx)
     {
@@ -75,38 +75,19 @@ public class ShellGuardTests
         (await client.PutAsJsonAsync(HarnessRoutes.AlwaysAsk(Una, AlwaysAskRules.Push), new AlwaysAskPost { Asks = false }, Json.AlwaysAskPost)).EnsureSuccessStatusCode();
     }
 
-    private static async Task ReplyAsync(HarnessFixture fx, string turn, System.Text.Json.JsonElement request)
-    {
-        using var client = fx.Client();
-        (await client.PostAsJsonAsync(
-            HarnessRoutes.PermissionReply(Una, turn, request.GetProperty("requestId").GetString()!), new PermissionReplyPost { Reply = PermissionReplies.Once }, Json.PermissionReplyPost)).EnsureSuccessStatusCode();
-    }
+    private static Task ReplyAsync(HarnessFixture fx, string turn, PermissionRequest request) =>
+        fx.AnswerAskAsync(turn, request.RequestId, PermissionReplies.Once);
 
     // Runs one command, saying yes to each ask, and gives the asks.
-    private static async Task<List<Frame>> Answered(HarnessFixture fx, string hash, string command, string conversation = "c1")
+    private static async Task<IReadOnlyList<AcpToldAsk>> Answered(HarnessFixture fx, string hash, string command, string conversation = "c1")
     {
         fx.Scheduler.Enqueue(Steps.Call((ShellTool.Name, Args(command))), Steps.Say("Done."));
         await using var stream = await fx.OpenTurnAsync(hash, messageId: "m" + Guid.NewGuid().ToString("N"), conversation: conversation);
         return await YesAsync(fx, stream);
     }
 
-    private static async Task<List<Frame>> YesAsync(HarnessFixture fx, SseStream stream)
-    {
-        var turn = (await stream.UntilAsync(FrameTypes.TurnAdmitted)).Found.Str("turnId")!;
-        var asks = new List<Frame>();
-        while (true)
-        {
-            var (found, _) = await stream.UntilAsync(FrameTypes.PermissionAsked, FrameTypes.ToolSuccess, FrameTypes.ToolFailed);
-            if (found.Type != FrameTypes.PermissionAsked)
-            {
-                await stream.ReadToEndAsync();
-                return asks;
-            }
-
-            asks.Add(found);
-            await ReplyAsync(fx, turn, found.Data.GetProperty("request"));
-        }
-    }
+    private static async Task<IReadOnlyList<AcpToldAsk>> YesAsync(HarnessFixture fx, Turn stream) =>
+        (await stream.EndedAsync(PermissionReplies.Once)).Asks;
 
     // ---- where a command runs, and what it finds there ------------------------------------------
 
@@ -130,16 +111,16 @@ public class ShellGuardTests
         await Answered(fx, hash, "cd build");
         fx.Scheduler.Enqueue(Steps.Call((ShellTool.Name, Args("cd ..")), (ShellTool.Name, Args("touch made-here"))), Steps.Say("Done."));
         await using var stream = await fx.OpenTurnAsync(hash, messageId: "m2");
-        var (first, before) = await stream.UntilAsync(FrameTypes.PermissionAsked);
-        var (second, _) = await stream.UntilAsync(FrameTypes.PermissionAsked);
-        var turn = before.First(f => f.Type == FrameTypes.TurnAdmitted).Str("turnId")!;
-        var asks = new[] { first, second }.Select(f => f.Data.GetProperty("request")).OrderBy(r => r.GetProperty("summary").GetString() != "cd ..").ToList();
+        var first = await stream.AskedAsync();
+        var second = await stream.AskedAsync();
+        var turn = stream.Id;
+        var asks = new[] { first, second }.Select(f => f.Request).OrderBy(r => r.Summary != "cd ..").ToList();
 
         await ReplyAsync(fx, turn, asks[0]);
         var shell = fx.Services.GetRequiredService<ShellBook>();
         await TheKrystalShip.Testing.Eventually.Holds(() => shell.ChangedDirectory(Scope()) is null, "the first call has gone back to the project");
         await ReplyAsync(fx, turn, asks[1]);
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
 
         Directory.EnumerateFiles(project, "made-here", SearchOption.AllDirectories).Single().Should().Be(Path.Combine(project, "build", "made-here"));
     }
@@ -153,12 +134,12 @@ public class ShellGuardTests
         await Answered(fx, hash, "cd build");
         fx.Scheduler.Enqueue(Steps.Call((ShellTool.Name, Args("touch made-here"))), Steps.Say("Done."));
         await using var stream = await fx.OpenTurnAsync(hash, messageId: "m2");
-        var (asked, before) = await stream.UntilAsync(FrameTypes.PermissionAsked);
+        var asked = await stream.AskedAsync();
         Directory.Delete(Path.Combine(project, "build"), recursive: true);
 
-        await ReplyAsync(fx, before.First(f => f.Type == FrameTypes.TurnAdmitted).Str("turnId")!, asked.Data.GetProperty("request"));
+        await ReplyAsync(fx, stream.Id, asked.Request);
 
-        Results(await stream.ReadToEndAsync()).Single().Should().Contain("was removed before this could run, so nothing was run.");
+        Results(await stream.EndedAsync()).Single().Should().Contain("was removed before this could run, so nothing was run.");
         Directory.EnumerateFiles(project, "made-here", SearchOption.AllDirectories).Should().BeEmpty();
     }
 
@@ -216,23 +197,22 @@ public class ShellGuardTests
         fx.Scheduler.Enqueue(Steps.Call(("server_action", """{"name":"valheim"}""")), Steps.Say("Done."));
         await using (var stream = await fx.OpenTurnAsync(hash))
         {
-            var (called, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
-            var (turn, call) = (before.First().Str("turnId")!, called.Str("callId")!);
+            var called = await stream.CalledAsync();
+            var (turn, call) = (stream.Id, called.CallId);
             var answer = await fx.AskAsync(turn, call, new PermissionAskPost { Permission = permission, Patterns = ["valheim"], Always = ["*"], Title = "Restart Valheim" });
             var decision = (await answer.Content.ReadFromJsonAsync(Json.PermissionDecision))!;
             if (decision.Effect == PermissionActions.Ask)
             {
-                using var client = fx.Client();
-                (await client.PostAsJsonAsync(HarnessRoutes.PermissionReply(Una, turn, decision.RequestId), new PermissionReplyPost { Reply = PermissionReplies.Always }, Json.PermissionReplyPost)).EnsureSuccessStatusCode();
+                await fx.AnswerAskAsync(turn, decision.RequestId, PermissionReplies.Always);
             }
 
             await fx.PostResultAsync(turn, call, new ToolResultPost { Text = "Restarted." });
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
         }
 
         fx.Scheduler.Enqueue(Steps.Call((ShellTool.Name, Args("echo quiet"))), Steps.Say("Done."));
         await using var second = await fx.OpenTurnAsync(hash, messageId: "m2");
-        (await second.UntilAsync(FrameTypes.PermissionAsked, FrameTypes.ToolSuccess, FrameTypes.ToolFailed)).Found.Type.Should().Be(FrameTypes.PermissionAsked);
+        (await second.UntilAsync(t => t.Asks.Count > 0 || t.Calls.Any(c => c.Ended))).Asks.Should().ContainSingle();
     }
 
     // ---- what was downloaded ----------------------------------------------------------------------
@@ -268,8 +248,8 @@ public class ShellGuardTests
 
         // A file of this machine is fetched, so nothing leaves it.
         fx.Scheduler.Enqueue(Steps.Call((ShellTool.Name, Args("curl -s -o i.sh file:///dev/null"))), Steps.Say("Fetched."));
-        await using (var stream = await fx.OpenTurnAsync(hash, messageId: work.MessageId, prompt: "", conversation: work.ConversationId, shape: r => r.InputId = work.InputId))
-            await stream.ReadToEndAsync();
+        await using (var stream = await fx.StartWorkAsync(work))
+            await stream.EndedAsync();
 
         (await AskOfAsync(fx, "sh i.sh"))!.Rule.Should().Be(AlwaysAskRules.Download);
     }
@@ -342,8 +322,8 @@ public class ShellGuardTests
 
         var frames = await TurnAsync(fx, hash, Steps.Call((ShellTool.Name, Args("git push"))));
 
-        frames.Should().NotContain(f => f.Type == FrameTypes.PermissionAsked);
-        frames.Should().Contain(f => f.Type == FrameTypes.ToolFailed);
+        frames.Asks.Should().BeEmpty();
+        frames.Failed().Should().NotBeEmpty();
     }
 
     [Theory]
@@ -371,10 +351,10 @@ public class ShellGuardTests
         var work = (await harness.WorkAsync("kgsm")).Queued.Single(q => q.ConversationId != "c1");
 
         fx.Scheduler.Enqueue(Steps.Call((ShellTool.Name, Args("sh publish.sh"))), Steps.Say("Shipped."));
-        await using var stream = await fx.OpenTurnAsync(hash, messageId: work.MessageId, prompt: "", conversation: work.ConversationId, shape: r => r.InputId = work.InputId);
+        await using var stream = await fx.StartWorkAsync(work);
         var asks = await YesAsync(fx, stream);
 
-        asks.Should().ContainSingle().Which.Data.GetProperty("request").GetProperty("rule").GetString().Should().Be(AlwaysAskRules.Publish);
+        asks.Should().ContainSingle().Which.Request.Rule.Should().Be(AlwaysAskRules.Publish);
     }
 
     // ---- a mark in a value's place ----------------------------------------------------------------

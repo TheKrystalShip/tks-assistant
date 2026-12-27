@@ -22,7 +22,7 @@ namespace TheKrystalShip.Harness.Speech;
 /// <para>
 /// <b>It never delays the turn.</b> Synthesis runs on its own task; the text frames are not held behind a
 /// busy daemon. <see cref="FinishAsync"/> is the one place the turn waits, so that the audio is all
-/// emitted before the turn's last frame.
+/// told before the turn's end.
 /// </para>
 /// </remarks>
 internal sealed class SpokenTurn : IAsyncDisposable

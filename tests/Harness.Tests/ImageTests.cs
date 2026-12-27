@@ -57,11 +57,11 @@ public sealed class ImageTests
         });
     }
 
-    private static Task<SseStream> DrawAsync(HarnessFixture fx, string hash, string conversation = "c1", string messageId = "m1") =>
-        fx.OpenTurnAsync(hash, messageId: messageId, conversation: conversation, shape: r => r.MayDraw = true);
+    private static Task<Turn> DrawAsync(HarnessFixture fx, string hash, string conversation = "c1", string messageId = "m1") =>
+        fx.OpenTurnAsync(hash, messageId: messageId, conversation: conversation, opened: o => o with { MayDraw = true });
 
-    private static Task<SseStream> FollowAsync(HarnessFixture fx) =>
-        SseStream.OpenAsync(fx.Client(), new HttpRequestMessage(HttpMethod.Get, HarnessRoutes.PersonEvents(Subject)));
+    private static Task<Page> FollowAsync(HarnessFixture fx) =>
+        fx.FollowAsync(Subject);
 
     private static async Task<HttpResponseMessage> SubmitAsync(HarnessFixture fx, ImageJobBody job, string conversation = "c1")
     {
@@ -128,32 +128,32 @@ public sealed class ImageTests
             Steps.Say("Here it is."));
 
         await using var stream = await DrawAsync(fx, hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        frames.Select(f => f.Type).Should().ContainInOrder(
-            "turn.admitted", "image.queued", "image.progress", "image.progress", "image.progress", "image.ready", "tool.success", "turn.final");
+        frames.Pictures.Select(p => p.State).Should().Equal("queued", "progress", "progress", "progress", "ready");
+        frames.Done().Should().ContainSingle();
+        frames.StopReason.Should().Be("end_turn");
         backend.Jobs.Should().ContainSingle().Which.Should().Be(
             new ImageJob("food", "spring rolls on a slate plate", null, 768, 512, 42, 25, 7));
 
-        var progress = frames.Where(f => f.Type == "image.progress").ToList();
-        progress[0].Data.GetProperty("step").GetInt32().Should().Be(0, "step 0 is the models loading");
-        progress[^1].Data.GetProperty("step").GetInt32().Should().Be(25);
-        progress[^1].Data.GetProperty("of").GetInt32().Should().Be(25);
+        var progress = frames.Pictures.Where(p => p.State == "progress").ToList();
+        progress[0].Step.Should().Be(0, "step 0 is the models loading");
+        progress[^1].Step.Should().Be(25);
+        progress[^1].Of.Should().Be(25);
 
-        var ready = frames.Single(f => f.Type == "image.ready");
-        var image = ready.Data.GetProperty("image");
-        image.GetProperty("state").GetString().Should().Be("undecided");
-        image.GetProperty("job").GetProperty("seed").GetInt64().Should().Be(42);
-        image.GetProperty("expiresAt").GetDateTimeOffset().Should().Be(new DateTimeOffset(2026, 10, 9, 14, 3, 0, TimeSpan.Zero).AddDays(30));
+        var image = frames.Pictures.Single(p => p.State == "ready").Image!;
+        image.State.Should().Be("undecided");
+        image.Job.Seed.Should().Be(42);
+        image.ExpiresAt.Should().Be(new DateTimeOffset(2026, 10, 9, 14, 3, 0, TimeSpan.Zero).AddDays(30));
 
-        var success = frames.Single(f => f.Type == "tool.success");
-        success.Str("text").Should().StartWith("Generated: image img_")
+        var success = frames.Done().Single();
+        success.Text.Should().StartWith("Generated: image img_")
             .And.Contain("seed: 42").And.Contain("size: 768x512").And.Contain("steps: 25").And.Contain("cfg: 7");
-        success.Data.GetProperty("card").GetProperty("id").GetString().Should().Be(ready.Str("imageId"));
-        success.Str("tool").Should().Be("generate_image");
+        success.Drawn().GetProperty("id").GetString().Should().Be(image.Id);
+        success.Tool.Should().Be("generate_image");
 
         var held = (await ListAsync(fx)).Images.Should().ContainSingle().Subject;
-        held.Id.Should().Be(ready.Str("imageId"));
+        held.Id.Should().Be(image.Id);
         using var bytes = await fx.Client().GetAsync(HarnessRoutes.ConversationImage(Subject, "c1", held.Id));
         (await bytes.Content.ReadAsByteArrayAsync()).Should().Equal(FakeImageBackend.Picture);
         bytes.Content.Headers.ContentType!.MediaType.Should().Be("image/png");
@@ -171,9 +171,9 @@ public sealed class ImageTests
             Steps.Say("Redder, noted."));
 
         await using (var first = await DrawAsync(fx, hash))
-            await first.ReadToEndAsync();
+            await first.EndedAsync();
         await using (var second = await DrawAsync(fx, hash, messageId: "m2"))
-            await second.ReadToEndAsync();
+            await second.EndedAsync();
 
         var replayed = Text(fx.Scheduler.Requests.Last(), "generate_image");
         replayed.Should().StartWith("Generated: image img_").And.Contain("a red kettle").And.Contain("seed: ")
@@ -189,12 +189,12 @@ public sealed class ImageTests
         fx.Scheduler.Enqueue(Steps.Call(("generate_image", """{"prompt":"a kettle"}""")), Steps.Say("I cannot."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
         backend.Jobs.Should().BeEmpty();
-        var failed = frames.Single(f => f.Type == "tool.failed");
-        failed.Str("text").Should().StartWith("Failed:").And.Contain("permission");
-        frames.Select(f => f.Type).Should().NotContain(t => t.StartsWith("image."));
+        var failed = frames.Failed().Single();
+        failed.Text.Should().StartWith("Failed:").And.Contain("permission");
+        frames.Pictures.Should().BeEmpty();
     }
 
     [Theory]
@@ -209,12 +209,12 @@ public sealed class ImageTests
         fx.Scheduler.Enqueue(Steps.Call(("generate_image", arguments)), Steps.Say("Sorry."));
 
         await using var stream = await DrawAsync(fx, hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
         backend.Jobs.Should().BeEmpty();
-        var failed = frames.Single(f => f.Type == "tool.failed");
-        failed.Str("text").Should().StartWith("Failed:").And.Contain(expected).And.Contain("call generate_image again");
-        frames.Single(f => f.Type == "image.failed").Str("reason").Should().Be(reason);
+        var failed = frames.Failed().Single();
+        failed.Text.Should().StartWith("Failed:").And.Contain(expected).And.Contain("call generate_image again");
+        frames.Pictures.Single(p => p.State == "failed").Reason.Should().Be(reason);
     }
 
     [Fact]
@@ -226,10 +226,10 @@ public sealed class ImageTests
         fx.Scheduler.Enqueue(Steps.Call(("generate_image", """{"prompt":"a kettle"}""")), Steps.Say("No pictures today."));
 
         await using var stream = await DrawAsync(fx, hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        frames.Single(f => f.Type == "tool.failed").Str("text").Should().Contain("cannot draw pictures right now").And.Contain("nothing was drawn");
-        frames.Single(f => f.Type == "image.failed").Str("reason").Should().Be("unavailable");
+        frames.Failed().Single().Text.Should().Contain("cannot draw pictures right now").And.Contain("nothing was drawn");
+        frames.Pictures.Single(p => p.State == "failed").Reason.Should().Be("unavailable");
     }
 
     [Fact]
@@ -241,11 +241,11 @@ public sealed class ImageTests
         fx.Scheduler.Enqueue(Steps.Call(("generate_image", """{"prompt":"a kettle"}""")), Steps.Say("It failed."));
 
         await using var stream = await DrawAsync(fx, hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        var failed = frames.Single(f => f.Type == "image.failed");
-        failed.Str("reason").Should().Be("failed");
-        failed.Str("message").Should().NotContain("deadbeef");
+        var failed = frames.Pictures.Single(p => p.State == "failed");
+        failed.Reason.Should().Be("failed");
+        failed.Message.Should().NotContain("deadbeef");
         (await ListAsync(fx)).Images.Should().BeEmpty();
     }
 
@@ -260,10 +260,13 @@ public sealed class ImageTests
 
         var accepted = await AcceptedAsync(fx, new ImageJobBody { Prompt = "a kettle", Aspect = "portrait", Seed = 9, Steps = 12, Cfg = 5.5 });
 
-        var (updated, before) = await events.UntilAsync("conversation.updated");
-        before.Select(f => f.Type).Should().Equal("image.queued", "image.progress", "image.progress", "image.progress", "image.ready");
-        before.Should().OnlyContain(f => f.Str("imageId") == accepted.ImageId && f.Str("conversationId") == "c1");
-        updated.Str("change").Should().Be("turn");
+        var updated = await events.HappenedAsync<ConversationUpdatedEvent>();
+        var course = events.Surface.HappenedSoFar;
+        course.Select(e => e.GetType()).Take(5).Should().Equal(
+            typeof(ImageQueuedEvent), typeof(ImageProgressEvent), typeof(ImageProgressEvent), typeof(ImageProgressEvent), typeof(ImageReadyEvent));
+        var drawn = course.OfType<ImageReadyEvent>().Single();
+        (drawn.ImageId, drawn.ConversationId).Should().Be((accepted.ImageId, "c1"));
+        updated.Change.Should().Be("turn");
         backend.Jobs.Single().Should().Be(new ImageJob("food", "a kettle", null, 512, 768, 9, 12, 5.5));
 
         var history = await fx.Client().GetFromJsonAsync(HarnessRoutes.Conversation(Subject, "c1"), AgentContractsJsonContext.Default.ConversationHistory);
@@ -322,9 +325,9 @@ public sealed class ImageTests
         fx.Scheduler.Enqueue(Steps.Call(("generate_image", """{"prompt":"a kettle"}""")), Steps.Say("I cannot draw here."));
 
         await using var stream = await DrawAsync(fx, hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        frames.Single(f => f.Type == "tool.failed").Str("text").Should().Contain("cannot draw pictures right now");
+        frames.Failed().Single().Text.Should().Contain("cannot draw pictures right now");
         backend.Jobs.Should().BeEmpty();
         (await SubmitAsync(fx, Roll())).StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
     }
@@ -372,14 +375,14 @@ public sealed class ImageTests
         await using var events = await FollowAsync(fx);
 
         var first = await AcceptedAsync(fx, Roll());
-        await events.UntilAsync("image.progress");
+        await events.HappenedAsync<ImageProgressEvent>();
 
         var refused = await SubmitAsync(fx, Roll("a second one"));
         refused.StatusCode.Should().Be(HttpStatusCode.Conflict);
         (await refused.Content.ReadFromJsonAsync(AgentContractsJsonContext.Default.HarnessError))!.Message.Should().Contain("Try again in a moment");
 
         release.SetResult();
-        await events.UntilAsync("image.ready");
+        await events.HappenedAsync<ImageReadyEvent>();
         await Eventually.Holds(async () => (await SubmitAsync(fx, Roll("after"))).StatusCode == HttpStatusCode.Accepted, "the slot is free again");
         first.ImageId.Should().StartWith("img_");
     }
@@ -404,9 +407,9 @@ public sealed class ImageTests
         using var cancelled = await fx.Client().DeleteAsync(HarnessRoutes.Image(Subject, accepted.ImageId));
         cancelled.StatusCode.Should().Be(HttpStatusCode.NoContent);
 
-        var failed = (await events.UntilAsync("image.failed")).Found;
-        failed.Str("reason").Should().Be("cancelled");
-        failed.Str("imageId").Should().Be(accepted.ImageId);
+        var failed = (await events.HappenedAsync<ImageFailedEvent>());
+        failed.Reason.Should().Be("cancelled");
+        failed.ImageId.Should().Be(accepted.ImageId);
         (await ListAsync(fx)).Images.Should().BeEmpty();
         using var again = await fx.Client().DeleteAsync(HarnessRoutes.Image(Subject, accepted.ImageId));
         again.StatusCode.Should().Be(HttpStatusCode.NotFound);
@@ -444,12 +447,12 @@ public sealed class ImageTests
         await using var fx = Fixture(new FakeImageBackend());
         await using var events = await FollowAsync(fx);
         var accepted = await AcceptedAsync(fx, Roll());
-        await events.UntilAsync("conversation.updated");
+        await events.HappenedAsync<ConversationUpdatedEvent>();
 
         (await PostAsync(fx, HarnessRoutes.KeepImage(Subject, "c1", accepted.ImageId))).Should().Be(HttpStatusCode.NoContent);
 
-        var kept = (await events.UntilAsync("image.kept")).Found;
-        (kept.Str("imageId"), kept.Str("conversationId")).Should().Be((accepted.ImageId, "c1"));
+        var kept = (await events.HappenedAsync<ImageKeptEvent>());
+        (kept.ImageId, kept.ConversationId).Should().Be((accepted.ImageId, "c1"));
         var held = (await ListAsync(fx)).Images.Single();
         held.State.Should().Be("kept");
         held.ExpiresAt.Should().BeNull();
@@ -474,7 +477,7 @@ public sealed class ImageTests
         read.StatusCode.Should().Be(HttpStatusCode.NotFound);
         var gone = new List<string>();
         while (gone.Count < 2)
-            gone.Add((await events.UntilAsync("image.discarded")).Found.Str("imageId")!);
+            gone.Add((await events.HappenedAsync<ImageDiscardedEvent>()).ImageId);
         gone.Should().BeEquivalentTo([undecided.ImageId, kept.ImageId]);
         (await PostAsync(fx, HarnessRoutes.DiscardImage(Subject, "c1", undecided.ImageId))).Should().Be(HttpStatusCode.NotFound);
     }
@@ -539,8 +542,8 @@ public sealed class ImageTests
         (await images.SweepAsync(CancellationToken.None)).Should().Be(1);
 
         (await ListAsync(fx)).Images.Select(i => i.Id).Should().Equal(kept.ImageId);
-        var told = (await events.UntilAsync("image.discarded")).Found;
-        (told.Str("imageId"), told.Str("conversationId")).Should().Be((forgotten.ImageId, "c1"), "a picture that expired is told as one discarded");
+        var told = (await events.HappenedAsync<ImageDiscardedEvent>());
+        (told.ImageId, told.ConversationId).Should().Be((forgotten.ImageId, "c1"), "a picture that expired is told as one discarded");
 
         clock.Advance(TimeSpan.FromDays(3650));
         (await images.SweepAsync(CancellationToken.None)).Should().Be(0);
@@ -559,14 +562,14 @@ public sealed class ImageTests
             Steps.Call(("view_image", $$"""{"id":"{{accepted.ImageId}}"}""")), Steps.Say("It looks right."));
 
         await using var stream = await DrawAsync(fx, hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        frames.Single(f => f.Type == "tool.success").Str("text").Should().Be($"Shown: image {accepted.ImageId} is attached below for this turn.");
+        frames.Done().Single().Text.Should().Be($"Shown: image {accepted.ImageId} is attached below for this turn.");
         var second = fx.Scheduler.Requests.Last();
         var shown = second.Messages.Last(m => m.Role == LlmRole.User);
         shown.Images.Should().ContainSingle().Which.Bytes.Should().Equal(FakeImageBackend.Picture);
         shown.Content.Should().Contain("for this turn only");
-        frames.Last().Str("text").Should().Be("It looks right.");
+        frames.Reply.Should().Be("It looks right.");
     }
 
     [Fact]
@@ -575,7 +578,7 @@ public sealed class ImageTests
         await using var fx = Fixture(new FakeImageBackend());
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         await using (var said = await DrawAsync(fx, hash, messageId: "m0"))
-            await said.ReadToEndAsync();
+            await said.EndedAsync();
         var accepted = await AcceptedAsync(fx, Roll());
         await Eventually.Holds(async () => (await ListAsync(fx)).Images.Count == 1, "the picture is drawn");
         using var branched = await fx.Client().PostAsync(
@@ -587,7 +590,7 @@ public sealed class ImageTests
         fx.Scheduler.Enqueue(Steps.Call(("view_image", $$"""{"id":"{{accepted.ImageId}}"}""")), Steps.Say("It looks right."));
 
         await using var stream = await DrawAsync(fx, hash, conversation: "c2");
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
 
         fx.Scheduler.Requests.Last().Messages.Last(m => m.Role == LlmRole.User).Images.Should().ContainSingle().Which.Bytes.Should().Equal(FakeImageBackend.Picture);
     }
@@ -603,9 +606,9 @@ public sealed class ImageTests
         fx.Scheduler.Enqueue(Steps.Call(("view_image", $$"""{"id":"{{accepted.ImageId}}"}""")), Steps.Say("I cannot see it."));
 
         await using var stream = await DrawAsync(fx, hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        frames.Single(f => f.Type == "tool.failed").Str("text").Should().Contain("cannot read pictures").And.Contain("job");
+        frames.Failed().Single().Text.Should().Contain("cannot read pictures").And.Contain("job");
         fx.Scheduler.Requests.Last().Messages.Should().OnlyContain(m => m.Images == null || m.Images.Count == 0);
     }
 
@@ -619,9 +622,9 @@ public sealed class ImageTests
         fx.Scheduler.Enqueue(Steps.Call(("view_image", $$"""{"id":"{{accepted.ImageId}}"}""")), Steps.Say("Nothing there."));
 
         await using var stream = await DrawAsync(fx, hash, conversation: "c1");
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        frames.Single(f => f.Type == "tool.failed").Str("text").Should().Contain("holds no picture with the id");
+        frames.Failed().Single().Text.Should().Contain("holds no picture with the id");
         fx.Scheduler.Requests.Last().Messages.Should().OnlyContain(m => m.Images == null || m.Images.Count == 0);
     }
 

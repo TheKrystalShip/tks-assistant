@@ -21,10 +21,9 @@ Each tool's README says what it measures and how it is run. Here is what ties th
 
 ## The suite's runner (`suite/`)
 
-- **It reads the harness's frames with types of its own** (`SuiteJsonContext.cs`), and a field it does not find is
-  null. A field renamed in `src/Agent.Contracts` compiles, and cases then fail as if the model had chosen wrong, or
-  pass a check that sees nothing. `tests/Suite.Tests/Recorded.cs` writes frames by hand and stays green. Rename in all
-  three.
+- **It is a surface of the harness's own** (`src/Shared/AcpSurface.cs`, which the harness's tests use too), and a run's records hold the messages as
+  they came. `SuiteJsonContext.cs` has the types of the records; a field it does not find is null, and a case then fails as if the model had chosen
+  wrong, or passes a check that sees nothing.
 - **The products build this runner from the checkout beside theirs** (their `suite.sh`, `TKS_ASSISTANT_DIR`), so a
   change here is live for all of them at once, with no version between.
 - **A setting for the harness under test goes on its command line,** not into added configuration, which arrives after

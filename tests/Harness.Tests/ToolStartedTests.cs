@@ -29,14 +29,14 @@ public class ToolStartedTests
         fx.Scheduler.Enqueue(Steps.Call(("skill", """{"name":"backup-guide"}""")), Steps.Say("Loaded."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        var started = frames.Single(f => f.Type == "tool.started");
-        started.Str("tool").Should().Be("skill");
-        started.Str("title").Should().Be("Skill backup-guide");
-        started.Str("class").Should().Be(ToolClasses.Read);
-        frames.IndexOf(started).Should().BeLessThan(frames.FindIndex(f => f.Type == "tool.success"));
-        frames.Should().NotContain(f => f.Type == "tool.called");
+        var started = frames.Calls.Single();
+        started.Tool.Should().Be("skill");
+        started.Title.Should().Be("Skill backup-guide");
+        started.Class.Should().Be(ToolClasses.Read);
+        frames.Updates.Where(u => u.SessionUpdate == "tool_call_update").Select(u => u.Status).Should().Equal("in_progress", "completed");
+        stream.Handed.Should().BeEmpty();
     }
 
     [Fact]
@@ -48,16 +48,16 @@ public class ToolStartedTests
 
         await using (var stream = await fx.OpenTurnAsync(hash))
         {
-            var (called, before) = await stream.UntilAsync("tool.called");
-            var started = before.Single(f => f.Type == "tool.started");
-            started.Str("callId").Should().Be(called.Str("callId"));
-            started.Str("title").Should().Be("Status of terraria");
+            var called = await stream.CalledAsync();
+            var started = (await stream.UntilAsync(t => t.Calls.Count > 0)).Calls.Single();
+            started.Id.Should().Be(called.CallId);
+            started.Title.Should().Be("Status of terraria");
 
             await fx.PostResultAsync(
-                before.First(f => f.Type == "turn.admitted").Str("turnId")!, called.Str("callId")!,
+                stream.Id, called.CallId,
                 new ToolResultPost { Text = "running, 2 players", Outcome = "running, 2 online" });
-            var rest = await stream.ReadToEndAsync();
-            rest.Single(f => f.Type == "tool.success").Str("outcome").Should().Be("running, 2 online");
+            var rest = await stream.EndedAsync();
+            rest.Done().Single().Outcome.Should().Be("running, 2 online");
         }
 
         using var client = fx.Client();

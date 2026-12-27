@@ -5,13 +5,15 @@ using System.Threading.Channels;
 using Microsoft.Extensions.Logging;
 
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Hosting;
 
 namespace TheKrystalShip.Harness.Acp;
 
 /// <summary>
 /// The harness as an agent of the protocol for a surface of ours, which reads a conversation's history, its lists and its pages from the
-/// harness's other routes. What crosses this connection is what happens in a conversation: messages, turns, asks, and stopping them. A session is a
+/// harness's other routes. What crosses this connection is what happens: in a conversation (messages, turns, asks, and stopping them),
+/// to the person wherever it is, and in their voice session, and what they decide there. All but the first are extensions (<see cref="AcpExtensions"/>). A session is a
 /// conversation by the harness's own id, a sub-agent's included, and needs no beginning: its first message begins it.
 /// </summary>
 /// <param name="harness">The harness, as the person.</param>
@@ -23,6 +25,7 @@ internal sealed class SurfaceAgent(IPersonHarness harness, Connection client, st
     private const string KeptFile = "tks-file:";
 
     private readonly ConcurrentDictionary<string, Conversation> _open = new();
+    private int _follows;
 
     /// <summary>A conversation the surface follows: its turns, one after another in the order they began.</summary>
     private sealed class Conversation(DateTimeOffset openedAt)
@@ -44,12 +47,66 @@ internal sealed class SurfaceAgent(IPersonHarness harness, Connection client, st
         }
     }
 
-    /// <summary>Shows the turns that begin in the open conversations, until the connection ends.</summary>
+    /// <summary>Shows what begins and changes in the open conversations, until the connection ends.</summary>
     public override async Task FollowAsync()
     {
-        await foreach (var frame in Person.FollowPersonAsync(Stopping))
-            if (frame is TurnStartedEvent started && _open.TryGetValue(started.ConversationId, out var conversation) && started.StartedAt >= conversation.OpenedAt)
-                conversation.Show(started.TurnId);
+        await foreach (var happened in Person.FollowPersonAsync(Stopping))
+            switch (happened)
+            {
+                case TurnStartedEvent started when _open.TryGetValue(started.ConversationId, out var conversation) && started.StartedAt >= conversation.OpenedAt:
+                    conversation.Show(started.TurnId);
+                    break;
+                case SwitchesChanged switched when _open.ContainsKey(switched.ConversationId):
+                    await TellSettingsAsync(switched.ConversationId);
+                    break;
+                case RulesChanged ruled when _open.ContainsKey(ruled.ConversationId):
+                    await TellSettingsAsync(ruled.ConversationId);
+                    break;
+            }
+    }
+
+    // Read as they stand and told one after another, so what is told last is how they stand.
+    private async Task TellSettingsAsync(string conversationId)
+    {
+        try
+        {
+            Client.Tell(conversationId, new ConfigUpdate(await SettingsOf(conversationId).ReadAsync(Stopping)));
+        }
+        catch (RefusedException ex)
+        {
+            // The conversation is gone since.
+            Client.Logger.LogInformation("A conversation's settings were not told: {Why}", ex.Message);
+        }
+    }
+
+    // ---- the person ---------------------------------------------------------------------------
+
+    private void Follow(RequestId id)
+    {
+        if (Interlocked.Exchange(ref _follows, 1) != 0)
+            throw new RpcException(ErrorCodes.InvalidRequest, "The person is followed already.");
+        var (standing, next) = Person.StandingOf(Stopping);
+        Client.Answer(id, standing, Json.AnswerPersonStanding);
+        _ = TellPersonAsync(next);
+    }
+
+    private async Task TellPersonAsync(IAsyncEnumerable<PersonEvent> next)
+    {
+        try
+        {
+            await foreach (var happened in next)
+                // What the open conversations are told in the protocol's own words is not said twice.
+                if (happened is not (SwitchesChanged or RulesChanged))
+                    Client.Tell(happened);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            Client.Logger.LogError(ex, "What happens to a person could not be told on; their surface begins anew");
+            Client.End();
+        }
     }
 
     private Conversation Open(string id)
@@ -119,6 +176,36 @@ internal sealed class SurfaceAgent(IPersonHarness harness, Connection client, st
             case "session/prompt":
                 var prompt = Connection.Params(line, Json.IncomingPromptParams);
                 Run(id, () => SendAsync(id, prompt));
+                break;
+            case AcpExtensions.PersonFollow:
+                Follow(id);
+                break;
+            case AcpExtensions.VoiceOpen:
+                var voice = Connection.Params(line, Json.IncomingVoiceOpen);
+                Run(id, async () => Client.Answer(id, await Person.OpenVoiceAsync(voice, Stopping), Json.AnswerVoiceSession));
+                break;
+            case AcpExtensions.VoiceHear:
+                var said = Connection.Params(line, Json.IncomingVoiceUtterance);
+                Run(id, async () => Client.Answer(id, await Person.HearAsync(said, Stopping), Json.AnswerVoiceOutcome));
+                break;
+            case AcpExtensions.VoiceClose:
+                Run(id, async () =>
+                {
+                    await Person.CloseVoiceAsync(Stopping);
+                    Client.Answer(id, new Empty(), Json.AnswerEmpty);
+                });
+                break;
+            case AcpExtensions.AskReply:
+                var answered = Connection.Params(line, Json.IncomingAskAnswer);
+                Run(id, async () =>
+                {
+                    await Person.ReplyAsync(answered.TurnId, answered.RequestId, answered.Reply, Stopping, answered.Message, answered.Source);
+                    Client.Answer(id, new Empty(), Json.AnswerEmpty);
+                });
+                break;
+            case AcpExtensions.ChangeDecide:
+                var decision = Connection.Params(line, Json.IncomingChangeDecision);
+                Run(id, async () => Client.Answer(id, await Person.DecideAsync(decision), Json.AnswerConfirmationResolution));
                 break;
             default:
                 throw new RpcException(ErrorCodes.MethodNotFound, $"There is no method {method}.");
@@ -190,6 +277,8 @@ internal sealed class SurfaceAgent(IPersonHarness harness, Connection client, st
             throw RpcException.InvalidParams(bare ? "A turn that goes on carries nothing of its own." : "The message is empty.");
         if (terms.Delivery is { } delivery && !InputDeliveries.IsKnown(delivery))
             throw RpcException.InvalidParams("delivery is steer or queue.");
+        if (terms.SpeechFormat is { } format && !SpeechFormats.IsKnown(format))
+            throw RpcException.InvalidParams($"speechFormat is {SpeechFormats.Wav} or {SpeechFormats.Pcm}.");
 
         var messageId = prompt.IdempotencyKey is { Length: > 0 and <= 255 } key ? key : Guid.NewGuid().ToString("N");
         var sent = await Person.SendAsync(
@@ -205,7 +294,7 @@ internal sealed class SurfaceAgent(IPersonHarness harness, Connection client, st
                 Delivery = terms.Delivery,
                 RewindThrough = terms.RewindThrough,
                 Speak = terms.Speak == true,
-                SpeechFormat = SpeechFormats.IsKnown(terms.SpeechFormat) ? terms.SpeechFormat! : SpeechFormats.Wav,
+                SpeechFormat = terms.SpeechFormat ?? SpeechFormats.Wav,
                 Switches = new TurnSwitches { VoiceStyle = terms.Style == "voice" ? true : null },
             },
             Stopping);

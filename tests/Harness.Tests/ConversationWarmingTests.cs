@@ -36,7 +36,7 @@ public class ConversationWarmingTests
     {
         await using var stream = await fx.OpenTurnAsync(
             hash, messageId: Guid.NewGuid().ToString("N"), prompt: prompt, conversation: conversation);
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
     }
 
     [Fact]

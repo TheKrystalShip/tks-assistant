@@ -98,8 +98,6 @@ public static unsafe class NativeApi
             NativeMonitors.Open(_services.GetRequiredService<TheKrystalShip.Harness.Monitors.MonitorBook>(), _harness);
             NativeCalls.ToolSwitches = _services.GetRequiredService<Profiles.ToolSwitchBook>();
             NativeCalls.Hooks = _services.GetRequiredService<Harness.Hooks.HookBook>();
-            NativeCalls.Voice = _services.GetRequiredService<Voice.VoiceDesk>();
-            NativeCalls.Voice.Listen();
             return null;
         }
         catch (Exception e)
@@ -237,7 +235,7 @@ internal static class NativeCalls
             ["Harness:PromptsDirectory"] = open.PromptsDirectory,
             // The app seals a private entry with a key of the device's and opens it when recall asks (memory.open).
             ["Harness:PrivateMemory"] = "true",
-            // The app's process is its voice session's life: no call has to prove the page is still there.
+            // The app's process is its voice session's life: nobody can be gone from it.
             ["Harness:VoiceGone"] = "00:00:00",
             // A reading is done on the device's own battery, once.
             ["Harness:MemorySecondReadings"] = "0",
@@ -343,12 +341,6 @@ internal static class NativeCalls
                 var call = Read(json, NativeJsonContext.Default.AskCall);
                 var answer = await harness.AskAsync(call.Plugin, call.TurnId, call.CallId, call.Ask, none);
                 return Reply(new AskReply(answer.Value, answer.Refusal), NativeJsonContext.Default.AskReply);
-            }
-            case "permissions.reply":
-            {
-                var call = Read(json, NativeJsonContext.Default.ReplyCall);
-                var refusal = await harness.ReplyAsync(call.Plugin, call.Subject, call.TurnId, call.RequestId, call.Reply, none);
-                return Reply(new DoneReply(refusal), NativeJsonContext.Default.DoneReply);
             }
             case "conversations.compact":
             {
@@ -667,35 +659,6 @@ internal static class NativeCalls
                 var call = Read(json, NativeJsonContext.Default.StopMonitorCall);
                 return Reply(new DoneReply(await harness.StopMonitorAsync(call.Plugin, call.Subject, call.MonitorId, none)), NativeJsonContext.Default.DoneReply);
             }
-            case "voice.open":
-            {
-                var call = Read(json, NativeJsonContext.Default.VoiceOpenCall);
-                var opened = await Voice.OpenAsync(call.Plugin, call.Subject, call.Open, none);
-                return Reply(new VoiceSessionReply(opened.Value, opened.Refusal), NativeJsonContext.Default.VoiceSessionReply);
-            }
-            case "voice.get":
-            {
-                var call = Read(json, NativeJsonContext.Default.VoiceCall);
-                var session = Voice.Get(call.Plugin, call.Subject);
-                return Reply(
-                    new VoiceSessionReply(session, session is null ? Refusal(HarnessErrors.VoiceClosed) : null), NativeJsonContext.Default.VoiceSessionReply);
-            }
-            case "voice.close":
-            {
-                var call = Read(json, NativeJsonContext.Default.VoiceCall);
-                Voice.Close(call.Plugin, call.Subject);
-                return Reply(new DoneReply(null), NativeJsonContext.Default.DoneReply);
-            }
-            case "voice.utterance":
-            {
-                var call = Read(json, NativeJsonContext.Default.VoiceUtteranceCall);
-                if (call.Utterance.Text is null && call.Utterance.Continues is null && call.Utterance.Unheard != true && call.Utterance.Muted != true)
-                    return Reply(
-                        new VoiceOutcomeReply(null, Refusal(HarnessErrors.BadRequest, "The utterance is neither text, unheard nor a settle.")),
-                        NativeJsonContext.Default.VoiceOutcomeReply);
-                var heard = await Voice.HearAsync(call.Plugin, call.Subject, call.Utterance, none);
-                return Reply(new VoiceOutcomeReply(heard.Value, heard.Refusal), NativeJsonContext.Default.VoiceOutcomeReply);
-            }
             case "tools.switches":
             {
                 var call = Read(json, NativeJsonContext.Default.ToolSwitchesCall);
@@ -775,9 +738,6 @@ internal static class NativeCalls
 
     /// <summary>The switches of the agent's tools, from the harness open now.</summary>
     internal static Profiles.ToolSwitchBook ToolSwitches { get; set; } = null!;
-
-    /// <summary>The voice session's operations, from the harness open now.</summary>
-    internal static Voice.VoiceDesk Voice { get; set; } = null!;
 
     /// <summary>The agents' hooks, from the harness open now.</summary>
     internal static Harness.Hooks.HookBook Hooks { get; set; } = null!;

@@ -9,7 +9,7 @@ The other side of this library is `../tks-pocket`. Nothing built here sees a mis
   Pocket's pin. A function that an older app may lack comes as an export of its own (`tks_harness_set_*`).
 - **A new method** is a case in `NativeCalls.Dispatch`, its records and their `[JsonSerializable]` lines in
   `NativeWire.cs`, a row in `docs/native-interface.md`, and Pocket's Kotlin.
-- **A service that `Dispatch` reaches through a static** (`ToolSwitches`, `Hooks`, `Voice`) is assigned in
+- **A service that `Dispatch` reaches through a static** (`ToolSwitches`, `Hooks`) is assigned in
   `NativeApi.Open`. The tests assign theirs themselves, so forgetting it there passes them all and fails on the phone
   alone. `Open` runs again with new settings and builds everything anew: keep nothing of the harness before.
 - **The settings a phone has otherwise are in `NativeCalls.Build`.** A new option of the harness whose default suits a

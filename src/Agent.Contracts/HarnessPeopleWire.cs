@@ -668,37 +668,6 @@ public sealed record MemorySealedFile
     public byte[] Bytes { get; set; } = [];
 }
 
-/// <summary>
-/// <c>memory.open</c>: <c>recall</c> asks the host to open a private entry for the running turn. The host answers it in
-/// process with <c>memories.open</c> (<see cref="MemoryOpening"/>), and the call waits until it does or the turn ends.
-/// </summary>
-public sealed record MemoryOpenFrame : HarnessFrame
-{
-    public override string Type => FrameTypes.MemoryOpen;
-
-    /// <summary>The <c>recall</c> call that asks; the answer names it.</summary>
-    public string CallId { get; set; } = "";
-
-    /// <summary>The entry's key, by which the host reads its sealed bytes (<c>memories.sealed</c>).</summary>
-    public string Key { get; set; } = "";
-
-    /// <summary>The entry's summary, in clear, for the host to say what is being opened.</summary>
-    public string Summary { get; set; } = "";
-}
-
-/// <summary>
-/// <c>memory.used</c>: the saved entries the harness put beside the person's message for the model to answer from, found by
-/// their words or by meaning (the turn's reminder). Sent once, before the answer, on a turn whose message any entry bears on;
-/// a surface shows them as a step of the turn ("Used your memory"), and the history keeps them (<see cref="HistoryTurn.Memories"/>).
-/// </summary>
-public sealed record MemoryUsedFrame : HarnessFrame
-{
-    public override string Type => FrameTypes.MemoryUsed;
-
-    /// <summary>The entries, best match first.</summary>
-    public IReadOnlyList<MemoryUse> Entries { get; set; } = [];
-}
-
 /// <summary>One saved entry put beside a message, and how it was found.</summary>
 public sealed record MemoryUse
 {
@@ -744,7 +713,7 @@ public static class MemoryOpenRefusals
 }
 
 /// <summary>
-/// The host's answer to a <see cref="MemoryOpenFrame"/>: the entry's text and pictures in clear for that one turn, or why
+/// The answer of an app that embeds the harness to a call that asks for a private entry: the entry's text and pictures in clear for that one turn, or why
 /// it stays closed. What is opened is shown in the <c>recall</c> result and never written back to the memory.
 /// </summary>
 public sealed record MemoryOpening

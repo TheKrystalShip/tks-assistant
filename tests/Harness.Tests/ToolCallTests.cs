@@ -9,11 +9,7 @@ namespace TheKrystalShip.Harness.Tests;
 
 public class ToolCallTests
 {
-    private static async Task<(string TurnId, Frame Called)> OpenAtCallAsync(SseStream stream)
-    {
-        var (called, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
-        return (before.First().Str("turnId")!, called);
-    }
+    private static async Task<(string TurnId, HostCall Called)> OpenAtCallAsync(Turn stream) => (stream.Id, await stream.CalledAsync());
 
     [Fact]
     public async Task A_tool_call_goes_to_the_plugin_and_its_answer_reaches_the_model()
@@ -27,20 +23,20 @@ public class ToolCallTests
         await using var stream = await fx.OpenTurnAsync(hash, prompt: "status?");
         var (turnId, called) = await OpenAtCallAsync(stream);
 
-        called.Str("tool").Should().Be("get_status");
-        called.Data.GetProperty("arguments").GetProperty("name").GetString().Should().Be("terraria");
-        var callId = called.Str("callId")!;
+        called.Tool.Should().Be("get_status");
+        called.Arguments!.Value.GetProperty("name").GetString().Should().Be("terraria");
+        var callId = called.CallId;
         var answer = await fx.PostResultAsync(turnId, callId, new ToolResultPost { Text = "running, 2 players" });
         answer.StatusCode.Should().Be(HttpStatusCode.NoContent);
 
-        var rest = await stream.ReadToEndAsync();
-        rest.Select(f => f.Type).Should().Equal("tool.success", "text.delta", "step.ended", "turn.final");
-        var success = rest[0];
-        success.Str("callId").Should().Be(callId);
-        success.Str("tool").Should().Be("get_status");
-        success.Str("text").Should().Be("running, 2 players");
-        success.Long("durationMs").Should().BeGreaterThanOrEqualTo(0);
-        rest.Last().Str("text").Should().Be("Terraria is running.");
+        var rest = await stream.EndedAsync();
+        rest.StopReason.Should().Be("end_turn");
+        var success = rest.Done().Single();
+        success.Id.Should().Be(callId);
+        success.Tool.Should().Be("get_status");
+        success.Text.Should().Be("running, 2 players");
+        success.DurationMs.Should().BeGreaterThanOrEqualTo(0);
+        rest.Reply.Should().Be("Terraria is running.");
 
         fx.Scheduler.Requests.Should().HaveCount(2);
         var second = fx.Scheduler.Requests.Last().Messages;
@@ -62,10 +58,10 @@ public class ToolCallTests
 
         await using var stream = await fx.OpenTurnAsync(hash, prompt: "status?");
         var (turnId, first) = await OpenAtCallAsync(stream);
-        await fx.PostResultAsync(turnId, first.Str("callId")!, new ToolResultPost { Text = "bad name", IsError = true, Refused = refused });
-        var (second, _) = await stream.UntilAsync(FrameTypes.ToolCalled);
-        await fx.PostResultAsync(turnId, second.Str("callId")!, new ToolResultPost { Text = "bad port", IsError = true, Refused = refused });
-        await stream.ReadToEndAsync();
+        await fx.PostResultAsync(turnId, first.CallId, new ToolResultPost { Text = "bad name", IsError = true, Refused = refused });
+        var second = await stream.CalledAsync();
+        await fx.PostResultAsync(turnId, second.CallId, new ToolResultPost { Text = "bad port", IsError = true, Refused = refused });
+        await stream.EndedAsync();
 
         var read = fx.Scheduler.Requests.Last().Messages.Where(m => m.Role == LlmRole.Tool).Select(m => m.Content).ToArray();
         read.Should().HaveCount(2);
@@ -87,10 +83,10 @@ public class ToolCallTests
 
         await using var stream = await fx.OpenTurnAsync(hash);
         var (turnId, called) = await OpenAtCallAsync(stream);
-        await fx.PostResultAsync(turnId, called.Str("callId")!, new ToolResultPost { Text = "not yours", IsError = true, Refused = refused });
-        var frames = await stream.ReadToEndAsync();
+        await fx.PostResultAsync(turnId, called.CallId, new ToolResultPost { Text = "not yours", IsError = true, Refused = refused });
+        var frames = await stream.EndedAsync();
 
-        frames.Single(f => f.Type == FrameTypes.ToolFailed).Data.GetProperty("refused").GetBoolean().Should().Be(refused);
+        frames.Failed().Single().Refused.Should().Be(refused);
         using var client = fx.Client();
         var history = await client.GetFromJsonAsync(HarnessRoutes.Conversation("user-1", "c1"), AgentContractsJsonContext.Default.ConversationHistory);
         history!.Entries.Single().Turn!.Tools.Single().Should().Match<HistoryTool>(c => c.IsError && c.Refused == refused);
@@ -108,15 +104,15 @@ public class ToolCallTests
             Steps.Say("I could not read that page; it is on a private address."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        frames.Count(f => f.Type == "tool.failed").Should().Be(3);
+        frames.Failed().Count().Should().Be(3);
         var requests = fx.Scheduler.Requests.ToArray();
         requests.Should().HaveCount(4);
         requests[3].Tools.Should().NotBeNullOrEmpty("a turn without a step limit keeps its tools");
         requests[3].Messages.Last(m => m.Role == LlmRole.Tool).Content.Should()
             .Contain("[note: webfetch has failed 3 times this turn.");
-        frames.Last().Str("text").Should().Be("I could not read that page; it is on a private address.");
+        frames.Reply.Should().Be("I could not read that page; it is on a private address.");
     }
 
     [Fact]
@@ -129,7 +125,7 @@ public class ToolCallTests
             Steps.Say("I stopped at the limit."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
         var requests = fx.Scheduler.Requests.ToArray();
         requests.Should().HaveCount(2);
@@ -137,7 +133,7 @@ public class ToolCallTests
         requests[1].Tools.Should().NotBeNullOrEmpty();
         requests[1].Options!.ToolChoice.Should().Be("none");
         requests[1].Messages.Last(m => m.Role == LlmRole.User).Content.Should().StartWith("CRITICAL - MAXIMUM STEPS REACHED");
-        frames.Last().Str("text").Should().Be("I stopped at the limit.");
+        frames.Reply.Should().Be("I stopped at the limit.");
     }
 
     [Fact]
@@ -150,11 +146,11 @@ public class ToolCallTests
         await using var stream = await fx.OpenTurnAsync(hash);
         var (turnId, called) = await OpenAtCallAsync(stream);
         var card = System.Text.Json.JsonDocument.Parse("""{"kind":"server","players":2}""").RootElement.Clone();
-        await fx.PostResultAsync(turnId, called.Str("callId")!, new ToolResultPost { Text = "up", Card = card, DurationMs = 1234 });
+        await fx.PostResultAsync(turnId, called.CallId, new ToolResultPost { Text = "up", Card = card, DurationMs = 1234 });
 
-        var success = (await stream.UntilAsync(FrameTypes.ToolSuccess)).Found;
-        success.Long("durationMs").Should().Be(1234);
-        success.Data.GetProperty("card").GetProperty("players").GetInt32().Should().Be(2);
+        var success = (await stream.EndedAsync()).Done().Single();
+        success.DurationMs.Should().Be(1234);
+        success.Drawn().GetProperty("players").GetInt32().Should().Be(2);
     }
 
     [Fact]
@@ -166,11 +162,11 @@ public class ToolCallTests
 
         await using var stream = await fx.OpenTurnAsync(hash);
         var (turnId, called) = await OpenAtCallAsync(stream);
-        await fx.PostResultAsync(turnId, called.Str("callId")!, new ToolResultPost { Text = "Error: no such server", IsError = true });
+        await fx.PostResultAsync(turnId, called.CallId, new ToolResultPost { Text = "Error: no such server", IsError = true });
 
-        var rest = await stream.ReadToEndAsync();
-        rest.Select(f => f.Type).Should().Contain("tool.failed").And.NotContain("tool.success");
-        rest.Single(f => f.Type == "tool.failed").Str("text").Should().Be("Failed: the call did not succeed.\nError: no such server");
+        var rest = await stream.EndedAsync();
+        rest.Done().Should().BeEmpty();
+        rest.Failed().Single().Text.Should().Be("Failed: the call did not succeed.\nError: no such server");
         fx.Scheduler.Requests.Last().Messages.Should().Contain(
             m => m.Role == LlmRole.Tool && m.Content == "Failed: the call did not succeed.\nError: no such server");
     }
@@ -184,8 +180,8 @@ public class ToolCallTests
 
         await using var stream = await fx.OpenTurnAsync(hash);
         var (turnId, called) = await OpenAtCallAsync(stream);
-        await fx.PostResultAsync(turnId, called.Str("callId")!, new ToolResultPost { Text = "running" });
-        await stream.ReadToEndAsync();
+        await fx.PostResultAsync(turnId, called.CallId, new ToolResultPost { Text = "running" });
+        await stream.EndedAsync();
 
         fx.Scheduler.Requests.Last().Messages.Should().Contain(m => m.Role == LlmRole.Tool && m.Content == "running");
     }
@@ -213,7 +209,7 @@ public class ToolCallTests
 
         await using var stream = await fx.OpenTurnAsync(hash);
         var (turnId, called) = await OpenAtCallAsync(stream);
-        var callId = called.Str("callId")!;
+        var callId = called.CallId;
 
         // Three reports, each inside the timeout, spanning well past one timeout in all.
         for (var step = 1; step <= 3; step++)
@@ -225,10 +221,10 @@ public class ToolCallTests
         (await fx.PostResultAsync(turnId, callId, new ToolResultPost { Text = "done" })).StatusCode
             .Should().Be(HttpStatusCode.NoContent);
 
-        var rest = await stream.ReadToEndAsync();
-        rest.Where(f => f.Type == "tool.progress").Select(f => f.Str("text")).Should().Equal("step 1", "step 2", "step 3");
-        rest.Should().ContainSingle(f => f.Type == "tool.success");
-        rest.Last().Str("text").Should().Be("Finished.");
+        var rest = await stream.EndedAsync();
+        rest.Calls.Single().Progress.Should().Equal("step 1", "step 2", "step 3");
+        rest.Done().Should().ContainSingle();
+        rest.Reply.Should().Be("Finished.");
     }
 
     [Fact]
@@ -240,7 +236,7 @@ public class ToolCallTests
 
         await using var stream = await fx.OpenTurnAsync(hash);
 
-        (await stream.ReadToEndAsync()).Single(f => f.Type == "tool.failed").Str("text").Should().Be(
+        (await stream.EndedAsync()).Failed().Single().Text.Should().Be(
             "Failed: the call did not succeed.\nError: The restart_server tool did not answer within 1 seconds, so the call was abandoned. "
             + ToolHeadline.MayHaveRun);
     }
@@ -254,14 +250,14 @@ public class ToolCallTests
 
         await using var stream = await fx.OpenTurnAsync(hash);
         var (turnId, called) = await OpenAtCallAsync(stream);
-        var callId = called.Str("callId")!;
+        var callId = called.CallId;
 
-        var rest = await stream.ReadToEndAsync();
+        var rest = await stream.EndedAsync();
 
-        var failed = rest.Single(f => f.Type == "tool.failed");
-        failed.Str("text").Should().Contain("did not answer within 1 seconds").And.NotContain("may or may not", "a read left nothing to check");
-        failed.Long("durationMs").Should().BeGreaterThanOrEqualTo(900);
-        rest.Last().Str("text").Should().Be("It did not respond.");
+        var failed = rest.Failed().Single();
+        failed.Text.Should().Contain("did not answer within 1 seconds").And.NotContain("may or may not", "a read left nothing to check");
+        failed.DurationMs.Should().BeGreaterThanOrEqualTo(900);
+        rest.Reply.Should().Be("It did not respond.");
         fx.Scheduler.Requests.Last().Messages.Should().Contain(
             m => m.Role == LlmRole.Tool && m.Content.Contains("did not answer"));
 
@@ -280,7 +276,7 @@ public class ToolCallTests
 
         await using var stream = await fx.OpenTurnAsync(hash);
         var (turnId, called) = await OpenAtCallAsync(stream);
-        var callId = called.Str("callId")!;
+        var callId = called.CallId;
 
         (await fx.PostResultAsync(turnId, callId, new ToolResultPost { Text = "first" })).StatusCode
             .Should().Be(HttpStatusCode.NoContent);
@@ -288,7 +284,7 @@ public class ToolCallTests
             .Should().Be(HttpStatusCode.Conflict);
         (await fx.PostProgressAsync(turnId, callId, "late")).StatusCode.Should().Be(HttpStatusCode.Conflict);
 
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
         fx.Scheduler.Requests.Last().Messages.Should().Contain(m => m.Role == LlmRole.Tool && m.Content == "first");
     }
 
@@ -302,7 +298,7 @@ public class ToolCallTests
 
         await using var stream = await fx.OpenTurnAsync(hash);
         var (turnId, called) = await OpenAtCallAsync(stream);
-        var callId = called.Str("callId")!;
+        var callId = called.CallId;
 
         (await fx.PostResultAsync(turnId, "tc_99", new ToolResultPost())).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await fx.PostResultAsync("t_nope", callId, new ToolResultPost())).StatusCode.Should().Be(HttpStatusCode.NotFound);
@@ -311,7 +307,7 @@ public class ToolCallTests
             .Should().Be(HttpStatusCode.NotFound);
 
         await fx.PostResultAsync(turnId, callId, new ToolResultPost { Text = "ok" });
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
     }
 
     [Fact]
@@ -323,12 +319,13 @@ public class ToolCallTests
 
         await using var stream = await fx.OpenTurnAsync(hash);
         var (turnId, called) = await OpenAtCallAsync(stream);
-        await fx.PostResultAsync(turnId, called.Str("callId")!, new ToolResultPost { Text = "rendered", Terminate = true });
+        await fx.PostResultAsync(turnId, called.CallId, new ToolResultPost { Text = "rendered", Terminate = true });
 
-        var rest = await stream.ReadToEndAsync();
+        var rest = await stream.EndedAsync();
 
-        rest.Select(f => f.Type).Should().Equal("tool.success", "turn.final");
-        rest.Last().Str("text").Should().BeEmpty();
+        rest.Done().Should().ContainSingle();
+        rest.StopReason.Should().Be("end_turn");
+        rest.Reply.Should().BeEmpty();
         fx.Scheduler.Requests.Should().HaveCount(1, "the model is not asked again");
     }
 
@@ -342,15 +339,15 @@ public class ToolCallTests
             Steps.Say("Both done."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var (first, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
-        var turnId = before.First().Str("turnId")!;
-        var second = (await stream.UntilAsync(FrameTypes.ToolCalled)).Found;
-        await fx.PostResultAsync(turnId, first.Str("callId")!, new ToolResultPost { Text = "a", Terminate = true });
-        await fx.PostResultAsync(turnId, second.Str("callId")!, new ToolResultPost { Text = "b" });
+        var first = await stream.CalledAsync();
+        var turnId = stream.Id;
+        var second = (await stream.CalledAsync());
+        await fx.PostResultAsync(turnId, first.CallId, new ToolResultPost { Text = "a", Terminate = true });
+        await fx.PostResultAsync(turnId, second.CallId, new ToolResultPost { Text = "b" });
 
-        var rest = await stream.ReadToEndAsync();
+        var rest = await stream.EndedAsync();
 
-        rest.Last().Str("text").Should().Be("Both done.");
+        rest.Reply.Should().Be("Both done.");
         fx.Scheduler.Requests.Should().HaveCount(2);
     }
 
@@ -364,12 +361,12 @@ public class ToolCallTests
         await using (var first = await fx.OpenTurnAsync(hash, messageId: "m1", prompt: "show it"))
         {
             var (turnId, called) = await OpenAtCallAsync(first);
-            await fx.PostResultAsync(turnId, called.Str("callId")!, new ToolResultPost { Text = "shown", Terminate = true });
-            await first.ReadToEndAsync();
+            await fx.PostResultAsync(turnId, called.CallId, new ToolResultPost { Text = "shown", Terminate = true });
+            await first.EndedAsync();
         }
 
         await using var second = await fx.OpenTurnAsync(hash, messageId: "m2", prompt: "and now");
-        await second.ReadToEndAsync();
+        await second.EndedAsync();
 
         fx.Scheduler.Requests.Last().Messages.Should().Contain(m => m.Role == LlmRole.User && m.Content.StartsWith("show it\n\n<system-reminder>"));
     }

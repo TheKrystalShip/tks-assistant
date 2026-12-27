@@ -90,7 +90,7 @@ public class MemoryFollowUpTests
         foreach (var message in messages)
         {
             await using var stream = await fx.OpenTurnAsync(hash, messageId: Guid.NewGuid().ToString("N"), prompt: message, conversation: conversation);
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
         }
 
         return fx.Scheduler.Requests.Last().Messages[^1].Content;

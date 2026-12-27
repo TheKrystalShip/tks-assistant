@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Agent.Contracts;
@@ -7,173 +5,58 @@ using TheKrystalShip.Harness.Turns;
 
 namespace TheKrystalShip.Harness.Conversations;
 
+/// <summary>A conversation's switches stand elsewhere now, on whichever surface they were changed.</summary>
+/// <param name="Think">Whether the conversation's next turn reasons first.</param>
+/// <param name="Mode">The mode it is in; null for an agent that offers none.</param>
+internal sealed record SwitchesChanged(string ConversationId, bool Think, string? Mode) : PersonEvent;
+
+/// <summary>A conversation's own rules changed, on whichever surface.</summary>
+internal sealed record RulesChanged(string ConversationId, IReadOnlyList<ConversationRule> Rules) : PersonEvent;
+
 /// <summary>
-/// The conversation-level events of every person, each person's a numbered log that any number of their
-/// surfaces follow from a position (<c>GET /people/{subject}/events</c>).
+/// What happens to every person, each person's in a log of their own that any number of their surfaces follow.
 /// </summary>
 /// <remarks>
-/// <para>
-/// A person's surfaces share conversations, and a change made through one is news to the rest: a
-/// conversation started, a turn recorded, a switch flipped, a change made or settled, an ask waiting or answered. The events
-/// carry no content beyond what a reader needs to decide what to re-read.
-/// </para>
-/// <para>
-/// A log is scoped to a plugin and a subject, so a plugin follows only its own people. It is held in
-/// memory and bounded, and its numbers go on from the time it was begun, in milliseconds: a position from the log of a
-/// harness that has restarted is older than every number of the new one. A reader whose position is older than the log, or
-/// newer than it, is told with a <c>log.gap</c> frame and replayed what is held.
-/// </para>
+/// A person's surfaces share conversations, and a change made through one is news to the rest: a conversation begun, a turn recorded,
+/// a switch flipped, a change made or settled, an ask waiting or answered. The events say what to read again and no more. A log
+/// belongs to an agent and a person, is held in memory, and is bounded.
 /// </remarks>
 internal sealed class PersonEvents(IOptions<HarnessOptions> options, TimeProvider clock)
 {
     private readonly Lock _gate = new();
-    private readonly Dictionary<(string Plugin, string Subject), PersonLog> _logs = [];
+    private readonly Dictionary<(string Plugin, string Subject), (EventLog<PersonEvent> Log, DateTimeOffset At)> _logs = [];
 
-    /// <summary>Adds <paramref name="frame"/> to the person's log and wakes whoever follows it.</summary>
-    public void Publish(string plugin, string subject, HarnessFrame frame)
+    /// <summary>Tells whoever follows the person.</summary>
+    public void Publish(string plugin, string subject, PersonEvent happened)
     {
-        Open(plugin, subject).Publish(frame);
+        Follow(plugin, subject).Add(happened);
         Prune();
     }
 
-    /// <summary>
-    /// Whether a surface of the person reads their log now. A reader that only watches (<c>watch=1</c> on the stream: the
-    /// front, which keeps one open for every person to learn what they would be told of) is no surface.
-    /// </summary>
+    /// <summary>Whether a surface of the person follows them now. One that only watches is none (<see cref="AcpOpening.Watches"/>).</summary>
     public bool Followed(string plugin, string subject)
     {
         lock (_gate)
-            return _logs.TryGetValue((plugin, subject), out var log) && log.Followed;
+            return _logs.TryGetValue((plugin, subject), out var kept) && kept.Log.Followed;
     }
 
     /// <summary>The person's log, made on first use.</summary>
-    public IFrameLog Follow(string plugin, string subject) => Open(plugin, subject);
-
-    private PersonLog Open(string plugin, string subject)
+    public EventLog<PersonEvent> Follow(string plugin, string subject)
     {
         lock (_gate)
         {
-            if (!_logs.TryGetValue((plugin, subject), out var log))
-                _logs[(plugin, subject)] = log = new PersonLog(Math.Max(1, options.Value.MaxPersonEvents), clock);
+            var log = _logs.TryGetValue((plugin, subject), out var kept) ? kept.Log : new EventLog<PersonEvent>(options.Value.MaxPersonEvents);
+            _logs[(plugin, subject)] = (log, clock.GetUtcNow());
             return log;
         }
     }
 
-    // A log nobody follows and nothing has been added to for the retention window is dropped, so the map
-    // holds the people who are active.
+    // A log nobody reads and nothing was added to for the retention window goes, so the map holds the people who are active.
     private void Prune()
     {
         var cutoff = clock.GetUtcNow() - options.Value.LogRetention;
         lock (_gate)
-        {
-            foreach (var key in _logs.Where(l => l.Value.IsIdle(cutoff)).Select(l => l.Key).ToList())
+            foreach (var key in _logs.Where(l => l.Value.At < cutoff && l.Value.Log.Readers == 0).Select(l => l.Key).ToList())
                 _logs.Remove(key);
-        }
-    }
-
-    /// <summary>One person's log.</summary>
-    private sealed class PersonLog(int capacity, TimeProvider clock) : IFrameLog
-    {
-        private readonly long _begun = clock.GetUtcNow().ToUnixTimeMilliseconds();
-        private readonly Lock _gate = new();
-        private readonly List<LoggedFrame> _frames = [];
-
-        private TaskCompletionSource _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private long _count;
-        private int _readers;
-        private int _surfaces;
-        private DateTimeOffset _touched = clock.GetUtcNow();
-
-        public long LastSeq
-        {
-            get { lock (_gate) return _count == 0 ? 0 : Next - 1; }
-        }
-
-        // The number the next event takes.
-        private long Next => _begun + _count;
-
-        public void Publish(HarnessFrame frame)
-        {
-            lock (_gate)
-            {
-                frame.Seq = Next;
-                _count++;
-                var json = JsonSerializer.Serialize(frame, frame.GetType(), AgentContractsJsonContext.Default);
-                _frames.Add(new LoggedFrame(frame.Seq, frame, json));
-                while (_frames.Count > capacity)
-                    _frames.RemoveAt(0);
-
-                _touched = clock.GetUtcNow();
-                var woken = _changed;
-                _changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                woken.TrySetResult();
-            }
-        }
-
-        public LogRead Read(long after)
-        {
-            lock (_gate)
-            {
-                var first = _frames.Count > 0 ? _frames[0].Seq : Next;
-
-                // A reader with no position begins where the log did.
-                if (after <= 0)
-                    after = _begun - 1;
-
-                // A position past the newest frame is from a log that no longer exists: start over, and say so.
-                var stale = after >= Next;
-                if (stale)
-                    after = first - 1;
-                long? gap = stale || after + 1 < first ? first : null;
-                var start = (int)Math.Clamp(after + 1 - first, 0, _frames.Count);
-                return new LogRead(_frames.GetRange(start, _frames.Count - start), gap, false, _changed.Task);
-            }
-        }
-
-        public bool Followed
-        {
-            get { lock (_gate) return _surfaces > 0; }
-        }
-
-        public IDisposable Attach(bool surface = true)
-        {
-            lock (_gate)
-            {
-                _readers++;
-                if (surface)
-                    _surfaces++;
-                _touched = clock.GetUtcNow();
-            }
-
-            return new Reader(this, surface);
-        }
-
-        public bool IsIdle(DateTimeOffset cutoff)
-        {
-            lock (_gate)
-                return _readers == 0 && _touched < cutoff;
-        }
-
-        private void Detach(bool surface)
-        {
-            lock (_gate)
-            {
-                _readers--;
-                if (surface)
-                    _surfaces--;
-                _touched = clock.GetUtcNow();
-            }
-        }
-
-        private sealed class Reader(PersonLog log, bool surface) : IDisposable
-        {
-            private int _disposed;
-
-            public void Dispose()
-            {
-                if (Interlocked.Exchange(ref _disposed, 1) == 0)
-                    log.Detach(surface);
-            }
-        }
     }
 }

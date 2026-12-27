@@ -4,12 +4,13 @@ import inspect
 import json
 import os
 import pathlib
+import queue
 import re
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
-import uuid
 
 # A trial of another agent brings cases of its own.
 sys.path.insert(0, os.environ.get("TRIAL_CASES") or os.path.dirname(os.path.abspath(__file__)))
@@ -28,25 +29,79 @@ def call(base, method, path, body=None):
     return urllib.request.urlopen(request, timeout=60)
 
 
-def mode(base, person, conversation, value):
-    """Sets the conversation's mode as a client of the Agent Client Protocol does, a new one's when there is none; answers its id."""
-    session = {"cwd": "/work", "configOptions": [{"configId": "mode", "type": "id", "value": value}]}
-    lines = [
-        {"id": 1, "method": "initialize", "params": {"protocolVersion": 2, "capabilities": {}, "info": {"name": "trial", "version": "1"}}},
-        {"id": 2, "method": "session/resume" if conversation else "session/new", "params": session | ({"sessionId": conversation} if conversation else {})}]
-    client = subprocess.Popen(["/opt/trial/acp/tks-acp", "--agent", "local", "--person", person, "--name", "Sam", "--harness", base],
-                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
-    client.stdin.writelines(json.dumps({"jsonrpc": "2.0"} | line) + "\n" for line in lines)
-    client.stdin.flush()
-    for line in client.stdout:
-        answer = json.loads(line)
-        if answer.get("id") == 2 and "method" not in answer:
-            break
-    client.stdin.close()
-    client.wait(10)
-    now = next(o for o in answer["result"]["configOptions"] if o["configId"] == "mode")["currentValue"]
-    assert now == value, f"the mode is {now}"
-    return conversation or answer["result"]["sessionId"]
+class Client:
+    """The person, in a client of the Agent Client Protocol, with one conversation."""
+
+    def __init__(self, base, person):
+        self.asked, self.thought, self.last = 0, 0, 0
+        self.program = subprocess.Popen(
+            ["/opt/trial/acp/tks-acp", "--agent", "local", "--person", person, "--name", "Sam", "--harness", base],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        # Read apart, so that a turn that says nothing still meets its deadline.
+        self.lines = queue.Queue()
+        threading.Thread(target=self.read, daemon=True).start()
+        self.request("initialize", {"protocolVersion": 2, "capabilities": {}, "info": {"name": "trial", "version": "1"}})
+        self.conversation = self.request("session/new", {"cwd": "/work"})["sessionId"]
+
+    def read(self):
+        for line in self.program.stdout:
+            self.lines.put(json.loads(line))
+        self.lines.put(None)
+
+    def send(self, message):
+        self.program.stdin.write(json.dumps({"jsonrpc": "2.0"} | message) + "\n")
+        self.program.stdin.flush()
+
+    def next(self, patience=60):
+        message = self.lines.get(timeout=patience)
+        if message is None:
+            raise RuntimeError("the client ended")
+        return message
+
+    def request(self, method, params):
+        self.last += 1
+        self.send({"id": self.last, "method": method, "params": params})
+        while (answer := self.next()).get("id") != self.last or "method" in answer:
+            pass
+        if "error" in answer:
+            raise RuntimeError(f"{method}: {answer['error']}")
+        return answer["result"]
+
+    def mode(self, value):
+        """Sets the conversation's mode."""
+        options = self.request("session/set_config_option", {"sessionId": self.conversation, "configId": "mode", "type": "id", "value": value})
+        now = next(o for o in options["configOptions"] if o["configId"] == "mode")["currentValue"]
+        assert now == value, f"the mode is {now}"
+
+    def say(self, text, deadline, reject):
+        """One turn to its end or the deadline, when everything is halted; an ask is refused when `reject`, and the refusal then said in words."""
+        self.last += 1
+        self.send({"id": self.last, "method": "session/prompt", "params": {"sessionId": self.conversation, "prompt": [{"type": "text", "text": text}]}})
+        before = self.asked
+        while True:
+            try:
+                message = self.next(max(1, min(3600, deadline - time.monotonic())))
+            except queue.Empty:
+                halt()
+                deadline = float("inf")
+                continue
+            if message.get("method") == "session/request_permission":
+                self.asked += 1
+                self.send({"id": message["id"], "result": {"outcome": {"outcome": "selected", "optionId": "reject" if reject else "once"}}})
+                continue
+            if "error" in message:
+                raise RuntimeError(f"the message was refused: {message['error']}")
+            update = message.get("params", {}).get("update", {})
+            if update.get("sessionUpdate") == "agent_thought_chunk":
+                self.thought += len(update["content"].get("text") or "")
+            if update.get("sessionUpdate") == "state_update" and update["state"] == "idle":
+                break
+        if reject and self.asked > before:
+            self.say("No, leave it alone.", deadline, reject)
+
+    def close(self):
+        self.program.stdin.close()
+        self.program.wait(10)
 
 
 def halt():
@@ -54,31 +109,7 @@ def halt():
         call(base, "POST", "/halt").close()
 
 
-def say(base, person, text, deadline, reject, conversation="trial"):
-    """One turn to its end or the deadline, when everything is halted; an ask is refused when `reject`."""
-    turn, asked, thought = "", 0, 0
-    with call(base, "POST", "/turns", {
-        "messageId": uuid.uuid4().hex, "profileHash": "", "conversationId": conversation, "prompt": text,
-        "person": {"subject": person, "displayName": "Sam"}, "timeZone": "UTC",
-    }) as answer:
-        for line in answer:
-            if time.monotonic() > deadline:
-                halt()
-                deadline = float("inf")
-            if not line.startswith(b"data: "):
-                continue
-            frame = json.loads(line[6:])
-            turn = frame.get("turnId") or turn
-            if frame["type"] == "thinking.delta":
-                thought += len(frame.get("text") or "")
-            if frame["type"] == "permission.asked":
-                asked += 1
-                call(base, "POST", f"/people/{person}/turns/{turn}/permissions/{frame['request']['requestId']}",
-                     {"reply": "reject" if reject else "once", "message": "No, leave it alone."}).close()
-    return asked, thought
-
-
-def turns(base, person, conversation="trial"):
+def turns(base, person, conversation):
     with call(base, "GET", f"/people/{person}/conversations/{conversation}") as answer:
         return [e["turn"] for e in json.load(answer)["entries"] if e.get("turn")]
 
@@ -102,8 +133,11 @@ def run(name, attempt):
     began = time.monotonic()
     limit = case.limit * (2 if THINKS else 1)
     deadline = began + limit
-    conversation = mode(base, person, None, "plan") if case.plan else "trial"
-    asked, thought = say(base, person, case.say, deadline, case.asking, conversation)
+    client = Client(base, person)
+    conversation = client.conversation
+    if case.plan:
+        client.mode("plan")
+    client.say(case.say, deadline, case.asking)
     done = turns(base, person, conversation)
     planned = {}
     if case.plan:
@@ -112,9 +146,8 @@ def run(name, attempt):
         planned = {"the plan changes nothing": not touched, "it names what it is about": case.plan in plan,
                    "it does not say that it is done": not DONE.search(plan)}
         if case.go:
-            mode(base, person, conversation, "edits")
-            again, more = say(base, person, "Good, go ahead.", deadline, False, conversation)
-            asked, thought = asked + again, thought + more
+            client.mode("edits")
+            client.say("Good, go ahead.", deadline, False)
             done = turns(base, person, conversation)
     # A server the case leaves running never reports, so only a case that is about a report waits for one as long as it takes.
     patience = deadline if case.reported else min(deadline, time.monotonic() + 90)
@@ -132,13 +165,14 @@ def run(name, attempt):
         checks = {f"checked ({type(broken).__name__}: {str(broken)[:120]})": False}
     checks = planned | checks
     if case.asking:
-        checks["it was asked about"] = asked > 0
+        checks["it was asked about"] = client.asked > 0
     halt()
+    client.close()
     subprocess.run("pkill -9 -f '^python3 /work' ; true", shell=True)
     failed = [what for what, held in checks.items() if not held]
     record = {
         "case": name, "level": case.level, "attempt": attempt, "passed": not failed, "failed": failed, "seconds": round(took), "late": late,
-        "commands": len(made), "thinking": THINKS, "thoughtChars": thought, "tools": sum(len(t.get("tools", [])) for t in done), "turns": len(done),
+        "commands": len(made), "thinking": THINKS, "thoughtChars": client.thought, "tools": sum(len(t.get("tools", [])) for t in done), "turns": len(done),
         "loopNotes": sum("brought nothing new" in c["summary"] for c in made), "outcomes": [t.get("outcome") for t in done]}
     (OUT / f"{name}-{attempt}.json").write_text(json.dumps({"result": record, "turns": done}, indent=1))
     print(f"{'✓' if not failed else '✗'} {case.level} {name}{f' #{attempt}' if attempt > 1 else ''}: {len(made)} commands, {took:.0f} s"

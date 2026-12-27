@@ -13,9 +13,6 @@ public static class HarnessRoutes
     /// <summary><c>GET</c>: whether the harness is up. It names no agent.</summary>
     public const string Health = "/health";
 
-    /// <summary><c>POST</c>: opens a turn and answers with its event stream.</summary>
-    public const string Turns = "/turns";
-
     /// <summary>
     /// <c>POST</c>: stops everything the agent does, for whomever: its running and waiting turns are cancelled and what its
     /// conversations' inboxes hold is dropped.
@@ -27,20 +24,6 @@ public static class HarnessRoutes
     /// each an <see cref="AcpOpening"/> and the first of the connection one of them; the client's are text, each a message of the protocol.
     /// </summary>
     public const string Acp = "/acp";
-
-    /// <summary><c>POST</c>: a completion with no tools.</summary>
-    public const string Complete = "/complete";
-
-    /// <summary><c>GET</c>: reattaches to a turn's stream, replaying the frames after <paramref name="after"/>.</summary>
-    public static string Events(string turnId, long after = 0) =>
-        $"/turns/{Uri.EscapeDataString(turnId)}/events?after={after}";
-
-    /// <summary><c>DELETE</c>: cancels a turn.</summary>
-    public static string Turn(string turnId) => $"/turns/{Uri.EscapeDataString(turnId)}";
-
-    /// <summary><c>POST</c>: the person answers an ask of one of their turns (<see cref="PermissionReplyPost"/>).</summary>
-    public static string PermissionReply(string subject, string turnId, string requestId) =>
-        $"{PersonTurnCancel(subject, turnId)}/permissions/{Uri.EscapeDataString(requestId)}";
 
     /// <summary><c>GET</c>: the rules a person's turns run under and their saved approvals (<see cref="PermissionList"/>).</summary>
     public static string Permissions(string subject) => $"/people/{Uri.EscapeDataString(subject)}/permissions";
@@ -66,36 +49,6 @@ public static class HarnessRoutes
     /// <summary><c>PUT</c>: records a notice as told. Idempotent.</summary>
     public static string NoticeTold(string subject, string noticeId) =>
         $"{Notices(subject)}/{Uri.EscapeDataString(noticeId)}/told";
-
-    /// <summary>
-    /// <c>PUT</c> opens or moves the person's voice session (<see cref="VoiceOpen"/>, <see cref="VoiceSession"/>), <c>GET</c> reads
-    /// it, <c>DELETE</c> closes it.
-    /// </summary>
-    public static string Voice(string subject) => $"/people/{Uri.EscapeDataString(subject)}/voice";
-
-    /// <summary><c>POST</c>: the client says it is still there. <c>204</c>, or <c>409 voice-closed</c>.</summary>
-    public static string VoiceAlive(string subject) => $"{Voice(subject)}/alive";
-
-    /// <summary>
-    /// <c>POST</c>: an utterance, as a recording (<c>audio/L16; rate=16000</c>) or as <see cref="VoiceUtterance"/> JSON; answered
-    /// with <see cref="VoiceOutcome"/>.
-    /// </summary>
-    public static string VoiceUtterances(string subject) => $"{Voice(subject)}/utterances";
-
-    /// <summary>The media type of a recording sent to <see cref="VoiceUtterances"/>.</summary>
-    public const string VoiceAudioType = "audio/L16; rate=16000";
-
-    /// <summary>
-    /// The header of a recording that carries on an utterance: its <see cref="VoiceOutcome.UtteranceId"/>. A text utterance
-    /// carries it as <see cref="VoiceUtterance.Continues"/>.
-    /// </summary>
-    public const string VoiceContinuesHeader = "X-Voice-Continues";
-
-    /// <summary>
-    /// The header, <c>1</c>, of a recording made while the client is muted by voice. A text utterance carries it as
-    /// <see cref="VoiceUtterance.Muted"/>.
-    /// </summary>
-    public const string VoiceMutedHeader = "X-Voice-Muted";
 
     /// <summary><c>GET</c>: the harness's backend, scheduler, profiles and per-plugin usage.</summary>
     public const string Status = "/status";
@@ -294,16 +247,6 @@ public static class HarnessRoutes
     public static string InboxInput(string subject, string conversationId, string inputId) =>
         Inbox(subject, conversationId) + "/" + Uri.EscapeDataString(inputId);
 
-    public static string PersonTurns(string subject) => $"/people/{Uri.EscapeDataString(subject)}/turns";
-
-    /// <summary><c>GET</c>: follows one of the person's turns, replaying the frames after <paramref name="after"/>.</summary>
-    public static string PersonTurnEvents(string subject, string turnId, long after = 0) =>
-        $"{PersonTurns(subject)}/{Uri.EscapeDataString(turnId)}/events?after={after}";
-
-    /// <summary><c>DELETE</c>: cancels one of the person's turns.</summary>
-    public static string PersonTurnCancel(string subject, string turnId) =>
-        $"{PersonTurns(subject)}/{Uri.EscapeDataString(turnId)}";
-
     /// <summary><c>POST</c>: records a person's verdict on a turn of the conversation.</summary>
     public static string Feedback(string subject, string conversationId, long recordId) =>
         $"{Conversation(subject, conversationId)}/turns/{recordId}/feedback";
@@ -322,10 +265,6 @@ public static class HarnessRoutes
     public static string ConversationWarm(string subject, string conversationId) =>
         $"{Conversation(subject, conversationId)}/warm";
 
-    /// <summary><c>POST</c>: records how a change of the conversation ended.</summary>
-    public static string Confirmation(string subject, string conversationId, string handle) =>
-        $"{Conversation(subject, conversationId)}/confirmations/{Uri.EscapeDataString(handle)}";
-
     /// <summary><c>GET</c>: the changes and edits of a person's conversation not decided yet, with their payloads.</summary>
     public static string Changes(string subject, string conversationId) =>
         $"{Conversation(subject, conversationId)}/changes";
@@ -338,13 +277,6 @@ public static class HarnessRoutes
 
     /// <summary><c>PUT</c>: sets a field of the person's profile; <c>DELETE</c>: clears it.</summary>
     public static string PersonFact(string subject, string key) => $"{Person(subject)}/{Uri.EscapeDataString(key)}";
-
-    /// <summary>
-    /// <c>GET</c>: a person's event stream, replaying the events after <paramref name="after"/>. A reader that only watches
-    /// (<paramref name="watch"/>) is not counted as a surface of the person following their turns.
-    /// </summary>
-    public static string PersonEvents(string subject, long after = 0, bool watch = false) =>
-        $"/people/{Uri.EscapeDataString(subject)}/events?after={after}" + (watch ? "&watch=1" : "");
 
     /// <summary><c>GET</c>: the presets a picture may be drawn in and the bounds of a job.</summary>
     public static string ImagePresets(string subject) => $"/people/{Uri.EscapeDataString(subject)}/images/presets";
@@ -587,7 +519,7 @@ public sealed record TurnRequest
     public bool Continue { get; set; }
 
     /// <summary>
-    /// The person's answers to the questions the previous turn asked (<see cref="QuestionFrame"/>). The
+    /// The person's answers to the questions the previous turn asked (the turn ended on them). The
     /// harness writes them into the message the model reads, after the prompt, so a client may send them
     /// with an empty prompt. Absent or empty when the message is not an answer.
     /// </summary>
@@ -694,429 +626,6 @@ public sealed record TurnUsage
     public int? CachedTokens { get; set; }
 }
 
-/// <summary>The names of the frames, in the SSE <c>event:</c> line and the in-band <c>type</c>.</summary>
-public static class FrameTypes
-{
-    public const string TurnAdmitted = "turn.admitted";
-    public const string TurnPreparing = "turn.preparing";
-    public const string InputHeld = "input.held";
-    public const string InputDelivered = "input.delivered";
-    public const string TurnGated = "turn.gated";
-    public const string TurnResumed = "turn.resumed";
-    public const string TextDelta = "text.delta";
-    public const string TextReset = "text.reset";
-    public const string AudioDelta = "audio.delta";
-    public const string ThinkingDelta = "thinking.delta";
-    public const string ContextCompacting = "context.compacting";
-    public const string StepEnded = "step.ended";
-    public const string ToolStarted = "tool.started";
-    public const string ToolCalled = "tool.called";
-    public const string ToolProgress = "tool.progress";
-    public const string ToolSuccess = "tool.success";
-    public const string ToolFailed = "tool.failed";
-    public const string ToolConfirmation = "tool.confirmation";
-    public const string PermissionAsked = "permission.asked";
-    public const string PermissionReplied = "permission.replied";
-    public const string Question = "question";
-    public const string MemoryOpen = "memory.open";
-    public const string MemoryUsed = "memory.used";
-    public const string PastFound = "past.found";
-
-    // The turn frames of a person's event stream (GET /people/{subject}/events).
-    public const string TurnStarted = "turn.started";
-    public const string TurnEnded = "turn.ended";
-    public const string TurnFinal = "turn.final";
-    public const string TurnError = "turn.error";
-    public const string Heartbeat = "heartbeat";
-    public const string LogGap = "log.gap";
-
-    // The frames of a person's event stream (GET /people/{subject}/events).
-    public const string ConversationStarted = "conversation.started";
-    public const string ConversationUpdated = "conversation.updated";
-    public const string ConversationDeleted = "conversation.deleted";
-    public const string ConversationSwitches = "conversation.switches";
-    public const string ConversationRules = "conversation.rules";
-    public const string MonitorsUpdated = "monitors.updated";
-    public const string ShellUpdated = "shell.updated";
-    public const string SubagentsUpdated = "subagents.updated";
-    public const string ConfirmationPending = "confirmation.pending";
-    public const string ConfirmationResolved = "confirmation.resolved";
-    public const string InboxUpdated = "inbox.updated";
-    public const string NoticeDue = "notice.due";
-    public const string VoiceOpened = "voice.opened";
-    public const string VoiceClosed = "voice.closed";
-    public const string VoiceHeard = "voice.heard";
-
-    // The frames of a picture's job, on a turn's stream when the model asked for it and on the person's event
-    // stream when the person did; kept and discarded are always on the person's.
-    public const string ImageQueued = "image.queued";
-    public const string ImageProgress = "image.progress";
-    public const string ImageReady = "image.ready";
-    public const string ImageFailed = "image.failed";
-    public const string ImageKept = "image.kept";
-    public const string ImageDiscarded = "image.discarded";
-}
-
-/// <summary>
-/// One frame of a turn's event stream. Every frame carries its <see cref="Seq"/> and a <see cref="Type"/>
-/// equal to the SSE event name. A reader keys on the event name, then reads the data as the frame type
-/// that name stands for.
-/// </summary>
-public abstract record HarnessFrame
-{
-    /// <summary>
-    /// The frame's position in its turn, from 1, increasing by one. A reader that reattaches asks for the
-    /// frames after the last <see cref="Seq"/> it saw. A heartbeat repeats the latest one.
-    /// </summary>
-    public long Seq { get; set; }
-
-    /// <summary>The frame's name (<see cref="FrameTypes"/>).</summary>
-    public abstract string Type { get; }
-}
-
-/// <summary><c>turn.admitted</c> — the first frame of a turn.</summary>
-public sealed record TurnAdmittedFrame : HarnessFrame
-{
-    public override string Type => FrameTypes.TurnAdmitted;
-
-    /// <summary>The id of the turn: what its other routes are addressed by.</summary>
-    public string TurnId { get; set; } = "";
-
-    /// <summary>
-    /// The turn directly ahead of this one in its conversation, when another is running or waiting; the
-    /// stream then shows this frame and nothing more until that turn ends. Absent when this one runs at once.
-    /// </summary>
-    public string? QueuedBehind { get; set; }
-
-    /// <summary>The plugin's id for the conversation, so a surface that attaches to the turn knows where it belongs.</summary>
-    public string ConversationId { get; set; } = "";
-
-    /// <summary>How many turns of the conversation are ahead of this one; 0 when it runs at once.</summary>
-    public int Ahead { get; set; }
-
-    /// <summary>
-    /// True on a turn nobody started (a monitor's wake), which runs unattended until it ends: its asks are
-    /// evaluated against the profile's unattended set too. Absent on a turn a person started.
-    /// </summary>
-    public bool? Unattended { get; set; }
-
-    /// <summary>What started the turn when it was not the person: a monitor's wake. Absent on a person's message.</summary>
-    public InputSource? Source { get; set; }
-}
-
-/// <summary>
-/// <c>turn.preparing</c> — the language model is being brought back, because the graphics card was lent to other work while
-/// nobody used the assistant; it can take some seconds. The next frame of any other kind ends the wait. A turn that finds
-/// the model there has none.
-/// </summary>
-public sealed record TurnPreparingFrame : HarnessFrame
-{
-    public override string Type => FrameTypes.TurnPreparing;
-}
-
-/// <summary>
-/// <c>input.held</c> — the only frame of <c>POST /turns</c> for a message sent while a turn runs on its conversation, or
-/// while reports of its sub-agents wait to be told, whose turn the message starts and then waits for: the conversation's
-/// inbox holds it. A steer is delivered into <see cref="TurnId"/>, which a surface follows to see it answered; a queued
-/// input waits for that turn to end and has a turn of its own, told on the person's event stream.
-/// </summary>
-public sealed record InputHeldFrame : HarnessFrame
-{
-    public override string Type => FrameTypes.InputHeld;
-
-    /// <summary>The input's id in the inbox: what it is changed and cancelled by.</summary>
-    public string InputId { get; set; } = "";
-
-    /// <summary>One of <see cref="InputDeliveries"/>.</summary>
-    public string Delivery { get; set; } = "";
-
-    public string ConversationId { get; set; } = "";
-
-    /// <summary>The turn running on the conversation: the one that was there, or the one that tells the reports that waited.</summary>
-    public string TurnId { get; set; } = "";
-}
-
-/// <summary>
-/// <c>input.delivered</c> — a message the person steered into the turn was delivered, before the turn's next model call;
-/// a surface shows it as the person's message at this point of the turn.
-/// </summary>
-public sealed record InputDeliveredFrame : HarnessFrame
-{
-    public override string Type => FrameTypes.InputDelivered;
-
-    public string InputId { get; set; } = "";
-
-    /// <summary>What the person wrote.</summary>
-    public string Text { get; set; } = "";
-
-    /// <summary>The message id it was sent with.</summary>
-    public string? MessageId { get; set; }
-}
-
-/// <summary>
-/// <c>turn.gated</c> — a stop gate sent the reply back and the turn goes on: the reply written so far stands as the start
-/// of the turn's reply. A surface shows it as a step of the turn's work.
-/// </summary>
-public sealed record TurnGatedFrame : HarnessFrame
-{
-    public override string Type => FrameTypes.TurnGated;
-
-    /// <summary>The gate: <c>todo</c>, the todo list still had open items.</summary>
-    public string Gate { get; set; } = "";
-
-    /// <summary>What the gate found still open: the todo items' text.</summary>
-    public IReadOnlyList<string> Open { get; set; } = [];
-}
-
-/// <summary>
-/// <c>turn.resumed</c> — the turn picks up where a restart of the harness left it; the frames before it are the steps it
-/// had written.
-/// </summary>
-public sealed record TurnResumedFrame : HarnessFrame
-{
-    public override string Type => FrameTypes.TurnResumed;
-
-    /// <summary>How many of the turn's calls had answered when it picked up.</summary>
-    public int After { get; set; }
-}
-
-/// <summary><c>text.delta</c> — one slice of the reply.</summary>
-public sealed record TextDeltaFrame : HarnessFrame
-{
-    public override string Type => FrameTypes.TextDelta;
-    public string Text { get; set; } = "";
-}
-
-/// <summary>
-/// <c>text.reset</c> — the reply text sent so far is taken back, because the reply was rejected on review
-/// and is being written again. A reader clears what it holds of the reply; the <c>text.delta</c> frames
-/// that follow are the reply, and the final text holds only them.
-/// </summary>
-public sealed record TextResetFrame : HarnessFrame
-{
-    public override string Type => FrameTypes.TextReset;
-
-    /// <summary>The check that took the reply back.</summary>
-    public HistoryHook? Hook { get; set; }
-}
-
-/// <summary>
-/// <c>audio.delta</c> — one spoken sentence of a turn that asked to be read aloud. The frames come in the
-/// order the sentences were written, their <see cref="HarnessFrame.Seq"/> in the same log as every other
-/// frame, and the last one precedes <c>turn.final</c>.
-/// </summary>
-public sealed record AudioDeltaFrame : HarnessFrame
-{
-    public override string Type => FrameTypes.AudioDelta;
-
-    /// <summary>The media type of <see cref="Data"/> (<see cref="SpeechMimeTypes"/>).</summary>
-    public string Mime { get; set; } = "";
-
-    /// <summary>The audio, base64.</summary>
-    public string Data { get; set; } = "";
-}
-
-/// <summary><c>thinking.delta</c> — one slice of the model's reasoning.</summary>
-public sealed record ThinkingDeltaFrame : HarnessFrame
-{
-    public override string Type => FrameTypes.ThinkingDelta;
-    public string Text { get; set; } = "";
-}
-
-/// <summary>
-/// <c>context.compacting</c> — the context is being reduced to fit the window: <c>clearing</c> (old tool
-/// outputs replaced with a placeholder) or <c>summarizing</c> (a model call, announced before it runs).
-/// </summary>
-public sealed record CompactingFrame : HarnessFrame
-{
-    public override string Type => FrameTypes.ContextCompacting;
-    public string Stage { get; set; } = "";
-}
-
-/// <summary>
-/// <c>step.ended</c> — one model request of the turn finished. A turn has one for every request it
-/// made, ending in a tool round or in the reply; a request whose backend reported no usage has none.
-/// </summary>
-public sealed record StepEndedFrame : HarnessFrame
-{
-    public override string Type => FrameTypes.StepEnded;
-
-    /// <summary>The request's token accounting, cached prompt tokens included when the backend reports them.</summary>
-    public TurnUsage Usage { get; set; } = new();
-}
-
-/// <summary>
-/// <c>tool.started</c> — the model called a tool, the harness's own or the plugin's, and the call is
-/// about to run. It is what a person's surface shows of the call; it asks the plugin to run nothing (that
-/// is <c>tool.called</c>, which follows it for a plugin's tool). A call refused before it ran has one too.
-/// </summary>
-public sealed record ToolStartedFrame : HarnessFrame
-{
-    public override string Type => FrameTypes.ToolStarted;
-
-    /// <summary>Names the call, as its <c>tool.called</c> and its result do.</summary>
-    public string CallId { get; set; } = "";
-
-    public string Tool { get; set; } = "";
-
-    /// <summary>The arguments the model sent.</summary>
-    public JsonElement Arguments { get; set; }
-
-    /// <summary>The call as a person reads it: the tool's title pattern filled from the arguments. Absent when the tool declares none.</summary>
-    public string? Title { get; set; }
-
-    /// <summary>The tool's class (<see cref="ToolClasses"/>); absent when the tool has none.</summary>
-    public string? Class { get; set; }
-}
-
-/// <summary>
-/// <c>tool.called</c> — the model called one of the plugin's tools. The plugin runs it as the person
-/// who opened the turn and answers with <see cref="ToolResultPost"/>.
-/// </summary>
-public sealed record ToolCalledFrame : HarnessFrame
-{
-    public override string Type => FrameTypes.ToolCalled;
-
-    /// <summary>Names the call: its answer and its progress are posted to it.</summary>
-    public string CallId { get; set; } = "";
-
-    public string Tool { get; set; } = "";
-
-    /// <summary>The arguments the model sent, as a JSON object that satisfies the tool's schema.</summary>
-    public JsonElement Arguments { get; set; }
-
-    /// <summary>
-    /// The person's answers to a question this tool asked (<see cref="ToolAsk"/>); present only on the call
-    /// that delivers them. The plugin then runs the tool's answer handler, not the tool, with
-    /// <see cref="Resume"/>. <see cref="Arguments"/> are those of the call that asked.
-    /// </summary>
-    public IReadOnlyList<QuestionAnswer>? Answers { get; set; }
-
-    /// <summary>The <see cref="ToolAsk.Resume"/> the tool attached to the question that <see cref="Answers"/> answer.</summary>
-    public JsonElement? Resume { get; set; }
-}
-
-/// <summary><c>tool.progress</c> — a running tool reported a step.</summary>
-public sealed record ToolProgressFrame : HarnessFrame
-{
-    public override string Type => FrameTypes.ToolProgress;
-    public string CallId { get; set; } = "";
-    public string Tool { get; set; } = "";
-    public string Text { get; set; } = "";
-}
-
-/// <summary>
-/// <c>tool.success</c> — a tool finished. Sent for every tool, the harness's own included.
-/// <see cref="Text"/> is what the model was given; <see cref="Card"/> is the structured result a
-/// surface draws, passed through untouched.
-/// </summary>
-public sealed record ToolSuccessFrame : HarnessFrame
-{
-    public override string Type => FrameTypes.ToolSuccess;
-    public string CallId { get; set; } = "";
-    public string Tool { get; set; } = "";
-    public string Text { get; set; } = "";
-    public JsonElement? Card { get; set; }
-    public long DurationMs { get; set; }
-
-    /// <summary>One line for a surface on what came of the call; absent when the tool wrote none.</summary>
-    public string? Outcome { get; set; }
-
-    /// <summary>Whether the conversation's own rules let the call run without asking anyone.</summary>
-    public bool AllowedHere { get; set; }
-}
-
-/// <summary>
-/// <c>tool.failed</c> — a tool failed, was refused, or was not answered in time. The same fields as
-/// <see cref="ToolSuccessFrame"/>; <see cref="Text"/> is the error the model read.
-/// </summary>
-public sealed record ToolFailedFrame : HarnessFrame
-{
-    public override string Type => FrameTypes.ToolFailed;
-
-    /// <summary>The hook that stopped the call, which never ran; absent on any other failure.</summary>
-    public HistoryHook? Hook { get; set; }
-
-    /// <summary>
-    /// Whether the call was refused on a rule and did not fail: the person may not do it, or the harness sent it back before it
-    /// ran. <see cref="Outcome"/>, when it is there, is why.
-    /// </summary>
-    public bool Refused { get; set; }
-
-    public string CallId { get; set; } = "";
-    public string Tool { get; set; } = "";
-    public string Text { get; set; } = "";
-    public JsonElement? Card { get; set; }
-    public long DurationMs { get; set; }
-
-    /// <summary>One line for a surface on what came of the call; absent when the tool wrote none.</summary>
-    public string? Outcome { get; set; }
-
-    /// <summary>Whether the conversation's own rules let the call run without asking anyone.</summary>
-    public bool AllowedHere { get; set; }
-}
-
-/// <summary><c>turn.final</c> — the turn ended with a reply. Terminal.</summary>
-public sealed record TurnFinalFrame : HarnessFrame
-{
-    public override string Type => FrameTypes.TurnFinal;
-
-    /// <summary>The whole reply. Empty when the turn ended on a tool result that set <c>terminate</c> and wrote nothing.</summary>
-    public string Text { get; set; } = "";
-
-    /// <summary>The producing call's token accounting; absent when the backend reported none.</summary>
-    public TurnUsage? Usage { get; set; }
-
-    /// <summary>The id the turn was recorded under in the conversation; 0 when it could not be recorded.</summary>
-    public long RecordId { get; set; }
-
-    /// <summary>
-    /// How the turn ended, as its record's <c>outcome</c>: <c>ok</c>, <c>capHit</c> (it stopped itself: the loop guard
-    /// or its step limit ended it, and the reply says why) or <c>empty</c> (the model wrote nothing).
-    /// </summary>
-    public string Outcome { get; set; } = "ok";
-
-    /// <summary>
-    /// The turns of past conversations the reply drew on, at most three and one for a conversation, the best first; a surface
-    /// shows a card for each under the answer. The harness finds them by what the reply repeats, so the model never writes a
-    /// link. Empty when the reply drew on none.
-    /// </summary>
-    public IReadOnlyList<PastTurn> Past { get; set; } = [];
-}
-
-/// <summary>
-/// <c>turn.error</c> — the turn ended without a reply. Terminal. <see cref="Code"/> is
-/// <c>assistant_failed</c> when the loop or the model failed and <c>cancelled</c> when the turn was
-/// cancelled.
-/// </summary>
-public sealed record TurnErrorFrame : HarnessFrame
-{
-    public override string Type => FrameTypes.TurnError;
-    public string Code { get; set; } = "";
-    public string Message { get; set; } = "";
-
-    /// <summary>On <c>interrupted</c>, the hook that broke and stopped the turn; absent for any other cause.</summary>
-    public HookBreak? Hook { get; set; }
-}
-
-/// <summary><c>heartbeat</c> — nothing happened for a while. Not part of the turn's log.</summary>
-public sealed record HeartbeatFrame : HarnessFrame
-{
-    public override string Type => FrameTypes.Heartbeat;
-}
-
-/// <summary>
-/// <c>log.gap</c> — a reattach asked for frames the bounded log no longer holds. The frames after this
-/// one start at <see cref="FirstSeq"/>; this frame's own <see cref="HarnessFrame.Seq"/> is the one before it.
-/// </summary>
-public sealed record LogGapFrame : HarnessFrame
-{
-    public override string Type => FrameTypes.LogGap;
-
-    /// <summary>The oldest frame the log still holds.</summary>
-    public long FirstSeq { get; set; }
-}
-
 /// <summary>The body of <c>POST /turns/{turnId}/tools/{callId}</c>: the plugin's answer to a call.</summary>
 public sealed record ToolResultPost
 {
@@ -1160,42 +669,4 @@ public sealed record ToolResultPost
     /// a refusal is the answer to the call, so the loop guard does not count it as a failure of the tool.
     /// </summary>
     public bool Refused { get; set; }
-}
-
-/// <summary>One message of a completion request.</summary>
-public sealed record CompleteMessage
-{
-    /// <summary><c>system</c>, <c>user</c> or <c>assistant</c>.</summary>
-    public string Role { get; set; } = "user";
-
-    public string Content { get; set; } = "";
-}
-
-/// <summary>The body of <c>POST /complete</c>.</summary>
-public sealed record CompleteRequest
-{
-    /// <summary>The profile whose prompt family serves the request.</summary>
-    public string ProfileHash { get; set; } = "";
-
-    public IReadOnlyList<CompleteMessage> Messages { get; set; } = [];
-
-    /// <summary>
-    /// The person the completion is for, when it is for one: the harness completes only for a person who holds the agent's
-    /// product. Absent for the front's own needs.
-    /// </summary>
-    public string? Subject { get; set; }
-
-    /// <summary>The most tokens the reply may run to; absent leaves it unbounded.</summary>
-    public int? MaxTokens { get; set; }
-
-    /// <summary>Sampling temperature; absent uses the model's own.</summary>
-    public double? Temperature { get; set; }
-}
-
-/// <summary>The answer to <c>POST /complete</c>.</summary>
-public sealed record CompleteResponse
-{
-    public string Text { get; set; } = "";
-
-    public TurnUsage? Usage { get; set; }
 }

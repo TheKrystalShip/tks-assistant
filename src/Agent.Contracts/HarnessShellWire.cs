@@ -65,11 +65,9 @@ public sealed record ShellOutputPart
     public bool Running { get; set; }
 }
 
-/// <summary><c>shell.updated</c> — on a person's event stream: a command that takes longer than a moment started in a conversation, went to the background or ended.</summary>
-public sealed record ShellUpdatedEvent : HarnessFrame
+/// <summary><c>shell.updated</c> — of a person: a command that takes longer than a moment started in a conversation, went to the background or ended.</summary>
+public sealed record ShellUpdatedEvent : PersonEvent
 {
-    public override string Type => FrameTypes.ShellUpdated;
-
     public string ConversationId { get; set; } = "";
 
     /// <summary>The conversation's commands as <c>GET .../shell</c> answers them, and one the assistant waited for once more as it ended.</summary>

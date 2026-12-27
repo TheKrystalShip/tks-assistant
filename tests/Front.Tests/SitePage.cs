@@ -59,5 +59,21 @@ internal sealed class SitePage : IDisposable
         }
     }
 
+    /// <summary>Reads on until the connection is over, however it ends.</summary>
+    public async Task OverAsync()
+    {
+        using var ceiling = new CancellationTokenSource(Eventually.Ceiling);
+        var buffer = new byte[1024];
+        try
+        {
+            while ((await _socket.ReceiveAsync(buffer, ceiling.Token)).MessageType != WebSocketMessageType.Close)
+            {
+            }
+        }
+        catch (WebSocketException)
+        {
+        }
+    }
+
     public void Dispose() => _socket.Dispose();
 }

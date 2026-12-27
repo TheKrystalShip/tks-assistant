@@ -69,15 +69,6 @@ public class MemoryWebAskTests : IDisposable
         return await fx.RegisterAsync(Profiles.Kgsm());
     }
 
-    private static async Task ReplyAsync(HarnessFixture fx, string turnId, Frame asked, string reply)
-    {
-        using var client = fx.Client();
-        (await client.PostAsync(
-                HarnessRoutes.PermissionReply(Una, turnId, asked.Data.GetProperty("request").GetProperty("requestId").GetString()!),
-                JsonContent.Create(new PermissionReplyPost { Reply = reply }, AgentContractsJsonContext.Default.PermissionReplyPost)))
-            .StatusCode.Should().Be(HttpStatusCode.NoContent);
-    }
-
     [Fact]
     public async Task A_conversation_that_read_an_entry_asks_before_a_search_and_searches_once_allowed()
     {
@@ -90,18 +81,18 @@ public class MemoryWebAskTests : IDisposable
             Steps.Say("Gate B12."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var (asked, before) = await stream.UntilAsync(FrameTypes.PermissionAsked);
-        var request = asked.Data.GetProperty("request");
-        request.GetProperty("permission").GetString().Should().Be("web_search");
-        request.GetProperty("patterns").EnumerateArray().Select(p => p.GetString()).Should().Equal("QX7Z2P gate");
-        request.GetProperty("title").GetString().Should().Contain("QX7Z2P gate", "the person sees the words that would leave");
+        var asked = await stream.AskedAsync();
+        var request = asked.Request;
+        request.Permission.Should().Be("web_search");
+        request.Patterns.Should().Equal("QX7Z2P gate");
+        request.Title.Should().Contain("QX7Z2P gate", "the person sees the words that would leave");
         provider.Bodies.Should().BeEmpty("nothing leaves before the person allows it");
 
-        await ReplyAsync(fx, before.First().Str("turnId")!, asked, PermissionReplies.Once);
-        var frames = await stream.ReadToEndAsync();
+        await stream.ReplyAsync(asked, PermissionReplies.Once);
+        var frames = await stream.EndedAsync();
 
         provider.Bodies.Should().ContainSingle().Which.Should().Contain("QX7Z2P gate");
-        frames.Where(f => f.Type == "tool.success").Select(f => f.Str("text")!).Should().Contain(t => t.Contains("Gate news"));
+        frames.Done().Select(f => f.Text).Should().Contain(t => t.Contains("Gate news"));
     }
 
     [Fact]
@@ -116,16 +107,15 @@ public class MemoryWebAskTests : IDisposable
             Steps.Say("Fine."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var (asked, before) = await stream.UntilAsync(FrameTypes.PermissionAsked);
-        var request = asked.Data.GetProperty("request");
-        request.GetProperty("permission").GetString().Should().Be("webfetch");
-        request.GetProperty("title").GetString().Should().Contain("https://air.example/QX7Z2P");
+        var asked = await stream.AskedAsync();
+        var request = asked.Request;
+        request.Permission.Should().Be("webfetch");
+        request.Title.Should().Contain("https://air.example/QX7Z2P");
 
-        await ReplyAsync(fx, before.First().Str("turnId")!, asked, PermissionReplies.Reject);
-        var frames = await stream.ReadToEndAsync();
+        await stream.ReplyAsync(asked, PermissionReplies.Reject);
+        var frames = await stream.EndedAsync();
 
-        frames.Where(f => f.Type.StartsWith("tool.", StringComparison.Ordinal) && f.Str("text") is not null)
-            .Select(f => f.Str("text")!).Should().Contain(t => t.Contains("The person said no to this call."));
+        frames.Calls.Select(c => c.Text).Should().Contain(t => t.Contains("The person said no to this call."));
         provider.Bodies.Should().BeEmpty();
     }
 
@@ -141,9 +131,9 @@ public class MemoryWebAskTests : IDisposable
             Steps.Say("Here."));
 
         await using var stream = await fx.OpenTurnAsync(hash);
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
 
-        frames.Select(f => f.Type).Should().NotContain(FrameTypes.PermissionAsked, "a search lists summaries; no entry was read whole");
+        frames.Asks.Should().BeEmpty("a search lists summaries; no entry was read whole");
         provider.Bodies.Should().ContainSingle();
     }
 
@@ -155,19 +145,19 @@ public class MemoryWebAskTests : IDisposable
         var hash = await ReadyAsync(fx);
         fx.Scheduler.Enqueue(Steps.Call(("recall", """{"query":"boarding"}""")), Steps.Say("Gate B12."));
         await using (var first = await fx.OpenTurnAsync(hash))
-            await first.ReadToEndAsync();
+            await first.EndedAsync();
 
         fx.Scheduler.Enqueue(Steps.Call(("web_search", """{"query":"lisbon weather"}""")), Steps.Say("Sunny."));
         await using (var fresh = await fx.OpenTurnAsync(hash, messageId: "m2", conversation: "c2"))
-            (await fresh.ReadToEndAsync()).Select(f => f.Type).Should().NotContain(FrameTypes.PermissionAsked);
+            (await fresh.EndedAsync()).Asks.Should().BeEmpty();
         provider.Bodies.Should().ContainSingle();
 
         fx.Scheduler.Enqueue(Steps.Call(("web_search", """{"query":"lisbon weather"}""")), Steps.Say("Sunny."));
         await using var again = await fx.OpenTurnAsync(hash, messageId: "m3");
-        var (asked, before) = await again.UntilAsync(FrameTypes.PermissionAsked);
-        asked.Data.GetProperty("request").GetProperty("permission").GetString().Should().Be("web_search");
-        await ReplyAsync(fx, before.First().Str("turnId")!, asked, PermissionReplies.Once);
-        await again.ReadToEndAsync();
+        var asked = await again.AskedAsync();
+        asked.Request.Permission.Should().Be("web_search");
+        await again.ReplyAsync(asked, PermissionReplies.Once);
+        await again.EndedAsync();
         provider.Bodies.Should().HaveCount(2);
     }
 
@@ -183,9 +173,9 @@ public class MemoryWebAskTests : IDisposable
             Steps.Say("Sunny."));
         await using (var first = await fx.OpenTurnAsync(hash))
         {
-            var (asked, before) = await first.UntilAsync(FrameTypes.PermissionAsked);
-            await ReplyAsync(fx, before.First().Str("turnId")!, asked, PermissionReplies.Always);
-            await first.ReadToEndAsync();
+            var asked = await first.AskedAsync();
+            await first.ReplyAsync(asked, PermissionReplies.Always);
+            await first.EndedAsync();
         }
 
         fx.Scheduler.Enqueue(
@@ -194,32 +184,27 @@ public class MemoryWebAskTests : IDisposable
             Steps.Call(("web_search", """{"query":"QX7Z2P"}""")),
             Steps.Say("Sunny."));
         await using var second = await fx.OpenTurnAsync(hash, messageId: "m2", conversation: "c2");
-        var (other, _) = await second.UntilAsync(FrameTypes.PermissionAsked);
+        var other = await second.AskedAsync();
 
-        other.Data.GetProperty("request").GetProperty("patterns").EnumerateArray().Select(p => p.GetString()).Should().Equal("QX7Z2P");
+        other.Request.Patterns.Should().Equal("QX7Z2P");
         provider.Bodies.Should().HaveCount(2, "the query answered always went without asking, in another conversation too");
     }
 
-    // Reads a turn's frames to the first of type, answering the storage calls of the profile's mount as its host would: the
-    // picture /phone/pass.png.
-    private static async Task<(Frame Found, string TurnId)> HostUntilAsync(HarnessFixture fx, SseStream stream, string type)
+    // The turn once it holds what is waited for, the storage calls of the profile's mount answered as its host would: the picture
+    // /phone/pass.png.
+    private static async Task<AcpToldTurn> HostUntilAsync(HarnessFixture fx, Turn turn, Func<AcpToldTurn, bool> holds)
     {
-        string? turnId = null;
-        while (await stream.NextAsync() is { } frame)
+        var there = turn.UntilAsync(holds);
+        while (true)
         {
-            if (frame.Type == "turn.admitted")
-                turnId = frame.Str("turnId");
-            if (frame.Type == type)
-                return (frame, turnId!);
-            if (frame.Type != FrameTypes.ToolCalled)
-                continue;
-            var answer = frame.Str("tool") == AgentFileTools.Bytes
+            var calling = turn.CalledAsync();
+            if (await Task.WhenAny(there, calling) == there)
+                return await there;
+            var call = await calling;
+            turn.Answer(call, call.Tool == AgentFileTools.Bytes
                 ? $$"""{"mimeType":"image/png","data":"{{Convert.ToBase64String([0x89, 0x50, 0x4E, 0x47])}}"}"""
-                : """{"kind":"picture","mimeType":"image/png","size":4}""";
-            (await fx.PostResultAsync(turnId!, frame.Str("callId")!, new ToolResultPost { Text = answer })).EnsureSuccessStatusCode();
+                : """{"kind":"picture","mimeType":"image/png","size":4}""").Should().BeNull();
         }
-
-        throw new InvalidOperationException($"The turn ended without {type}.");
     }
 
     [Fact]
@@ -235,27 +220,27 @@ public class MemoryWebAskTests : IDisposable
             Steps.Call(("recall", """{"query":"boarding"}""")), Steps.Call(("web_search", """{"query":"lisbon weather"}""")), Steps.Say("Sunny."));
         await using (var first = await fx.OpenTurnAsync(hash))
         {
-            var (asked, before) = await first.UntilAsync(FrameTypes.PermissionAsked);
-            await ReplyAsync(fx, before.First().Str("turnId")!, asked, PermissionReplies.Always);
-            await first.ReadToEndAsync();
+            var asked = await first.AskedAsync();
+            await first.ReplyAsync(asked, PermissionReplies.Always);
+            await first.EndedAsync();
         }
 
         fx.Scheduler.Enqueue(
             Steps.Call(("read", """{"path":"/phone/pass.png"}""")), Steps.Call(("web_search", """{"query":"lisbon weather"}""")), Steps.Say("Sunny."));
         await using (var photo = await fx.OpenTurnAsync(hash, messageId: "m2", conversation: "c2"))
         {
-            var (asked, turnId) = await HostUntilAsync(fx, photo, FrameTypes.PermissionAsked);
-            var request = asked.Data.GetProperty("request");
-            request.GetProperty("always").EnumerateArray().Should().BeEmpty("the ask offers Allow once and Reject");
-            request.GetProperty("summary").GetString().Should().Contain("read your photos or documents");
-            await ReplyAsync(fx, turnId, asked, PermissionReplies.Once);
-            await photo.ReadToEndAsync();
+            var asked = (await HostUntilAsync(fx, photo, t => t.Asks.Count > 0)).Asks[0];
+            var request = asked.Request;
+            request.Always.Should().BeEmpty("the ask offers Allow once and Reject");
+            request.Summary.Should().Contain("read your photos or documents");
+            await photo.ReplyAsync(asked, PermissionReplies.Once);
+            await photo.EndedAsync();
         }
 
         fx.Scheduler.Enqueue(Steps.Call(("web_search", """{"query":"lisbon weather"}""")), Steps.Say("Sunny."));
         await using var again = await fx.OpenTurnAsync(hash, messageId: "m3", conversation: "c2");
-        var (later, _) = await again.UntilAsync(FrameTypes.PermissionAsked);
-        later.Data.GetProperty("request").GetProperty("always").EnumerateArray().Should().BeEmpty("an earlier turn's photo still asks, every time");
+        var later = await again.AskedAsync();
+        later.Request.Always.Should().BeEmpty("an earlier turn's photo still asks, every time");
         provider.Bodies.Should().HaveCount(2, "nothing left before the last ask was answered");
     }
 }

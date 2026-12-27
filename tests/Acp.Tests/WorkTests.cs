@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Turns;
 
 namespace TheKrystalShip.Harness.Acp.Tests;
 
@@ -23,8 +24,7 @@ public sealed class WorkTests
         lines.Select(l => Regex.Match(l, "\"terminal_output_chunk\",\"terminalId\":\"sh_1\",\"data\":\"([^\"]+)\"")).Where(m => m.Success)
             .Select(m => Encoding.UTF8.GetString(Convert.FromBase64String(Regex.Unescape(m.Groups[1].Value)))));
 
-    private static ToolStartedFrame Started(string tool) =>
-        JsonSerializer.Deserialize($$$"""{"callId":"a","tool":"{{{tool}}}","title":"{{{tool}}}","arguments":{}}""", AgentContractsJsonContext.Default.ToolStartedFrame)!;
+    private static CallStarted Started(string tool) => Did.Start("a", tool, tool);
 
     // ---- commands -----------------------------------------------------------------------------
 
@@ -51,7 +51,7 @@ public sealed class WorkTests
         lines[^1].Should().Contain("\"exitStatus\":{\"exitCode\":1},\"capabilities\":{}");
         lines.Should().NotContain(l => l.Contains("state_update"), "the assistant waits for it, so it is no work of the background");
 
-        client.Harness.Publish("t1", new ToolSuccessFrame { CallId = "a", Tool = "shell", Text = "one\ntwo\nExit code: 1" });
+        client.Harness.Publish("t1", Did.Succeed("a", "shell", "one\ntwo\nExit code: 1"));
         (await client.UntilAsync("completed"))[^1].Should().Contain("\"content\":[{\"type\":\"terminal\",\"terminalId\":\"sh_1\"}],\"rawOutput\":\"one\\ntwo");
     }
 
@@ -66,7 +66,7 @@ public sealed class WorkTests
         client.Harness.TellCommands();
         var listed = "\"background\":[{\"type\":\"terminal\",\"terminalId\":\"sh_1\"}]";
         (await client.UntilAsync(listed))[0].Should().Contain("terminal_update", "it is told of before it is listed");
-        client.Harness.Publish("t1", new TurnFinalFrame { Text = "It serves." });
+        client.Harness.Publish("t1", Did.Reply("It serves."));
         (await client.UntilAsync("\"idle\""))[^1].Should().Contain(listed);
 
         client.Request(3, "terminal/cancel", """{"sessionId":"c1","terminalId":"sh_1"}""");
@@ -92,7 +92,7 @@ public sealed class WorkTests
         client.Harness.Begin("t1", "Tell me");
         await client.UntilAsync("state_update");
         var watch = new MonitorInfo { Id = "m1", Description = "Ketchup ready", Watches = "the server's status" };
-        client.Harness.Publish("person", new MonitorsUpdatedEvent { ConversationId = "c1", Monitors = [watch] });
+        client.Harness.Publish(new MonitorsUpdatedEvent { ConversationId = "c1", Monitors = [watch] });
         var lines = await client.UntilAsync("\"background\":[{\"type\":\"tool_call\",\"toolCallId\":\"monitor/m1\"}]");
         lines[0].Should().Contain("\"title\":\"Ketchup ready\"").And.Contain("in_progress").And.Contain("\"cancel\":{}");
 
@@ -100,7 +100,7 @@ public sealed class WorkTests
         (await client.ChangeAsync()).Call.Should().Be("stop m1");
         client.Request(4, "tool_call/cancel", """{"sessionId":"c1","toolCallId":"t1/a"}""");
         (await client.UntilAsync("\"id\":4"))[^1].Should().Contain("-32602");
-        client.Harness.Publish("person", new MonitorsUpdatedEvent
+        client.Harness.Publish(new MonitorsUpdatedEvent
         {
             ConversationId = "c1", Monitors = [watch with { EndedAt = DateTimeOffset.UtcNow, EndedBecause = "stopped by the person" }],
         });
@@ -135,9 +135,9 @@ public sealed class WorkTests
     {
         client.Harness.Begin("t1", "Restart it");
         client.Harness.Publish("t1", Started("question"));
-        client.Harness.Publish("t1", new QuestionFrame { CallId = "a", Questions = questions });
-        client.Harness.Publish("t1", new ToolSuccessFrame { CallId = "a", Tool = "question", Text = "" });
-        client.Harness.Publish("t1", new TurnFinalFrame());
+        client.Harness.Publish("t1", new QuestionsAsked("a", questions));
+        client.Harness.Publish("t1", Did.Succeed("a", "question", ""));
+        client.Harness.Publish("t1", Did.Reply());
         await Task.CompletedTask;
     }
 
@@ -196,8 +196,8 @@ public sealed class WorkTests
         (await client.UntilAsync("\"running\"")).Should().ContainSingle(l => l.Contains("$/cancel_request") && l.Contains("\"requestId\":1"))
             .And.Contain(l => l.Contains("user_message"));
 
-        client.Harness.Publish("t2", new QuestionFrame { CallId = "b", Questions = [Which] });
-        client.Harness.Publish("t2", new TurnFinalFrame());
+        client.Harness.Publish("t2", new QuestionsAsked("b", [Which]));
+        client.Harness.Publish("t2", Did.Reply());
         await client.UntilAsync("elicitation/create");
         client.Write("""{"jsonrpc":"2.0","method":"session/cancel","params":{"sessionId":"c1"}}""");
         (await client.UntilAsync("\"idle\"")).Should().Contain(l => l.Contains("\"requestId\":2")).And.Contain(l => l.Contains("\"stopReason\":\"cancelled\""));
@@ -230,12 +230,12 @@ public sealed class WorkTests
         client.Harness.Publish("t1", Started("subagent"));
         await client.UntilAsync("tool_call_update");
         var child = new SubagentInfo { Id = "k1", ParentId = "c1", Description = "Backups", State = SubagentStates.Working };
-        client.Harness.Publish("person", new SubagentsUpdatedEvent { ConversationId = "c1", Subagents = [child] });
-        client.Harness.Publish("person", new TurnStartedEvent
+        client.Harness.Publish(new SubagentsUpdatedEvent { ConversationId = "c1", Subagents = [child] });
+        client.Harness.Publish(new TurnStartedEvent
         {
             TurnId = "t9", ConversationId = "k1", Prompt = "Check the backups", StartedAt = DateTimeOffset.UtcNow.AddHours(1), Source = new InputSource { Kind = InputSources.Subagent, Id = "c1" },
         });
-        client.Harness.Publish("t9", new PermissionAskedFrame { Request = new PermissionRequest { RequestId = "r1", CallId = "b", Title = "Delete one", Permission = "delete" } });
+        client.Harness.Publish("t9", new AskPut(new PermissionRequest { RequestId = "r1", CallId = "b", Title = "Delete one", Permission = "delete" }));
 
         var lines = await client.UntilAsync("session/request_permission");
         lines[0].Should().Contain("\"sessionId\":\"c1\"").And.Contain("\"subagent_update\",\"sessionId\":\"k1\",\"title\":\"Backups\",\"capabilities\":{\"cancel\":{}}");
@@ -244,10 +244,7 @@ public sealed class WorkTests
         lines.Should().Contain(l => l.Contains("\"subagent_update\",\"sessionId\":\"k1\",\"state\":{\"state\":\"requires_action\"") || l.Contains("\"sessionId\":\"k1\",\"state\":{") && l.Contains("requires_action"));
         lines[^1].Should().Contain("\"sessionId\":\"k1\"");
 
-        client.Harness.Publish("t1", new ToolSuccessFrame
-        {
-            CallId = "a", Tool = "subagent", Text = "Started", Card = JsonSerializer.SerializeToElement(child, AgentContractsJsonContext.Default.SubagentInfo),
-        });
+        client.Harness.Publish("t1", Did.Succeed("a", "subagent", "Started", card: JsonSerializer.SerializeToElement(child, AgentContractsJsonContext.Default.SubagentInfo)));
         (await client.UntilAsync("completed"))[^1].Should().Contain("{\"type\":\"session\",\"sessionId\":\"k1\"}");
 
         foreach (var (method, extra) in new[] { ("session/prompt", ",\"prompt\":[{\"type\":\"text\",\"text\":\"Hi\"}]"), ("session/close", ""), ("session/delete", ""), ("session/resume", ",\"cwd\":\"/work\""), ("session/set_title", ",\"title\":\"x\"") })
@@ -258,7 +255,7 @@ public sealed class WorkTests
 
         client.Write("""{"jsonrpc":"2.0","method":"session/cancel","params":{"sessionId":"k1"}}""");
         (await client.ChangeAsync()).Call.Should().Be("cancel t9");
-        client.Harness.Publish("t9", new TurnErrorFrame { Code = "cancelled", Message = "Stopped" });
+        client.Harness.Publish("t9", new TurnFailed("cancelled", "Stopped"));
         lines = await client.UntilAsync("\"background\":[]}}}");
         lines.Should().Contain(l => l.Contains("$/cancel_request")).And.Contain(l => l.StartsWith("""{"method":"session/update","params":{"sessionId":"k1","update":{"sessionUpdate":"state_update","state":"idle","stopReason":"cancelled"""));
     }
@@ -293,7 +290,7 @@ public sealed class WorkTests
         var at = lines.FindIndex(l => l.Contains("\"agent_message\",\"messageId\":\"image/i1\",\"content\":[{\"type\":\"image\",\"data\":\"AQID\",\"mimeType\":\"image/png\"}]"));
         at.Should().BeGreaterThan(lines.FindIndex(l => l.Contains("Draw"))).And.BeLessThan(lines.FindIndex(l => l.Contains("Thanks")));
 
-        client.Harness.Publish("person", new ImageReadyFrame { ConversationId = "c1", ImageId = "i2" });
+        client.Harness.Publish(new ImageReadyEvent { ConversationId = "c1", ImageId = "i2" });
         await client.UntilAsync("image/i2");
     }
 

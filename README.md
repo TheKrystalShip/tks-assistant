@@ -18,7 +18,7 @@ repository.
 | `src/Acp` | The application: `tks-acp`, the harness's agent of the Agent Client Protocol on standard input and output, for a client that starts it on this machine. Ahead-of-time compiled; not a package. |
 | `src/Harness.Native` | `libtksharness.so`: the core behind a C interface, ahead-of-time compiled, for an app's own process, with the model on the host's LiteRT-LM engine (`docs/native-interface.md`). `scripts/build-android.sh` builds it for Android. Not a package. |
 | `TheKrystalShip.Llm` | The tool-calling agent loop over a local language model, the backend scheduler, and the conversation it keeps. |
-| `TheKrystalShip.Agent.Contracts` | The contract types the harness, the front and an embedding app share: the profile an agent's definition is read into, the turn request, the frames of a turn's stream, the agents and the headers of their calls, with the source-generated JSON context all sides serialize them with. |
+| `TheKrystalShip.Agent.Contracts` | The contract types the harness, the front and an embedding app share: the profile an agent's definition is read into, the turn request, what the Agent Client Protocol says of a turn and of a person beside its own messages, the agents and the headers of their calls, with the source-generated JSON context all sides serialize them with. |
 | `TheKrystalShip.Agent.Mcp.Core` | What an MCP server's tools are made of, with no web host and no person: the tool declarations and the source generator that turns them into server tools, the call's context, the wire records, and the caller a host supplies (`IToolHost`, `IToolCaller`). `LocalToolHost` and `LocalOwner` serve a stdio server's tools to the machine's own owner. |
 | `TheKrystalShip.Agent.Mcp`, `TheKrystalShip.Agent.Mcp.Testing` | A product's agent server over the Model Context Protocol on ASP.NET Core, on `Agent.Mcp.Core`: bearer validation, the person as the caller, asks and questions as elicitations with sealed request state, events, and the conformance suite it passes. `AddAgentFiles<T>(mount, writable, description)` serves the agent's files from an `IAgentFiles` storage through hidden tools the harness's file tools call as the person. |
 | `TheKrystalShip.Agent` | What an assistant needs around the loop: its text on disk, the checks a reply is held to, the review and skills an agent's profile drives, memory tools and the command catalog. |
@@ -31,11 +31,11 @@ sibling checkout, and nothing here knows what it is being used to talk about.
 Two contracts:
 
 - **`docs/harness-protocol.md`** is the contract between the harness and its caller: who reaches it, agents and the
-  headers of their calls, turns, the frames of a turn's stream, permission and asks, changes, replay and cancellation, and the
-  per-person event stream.
+  headers of their calls, the connection of the Agent Client Protocol, turns, permission and asks, changes, cancellation, what is told
+  of a person, and the routes for all that can be read.
 - **`docs/wire-contract.md`** is the contract the front serves to a page: the connection its conversations are held over
-  (the Agent Client Protocol), what it reads and decides beside them, memory, the person's profile, commands, the saved
-  approvals, keeping or undoing a change, notifications, the event stream, speech and review.
+  (the Agent Client Protocol), what happens to the person and the voice session with them, and what it reads beside them: memory, the person's profile, commands, the saved
+  approvals, notifications, speech and review.
 
 ## Deploying
 
@@ -545,8 +545,8 @@ in process, and maps each refusal's code to its status. The harness holds:
   a denial and a rejection, and a rejection without feedback ends the turn. A conversation that has read a memory entry
   whole asks before each `web_search` and `webfetch`, showing the query or the address (`MemoryReads`).
 - **Changes.** A reversible tool's result names its undo call. The harness stores it with the recorded call, sends
-  the change on the turn's stream, and runs the undo over MCP as the person when they decide
-  (`POST /people/{subject}/conversations/{id}/confirmations/{handle}`), recording how it ended (kept, undone,
+  the change with the turn, and runs the undo over MCP as the person when they decide
+  (`_thekrystalship.com/change/decide`), recording how it ended (kept, undone,
   failed).
 - **The file space.** `read`, `write`, `edit`, `grep` and `glob` read the person's attachments
   (`/conversation/attachments`), the conversation's tool results (`/conversation/results`), the agent's skills
@@ -554,9 +554,8 @@ in process, and maps each refusal's code to its status. The harness holds:
   tools as the person (`FileSpace`, `AgentFilesMount`). A `write` or `edit` on a writable mount reads the file, makes
   the change, asks through the permission engine with the diff, writes with the version it read, and keeps the change
   with its undo, the earlier text written back.
-- **Event streams per person.** A numbered, bounded, replayable log of each person's conversation-level
-  changes (started, updated, deleted, switches, a change made or settled, an ask waiting or answered) for each
-  agent, which the front relays so one person's surfaces stay in step.
+- **What happens to a person.** Every surface that follows a person is told of each conversation-level
+  change of theirs under the agent (started, updated, deleted, a change made or settled, an ask waiting or answered), so one person's surfaces stay in step.
 - **Conversations** in the SQLite file `Conversation:DatabasePath` names, filed under the agent and
   the person (the tks-auth subject the front names), so the front lists, reads, hides, rates and compacts
   its people's conversations by subject.
@@ -605,11 +604,9 @@ Its routes, at a high level:
 | `GET /status` | backend, scheduler, profiles, per-agent usage and the speech daemon |
 | `GET /agents` | the agents, with the profile each runs under now |
 | `POST /people/{subject}/resume` | an agent's header source says a person's access is back |
-| `POST /turns` | open a turn; the response is its event stream |
-| `GET /turns/{turnId}/events` | reattach and replay |
-| `DELETE /turns/{turnId}` | cancel |
-| `POST /complete` | a completion with no tools |
-| `/people/{subject}/conversations[/{id}[/branches, /compact, /turns/{recordId}/feedback, /confirmations/{handle}]]` | a person's conversations |
+| `GET /acp` | a websocket: messages, turns, asks, decisions, what happens to a person and the voice session, by the Agent Client Protocol |
+| `POST /halt` | stop everything the agent does |
+| `/people/{subject}/conversations[/{id}[/branches, /compact, /turns/{recordId}/feedback]]` | a person's conversations |
 | `/people/{subject}/memories[/{key}]` and `GET /memories/limits` | a person's memories |
 | `/knowledge[/drafts, /{key}, /write-ups/{id}[/confirm]]` | the agent's knowledge, no person's |
 | `/people/{subject}/profile[/{key}]` | the person's profile fields |
@@ -669,13 +666,12 @@ serves the routes of `docs/wire-contract.md`, and reaches the harness on this ma
   drawing needs `assistant:images` in the `assistant` token, and a turn tells the harness (`mayDraw`).
 - **Relay.** A page's conversations are held over `/acp`, whose messages the front carries to the harness and does not
   read (`src/Front/Relay/AcpLinks.cs`). Every other route of the contract is a relay of the harness's route for the signed-in
-  person and agent: conversations, memory, the person's profile, commands, changes, uploads, pictures, speech, review and the
-  event stream, from which what a person is not shown (a change's payload, a notice that is due) is dropped by type.
+  person and agent: conversations, memory, the person's profile, commands, uploads, pictures, speech and review.
 - **CORS.** Each agent's `Origin` is allowed, with `Authorization`, `Content-Type`, `X-Time-Zone`,
-  `X-Assistant-Origin`, `Last-Event-ID`, `Accept`, `X-Speech-Vocabulary`, `X-Voice-Continues` and `X-Voice-Muted`; no cookie is read and no credentialed request is allowed.
-- **Presence and push.** The front follows each person's event stream at the harness, per agent, for as long as it has
+  `X-Assistant-Origin`, `Accept` and `X-Speech-Vocabulary`; no cookie is read and no credentialed request is allowed.
+- **Presence and push.** The front follows each person at the harness, per agent, for as long as it has
   seen them within `Front:WatchRetention` (the people followed are kept in `Front:DataDirectory`). A person is present
-  at an agent while any stream the front serves them under it is open, and for `Front:Push:PresenceGraceSeconds` after.
+  at an agent while a page of theirs has its connection open there, and for `Front:Push:PresenceGraceSeconds` after.
   The harness keeps what it owes a person; the front reads what is due and, for a person away at that moment, an ask
   waiting on them and a turn that ended become notifications
   (`TheKrystalShip.Notifications`) and pushes to their devices, an ask with Allow once and Reject buttons that answer

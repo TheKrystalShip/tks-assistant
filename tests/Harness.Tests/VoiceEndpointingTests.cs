@@ -112,42 +112,18 @@ public class VoiceEndpointingTests
     private static PluginProfile Profile() =>
         Profiles.Kgsm(Profiles.Tool("server_action", ToolClasses.Write), Profiles.Tool("get_status"));
 
-    private static async Task<VoiceSession> OpenAsync(HarnessFixture fx, string? endpointing = VoiceEndpointing.Harness, string conversation = "c1")
-    {
-        using var client = fx.Client();
-        var response = await client.PutAsync(
-            HarnessRoutes.Voice(Una),
-            JsonContent.Create(new VoiceOpen { ConversationId = conversation, Opener = VoiceOpeners.Button, Endpointing = endpointing }, Json.VoiceOpen));
-        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
-        return (await response.Content.ReadFromJsonAsync(Json.VoiceSession))!;
-    }
+    private static Task<VoiceSession> OpenAsync(HarnessFixture fx, string? endpointing = VoiceEndpointing.Harness, string conversation = "c1") =>
+        fx.OpenVoiceAsync(conversation, endpointing: endpointing);
 
-    private static async Task<VoiceOutcome> SendAsync(HarnessFixture fx, byte[] pcm, string? continues = null)
-    {
-        using var client = fx.Client();
-        var content = new ByteArrayContent(pcm);
-        content.Headers.ContentType = MediaTypeHeaderValue.Parse(HarnessRoutes.VoiceAudioType);
-        using var request = new HttpRequestMessage(HttpMethod.Post, HarnessRoutes.VoiceUtterances(Una)) { Content = content };
-        if (continues is not null)
-            request.Headers.TryAddWithoutValidation(HarnessRoutes.VoiceContinuesHeader, continues);
-        var response = await client.SendAsync(request);
-        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
-        return (await response.Content.ReadFromJsonAsync(Json.VoiceOutcome))!;
-    }
+    private static Task<VoiceOutcome> SendAsync(HarnessFixture fx, byte[] pcm, string? continues = null) =>
+        fx.HearAsync(new VoiceUtterance { Audio = VoiceTesting.Sound(pcm), Continues = continues });
 
-    private static async Task<VoiceOutcome> SendTextAsync(HarnessFixture fx, VoiceUtterance body)
-    {
-        using var client = fx.Client();
-        var response = await client.PostAsync(HarnessRoutes.VoiceUtterances(Una), JsonContent.Create(body, Json.VoiceUtterance));
-        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
-        return (await response.Content.ReadFromJsonAsync(Json.VoiceOutcome))!;
-    }
+    private static Task<VoiceOutcome> SendTextAsync(HarnessFixture fx, VoiceUtterance body) => fx.HearAsync(body);
 
     private static Task<VoiceOutcome> SettleAsync(HarnessFixture fx, string utteranceId) =>
         SendTextAsync(fx, new VoiceUtterance { Continues = utteranceId });
 
-    private static Task<SseStream> FollowTurnAsync(HarnessFixture fx, string turnId) =>
-        SseStream.OpenAsync(fx.Client(), new HttpRequestMessage(HttpMethod.Get, HarnessRoutes.PersonTurnEvents(Una, turnId)));
+    private static async Task<Turn> FollowTurnAsync(HarnessFixture fx, string turnId) => await (await fx.MineAsync()).ShowAsync(turnId);
 
     private static HarnessTurn TurnOf(HarnessFixture fx, string turnId) => fx.Services.GetRequiredService<LocalHarness>().Find("kgsm", turnId)!;
 
@@ -200,13 +176,8 @@ public class VoiceEndpointingTests
     public async Task An_unknown_endpointing_is_a_bad_request()
     {
         await using var fx = new HarnessFixture(speech: new FakeSpeechBackend());
-        using var client = fx.Client();
 
-        var response = await client.PutAsync(
-            HarnessRoutes.Voice(Una),
-            JsonContent.Create(new VoiceOpen { ConversationId = "c1", Opener = VoiceOpeners.Button, Endpointing = "client" }, Json.VoiceOpen));
-
-        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await HarnessFixture.RefusedAsync(() => OpenAsync(fx, "client"))).Status.Should().Be(400);
     }
 
     [Fact]
@@ -241,12 +212,11 @@ public class VoiceEndpointingTests
 
     // ---- what is refused -----------------------------------------------------------------------
 
-    private static async Task<HarnessError> RefusedAsync(HarnessFixture fx, VoiceUtterance body)
+    private static async Task<AcpRefusedException> RefusedAsync(HarnessFixture fx, VoiceUtterance body)
     {
-        using var client = fx.Client();
-        var response = await client.PostAsync(HarnessRoutes.VoiceUtterances(Una), JsonContent.Create(body, Json.VoiceUtterance));
-        response.StatusCode.Should().Be(HttpStatusCode.BadRequest, await response.Content.ReadAsStringAsync());
-        return (await response.Content.ReadFromJsonAsync(Json.HarnessError))!;
+        var refused = await HarnessFixture.RefusedAsync(() => fx.HearAsync(body));
+        refused.Status.Should().Be(400, refused.Message);
+        return refused;
     }
 
     [Theory]
@@ -261,7 +231,7 @@ public class VoiceEndpointingTests
         await fx.RegisterAsync(Profile());
         await OpenAsync(fx, VoiceEndpointing.ClientVerdict);
 
-        (await RefusedAsync(fx, new VoiceUtterance { Text = "how is terraria", EndOfTurn = endOfTurn, AudioMs = audioMs })).Error
+        (await RefusedAsync(fx, new VoiceUtterance { Text = "how is terraria", EndOfTurn = endOfTurn, AudioMs = audioMs })).Code
             .Should().Be(HarnessErrors.BadRequest);
         fx.Scheduler.Requests.Should().BeEmpty();
     }
@@ -290,10 +260,7 @@ public class VoiceEndpointingTests
 
         await RefusedAsync(fx, new VoiceUtterance { Continues = held.UtteranceId, EndOfTurn = 0.9, AudioMs = 600 });
 
-        using var client = fx.Client();
-        var content = new ByteArrayContent(Audio(1));
-        content.Headers.ContentType = MediaTypeHeaderValue.Parse(HarnessRoutes.VoiceAudioType);
-        (await client.PostAsync(HarnessRoutes.VoiceUtterances(Una), content)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        await RefusedAsync(fx, new VoiceUtterance { Audio = VoiceTesting.Sound(Audio(1)) });
         fx.Speech!.Heard.Should().BeEmpty("a refused recording is not read");
         (await SettleAsync(fx, held.UtteranceId)).Became.Should().Be(VoiceBecame.Turn, "what was refused changed nothing held");
     }
@@ -404,7 +371,7 @@ public class VoiceEndpointingTests
         TurnOf(fx, done.TurnId!).Provisional.Should().NotBeNull("a turn opened on the verdict is provisional");
 
         await using (var follow = await FollowTurnAsync(fx, done.TurnId!))
-            await follow.ReadToEndAsync();
+            await follow.EndedAsync();
 
         // The threshold is inclusive.
         fx.Scheduler.Enqueue(Steps.Say("Fine."));
@@ -498,13 +465,9 @@ public class VoiceEndpointingTests
         var source = Source.Of(endpointing);
         await using var fx = source.Fixture();
         await OpenAsync(fx, source);
-        using var client = fx.Client();
 
         (await SettleAsync(fx, (await SendTextAsync(fx, new VoiceUtterance { Text = "" })).UtteranceId)).Became.Should().Be(VoiceBecame.Empty);
-
-        var unknown = await client.PostAsync(
-            HarnessRoutes.VoiceUtterances(Una), JsonContent.Create(new VoiceUtterance { Continues = "ut_nope" }, Json.VoiceUtterance));
-        unknown.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        await RefusedAsync(fx, new VoiceUtterance { Continues = "ut_nope" });
     }
 
     [Theory, MemberData(nameof(Sources))]
@@ -567,21 +530,18 @@ public class VoiceEndpointingTests
         await fx.RegisterAsync(Profile());
         await OpenAsync(fx, source);
         var held = await source.SayAsync(fx, new Said("how is", 0.2));
-        using var client = fx.Client();
 
-        (await client.DeleteAsync(HarnessRoutes.Voice(Una))).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        await fx.CloseVoiceAsync();
         await OpenAsync(fx, source);
 
-        var response = await client.PostAsync(
-            HarnessRoutes.VoiceUtterances(Una), JsonContent.Create(new VoiceUtterance { Continues = held.UtteranceId }, Json.VoiceUtterance));
-        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        await RefusedAsync(fx, new VoiceUtterance { Continues = held.UtteranceId });
         fx.Scheduler.Requests.Should().BeEmpty();
     }
 
     // ---- early start --------------------------------------------------------------------------
 
     // A provisional turn whose model asks for a write and a read in one round, the write first.
-    private static async Task<(HarnessFixture Fx, VoiceOutcome Opened, SseStream Stream)> ProvisionalWriteAsync(Source source)
+    private static async Task<(HarnessFixture Fx, VoiceOutcome Opened, Turn Stream)> ProvisionalWriteAsync(Source source)
     {
         var fx = source.Fixture();
         await fx.RegisterAsync(Profile());
@@ -601,12 +561,12 @@ public class VoiceEndpointingTests
         await using var __ = stream;
 
         // The read runs. The write came first in the round, so a call that was not held would be announced before it.
-        var (read, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
-        read.Str("tool").Should().Be("get_status");
-        before.Should().NotContain(f => f.Type == FrameTypes.ToolCalled);
-        before.Where(f => f.Type == FrameTypes.ToolStarted).Select(f => f.Str("tool")).Should().Equal(
+        var read = await stream.CalledAsync();
+        read.Tool.Should().Be("get_status");
+        stream.Handed.Should().ContainSingle();
+        (await stream.UntilAsync(t => t.Calls.Count > 0)).Calls.Select(c => c.Tool).Should().Equal(
             ["get_status"], "the held write is not announced before it is released");
-        (await fx.PostResultAsync(opened.TurnId!, read.Str("callId")!, new ToolResultPost { Text = "running" })).StatusCode
+        (await fx.PostResultAsync(opened.TurnId!, read.CallId, new ToolResultPost { Text = "running" })).StatusCode
             .Should().Be(HttpStatusCode.NoContent);
         TurnOf(fx, opened.TurnId!).Finished.Should().BeFalse("the turn waits on the held write, and the model is asked nothing meanwhile");
         fx.Scheduler.Requests.Should().ContainSingle();
@@ -615,14 +575,12 @@ public class VoiceEndpointingTests
 
         (settled.Became, settled.TurnId).Should().Be((VoiceBecame.Settled, opened.TurnId));
         (opened.Provisional, settled.Provisional).Should().Be((true, false));
-        var (announced, between) = await stream.UntilAsync(FrameTypes.ToolStarted);
-        announced.Str("tool").Should().Be("server_action", "the settle releases the call, and only then is it announced");
-        between.Should().NotContain(f => f.Type == FrameTypes.ToolCalled);
-        var (write, _) = await stream.UntilAsync(FrameTypes.ToolCalled);
-        write.Str("tool").Should().Be("server_action");
-        (await fx.PostResultAsync(opened.TurnId!, write.Str("callId")!, new ToolResultPost { Text = "started" })).StatusCode
+        (await stream.UntilAsync(t => t.Calls.Count > 1)).Calls[1].Tool.Should().Be("server_action", "the settle releases the call, and only then is it announced");
+        var write = await stream.CalledAsync();
+        write.Tool.Should().Be("server_action");
+        (await fx.PostResultAsync(opened.TurnId!, write.CallId, new ToolResultPost { Text = "started" })).StatusCode
             .Should().Be(HttpStatusCode.NoContent);
-        (await stream.ReadToEndAsync()).Last().Str("text").Should().Be("Done.");
+        (await stream.EndedAsync()).Reply.Should().Be("Done.");
     }
 
     [Theory, MemberData(nameof(Sources))]
@@ -631,15 +589,14 @@ public class VoiceEndpointingTests
         var (fx, _, stream) = await ProvisionalWriteAsync(Source.Of(endpointing));
         await using var _ = fx;
         await using var __ = stream;
-        await stream.UntilAsync(FrameTypes.ToolCalled);
-        using var client = fx.Client();
+        await stream.CalledAsync();
 
-        (await client.DeleteAsync(HarnessRoutes.Voice(Una))).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        await fx.CloseVoiceAsync();
 
-        var rest = await stream.ReadToEndAsync();
-        rest.Last().Str("code").Should().Be("cancelled");
-        rest.Should().NotContain(f => f.Type == FrameTypes.ToolCalled, "the write never reached the host that would run it");
-        rest.Should().NotContain(f => f.Type == FrameTypes.ToolStarted, "a call that was never released leaves no frame");
+        var rest = await stream.EndedAsync();
+        rest.End.Code.Should().Be("cancelled");
+        stream.Handed.Select(c => c.Tool).Should().Equal(["get_status"], "the write never reached the host that would run it");
+        rest.Calls.Select(c => c.Tool).Should().Equal(["get_status"], "a call that was never released is not told");
     }
 
     [Theory, MemberData(nameof(Sources))]
@@ -649,11 +606,11 @@ public class VoiceEndpointingTests
         var (fx, _, stream) = await ProvisionalWriteAsync(source);
         await using var _ = fx;
         await using var __ = stream;
-        await stream.UntilAsync(FrameTypes.ToolCalled);
+        await stream.CalledAsync();
 
         await OpenAsync(fx, source, conversation: "c2");
 
-        (await stream.ReadToEndAsync()).Last().Str("code").Should().Be("cancelled");
+        (await stream.EndedAsync()).End.Code.Should().Be("cancelled");
     }
 
     [Theory, MemberData(nameof(Sources))]
@@ -678,7 +635,7 @@ public class VoiceEndpointingTests
         TurnOf(fx, second.TurnId!).Request.Prompt.Should().Be("how is terraria doing");
         source.Speech?.Judged.Last().Should().Equal([.. Audio(1), .. Audio(2)]);
         await using var follow = await FollowTurnAsync(fx, second.TurnId!);
-        (await follow.ReadToEndAsync()).Last().Str("text").Should().Be("Fine.");
+        (await follow.EndedAsync()).Reply.Should().Be("Fine.");
 
         // The model reads the sentence once: the cut turn stays in the record, superseded, and is left out of what is replayed.
         var read = fx.Scheduler.Requests.Last().Messages.Where(m => m.Role == LlmRole.User).Select(m => m.Content).ToList();
@@ -707,7 +664,7 @@ public class VoiceEndpointingTests
         var next = await source.SayAsync(fx, new Said("and valheim", 0.95));
 
         await using var follow = await FollowTurnAsync(fx, next.TurnId!);
-        await follow.ReadToEndAsync();
+        await follow.EndedAsync();
         fx.Scheduler.Requests.Last().Messages.Where(m => m.Role == LlmRole.User).Select(m => m.Content)
             .Should().HaveCount(2).And.Contain(c => c!.StartsWith("how is terraria"));
     }
@@ -742,7 +699,7 @@ public class VoiceEndpointingTests
         fx.Scheduler.Enqueue(SaysThenWaits("Terraria is up.", release.Task), Steps.Say("Valheim too."));
         var first = await source.SayAsync(fx, new Said("how is terraria", 0.95));
         await using var stream = await FollowTurnAsync(fx, first.TurnId!);
-        await stream.UntilAsync(FrameTypes.TextDelta);
+        await stream.UntilAsync(t => t.Reply.Length > 0);
 
         var second = await source.SayAsync(fx, new Said("and valheim", 0.95), continues: first.UtteranceId);
 
@@ -756,7 +713,7 @@ public class VoiceEndpointingTests
         (settled.Became, settled.Provisional).Should().Be((VoiceBecame.Settled, false));
         TurnOf(fx, first.TurnId!).Provisional!.IsSettled.Should().BeTrue();
         release.SetResult();
-        (await stream.ReadToEndAsync()).Last().Str("text").Should().EndWith("Valheim too.");
+        (await stream.EndedAsync()).Reply.Should().EndWith("Valheim too.");
     }
 
     [Theory, MemberData(nameof(Sources))]
@@ -770,7 +727,7 @@ public class VoiceEndpointingTests
         fx.Scheduler.Enqueue(SaysThenWaits("Terraria is up.", release.Task));
         var first = await source.SayAsync(fx, new Said("how is terraria", 0.95));
         await using var stream = await FollowTurnAsync(fx, first.TurnId!);
-        await stream.UntilAsync(FrameTypes.TextDelta);
+        await stream.UntilAsync(t => t.Reply.Length > 0);
 
         var hum = await source.SayAsync(fx, new Said("Hm.", 0.4), continues: first.UtteranceId);
 
@@ -779,7 +736,7 @@ public class VoiceEndpointingTests
         TurnOf(fx, first.TurnId!).CancelRequested.Should().BeFalse();
         (await SettleAsync(fx, hum.UtteranceId)).Became.Should().Be(VoiceBecame.Settled);
         release.SetResult();
-        (await stream.ReadToEndAsync()).Last().Str("text").Should().Be("Terraria is up.");
+        (await stream.EndedAsync()).Reply.Should().Be("Terraria is up.");
     }
 
     [Theory, MemberData(nameof(Sources))]
@@ -806,7 +763,7 @@ public class VoiceEndpointingTests
         var (fx, opened, stream) = await ProvisionalWriteAsync(Source.Of(endpointing));
         await using var _ = fx;
         await using var __ = stream;
-        await stream.UntilAsync(FrameTypes.ToolCalled);
+        await stream.CalledAsync();
 
         var unheard = await SendTextAsync(fx, new VoiceUtterance { Unheard = true });
 
@@ -823,7 +780,7 @@ public class VoiceEndpointingTests
         var (fx, opened, stream) = await ProvisionalWriteAsync(source);
         await using var _ = fx;
         await using var __ = stream;
-        await stream.UntilAsync(FrameTypes.ToolCalled);
+        await stream.CalledAsync();
 
         // The client went on with an utterance of its own, naming nothing.
         var other = await SendTextAsync(fx, new VoiceUtterance { Text = "" });
@@ -844,14 +801,15 @@ public class VoiceEndpointingTests
         fx.Scheduler.Enqueue(Steps.Call(("server_action", """{"name":"terraria"}"""), ("get_status", """{"name":"terraria"}""")));
         var opened = await source.SayAsync(fx, new Said("how is terraria", 0.95));
         await using var stream = await FollowTurnAsync(fx, opened.TurnId!);
-        await stream.UntilAsync(FrameTypes.ToolCalled);
+        await stream.CalledAsync();
 
         var stopped = await source.SayAsync(fx, new Said("Stop.", 0.01), continues: opened.UtteranceId);
 
         (stopped.Became, stopped.TurnId).Should().Be((VoiceBecame.Stop, opened.TurnId));
-        var rest = await stream.ReadToEndAsync();
-        rest.Last().Str("code").Should().Be("cancelled");
-        rest.Should().NotContain(f => f.Type == FrameTypes.ToolCalled || f.Type == FrameTypes.ToolStarted);
+        var rest = await stream.EndedAsync();
+        rest.End.Code.Should().Be("cancelled");
+        stream.Handed.Select(c => c.Tool).Should().Equal("get_status");
+        rest.Calls.Select(c => c.Tool).Should().Equal("get_status");
         (await SettleAsync(fx, opened.UtteranceId)).Became.Should().Be(VoiceBecame.Empty);
     }
 
@@ -863,7 +821,7 @@ public class VoiceEndpointingTests
         await fx.RegisterAsync(Profile());
         await OpenAsync(fx, source);
         fx.Scheduler.Enqueue(Steps.Say("Running."));
-        await using var follower = await SseStream.OpenAsync(fx.Client(), new HttpRequestMessage(HttpMethod.Get, HarnessRoutes.PersonEvents(Una)));
+        await using var follower = await fx.FollowAsync();
 
         var held = await source.SayAsync(fx, new Said("how is", 0.1));
         var opened = await source.SayAsync(fx, new Said("terraria", 0.95), continues: held.UtteranceId);
@@ -872,9 +830,8 @@ public class VoiceEndpointingTests
         var heard = new List<(string Became, string Id)>();
         while (heard.Count < 3)
         {
-            var frame = (await follower.UntilAsync(FrameTypes.VoiceHeard)).Found;
-            var outcome = frame.Data.GetProperty("outcome");
-            heard.Add((outcome.GetProperty("became").GetString()!, outcome.GetProperty("utteranceId").GetString()!));
+            var outcome = (await follower.HappenedAsync<VoiceHeardEvent>()).Outcome;
+            heard.Add((outcome.Became, outcome.UtteranceId));
         }
 
         heard.Should().Equal(

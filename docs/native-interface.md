@@ -63,7 +63,6 @@ request could not be read.
 | `tools.answer` | `{ plugin, turnId, callId, result: ToolResultPost }` | `{}` | the app's answer to a call (§6) |
 | `tools.progress` | `{ plugin, turnId, callId, text }` | `{}` | a step of a running call, as `tool.progress` |
 | `tools.ask` | `{ plugin, turnId, callId, ask: PermissionAskPost }` | `{ decision: PermissionDecision }` | a running call's ask of the person (§6.2) |
-| `permissions.reply` | `{ plugin, subject, turnId, requestId, reply: PermissionReplyPost }` | `{}` | `POST /people/{subject}/turns/{turnId}/permissions/{requestId}` |
 | `conversations.compact` | `{ plugin, subject, conversationId, profileHash }` | `{ compaction: CompactionResult }` | `POST /people/{subject}/conversations/{id}/compact` |
 | `conversations.branch` | `{ plugin, subject, conversationId, branch: BranchConversationRequest }` | `{ conversation: ConversationInfo, created }` | `POST /people/{subject}/conversations/{id}/branches` |
 | `conversations.list` | `{ plugin, subject }` | `{ conversations: ConversationList }` | `GET /people/{subject}/conversations`: the person's conversations under the agent; hidden ones are included and marked `hidden` |
@@ -125,17 +124,16 @@ request could not be read.
 | `inbox.list` | `{ plugin, subject, conversationId }` | `{ inbox: ConversationInbox }` | `GET /people/{subject}/conversations/{id}/inbox` |
 | `inbox.change` | `{ plugin, subject, conversationId, inputId, delivery }` | `{}` | `PATCH .../inbox/{inputId}`; an input the inbox no longer holds is `input-unknown`, and a sub-agent's report stays as it is |
 | `inbox.cancel` | `{ plugin, subject, conversationId, inputId }` | `{}` | `DELETE .../inbox/{inputId}`; a sub-agent's report stays |
-| `voice.open` | `{ plugin, subject, open: VoiceOpen }` | `{ session: VoiceSession }` | `PUT /people/{subject}/voice`: opens the person's voice session, or moves it (`docs/harness-protocol.md` §12.1) |
-| `voice.get` | `{ plugin, subject }` | `{ session }` | `GET /people/{subject}/voice`; none open is `voice-closed` |
-| `voice.close` | `{ plugin, subject }` | `{}` | `DELETE /people/{subject}/voice` |
-| `voice.utterance` | `{ plugin, subject, utterance: { text?, language?, continues?, endOfTurn?, audioMs?, unheard?, muted? } }` | `{ outcome: VoiceOutcome }` | `POST /people/{subject}/voice/utterances` with text, a settle (`{ continues }`) or unheard speech (`{ unheard: true }`): the app hears with its own recogniser, so the harness takes no audio. In a session opened with `endpointing: "client-verdict"` a spoken segment carries the app's verdict on the utterance's joined audio (below). A turn it opens (`turnId`) is followed with `turns.follow`; no session is `voice-closed`, none of `text`, `continues` and `unheard` is `bad-request` |
 | `approvals.list` | `{ plugin, subject }` | `{ permissions: PermissionList }` | `GET /people/{subject}/permissions` |
 | `approvals.remove` | `{ plugin, subject, id }` | `{}` | `DELETE /people/{subject}/permissions/{id}` |
+
+**A voice session is held over the app's connection** (below), with the methods `_thekrystalship.com/voice/open`, `voice/hear` and `voice/close`
+(`docs/harness-protocol.md` §12.1). The app hears with its own recogniser, so it sends text and no recording, and its process is the session's life: none ends as `gone`.
 
 **An app's voice session judges where a turn ends on its own verdict.** The app owns the microphone and hears with its own
 recogniser, segment by segment, and runs the end-of-turn model (Smart Turn's fp32 build, the one the host's speech daemon
 runs) on its own audio. It opens the session with `endpointing: "client-verdict"` and is answered `endpointing:
-{ stopMs, fallbackMs }`. Each segment is `voice.utterance` with `text`, the segment's own words, and `endOfTurn` and
+{ stopMs, fallbackMs }`. Each segment is a `voice/hear` with `text`, the segment's own words, and `endOfTurn` and
 `audioMs`, the verdict and the length of the utterance's audio from the segment that began it to this one, which the app
 joins itself; a segment that continues a `provisional` outcome names it in `continues`, and `fallbackMs` of quiet after one is
 a settle. The harness applies every rule as it does to the daemon's verdict (`docs/harness-protocol.md` §12.1, "Endpointing").
@@ -147,7 +145,7 @@ no `continues`, and nothing for speech with no words. `mute` is the outcome that
 outcome is `provisional`; `unmute`, or the person's own press, ends it (`docs/harness-protocol.md` §12.1).
 
 **Speech the app's recogniser put into no words is sent as unheard.** When the app's voice detector or its recogniser heard
-the beginning of speech and the recogniser returned no match, the app sends `voice.utterance` with `{ unheard: true }` and
+the beginning of speech and the recogniser returned no match, the app sends a `voice/hear` with `{ unheard: true }` and
 nothing else. Where an answer is awaited (an ask waits, or the last turn ended with a question) the outcome is `unclear` with
 a `say` that asks the person to say it again; anywhere else it is `empty`. It changes nothing the session holds
 (`docs/harness-protocol.md` §12.1, "Unheard speech").
@@ -158,7 +156,8 @@ An app holds its conversations by messages of the Agent Client Protocol, version
 is told the turns, answers asks, stops a turn, and reads and changes what a conversation may do unasked. `acp.open` names the
 person and answers a connection. Each message the app's client writes is an `acp.send`, given in order. `acp.next` answers every message told since the last read, waiting up to
 `waitMs` when there is none yet, and `ended` says that nothing more will come. With `surface: true` a turn is told whole, and a conversation's history is read with
-`conversations.read`. One connection serves every conversation. A turn that something else began (`work.start`, a voice session) is told once `session/resume` names it.
+`conversations.read`. One connection serves every conversation. A turn that something else began (`work.start`, a voice session) is told once `session/resume` names it. An ask that a notification's button answers is answered with `_thekrystalship.com/ask/reply`, whose
+`source` says so.
 
 **A connection that stands says nothing of the person being there.** It is opened for the app's process, so what an answer's end owes the person (`notices.list`) is owed though the
 connection was told of it; the app tells it, or records it told when the conversation is on its screen. Opening the harness again ends every connection.
@@ -211,13 +210,9 @@ between uses, so a timer in it would be the wrong shape. The app drives the same
   | `work.changed` (`plugin`) | a turn ended, a wake was held in an inbox, or a wait of reports ended | reads `work` and starts what is queued |
   | `clock.changed` | a monitor was made, looked, woke or ended, a notice with a time ahead was made, or a sub-agent's report began to wait | calls `clock.tick` and arms the alarm for `nextAt` |
   | `notice.due` (`plugin`, `subject`, `noticeId`, `kind`, `conversationId`, `turnId`) | a notice became due | calls `notices.list`, tells what is due, then `notices.told` |
-  | `voice.opened` (`plugin`, `subject`, `conversationId`, `sessionId`, `session`) | the person's voice session opened | shows the voice overlay |
-  | `voice.closed` (`plugin`, `subject`, `conversationId`, `sessionId`, `reason`) | it ended: `button`, `spoken` or `moved` | closes the overlay |
-  | `voice.heard` (`plugin`, `subject`, `conversationId`, `sessionId`, `outcome`) | an utterance was heard and what it became | shows the exchange |
 
   Signals of a kind wait together while unread: `work.changed` once per agent, `clock.changed` once, `notice.due` once per
-  notice. A `voice.*` signal is one frame of the session and carries it (`session`, `reason`, `outcome`), since the session
-  is not a list to read again; the app's process is the session's life, so none ends as `gone`. A signal is a hint to read, never the record: the lists (`work`, `notices.list`) are what to act on.
+  notice. A signal is a hint to read, never the record: the lists (`work`, `notices.list`) are what to act on.
 - **Notices** are what the harness owes the person: an ask that waits on them, the end of a run that has something to
   say, and a reminder of a memory entry whose proposed day they accepted (`reminder`, `{ key, summary, day }`, of no
   conversation). The harness tells nothing itself; the app is the deliverer, tells what is due (a notification) and

@@ -15,7 +15,7 @@ public class MemoryReviewTests
     private static async Task TurnAsync(HarnessFixture fx, string hash, int n, string? prompt = null)
     {
         await using var stream = await fx.OpenTurnAsync(hash, messageId: $"m{n}", prompt: prompt ?? $"message {n}");
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
     }
 
     private static Task SettledAsync(HarnessFixture fx) => fx.Services.GetRequiredService<LocalHarness>().ReviewsIdleAsync();
@@ -158,14 +158,7 @@ public class MemoryReviewTests
             Steps.Call(("remember", """{"text":"Wants answers in French.","quote":"they want French from now on"}""")), Steps.Say("Done."));
         await using (var stream = await fx.OpenTurnAsync(hash, messageId: "m10", prompt: "How is it?"))
         {
-            string? turnId = null;
-            while (await stream.NextAsync() is { } frame)
-            {
-                if (frame.Type == "turn.admitted")
-                    turnId = frame.Str("turnId");
-                if (frame.Type == FrameTypes.ToolCalled)
-                    (await fx.PostResultAsync(turnId!, frame.Str("callId")!, new ToolResultPost { Text = result })).EnsureSuccessStatusCode();
-            }
+            await stream.EndedAsync(_ => new ToolResultPost { Text = result });
         }
 
         await SettledAsync(fx);

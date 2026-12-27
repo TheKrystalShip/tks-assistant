@@ -28,7 +28,7 @@ public class MessageIdTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         fx.Scheduler.Enqueue(Steps.Say("Hello."));
         await using (var stream = await fx.OpenTurnAsync(hash, messageId: "msg-first"))
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
 
         using var client = fx.Client();
         var history = await client.GetFromJsonAsync(HarnessRoutes.Conversation(Una, "c1"), Json.ConversationHistory);
@@ -42,11 +42,11 @@ public class MessageIdTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         fx.Scheduler.Enqueue(Steps.Say("For one."));
         await using (var first = await fx.OpenTurnAsync(hash, messageId: "same"))
-            await first.ReadToEndAsync();
+            await first.EndedAsync();
         fx.Scheduler.Enqueue(Steps.Say("For two."));
         await using (var second = await fx.OpenTurnAsync(
-            hash, messageId: "same", shape: r => r.Person = new TurnPerson { Subject = "user-2", DisplayName = "Dos" }))
-            await second.ReadToEndAsync();
+            hash, messageId: "same", subject: "user-2"))
+            await second.EndedAsync();
 
         using var client = fx.Client();
         var one = await client.GetFromJsonAsync(HarnessRoutes.Conversation(Una, "c1"), Json.ConversationHistory);

@@ -90,7 +90,7 @@ public class GoldenTests
 
         fx.Scheduler.Enqueue(Steps.Say("Done."));
         await using (var stream = await fx.OpenTurnAsync(hash))
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
 
         Golden.Match("preamble-with-memory.txt", fx.Scheduler.Requests.Single().Messages[1].Content);
     }

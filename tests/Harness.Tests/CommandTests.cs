@@ -57,7 +57,7 @@ public class CommandTests
         fresh.Conversation!.Title.Should().Be("New chat");
 
         await using (var stream = await fx.OpenTurnAsync(hash, conversation: "c-new"))
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
         var another = await ResultAsync(await RunAsync(fx, "new", new CommandRequest { Subject = Una, ConversationId = "c-new" }));
 
         another.ConversationId.Should().NotBe("c-new").And.NotBeNullOrWhiteSpace();
@@ -100,14 +100,14 @@ public class CommandTests
         var on = await ResultAsync(await RunAsync(fx, "think", new CommandRequest { Subject = Una, ConversationId = "c1" }));
         on.State.Should().BeTrue();
         await using (var stream = await fx.OpenTurnAsync(hash, conversation: "c1"))
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
         fx.Scheduler.Requests.Last().Options!.Think.Should().BeTrue();
 
         var off = await ResultAsync(await RunAsync(
             fx, "think", new CommandRequest { Subject = Una, ConversationId = "c1", Argument = "off" }));
         off.State.Should().BeFalse();
         await using (var stream = await fx.OpenTurnAsync(hash, messageId: "m2", conversation: "c1"))
-            await stream.ReadToEndAsync();
+            await stream.EndedAsync();
         fx.Scheduler.Requests.Last().Options!.Think.Should().BeFalse();
     }
 
@@ -118,8 +118,8 @@ public class CommandTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         await RunAsync(fx, "think", new CommandRequest { Subject = Una, ConversationId = "c1", Argument = "on" });
 
-        await using var stream = await fx.OpenTurnAsync(hash, conversation: "c1", shape: r => r.Switches = new TurnSwitches { Think = false });
-        await stream.ReadToEndAsync();
+        await using var stream = await fx.StartTurnAsync(hash, r => r.Switches = new TurnSwitches { Think = false });
+        await stream.EndedAsync();
 
         fx.Scheduler.Requests.Last().Options!.Think.Should().BeFalse();
     }
@@ -131,7 +131,7 @@ public class CommandTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         for (var i = 0; i < 2; i++)
             await using (var stream = await fx.OpenTurnAsync(hash, messageId: $"m{i}", conversation: "c1"))
-                await stream.ReadToEndAsync();
+                await stream.EndedAsync();
         fx.Scheduler.CompletionText = "## Objective\nTalk.";
 
         var result = await ResultAsync(await RunAsync(
@@ -148,7 +148,7 @@ public class CommandTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         for (var i = 0; i < 2; i++)
             await using (var stream = await fx.OpenTurnAsync(hash, messageId: $"m{i}", conversation: "c1"))
-                await stream.ReadToEndAsync();
+                await stream.EndedAsync();
         fx.Scheduler.CompletionText = "## Objective\nTalk.";
 
         var result = await ResultAsync(await RunAsync(fx, "compact", new CommandRequest { Subject = Una, ConversationId = "c1" }));

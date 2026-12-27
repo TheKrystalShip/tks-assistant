@@ -75,20 +75,12 @@ public class SkillsGiveWayTests
             new Dictionary<string, string> { ["name"] = tool, ["arguments"] = $$"""{"name":"{{name}}"}""" }, BridgeTestJson.Default.DictionaryStringString));
 
     // Speaks a turn and answers the calls that reach the host with these texts, in order.
-    private static async Task<List<Frame>> SpeakAsync(HarnessFixture fx, string hash, string message, params string[] results)
+    private static async Task<AcpToldTurn> SpeakAsync(HarnessFixture fx, string hash, string message, params string[] results)
     {
         await using var stream = await fx.OpenTurnAsync(hash, messageId: message, prompt: message);
-        var all = new List<Frame>();
         foreach (var text in results)
-        {
-            var (called, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
-            all.AddRange([.. before, called]);
-            (await fx.PostResultAsync(all.First(f => f.Type == "turn.admitted").Str("turnId")!, called.Str("callId")!, new ToolResultPost { Text = text }))
-                .EnsureSuccessStatusCode();
-        }
-
-        all.AddRange(await stream.ReadToEndAsync());
-        return all;
+            stream.Answer(await stream.CalledAsync(), text).Should().BeNull();
+        return await stream.EndedAsync();
     }
 
     private static List<string> Read(IReadOnlyList<LlmMessage> messages) => [.. messages.Where(m => m.Role == LlmRole.Tool).Select(m => m.Content)];
@@ -107,7 +99,7 @@ public class SkillsGiveWayTests
 
         var frames = await SpeakAsync(fx, hash, "What's on my calendar for this month?", month);
 
-        frames.Should().NotContain(f => f.Type == FrameTypes.TurnError);
+        frames.StopReason.Should().Be("end_turn");
         ShouldAllFit(fx, most);
         var requests = fx.Scheduler.Requests.ToArray();
         requests.Should().HaveCount(4);
@@ -148,11 +140,11 @@ public class SkillsGiveWayTests
         await using var harness = fx;
         fx.Scheduler.Enqueue([.. Enumerable.Range(0, 30).Select(_ => Steps.Call(Load("secretary")))]);
 
-        var end = (await SpeakAsync(fx, hash, "What's on my calendar for this month?"))[^1];
+        var end = await SpeakAsync(fx, hash, "What's on my calendar for this month?");
 
         fx.Scheduler.Requests.Take(10).Should().Contain(r => r.Options!.ToolChoice == "none", "the model is asked to answer from what it has");
-        end.Type.Should().Be(FrameTypes.TurnFinal);
-        end.Str("text").Should().NotBeNullOrWhiteSpace("the person reads why it stopped");
+        end.StopReason.Should().Be("end_turn");
+        end.Reply.Should().NotBeNullOrWhiteSpace("the person reads why it stopped");
         fx.Scheduler.Refused.Should().Be(0);
     }
 
@@ -171,7 +163,7 @@ public class SkillsGiveWayTests
         var third = await SpeakAsync(fx, hash, "Turn it off again", "off");
 
         ShouldAllFit(fx, most);
-        third.Should().Contain(f => f.Type == "tool.success" && f.Str("tool") == "set_flashlight");
+        third.Done().Should().Contain(f => f.Tool == "set_flashlight");
         var requests = fx.Scheduler.Requests.ToArray();
         Read(requests[4].Messages)[0].Should().StartWith("[Skill 'system' is no longer loaded;");
         Read(requests[4].Messages)[^1].Should().Contain(Secretary);
@@ -213,7 +205,7 @@ public class SkillsGiveWayTests
         var frames = await SpeakAsync(fx, hash, "Move the dentist", "Dentist, 14 December", "moved");
 
         ShouldAllFit(fx, most);
-        frames.Where(f => f.Type == FrameTypes.ToolCalled).Select(f => f.Str("tool")).Should().Equal("list_month", "move_event");
+        fx.Handed(frames.Id).Select(c => c.Tool).Should().Equal("list_month", "move_event");
         var requests = fx.Scheduler.Requests.ToArray();
         Read(requests[5].Messages)[^1].Should().Be("Dentist, 14 December", "the room is for what was read");
         Read(requests[6].Messages)[^1].Should().Contain("Nothing was done yet: move_event").And.Contain(Secretary);

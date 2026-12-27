@@ -3,11 +3,12 @@ using System.Text;
 using System.Text.Json;
 
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Turns;
 
 namespace TheKrystalShip.Harness.Acp;
 
 /// <summary>
-/// One turn as the client is shown it: live, a frame at a time, or whole from the history. Its messages and tool calls are
+/// One turn as the client is shown it: live, as it happens, or whole from the history. Its messages and tool calls are
 /// named after the message the turn answers, so no two turns of a session share a name.
 /// </summary>
 internal sealed class ShownTurn(Connection client, string sessionId, string messageId)
@@ -39,10 +40,10 @@ internal sealed class ShownTurn(Connection client, string sessionId, string mess
         Tell(new UserMessage(id ?? messageId, files is null ? Text(text) : [.. text.Length == 0 ? [] : Text(text), .. files]));
     }
 
-    /// <summary>Shows a frame of the turn. Those that say how the turn stands are the session's.</summary>
-    public void Show(HarnessFrame frame)
+    /// <summary>Shows what the turn did. What says how the turn stands is the session's.</summary>
+    public void Show(TurnEvent did)
     {
-        if (frame is CompactingFrame)
+        if (did is MakingRoom)
         {
             if (_compaction is null)
                 Tell(new CompactionUpdate(_compaction = NewId(), CompactionStatus.InProgress));
@@ -50,32 +51,32 @@ internal sealed class ShownTurn(Connection client, string sessionId, string mess
         }
 
         EndCompaction(CompactionStatus.Completed);
-        switch (frame)
+        switch (did)
         {
-            case TextDeltaFrame { Text.Length: > 0 } text:
+            case TextWritten { Text.Length: > 0 } text:
                 _thought = null;
                 if (_message is null)
                     _said.Add(_message = NewId());
                 Tell(new AgentMessageChunk(_message, new TextBlock(text.Text)));
                 break;
 
-            case TextResetFrame:
+            case TextTakenBack:
                 foreach (var id in _said)
                     Tell(new AgentMessage(id, []));
                 _said.Clear();
                 _message = null;
                 break;
 
-            case ThinkingDeltaFrame { Text.Length: > 0 } thinking:
+            case ThoughtWritten { Text.Length: > 0 } thinking:
                 _message = null;
                 Tell(new AgentThoughtChunk(_thought ??= NewId(), new TextBlock(thinking.Text)));
                 break;
 
-            case InputDeliveredFrame { MessageId: { } id } delivered:
+            case InputDelivered { MessageId: { } id } delivered:
                 User(delivered.Text, id);
                 break;
 
-            case ToolStartedFrame started:
+            case CallStarted started:
                 _message = _thought = null;
                 _working.Add(started.CallId);
                 TellCall(started.CallId, terminal => new ToolCallUpdate(
@@ -85,11 +86,11 @@ internal sealed class ShownTurn(Connection client, string sessionId, string mess
                     _lists[started.CallId] = list;
                 break;
 
-            case ToolProgressFrame progress:
+            case CallProgressed progress:
                 Tell(new ToolCallUpdate(CallId(progress.CallId), Content: Content(progress.Text)));
                 break;
 
-            case ToolSuccessFrame done:
+            case CallSucceeded done:
                 _working.Remove(done.CallId);
                 var child = ChildOf(done.Tool, done.Card);
                 if (child is not null)
@@ -104,22 +105,22 @@ internal sealed class ShownTurn(Connection client, string sessionId, string mess
                     Plan(written);
                 break;
 
-            case ToolFailedFrame failed:
+            case CallFailed failed:
                 _working.Remove(failed.CallId);
                 TellCall(failed.CallId, terminal => new ToolCallUpdate(
                     CallId(failed.CallId), Status: ToolStatus.Failed, Content: [.. terminal is null ? [] : (ToolContent[])[terminal], .. Content(failed.Text) ?? []]));
                 break;
 
-            case ToolConfirmationFrame { Confirmation.Edits: { Count: > 0 } edits } changed:
+            case ChangeMade { Confirmation.Edits: { Count: > 0 } edits } changed:
                 Tell(new ToolCallUpdate(CallId(changed.CallId), Content:
                     [.. (_done is { } done1 && done1.CallId == changed.CallId ? Content(done1.Text) : null) ?? [], .. Diff(edits)!]));
                 break;
 
-            case QuestionFrame asked:
+            case QuestionsAsked asked:
                 Questions(asked.Questions, CallId(asked.CallId));
                 break;
 
-            case StepEndedFrame { Usage.ContextWindow: > 0 } step:
+            case StepEnded { Usage.ContextWindow: > 0 } step:
                 Tell(new UsageUpdate(step.Usage.UsedTokens, step.Usage.ContextWindow));
                 break;
         }

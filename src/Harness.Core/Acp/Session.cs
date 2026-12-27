@@ -5,6 +5,8 @@ using System.Threading.Channels;
 using Microsoft.Extensions.Logging;
 
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Conversations;
+using TheKrystalShip.Harness.Turns;
 
 namespace TheKrystalShip.Harness.Acp;
 
@@ -542,10 +544,10 @@ internal sealed class Session(
     // ---- the person's events ------------------------------------------------------------------
 
     /// <summary>Takes an event of the conversation. Events come one at a time, in the harness's order.</summary>
-    public void Take(HarnessFrame frame)
+    public void Take(PersonEvent happened)
     {
         lock (_gate)
-            switch (frame)
+            switch (happened)
             {
                 // The events begin with those of the past. A turn begun before the session was opened is in its history,
                 // or was found running.
@@ -553,8 +555,8 @@ internal sealed class Session(
                     Enqueue(started);
                     break;
 
-                case ConversationSwitchesEvent or ConversationRulesEvent:
-                    if (_settings.Take(frame))
+                case SwitchesChanged or RulesChanged:
+                    if (_settings.Take(happened))
                         Tell(new ConfigUpdate(_settings.Options));
                     break;
 
@@ -570,7 +572,7 @@ internal sealed class Session(
                     _ = Try(TellTitleAsync(stopping));
                     break;
 
-                case ImageReadyFrame drawn:
+                case ImageReadyEvent drawn:
                     _ = Try(PictureAsync(drawn.ImageId, stopping));
                     break;
 
@@ -662,36 +664,36 @@ internal sealed class Session(
         var asks = new Dictionary<string, long>();
         try
         {
-            await foreach (var frame in harness.FollowTurnAsync(turn.TurnId, ct))
-                switch (frame)
+            await foreach (var did in harness.FollowTurnAsync(turn.TurnId, ct))
+                switch (did)
                 {
-                    case PermissionAskedFrame asked:
+                    case AskPut asked:
                         TellState(new StateUpdate(StateUpdate.RequiresAction));
                         asks[asked.Request.RequestId] = Ask(turn.TurnId, asked.Request, shown);
                         break;
 
-                    case PermissionRepliedFrame replied when asks.Remove(replied.RequestId, out var ask):
+                    case AskAnswered replied when asks.Remove(replied.RequestId, out var ask):
                         client.Withdraw(ask);
                         if (asks.Count == 0)
                             TellState(new StateUpdate(StateUpdate.Running));
                         break;
 
-                    case TurnFinalFrame final:
+                    case TurnReplied final:
                         shown.Final(final.Text);
                         end = new StateUpdate(StateUpdate.Idle, final.Outcome == "capHit" ? StopReasons.MaxTurnRequests : StopReasons.EndTurn);
                         break;
 
-                    case TurnErrorFrame error:
+                    case TurnFailed error:
                         end = error.Code == TurnEndOutcomes.Cancelled
                             ? new StateUpdate(StateUpdate.Idle, StopReasons.Cancelled)
                             : Failed(error.Message);
                         break;
 
                     default:
-                        if (frame is InputDeliveredFrame { MessageId: { } steered })
+                        if (did is InputDelivered { MessageId: { } steered })
                             lock (_gate)
                                 Insert(steered, turn.TurnId);
-                        shown.Show(frame);
+                        shown.Show(did);
                         break;
                 }
         }

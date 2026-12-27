@@ -52,7 +52,7 @@ public static class FrontHost
         services.AddSingleton<IValidateOptions<FrontOptions>, FrontOptionsValidation>();
         services.AddOptions<FrontOptions>().ValidateOnStart();
 
-        // A stream stays open for as long as a turn or a person's page does, so the harness's client has no timeout of its own.
+        // A connection stays open for as long as a person's page does, so the harness's client has no timeout of its own.
         services.AddSingleton(provider =>
             new HarnessClient(LocalAddress.Client(provider.GetRequiredService<IOptions<FrontOptions>>().Value.Harness.Address, Timeout.InfiniteTimeSpan)));
         services.AddSingleton(provider =>
@@ -75,9 +75,7 @@ public static class FrontHost
             : new TokenCallers(provider.GetRequiredService<SignIns>(), provider.GetRequiredService<GrantKeeper>()));
         services.AddSingleton<HeaderSource>();
         services.AddSingleton<PresenceBook>();
-        services.AddSingleton<FrontEventHub>();
         services.AddSingleton<Notices>();
-        services.AddSingleton<ITurnOutcomes, HarnessTurnOutcomes>();
         services.AddSingleton<Away>();
         services.AddSingleton<WatchStore>();
         services.AddSingleton<PersonWatcher>();

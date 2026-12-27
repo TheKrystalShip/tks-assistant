@@ -96,7 +96,7 @@ public class MemoryMeaningTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
         var id = Guid.NewGuid().ToString("N");
         await using var stream = await fx.OpenTurnAsync(hash, messageId: id, prompt: prompt, conversation: "c-" + id);
-        await stream.ReadToEndAsync();
+        await stream.EndedAsync();
         return fx.Scheduler.Requests.Last().Messages[^1].Content;
     }
 
@@ -134,16 +134,14 @@ public class MemoryMeaningTests
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
 
         await using var stream = await fx.OpenTurnAsync(hash, messageId: "m1", prompt: "How do I get online at the place we're renting?", conversation: "c-used");
-        var frames = await stream.ReadToEndAsync();
+        var frames = await stream.EndedAsync();
         await using var other = await fx.OpenTurnAsync(hash, messageId: "m2", prompt: "Tell me a joke about penguins.", conversation: "c-used");
-        var none = await other.ReadToEndAsync();
+        var none = await other.EndedAsync();
 
-        var used = frames.Single(f => f.Event == FrameTypes.MemoryUsed);
-        frames.IndexOf(used).Should().BeLessThan(frames.FindIndex(f => f.Event == FrameTypes.TurnFinal));
-        var entries = JsonSerializer.Deserialize(used.Data.GetRawText(), AgentContractsJsonContext.Default.MemoryUsedFrame)!.Entries;
+        var entries = frames.Memories;
         entries.Should().ContainSingle().Which.Should().BeEquivalentTo(
             new MemoryUse { Key = "flat", Summary = "Holiday flat in Cadaqués: arrival details", Match = MemoryMatchKinds.Meaning });
-        none.Should().NotContain(f => f.Event == FrameTypes.MemoryUsed, "no entry bears on a joke about penguins");
+        none.Memories.Should().BeEmpty("no entry bears on a joke about penguins");
 
         using var client = fx.Client("kgsm");
         var history = await client.GetFromJsonAsync(HarnessRoutes.Conversation(Una, "c-used"), AgentContractsJsonContext.Default.ConversationHistory);

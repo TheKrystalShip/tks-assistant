@@ -46,26 +46,18 @@ public class FullWindowTests
         return (fx, hash);
     }
 
-    private static async Task<Frame> SayAsync(HarnessFixture fx, string hash, string message, params string[] results)
+    private static async Task<AcpToldTurn> SayAsync(HarnessFixture fx, string hash, string message, params string[] results)
     {
         await using var stream = await fx.OpenTurnAsync(hash, messageId: Guid.NewGuid().ToString("n"), prompt: message);
-        var all = new List<Frame>();
         foreach (var text in results)
-        {
-            var (called, before) = await stream.UntilAsync(FrameTypes.ToolCalled);
-            all.AddRange([.. before, called]);
-            (await fx.PostResultAsync(all.First(f => f.Type == FrameTypes.TurnAdmitted).Str("turnId")!, called.Str("callId")!, new ToolResultPost { Text = text }))
-                .EnsureSuccessStatusCode();
-        }
-
-        all.AddRange(await stream.ReadToEndAsync());
-        return all[^1];
+            stream.Answer(await stream.CalledAsync(), text).Should().BeNull();
+        return await stream.EndedAsync();
     }
 
-    private static void ShouldSay(Frame end, string text)
+    private static void ShouldSay(AcpToldTurn end, string text)
     {
-        end.Type.Should().Be(FrameTypes.TurnFinal);
-        end.Str("text").Should().Be(text);
+        end.StopReason.Should().Be("end_turn");
+        end.Reply.Should().Be(text);
     }
 
     private static string Words(int characters) => string.Concat(Enumerable.Repeat("some words the person pasted ", (characters / 29) + 1))[..characters];
@@ -80,8 +72,8 @@ public class FullWindowTests
 
         var end = await SayAsync(fx, hash, Words(characters));
 
-        end.Type.Should().Be(FrameTypes.TurnError);
-        end.Str("message").Should().Be(ContextExceededException.MessageTooLong);
+        end.StopReason.Should().Be("error");
+        end.Failure.Should().Be(ContextExceededException.MessageTooLong);
         fx.Scheduler.Enqueue(Steps.Say("Hello."));
         ShouldSay(await SayAsync(fx, hash, "hello"), "Hello.");
         fx.Scheduler.Enqueue(Steps.Say("Still here."));
@@ -157,8 +149,8 @@ public class FullWindowTests
 
         var end = await SayAsync(fx, hash, "is that all?");
 
-        end.Type.Should().Be(FrameTypes.TurnError);
-        end.Str("message").Should().Be(ContextExceededException.UserMessage);
+        end.StopReason.Should().Be("error");
+        end.Failure.Should().Be(ContextExceededException.UserMessage);
         fx.Scheduler.Weight = 1;
         fx.Scheduler.Enqueue(Steps.Say("Yes."));
         ShouldSay(await SayAsync(fx, hash, "and now?"), "Yes.");
@@ -184,7 +176,8 @@ public class FullWindowTests
         var written = Words(Room * 3).Trim();
         fx.Scheduler.Enqueue(Steps.SayUntilFull(written));
 
-        ShouldSay(await SayAsync(fx, hash, "count to two thousand"), written + "\n\n" + new LlmAgentOptions().WindowFullNote);
+        var full = await SayAsync(fx, hash, "count to two thousand");
+        (full.StopReason, full.Reply).Should().Be(("max_turn_requests", written + "\n\n" + new LlmAgentOptions().WindowFullNote));
 
         fx.Scheduler.Enqueue(Steps.Say("56."));
         ShouldSay(await SayAsync(fx, hash, "what is seven times eight?"), "56.");
