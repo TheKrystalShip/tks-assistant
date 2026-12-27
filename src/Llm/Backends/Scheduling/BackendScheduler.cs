@@ -35,7 +35,8 @@ namespace TheKrystalShip.Llm.Backends.Scheduling;
 /// <para>
 /// <b>Restarts.</b> A restart empties every cache. The topology says when one happened (the server
 /// stopped answering and answers again, or its slot count or window changed), and the scheduler then
-/// sends every remembered warm-up again, least recently used family first.
+/// sends every remembered warm-up again, least recently used family first. What a picture costs is measured before
+/// a warm-up (<see cref="ILlmImageInput"/>): the measurement takes a slot, and after it would push the warmed prompt out.
 /// </para>
 /// <para>
 /// <b>A backend that is away.</b> A request brings it back (<see cref="IBackendPresence"/>); a warm-up does not. It comes
@@ -51,6 +52,7 @@ public sealed class BackendScheduler : IBackendScheduler, IDisposable
     private readonly ILogger<BackendScheduler> _logger;
     private readonly TimeProvider _clock;
     private readonly IBackendPresence _presence;
+    private readonly ILlmImageInput? _images;
     private readonly CancellationTokenSource _shutdown = new();
 
     private readonly object _gate = new();
@@ -73,8 +75,10 @@ public sealed class BackendScheduler : IBackendScheduler, IDisposable
         IOptions<SchedulerOptions> options,
         ILogger<BackendScheduler> logger,
         TimeProvider? clock = null,
-        IBackendPresence? presence = null)
+        IBackendPresence? presence = null,
+        ILlmImageInput? images = null)
     {
+        _images = images;
         _presence = presence ?? AlwaysPresent.Instance;
         _presence.Quiet += WarmAfterReturn;
         _clock = clock ?? TimeProvider.System;
@@ -390,6 +394,9 @@ public sealed class BackendScheduler : IBackendScheduler, IDisposable
 
         using (lease)
         {
+            if (_images is not null)
+                await _images.GetAsync(cancellationToken).ConfigureAwait(false);
+
             var messages = new List<LlmMessage>
             {
                 LlmMessage.System(payload.SystemPrompt),

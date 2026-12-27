@@ -68,7 +68,10 @@ public sealed class HarnessOptions
     /// <summary>How many profiles of one agent are kept; the least recently used are dropped past it.</summary>
     public int MaxProfilesPerAgent { get; set; } = 8;
 
-    /// <summary>How often the backend is asked whether it restarted. Zero turns the check off.</summary>
+    /// <summary>
+    /// How often the backend is asked whether it restarted; one that does not answer, as while it loads its model, is asked several
+    /// times a second. Zero turns the check off.
+    /// </summary>
     public TimeSpan BackendCheckInterval { get; set; } = TimeSpan.FromSeconds(30);
 
     /// <summary>

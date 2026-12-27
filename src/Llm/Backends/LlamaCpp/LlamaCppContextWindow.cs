@@ -57,7 +57,7 @@ public sealed class LlamaCppContextWindow : ILlmContextWindow, IBackendTopology,
     private int _slots;
     private volatile bool _vision;
     private DateTimeOffset _askAgainAt = DateTimeOffset.MinValue;
-    private bool _failing;
+    private volatile bool _failing;
     private volatile bool _askNow;
     private long _epoch;
     private DateTimeOffset? _lastRestart;
@@ -107,6 +107,8 @@ public sealed class LlamaCppContextWindow : ILlmContextWindow, IBackendTopology,
     public bool Vision => _vision;
 
     public long Epoch => Interlocked.Read(ref _epoch);
+
+    public bool Unanswered => _failing;
 
     public DateTimeOffset? LastRestartSeen => _lastRestart;
 

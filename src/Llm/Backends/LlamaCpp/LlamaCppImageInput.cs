@@ -24,8 +24,8 @@ namespace TheKrystalShip.Llm.Backends.LlamaCpp;
 /// </para>
 /// <para>
 /// Measured once each time the server is seen to restart (<see cref="IBackendTopology.Epoch"/>), when the
-/// image is first asked about. The two requests take a slot like any other, so the slot's cached prefix
-/// is read again on its next turn; once a restart, while every cache is cold anyway, that is nothing.
+/// image is first asked about. The two requests take a slot like any other and push its cached prefix out, so
+/// the scheduler asks before it warms a prompt, while every cache is cold anyway.
 /// A measurement that fails leaves images refused until one succeeds, and is tried again on the next ask.
 /// </para>
 /// </remarks>

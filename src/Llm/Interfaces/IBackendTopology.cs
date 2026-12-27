@@ -19,6 +19,12 @@ public interface IBackendTopology
     /// </summary>
     DateTimeOffset? LastReadAt => null;
 
+    /// <summary>
+    /// Whether the last look at the server went unanswered: it is starting, loading its model, or gone. A topology that
+    /// never looks says false.
+    /// </summary>
+    bool Unanswered => false;
+
     /// <summary>Counts the restarts seen. A change since the caller last read it means the server restarted.</summary>
     long Epoch { get; }
 

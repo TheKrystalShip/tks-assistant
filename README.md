@@ -514,7 +514,8 @@ in process, and maps each refusal's code to its status. The harness holds:
 
 - **The loop and the backends.** `TheKrystalShip.Llm`'s streaming loop over its scheduler: one slot per
   profile's prompt family, warm-up on registration and after a backend restart (a timer asks the
-  backend whether it restarted, `Harness:BackendCheckInterval`), the pre-flight context budget.
+  backend whether it restarted, `Harness:BackendCheckInterval`, and one that does not answer several times a
+  second), the pre-flight context budget.
 - **The agents.** `Assistant:Agents:<id>` names an agent's display name and how its MCP server is reached: at its address
   over Streamable HTTP (`Url`), with the headers its calls carry, or as a program the harness starts as its child and
   speaks to over stdio (`Command`, `Arguments`, `Environment`, `WorkingDirectory`), started again after it exits and

@@ -37,6 +37,8 @@ internal sealed class FakeTopology : IBackendTopology
 {
     public int Slots { get; set; }
 
+    public bool Unanswered { get; set; }
+
     public long Epoch => 0;
 
     public DateTimeOffset? LastRestartSeen => null;

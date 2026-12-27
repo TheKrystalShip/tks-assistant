@@ -3,6 +3,13 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness 23.4.0, Llm 42.6.0: the first question after a start finds its prompt read
+
+- **A model server that does not answer is looked at four times a second,** for five minutes at most, and every `Harness:BackendCheckInterval` once it answers. A harness that starts with its
+  model server, as in the desktop app, warmed its prompts while the model was loading, which failed, and again up to 30 seconds later or when somebody spoke, who then waited for it.
+- **What a picture costs is measured before a prompt is warmed.** It was measured when the first picture came, and pushed the conversation out of the slot, which was then read again whole.
+- `IBackendTopology.Unanswered` says whether the last look went unanswered.
+
 ## Harness 23.3.0, Harness.Native 16.3.0: what others wrote gives no orders, and is not kept as the person's unseen
 
 - **`remember` asks the person** before it saves a line they did not say, once the conversation holds text from outside: a page, a file, a tool's answer, a reference note. A no

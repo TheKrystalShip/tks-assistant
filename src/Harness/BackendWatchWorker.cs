@@ -12,10 +12,20 @@ namespace TheKrystalShip.Harness;
 /// warmed again, while no one is talking; and inspects the served model against the declared profile,
 /// which a backend that probes does again only when it serves another model.
 /// </summary>
+/// <remarks>
+/// A backend that does not answer is most often loading its model, and whoever speaks first pays for the prompts that are not
+/// warm by then. So it is looked at every <see cref="WhileUnanswered"/> until it answers, for <see cref="Patience"/> at most.
+/// </remarks>
 internal sealed class BackendWatchWorker(
-    IBackendScheduler scheduler, ModelIdentity model, IOptions<HarnessOptions> options, IBackendPresence presence, ILogger<BackendWatchWorker> logger)
+    IBackendScheduler scheduler, IBackendTopology topology, ModelIdentity model, IOptions<HarnessOptions> options, IBackendPresence presence,
+    TimeProvider clock, ILogger<BackendWatchWorker> logger)
     : BackgroundService
 {
+    internal static readonly TimeSpan WhileUnanswered = TimeSpan.FromMilliseconds(250);
+    internal static readonly TimeSpan Patience = TimeSpan.FromMinutes(5);
+
+    private bool _inspected;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         // One look at start, so the status is measured without waiting for a turn or a tick.
@@ -26,12 +36,15 @@ internal sealed class BackendWatchWorker(
         if (interval <= TimeSpan.Zero)
             return;
 
-        using var timer = new PeriodicTimer(interval);
-        while (await timer.WaitForNextTickAsync(stoppingToken))
+        var answered = clock.GetTimestamp();
+        do
         {
-            if (!await CheckAsync(stoppingToken))
-                return;
+            if (!topology.Unanswered)
+                answered = clock.GetTimestamp();
+            var loading = topology.Unanswered && clock.GetElapsedTime(answered) < Patience && WhileUnanswered < interval;
+            await Task.Delay(loading ? WhileUnanswered : interval, clock, stoppingToken);
         }
+        while (await CheckAsync(stoppingToken));
     }
 
     // False when the host is stopping.
@@ -45,6 +58,10 @@ internal sealed class BackendWatchWorker(
         try
         {
             await scheduler.CheckBackendAsync(stoppingToken);
+            // One inspection of a server that does not answer says that nothing is known of its model; more say nothing new.
+            if (_inspected && topology.Unanswered)
+                return true;
+            _inspected = true;
             await model.CheckAsync(stoppingToken);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

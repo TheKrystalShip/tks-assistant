@@ -2,7 +2,6 @@ using System.Net;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Time.Testing;
 
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Testing;
@@ -103,29 +102,5 @@ public sealed class DefinitionRetryTests
         await Eventually.Holds(() => world.Definitions.All().Single(a => a.Id == "sample").ProfileHash is not null, "the definition is read");
         await using var stream = await world.OpenTurnAsync(null);
         (await stream.ReadToEndAsync()).Last().Type.Should().Be(FrameTypes.TurnFinal);
-    }
-
-    /// <summary>A clock a test moves, which says when something waits on it for a given time.</summary>
-    private sealed class WatchedClock() : FakeTimeProvider(new DateTimeOffset(2026, 10, 9, 14, 3, 0, TimeSpan.Zero))
-    {
-        private readonly Lock _gate = new();
-        private readonly List<TimeSpan> _set = [];
-
-        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
-        {
-            var timer = base.CreateTimer(callback, state, dueTime, period);
-            lock (_gate)
-                _set.Add(dueTime);
-            return timer;
-        }
-
-        /// <summary>Waits until something waits on the clock for <paramref name="due"/>, so moving the clock by it reaches that wait.</summary>
-        public Task SetAsync(TimeSpan due) => Eventually.Holds(
-            () =>
-            {
-                lock (_gate)
-                    return _set.Contains(due);
-            },
-            $"something waits for {due}");
     }
 }

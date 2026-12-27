@@ -184,11 +184,13 @@ public class LlamaCppContextWindowTests
         clock.Now += LlamaCppContextWindow.RefreshAfter;
         await window.RefreshAsync(force: false);
         window.Epoch.Should().Be(0, "a server that is down has not come back");
+        window.Unanswered.Should().BeTrue();
 
         server.Answer = () => Props(16384);
         clock.Now += LlamaCppContextWindow.RetryAfter;
         await window.RefreshAsync(force: false);
 
+        window.Unanswered.Should().BeFalse();
         window.Epoch.Should().Be(1);
         window.LastRestartSeen.Should().Be(clock.Now);
     }

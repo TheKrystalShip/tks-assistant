@@ -614,6 +614,35 @@ public class BackendSchedulerTests
     }
 
     [Fact]
+    public async Task WhatAPictureCosts_IsMeasuredBeforeAPromptIsWarmed_SoItDoesNotPushThePromptOut()
+    {
+        var images = new CountingImages(() => _client.Snapshot().Length);
+        using var scheduler = new BackendScheduler(
+            _client, _topology, Options.Create(new SchedulerOptions()), _log, _clock, presence: null, images);
+
+        await scheduler.WarmAsync("a", "SYSTEM A", null);
+        _topology.Restart();
+        await scheduler.CheckBackendAsync();
+
+        images.RequestsBefore.Should().Equal(0, 1);
+        _client.Snapshot().Should().HaveCount(2);
+    }
+
+    private sealed class CountingImages(Func<int> requests) : ILlmImageInput
+    {
+        /// <summary>How many requests the model server had been sent each time a picture's cost was asked.</summary>
+        public List<int> RequestsBefore { get; } = [];
+
+        public ImageInput Current => ImageInput.None;
+
+        public Task<ImageInput> GetAsync(CancellationToken cancellationToken = default)
+        {
+            RequestsBefore.Add(requests());
+            return Task.FromResult(ImageInput.None);
+        }
+    }
+
+    [Fact]
     public async Task ARestartIsActedOnOnce()
     {
         using var scheduler = Scheduler();
