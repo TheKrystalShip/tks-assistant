@@ -150,7 +150,12 @@ internal sealed class InProcessHarness : IAsyncDisposable
     public ScriptedModel Model { get; } = new();
 
     /// <summary>The front's client of this harness: its requests go to the harness's server in process.</summary>
-    public HarnessClient Client() => new(new HttpClient(Handler()) { BaseAddress = new Uri("http://localhost") });
+    public HarnessClient Client() => new(new HttpClient(Handler()) { BaseAddress = new Uri("http://localhost") }, (agent, cancellationToken) =>
+    {
+        var client = _app.GetTestServer().CreateWebSocketClient();
+        client.ConfigureRequest = request => request.Headers[HarnessClient.AgentHeader] = agent;
+        return client.ConnectAsync(new Uri("ws://localhost" + HarnessRoutes.Acp), cancellationToken);
+    });
 
     /// <summary>What answers a request as this harness.</summary>
     public HttpMessageHandler Handler() => _app.GetTestServer().CreateHandler();

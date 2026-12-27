@@ -26,10 +26,6 @@ internal sealed class HarnessClient(HttpClient http, Func<string, CancellationTo
 
     private static readonly AgentContractsJsonContext Contracts = AgentContractsJsonContext.Default;
 
-    /// <summary>Opens a turn and returns its stream: <c>turn.admitted</c> first, or <c>input.held</c> alone.</summary>
-    public Task<HarnessFrameStream> OpenTurnAsync(string agent, TurnRequest turn, CancellationToken cancellationToken) =>
-        OpenStreamAsync(Request(agent, HttpMethod.Post, HarnessRoutes.Turns, JsonContent.Create(turn, Contracts.TurnRequest)), cancellationToken);
-
     /// <summary>Opens a connection of the Agent Client Protocol for the person <paramref name="opening"/> names.</summary>
     public async Task<AcpSocket> OpenAcpAsync(string agent, AcpOpening opening, CancellationToken cancellationToken)
     {
@@ -119,14 +115,6 @@ internal sealed class HarnessClient(HttpClient http, Func<string, CancellationTo
             JsonContent.Create(new ConfirmationOutcomePost { Decision = decision, TimeZone = timeZone }, Contracts.ConfirmationOutcomePost));
         using var response = await SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken);
         return await ReadAsync(response, Contracts.ConfirmationResolution, cancellationToken);
-    }
-
-    /// <summary>Cancels one of the person's turns.</summary>
-    public async Task CancelTurnAsync(string agent, string subject, string turnId, CancellationToken cancellationToken)
-    {
-        using var request = Request(agent, HttpMethod.Delete, HarnessRoutes.PersonTurnCancel(subject, turnId));
-        using var response = await SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken);
-        await EnsureSuccessAsync(response, cancellationToken);
     }
 
     /// <summary>

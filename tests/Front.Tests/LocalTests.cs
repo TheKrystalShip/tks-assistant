@@ -3,9 +3,11 @@ using System.Net.Http.Json;
 using System.Text.Json;
 
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Assistant.Front.Harness;
 
 namespace TheKrystalShip.Assistant.Front.Tests;
 
@@ -78,7 +80,12 @@ public class LocalTests
     [Fact]
     public async Task A_page_of_an_agent_s_site_opens_a_connection_with_no_sign_in()
     {
-        await using var fx = new FrontFixture(Local());
+        await using var harness = new InProcessHarness();
+        await using var fx = new FrontFixture(Local(), builder =>
+        {
+            builder.Services.RemoveAll<HarnessClient>();
+            builder.Services.AddSingleton(harness.Client());
+        });
 
         using var page = await SitePage.OpenAsync(fx, fx.Client(origin: FrontFixture.GalleyOrigin), FrontFixture.GalleyOrigin);
 
