@@ -64,23 +64,15 @@ public class AcpLinksTests
     {
         await using var fx = new FrontFixture();
         fx.Auth.AssistantActions = _ => ["assistant:images"];
-        fx.Harness.Answer("POST", "/people/una/conversations", 201, """{"id":"c9","title":"","createdAt":"2026-12-01T12:00:00Z","lastActivityAt":"2026-12-01T12:00:00Z"}""");
-        fx.Harness.Answer("GET", "/people/una/conversations/c9/rules", 200, """{"rules":[]}""");
-        fx.Harness.Answer("GET", "/people/una/conversations/c9/shell", 200, """{"commands":[]}""");
-        fx.Harness.Answer("GET", "/people/una/conversations/c9/monitors", 200, """{"monitors":[]}""");
-        fx.Harness.Answer("GET", "/commands", 200, """{"commands":[]}""");
         var site = Una(fx);
         site.DefaultRequestHeaders.Add("X-Time-Zone", "Europe/Madrid");
         using var socket = await OpenAsync(fx, await AskAsync(site));
 
         await SendAsync(socket, Initialize);
         (await UntilAsync(socket, "\"id\":1")).Should().Contain("\"protocolVersion\":2");
-        await SendAsync(socket, """{"jsonrpc":"2.0","id":2,"method":"session/new","params":{"cwd":"/","_meta":{"thekrystalship.com/sessionId":"c9"}}}""");
-        (await UntilAsync(socket, "\"id\":2")).Should().Contain("\"sessionId\":\"c9\"");
         await SendAsync(socket, """{"jsonrpc":"2.0","id":3,"method":"session/prompt","params":{"sessionId":"c9","prompt":[{"type":"text","text":"Hello"},{"type":"resource_link","name":"a.png","uri":"tks-file:f1"}]}}""");
         await Eventually.Holds(() => fx.Harness.Calls.Any(c => c is { Method: "POST", Path: "/turns" }), "the message is sent on");
 
-        fx.Harness.Calls.Single(c => c is { Method: "POST", Path: "/people/una/conversations" }).Body.Should().Contain("\"c9\"");
         var turn = JsonSerializer.Deserialize(fx.Harness.Calls.Single(c => c.Path == "/turns").Body, AgentContractsJsonContext.Default.TurnRequest)!;
         (turn.Person.Subject, turn.ConversationId, turn.Prompt, turn.TimeZone, turn.MayDraw, turn.MayManageKnowledge)
             .Should().Be(("una", "c9", "Hello", "Europe/Madrid", true, false));

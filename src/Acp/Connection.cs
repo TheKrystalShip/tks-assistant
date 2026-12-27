@@ -27,6 +27,13 @@ internal interface IMessages
     void Take(Envelope message, byte[] line);
 }
 
+/// <summary>What answers a client, and tells it what happens at the harness.</summary>
+internal interface IAgent : IMessages
+{
+    /// <summary>Follows the person's events until the connection ends.</summary>
+    Task FollowAsync();
+}
+
 /// <summary>Carries whole messages to and from the client.</summary>
 internal interface IMessageLink
 {
@@ -119,15 +126,14 @@ internal sealed class Connection(IMessageLink link)
         Write(new Outgoing<UpdateParams>("session/update", new UpdateParams(sessionId, update)), Json.OutgoingUpdateParams);
 
     /// <summary>
-    /// Asks the person, through the client. <paramref name="answered"/> is given the option they chose, or null for
-    /// anything else, an error included.
+    /// Asks the person, through the client. <paramref name="answered"/> is given their answer, or null for an error or an
+    /// answer that cannot be read.
     /// </summary>
     /// <returns>The request's id, by which it is withdrawn.</returns>
-    public long Ask(PermissionParams request, Action<string?> answered)
+    public long Ask(PermissionParams request, Action<PermissionResult?> answered)
     {
         var id = Interlocked.Increment(ref _lastId);
-        _asked[id] = line => answered(
-            ResultOf(line, Json.IncomingResultPermissionResult)?.Outcome is { Outcome: "selected" } outcome ? outcome.OptionId : null);
+        _asked[id] = line => answered(ResultOf(line, Json.IncomingResultPermissionResult));
         Write(new Outgoing<PermissionParams>("session/request_permission", request) { Id = RequestId.Of(id) }, Json.OutgoingPermissionParams);
         return id;
     }

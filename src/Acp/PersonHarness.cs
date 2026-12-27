@@ -27,12 +27,8 @@ internal sealed class PersonHarness(HarnessClient harness, string agent, string 
         [.. (await ReadAsync(HttpMethod.Get, HarnessRoutes.Conversations(subject), Contracts.ConversationList, cancellationToken))
             .Conversations.Where(c => !c.Hidden && c.Subagent is null)];
 
-    /// <summary>Begins a conversation, under <paramref name="conversationId"/> when the client named it.</summary>
-    public Task<ConversationInfo> StartConversationAsync(string? conversationId, CancellationToken cancellationToken) =>
-        ReadAsync(
-            HttpMethod.Post, HarnessRoutes.Conversations(subject), Contracts.ConversationInfo, cancellationToken,
-            conversationId is null ? null : JsonSerializer.SerializeToUtf8Bytes(
-                new StartConversationRequest { ConversationId = conversationId }, Contracts.StartConversationRequest));
+    public Task<ConversationInfo> StartConversationAsync(CancellationToken cancellationToken) =>
+        ReadAsync(HttpMethod.Post, HarnessRoutes.Conversations(subject), Contracts.ConversationInfo, cancellationToken);
 
     /// <summary>Deletes a conversation. One that is not there is left so.</summary>
     public async Task DeleteConversationAsync(string conversationId, CancellationToken cancellationToken)
@@ -164,14 +160,25 @@ internal sealed class PersonHarness(HarnessClient harness, string agent, string 
         string conversationId, string messageId, string text, IReadOnlyList<string> attachments, IReadOnlyList<QuestionAnswer>? answers,
         CancellationToken cancellationToken)
     {
-        var turn = new TurnRequest
+        return await SendAsync(
+            new TurnRequest
+            {
+                MessageId = messageId,
+                ConversationId = conversationId,
+                Prompt = answers is null ? text : "",
+                Attachments = attachments.Count == 0 ? null : attachments,
+                Answers = answers,
+            },
+            cancellationToken);
+    }
+
+    /// <summary>Sends a message as it is asked for, as the person and with what they may do.</summary>
+    /// <returns>The turn it opened, or null when it waits in the conversation's inbox.</returns>
+    public async Task<string?> SendAsync(TurnRequest request, CancellationToken cancellationToken)
+    {
+        var turn = request with
         {
-            MessageId = messageId,
-            ConversationId = conversationId,
             Person = new TurnPerson { Subject = subject, DisplayName = name },
-            Prompt = answers is null ? text : "",
-            Attachments = attachments.Count == 0 ? null : attachments,
-            Answers = answers,
             TimeZone = Terms.TimeZone,
             MayDraw = Terms.MayDraw,
             MayManageKnowledge = Terms.MayManageKnowledge,
@@ -207,9 +214,9 @@ internal sealed class PersonHarness(HarnessClient harness, string agent, string 
         }
     }
 
-    public Task ReplyAsync(string turnId, string requestId, string reply, CancellationToken cancellationToken) =>
+    public Task ReplyAsync(string turnId, string requestId, string reply, CancellationToken cancellationToken, string? words = null) =>
         harness.ReplyPermissionAsync(
-            agent, subject, turnId, requestId, new PermissionReplyPost { Reply = reply, Source = Terms.Source }, cancellationToken);
+            agent, subject, turnId, requestId, new PermissionReplyPost { Reply = reply, Message = words, Source = Terms.Source }, cancellationToken);
 
     /// <summary>The frames of a turn from its first to its last, whatever happens to the connection.</summary>
     /// <remarks>They end without a terminal frame when the harness holds the turn no longer.</remarks>

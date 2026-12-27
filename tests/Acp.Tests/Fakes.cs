@@ -199,11 +199,12 @@ internal sealed class FakeClient : IAsyncDisposable
 
     public FakeHarness Harness { get; } = new();
 
-    public FakeClient()
+    /// <param name="made">Makes the agent, when it is not the one for a client of any kind.</param>
+    public FakeClient(Func<PersonHarness, Connection, CancellationToken, IAgent>? made = null)
     {
         var harness = new PersonHarness(new HarnessClient(new HttpClient(Harness) { BaseAddress = new Uri("http://harness/") }), "local", "me", "Me");
         var connection = new Connection(new LineLink(_in.Reader.AsStream(), _out.Writer.AsStream()));
-        var agent = new AcpAgent(harness, connection, "local", "/home/me", _stopping.Token);
+        var agent = made?.Invoke(harness, connection, _stopping.Token) ?? new AcpAgent(harness, connection, "local", "/home/me", _stopping.Token);
         _reader = new StreamReader(_out.Reader.AsStream());
         _served = Task.WhenAll(agent.FollowAsync(), connection.ReadAsync(agent, _stopping.Token));
     }

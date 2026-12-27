@@ -3,6 +3,17 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Front 4.9.0, tks-acp 0.4.1: a site's page is told everything of a turn
+
+- **The front's `/acp` has an agent of its own for our surfaces** (`SurfaceAgent`), which speaks the protocol's messages and says what the protocol has no word
+  for in `_meta`: how a message is to be taken (sent again from an earlier one, continued, steered, read aloud, the answers of a card), and of a turn its cards, its
+  changes, its questions, its pictures, its sound, its record and what it cost. A page needs the harness's turn routes for nothing.
+- **It replays no history.** A page reads a conversation from `GET /conversations/{id}`, and is told over the connection what happens from then on.
+- **An ask is answered with the person's words,** and one that a page leaves is not answered for them.
+- **A refusal carries the status and the code** the front's routes give.
+- **`tks-acp` is an agent for any client again,** with no `_meta` of ours.
+- A page needs `krystal-chat` 30.19.0: the client of 30.18.0 does not work with this front.
+
 ## Front 4.8.0, tks-acp 0.4.0: a site's page holds a conversation over the Agent Client Protocol
 
 - **`/acp` on the front** is the harness as an agent of ACP version 2, on a websocket. A page asks for a ticket with its bearer (`POST /acp`), which opens one

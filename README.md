@@ -719,8 +719,8 @@ The last line is a chat in the terminal on the protocol's own library, which tal
 - **A conversation has no folder at the harness.** It is listed under the folder the client opened it in, and any other under the
   folder the program was started in.
 
-**The front serves the same agent to the pages of the sites** (`src/Front/Relay/AcpLinks.cs`, which compiles these files in), for the person a
-page is signed in as. `AcpLink` keeps what it sent, so a page that lost its socket is given what it missed on the next one.
+**The front serves another agent to the pages of the sites** (`SurfaceAgent`, joined in `src/Front/Relay/AcpLinks.cs`, which compiles these files in), for
+the person a page is signed in as. It tells a turn whole (`SurfaceTurn`), with what the protocol has no word for in `_meta` (`Meta`), and replays no history. `AcpLink` keeps what it sent, so a page that lost its socket is given what it missed on the next one.
 
 What crosses it is in `../kgsm-docs/systems/assistant/acp.md`.
 

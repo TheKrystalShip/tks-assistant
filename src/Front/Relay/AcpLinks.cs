@@ -178,7 +178,7 @@ internal sealed class AcpLinks
     private async Task ActAsync(string agent, AcpLink link, PersonHarness person)
     {
         var connection = new Connection(link);
-        var acting = new AcpAgent(person, connection, agent, "/", link.Ended);
+        var acting = new SurfaceAgent(person, connection, agent, Refused, link.Ended);
         try
         {
             await Task.WhenAll(acting.FollowAsync(), connection.ReadAsync(acting, link.Ended));
@@ -191,6 +191,14 @@ internal sealed class AcpLinks
             _logger.LogError(ex, "An agent of {Agent} failed; its page begins anew", agent);
             link.End();
         }
+    }
+
+    // As the front's routes answer it, which is how a page knows what to say and to offer.
+    private static RpcError Refused(HarnessException ex)
+    {
+        var (status, body) = Refusals.Describe(ex);
+        return new RpcError(
+            status == StatusCodes.Status400BadRequest ? ErrorCodes.InvalidParams : ErrorCodes.InternalError, body.Error, new ErrorData { Status = status, Code = body.Code });
     }
 
     private void End(string id)

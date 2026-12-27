@@ -50,7 +50,12 @@ internal sealed record Failure(RequestId Id, RpcError Error)
 internal sealed record RpcError(int Code, string Message, ErrorData? Data = null);
 
 /// <summary>What an error says beside its code: the session it names, or the versions that are spoken.</summary>
-internal sealed record ErrorData(string? SessionId = null, long? Requested = null, IReadOnlyList<int>? Supported = null);
+internal sealed record ErrorData(string? SessionId = null, long? Requested = null, IReadOnlyList<int>? Supported = null)
+{
+    /// <summary>The front's own status and code of a refusal, for a surface of ours.</summary>
+    public int? Status { get; init; }
+    public string? Code { get; init; }
+}
 
 internal sealed record Empty;
 
@@ -58,35 +63,7 @@ internal sealed record Empty;
 
 internal sealed record VersionParams(long? ProtocolVersion);
 
-internal sealed record ClientParams(
-    Implementation? Info, ClientCapabilities? Capabilities, [property: JsonPropertyName("_meta")] Meta? Meta = null);
-
-/// <summary>What our own chat and this agent say beside the protocol. A client that reads none of it loses nothing of the protocol's.</summary>
-internal sealed record Meta
-{
-    /// <summary>What the client calls the session it begins, which becomes its id.</summary>
-    [JsonPropertyName("thekrystalship.com/sessionId")]
-    public string? SessionId { get; init; }
-
-    /// <summary>
-    /// That the client gives and takes files and pictures at the front's own routes: they are links here, and a picture the
-    /// assistant drew is not told of.
-    /// </summary>
-    [JsonPropertyName("thekrystalship.com/files")]
-    public bool? Files { get; init; }
-
-    /// <summary>What the harness calls the turn that a message opened, or that the session works on.</summary>
-    [JsonPropertyName("thekrystalship.com/turnId")]
-    public string? TurnId { get; init; }
-
-    /// <summary>On a message that reached a turn at work: the message that opened that turn.</summary>
-    [JsonPropertyName("thekrystalship.com/steers")]
-    public string? Steers { get; init; }
-
-    /// <summary>What the harness calls an ask.</summary>
-    [JsonPropertyName("thekrystalship.com/requestId")]
-    public string? RequestId { get; init; }
-}
+internal sealed record ClientParams(Implementation? Info, ClientCapabilities? Capabilities);
 
 /// <summary>What the client can do, as far as this adapter uses it.</summary>
 internal sealed record ClientCapabilities(ElicitationCapabilities? Elicitation);
@@ -99,17 +76,17 @@ internal sealed record InitializeResult(int ProtocolVersion, Implementation Info
 
 internal sealed record AgentCapabilities(SessionCapabilities Session);
 
-internal sealed record SessionCapabilities(PromptCapabilities Prompt, Empty Delete, Empty Options, Empty Title);
+internal sealed record SessionCapabilities(PromptCapabilities Prompt, Empty? Delete = null, Empty? Options = null, Empty? Title = null);
 
 /// <summary>What a message may carry beside words and links.</summary>
-internal sealed record PromptCapabilities(Empty Image, Empty EmbeddedContext);
+internal sealed record PromptCapabilities(Empty? Image, Empty? EmbeddedContext);
 
 // ---- sessions ---------------------------------------------------------------------------------
 
 /// <summary>The parameters of <c>session/new</c> and <c>session/resume</c>.</summary>
 internal sealed record SetupParams(
     string? SessionId, string? Cwd, IReadOnlyList<Unsupported>? McpServers, Unsupported? SystemPrompt, ReplayFrom? ReplayFrom,
-    IReadOnlyList<SetConfigParams>? ConfigOptions, [property: JsonPropertyName("_meta")] Meta? Meta = null);
+    IReadOnlyList<SetConfigParams>? ConfigOptions);
 
 /// <summary>Something of which only that it was sent matters.</summary>
 internal sealed record Unsupported;
@@ -161,7 +138,7 @@ internal sealed record SessionInfo(string SessionId, string Cwd, string? Title, 
 
 internal sealed record ListResult(IReadOnlyList<SessionInfo> Sessions);
 
-internal sealed record SessionParams(string? SessionId);
+internal sealed record SessionParams(string? SessionId, [property: JsonPropertyName("_meta")] Meta? Meta = null);
 
 internal sealed record TitleParams(string? SessionId, string? Title);
 
@@ -172,9 +149,10 @@ internal sealed record CancelItemParams(string? SessionId, string? TerminalId, s
 
 internal sealed record CancelRequestParams(RequestId RequestId);
 
-internal sealed record PromptParams(string? SessionId, IReadOnlyList<ContentBlock>? Prompt, string? IdempotencyKey);
+internal sealed record PromptParams(
+    string? SessionId, IReadOnlyList<ContentBlock>? Prompt, string? IdempotencyKey, [property: JsonPropertyName("_meta")] Meta? Meta = null);
 
-internal sealed record PromptResult(string MessageId);
+internal sealed record PromptResult(string MessageId, [property: JsonPropertyName("_meta")] Meta? Meta = null);
 
 /// <summary>A piece of a message. A kind that is not declared here cannot be read, and refuses the request that holds it.</summary>
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
@@ -182,6 +160,7 @@ internal sealed record PromptResult(string MessageId);
 [JsonDerivedType(typeof(LinkBlock), "resource_link")]
 [JsonDerivedType(typeof(ImageBlock), "image")]
 [JsonDerivedType(typeof(ResourceBlock), "resource")]
+[JsonDerivedType(typeof(AudioBlock), "audio")]
 internal abstract record ContentBlock;
 
 internal sealed record TextBlock(string Text) : ContentBlock;
@@ -190,6 +169,9 @@ internal sealed record LinkBlock(string Name, string Uri, string? MimeType = nul
 
 /// <summary>A picture, its bytes as base64.</summary>
 internal sealed record ImageBlock(string Data, string MimeType, string? Uri = null) : ContentBlock;
+
+/// <summary>Sound, its bytes as base64.</summary>
+internal sealed record AudioBlock(string Data, string MimeType) : ContentBlock;
 
 /// <summary>A file with what it holds.</summary>
 internal sealed record ResourceBlock(EmbeddedFile Resource) : ContentBlock;
@@ -226,7 +208,8 @@ internal sealed record UserMessage(
     string MessageId, IReadOnlyList<ContentBlock> Content, [property: JsonPropertyName("_meta")] Meta? Meta = null) : SessionUpdate;
 
 /// <summary>The whole of a message of the assistant, in place of what the client holds of it.</summary>
-internal sealed record AgentMessage(string MessageId, IReadOnlyList<ContentBlock> Content) : SessionUpdate;
+internal sealed record AgentMessage(
+    string MessageId, IReadOnlyList<ContentBlock> Content, [property: JsonPropertyName("_meta")] Meta? Meta = null) : SessionUpdate;
 
 internal sealed record AgentMessageChunk(string MessageId, ContentBlock Content) : SessionUpdate;
 
@@ -238,7 +221,7 @@ internal sealed record AgentThoughtChunk(string MessageId, ContentBlock Content)
 internal sealed record ToolCallUpdate(
     string ToolCallId, string? Name = null, string? Title = null, string? Kind = null, string? Status = null,
     IReadOnlyList<ToolContent>? Content = null, JsonElement? RawInput = null, string? RawOutput = null, WorkCapabilities? Capabilities = null,
-    IReadOnlyList<ToolLocation>? Locations = null) : SessionUpdate;
+    IReadOnlyList<ToolLocation>? Locations = null, [property: JsonPropertyName("_meta")] Meta? Meta = null) : SessionUpdate;
 
 /// <summary>A file a call reads or changes.</summary>
 internal sealed record ToolLocation(string Path);
@@ -369,7 +352,8 @@ internal static class CompactionStatus
 }
 
 internal sealed record CompactionUpdate(
-    string CompactionId, string Status, IReadOnlyList<ContentBlock>? Summary = null, string? Error = null) : SessionUpdate;
+    string CompactionId, string Status, IReadOnlyList<ContentBlock>? Summary = null, string? Error = null,
+    [property: JsonPropertyName("_meta")] Meta? Meta = null) : SessionUpdate;
 
 // ---- permission -------------------------------------------------------------------------------
 
@@ -386,7 +370,12 @@ internal sealed record SubjectCall(string ToolCallId, IReadOnlyList<ToolContent>
 
 internal sealed record PermissionOption(string OptionId, string Name, string Kind);
 
-internal sealed record PermissionResult(PermissionOutcome? Outcome);
+internal sealed record PermissionResult(PermissionOutcome? Outcome, [property: JsonPropertyName("_meta")] Meta? Meta = null)
+{
+    /// <summary>The option the person chose; null for anything else.</summary>
+    [JsonIgnore]
+    public string? Chosen => Outcome is { Outcome: "selected" } ? Outcome.OptionId : null;
+}
 
 internal sealed record PermissionOutcome(string? Outcome, string? OptionId);
 

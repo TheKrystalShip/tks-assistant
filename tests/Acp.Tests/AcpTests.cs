@@ -54,29 +54,6 @@ public sealed class AcpTests
     }
 
     [Fact]
-    public async Task Our_own_client_is_told_the_harness_s_names_for_what_it_shows()
-    {
-        await using var client = new FakeClient();
-        client.Request(1, "initialize", """{"protocolVersion":2,"info":{"name":"page","version":"1"},"capabilities":{},"_meta":{"thekrystalship.com/files":true}}""");
-        await client.UntilAsync("\"id\":1");
-        client.Request(2, "session/new", """{"cwd":"/","_meta":{"thekrystalship.com/sessionId":"c1"}}""");
-        await client.UntilAsync("available_commands_update");
-        (await client.ChangeAsync()).Body.Should().Be("""{"conversationId":"c1"}""");
-
-        client.Request(3, "session/prompt", """{"sessionId":"c1","prompt":[{"type":"text","text":"Look"},{"type":"resource_link","name":"a.png","uri":"tks-file:f%201"}]}""");
-        (await client.ChangeAsync()).Body.Should().Contain("\"attachments\":[\"f 1\"]").And.Contain("\"prompt\":\"Look\"", "a file the harness holds is no words of the message");
-        client.Harness.Begin("t1", "Look");
-        client.Harness.Publish("t1", new InputDeliveredFrame { MessageId = "m2", InputId = "i2", Text = "And this" });
-        client.Harness.Publish("t1", new PermissionAskedFrame { Request = new PermissionRequest { RequestId = "r1", CallId = "a", Tool = "shell", Permission = "shell", Title = "Run it" } });
-
-        var lines = await client.UntilAsync("session/request_permission");
-        lines.Single(l => l.Contains("Look")).Should().Contain("\"_meta\":{\"thekrystalship.com/turnId\":\"t1\"}").And.Contain("tks-file:f%201");
-        var opened = Regex.Match(lines.Single(l => l.Contains("\"id\":3")), "\"messageId\":\"(\\w+)\"").Groups[1].Value;
-        lines.Single(l => l.Contains("And this")).Should().Contain($"\"_meta\":{{\"thekrystalship.com/steers\":\"{opened}\"}}");
-        lines[^1].Should().Contain("\"_meta\":{\"thekrystalship.com/requestId\":\"r1\"}");
-    }
-
-    [Fact]
     public async Task A_reply_that_is_taken_back_is_emptied_and_written_again()
     {
         await using var client = new FakeClient();

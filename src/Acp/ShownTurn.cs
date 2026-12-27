@@ -36,9 +36,7 @@ internal sealed class ShownTurn(Connection client, string sessionId, string mess
     public void User(string text, string? id = null, IReadOnlyList<ContentBlock>? files = null)
     {
         _message = _thought = null;
-        Tell(new UserMessage(
-            id ?? messageId, files is null ? Text(text) : [.. text.Length == 0 ? [] : Text(text), .. files],
-            id is not null ? new Meta { Steers = messageId } : Live is { } live ? new Meta { TurnId = live.TurnId } : null));
+        Tell(new UserMessage(id ?? messageId, files is null ? Text(text) : [.. text.Length == 0 ? [] : Text(text), .. files]));
     }
 
     /// <summary>Shows a frame of the turn. Those that say how the turn stands are the session's.</summary>
@@ -311,5 +309,5 @@ internal sealed class ShownTurn(Connection client, string sessionId, string mess
 
     private static IReadOnlyList<ToolContent>? Content(string text) => text.Length == 0 ? null : [new ToolText(new TextBlock(text))];
 
-    private static string KindOf(string? toolClass) => toolClass is "read" or "search" or "fetch" ? toolClass : "other";
+    public static string KindOf(string? toolClass) => toolClass is "read" or "search" or "fetch" ? toolClass : "other";
 }
