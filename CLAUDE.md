@@ -41,6 +41,21 @@ checkout, or another one named by `TKS_ASSISTANT_DIR`; `--filter <text>` runs th
 
 ## Versions and tags
 
-Each package carries its own `<Version>` and its own tag prefix (`harness-v`, `harness-native-v`, `llm-v`,
+Each package carries its own `<Version>` and its own tag prefix (`harness-v`, `harness-native-v`, `front-v`, `llm-v`,
 `agent-v`, `agent-contracts-v`, `agent-mcp-core-v`, `agent-mcp-v`, `agent-mcp-testing-v`, `model-server-v`, `acp-v`). A pushed `v*`, `harness-v*` or `model-server-v*` tag starts the
-release workflow, so tags stay local until a push is asked for. The `CHANGELOG.md` entry names every package bumped.
+release workflow, and a `harness-native-v*` tag the one that publishes the library Pocket downloads, so tags stay local until a push is asked for. The release of the harness and of the model server
+also needs `pkgver` in `packaging/harness/PKGBUILD` or `packaging/model-server/PKGBUILD` moved to the tag's version; it refuses any other. The `CHANGELOG.md` entry names every package bumped.
+
+## Rules by folder
+
+A folder with rules of its own has a CLAUDE.md: read it before editing there, and when another file points to it.
+
+- `src/Agent.Contracts`: a new frame, refusal code or agent setting, and what each reaches. `src/Agent.Mcp.Core`,
+  `src/Agent.Mcp.Generator`: a new tool setting, and which packages move together. `src/Shared`: files compiled into
+  several projects.
+- `src/Harness.Core`: what the core's folders share (words read back, a new base tool, erasing, wiring), with `Shell/`
+  and `Acp/`. `src/Harness`: routes, MCP connections, sweeps and the base prompts. `src/Harness.Native`: the interface
+  to Pocket. `src/Front`: what fails only in a browser or behind nginx.
+- `src/Llm`: stored records and replay, with `Conversation/`, `Backends/` and `Profiles/`. `src/Agent`: memory words,
+  reply checks. `src/Discord.Voice`: what its hosts owe it.
+- `deploy`, `tools`, `tests`, `tests/Harness.Tests`, `tests/Llm.Tests`.
