@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Http;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Assistant.Front.Harness;
 using TheKrystalShip.Assistant.Front.Identity;
+using TheKrystalShip.Hosting;
 
 namespace TheKrystalShip.Assistant.Front.Relay;
 
@@ -28,68 +29,14 @@ internal static class WireErrors
 /// </summary>
 internal static class Refusals
 {
-    public const string Unavailable = "assistant-unavailable";
+    public const string Unavailable = PersonRefusals.Unavailable;
 
     public static (int Status, RefusalBody Body) Describe(HarnessException ex)
     {
-        switch (ex.Error)
-        {
-            case HarnessException.Unreachable:
-            case HarnessErrors.NotLocal:
-            case HarnessErrors.Forbidden:
-            case HarnessErrors.ProfileUnknown:
-            case HarnessErrors.ProfileInvalid:
-            case HarnessErrors.PromptUnavailable:
-            case HarnessErrors.BackendUnavailable:
-            case HarnessErrors.AgentUnavailable:
-            case HarnessErrors.AgentUnknown:
-            case "bad-response":
-                return (StatusCodes.Status503ServiceUnavailable, new RefusalBody("The assistant is unavailable.", Unavailable));
-            case HarnessErrors.ConfirmationForeign:
-                return (StatusCodes.Status403Forbidden, new RefusalBody("That change is not yours to decide.", HarnessErrors.ConfirmationForeign));
-            case HarnessErrors.QueueFull:
-                return (StatusCodes.Status409Conflict, new RefusalBody(
-                    "Too many turns are already waiting on this conversation. Wait for one to finish, or cancel one.", HarnessErrors.QueueFull));
-            case HarnessErrors.NothingToResume:
-                return (StatusCodes.Status409Conflict, new RefusalBody(
-                    "There is no unfinished turn to resume in this conversation.", HarnessErrors.NothingToResume));
-            case HarnessErrors.NothingToContinue:
-                return (StatusCodes.Status409Conflict, new RefusalBody(
-                    "There is no interrupted turn to continue in this conversation.", HarnessErrors.NothingToContinue));
-            case HarnessErrors.RewindUnknown:
-                return (StatusCodes.Status400BadRequest, new RefusalBody(
-                    "The conversation holds no such message to go back to.", HarnessErrors.RewindUnknown));
-            case HarnessErrors.TurnRunning:
-                return (StatusCodes.Status409Conflict, new RefusalBody(
-                    "A turn is running on this conversation. Wait for it to end, or cancel it.", HarnessErrors.TurnRunning));
-            case HarnessErrors.BadRequest:
-                return (StatusCodes.Status400BadRequest, new RefusalBody(
-                    ex.Problems.Count > 0 ? string.Join("; ", ex.Problems) : ex.Detail ?? "The request is not valid.", HarnessErrors.BadRequest));
-            case HarnessErrors.Conflict:
-                return (StatusCodes.Status409Conflict, new RefusalBody(ex.Detail ?? "That already exists.", HarnessErrors.Conflict));
-            case HarnessErrors.AttachmentRefused:
-                return (ex.Status == StatusCodes.Status413PayloadTooLarge ? ex.Status : StatusCodes.Status400BadRequest,
-                    new RefusalBody(ex.Detail ?? "That file cannot be attached.", HarnessErrors.AttachmentRefused));
-            case HarnessErrors.ImagesUnavailable:
-                return (StatusCodes.Status503ServiceUnavailable, new RefusalBody(ex.Detail ?? "Pictures are not available.", HarnessErrors.ImagesUnavailable));
-            case HarnessErrors.VoiceClosed:
-                // A read of the session answers 404 when none stands; an utterance or a keep-alive to none is a conflict.
-                return (ex.Status == StatusCodes.Status404NotFound ? StatusCodes.Status404NotFound : StatusCodes.Status409Conflict,
-                    new RefusalBody("There is no voice session open. Open one to talk.", HarnessErrors.VoiceClosed));
-            case HarnessErrors.SpeechUnavailable:
-                return (StatusCodes.Status503ServiceUnavailable, new RefusalBody(ex.Detail ?? "Speech is not available.", HarnessErrors.SpeechUnavailable));
-            case HarnessErrors.SpeechFailed:
-                return (StatusCodes.Status502BadGateway, new RefusalBody(ex.Detail ?? "The speech engine could not do that.", HarnessErrors.SpeechFailed));
-            case HarnessErrors.PermissionUnknown:
-            case HarnessErrors.PermissionReplied:
-                return (StatusCodes.Status404NotFound, new RefusalBody("Nothing of yours waits on that answer.", HarnessErrors.PermissionUnknown));
-            case HarnessErrors.NotFound:
-            case HarnessErrors.TurnUnknown:
-            case HarnessErrors.InputUnknown:
-                return (StatusCodes.Status404NotFound, new RefusalBody(ex.Detail ?? "There is no such thing.", ex.Error));
-            default:
-                return (StatusCodes.Status502BadGateway, new RefusalBody("The assistant could not do that.", ex.Error));
-        }
+        // A harness that does not answer, or not as itself, is to a person one that is away.
+        var error = ex.Error is HarnessException.Unreachable or "bad-response" ? HarnessErrors.BackendUnavailable : ex.Error;
+        var (status, sentence, code) = PersonRefusals.Of(error, ex.Detail, ex.Problems, ex.Status);
+        return (status, new RefusalBody(sentence, code));
     }
 
     /// <summary>Whether the refusal means the front is misconfigured or the harness is down, which an operator acts on.</summary>
