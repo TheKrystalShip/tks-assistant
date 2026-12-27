@@ -8,7 +8,8 @@
 # Another agent is tried the same way: --agent names its program, started with the argument /work, and --cases the folder of its
 # cases.py, with answers.py for --check. Both options come before --check.
 #
-# --jobs is how many containers share the cases, one for each slot of the model server (2). A case is named, or a level from 1 (one
+# --jobs is how many containers share the cases (1). Each holds a harness of its own, and every harness begins with the same slot of the
+# model server, so two at once read each other's conversations out of it: slower, and a long answer of one cuts off the other. A case is named, or a level from 1 (one
 # command) to 5 (a longer piece of work); all of them without either. --think has the model reason before it acts, with twice the time.
 # --bin reuses a published harness (and publishes the sample agent beside it when it is not there). Each case's transcript is
 # written to --out (default a new temporary directory, named at the end). The model's key is read as the suites read it.
@@ -16,7 +17,7 @@ set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"
-agent="" own="" bin="" out="" jobs=2 repeat=1 think=false cases=()
+agent="" own="" bin="" out="" jobs=1 repeat=1 think=false cases=()
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --bin) bin="$2"; shift 2 ;;
