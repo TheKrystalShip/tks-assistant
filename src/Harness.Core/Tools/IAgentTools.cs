@@ -30,6 +30,9 @@ public interface IAgentTools
     Task<AgentCallResult> UndoAsync(
         string agent, string subject, string conversationId, JsonElement undo, string timeZone, IAgentCallSession session,
         CancellationToken cancellationToken);
+
+    /// <summary>A turn has ended, however it did. An agent that wants to know when what it was called for is over is told.</summary>
+    Task TurnEndedAsync(string agent, string conversationId, string turnId);
 }
 
 /// <summary>A tool call to run on an agent's server, and the provenance it carries.</summary>

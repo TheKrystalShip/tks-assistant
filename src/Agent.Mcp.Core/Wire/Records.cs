@@ -77,6 +77,16 @@ public sealed record CallMeta
     public DateTimeOffset? TurnStartedAt { get; init; }
 }
 
+/// <summary>A turn that called an agent of this machine has ended, however it did: what <see cref="McpKeys.TurnEnded"/> carries.</summary>
+public sealed record TurnEnded
+{
+    /// <summary>The conversation the turn belongs to.</summary>
+    public string ConversationId { get; init; } = "";
+
+    /// <summary>The turn, as its calls named it (<see cref="CallMeta.TurnId"/>).</summary>
+    public string TurnId { get; init; } = "";
+}
+
 /// <summary>What only the person's surface reads of a result, in <c>com.thekrystalship/result</c>.</summary>
 public sealed record ResultMeta
 {

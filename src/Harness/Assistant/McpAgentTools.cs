@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -45,6 +46,9 @@ internal sealed class McpAgentTools(
 {
     private const int MaxRounds = 3;
 
+    // The running turns that called an agent which is a program, which is told when they end.
+    private readonly ConcurrentDictionary<string, byte> _called = new(StringComparer.Ordinal);
+
     // An agent with no server address is an in-process host's, whose tools reach it as tool.called frames.
     public bool Serves(string agent) =>
         options.Value.Agents.TryGetValue(agent, out var configured) && configured.HasServer;
@@ -60,7 +64,25 @@ internal sealed class McpAgentTools(
             TimeZone = call.TimeZone,
             TurnStartedAt = call.TurnStartedAt,
         };
+        if (options.Value.Agents[call.Agent].IsProgram)
+            _called.TryAdd(call.TurnId, 0);
         return await RunAsync(call.Agent, call.Subject, call.Tool, call.Arguments, meta, session, call.Resume, cancellationToken);
+    }
+
+    public async Task TurnEndedAsync(string agent, string conversationId, string turnId)
+    {
+        // A program that has exited since has nothing left to put away, and is not started to hear it.
+        if (!_called.TryRemove(turnId, out _) || links.Open(agent) is not { } link)
+            return;
+        try
+        {
+            await link.Client.SendNotificationAsync(
+                McpKeys.TurnEnded, new TurnEnded { ConversationId = conversationId, TurnId = turnId }, AgentMcpCoreJsonContext.Default.Options);
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or ObjectDisposedException)
+        {
+            logger.LogInformation("{Agent} was not told that turn {Turn} ended: {Reason}", agent, turnId, ex.Message);
+        }
     }
 
     public async Task<AgentCallResult> UndoAsync(

@@ -15,6 +15,9 @@ var options = new McpServerOptions { ToolCollection = [.. host.Tools] };
 // Started with --beside, it has the harness put what this tool says beside each message; with another name, one that is no such tool.
 if (args is ["--beside", var beside])
     options.DeclareAgent(new AgentSettings { Beside = beside });
+// Where it writes the turns it is told of, one a line.
+if (Environment.GetEnvironmentVariable("ENDED") is { } written)
+    options.OnTurnEnded(ended => File.AppendAllText(written, $"{ended.ConversationId} {ended.TurnId}\n"));
 await using var server = McpServer.Create(new StdioServerTransport("agent-mcp-core-sample"), options, serviceProvider: services);
 await server.RunAsync();
 

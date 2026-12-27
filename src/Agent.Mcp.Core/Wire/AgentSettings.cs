@@ -90,6 +90,27 @@ public static class AgentSettingsServer
         return server;
     }
 
+    /// <summary>
+    /// Has <paramref name="server"/> call <paramref name="told"/> when a turn that called one of its tools has ended. The harness tells
+    /// an agent that is a program of its machine, and no other.
+    /// </summary>
+    public static McpServerOptions OnTurnEnded(this McpServerOptions server, Action<TurnEnded> told)
+    {
+        ArgumentNullException.ThrowIfNull(server);
+        ArgumentNullException.ThrowIfNull(told);
+        server.Handlers.NotificationHandlers =
+        [
+            .. server.Handlers.NotificationHandlers ?? [],
+            new(McpKeys.TurnEnded, (notification, _) =>
+            {
+                if (notification.Params?.Deserialize(AgentMcpCoreJsonContext.Default.TurnEnded) is { } ended)
+                    told(ended);
+                return default;
+            }),
+        ];
+        return server;
+    }
+
     private static void Describe(MessageContext context, AgentSettings settings)
     {
         if (context.JsonRpcMessage is not JsonRpcResponse { Result: JsonObject result } || !result.ContainsKey("supportedVersions"))

@@ -20,6 +20,8 @@ public class BesideMessageTests
         public Task<AgentCallResult> UndoAsync(
             string agent, string subject, string conversationId, JsonElement undo, string timeZone, IAgentCallSession session,
             CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task TurnEndedAsync(string agent, string conversationId, string turnId) => Task.CompletedTask;
     }
 
     private static readonly AgentCall Call = new()

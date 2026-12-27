@@ -323,6 +323,13 @@ internal sealed class AgentLinks(
         }
     }
 
+    /// <summary>The agent's shared connection while it is open; none is opened.</summary>
+    public AgentLink? Open(string agent)
+    {
+        lock (_links)
+            return _links.TryGetValue(agent, out var open) && !open.Closed ? open : null;
+    }
+
     /// <summary>A connection of its own, for reading a definition: its capabilities are those the server has now.</summary>
     public Task<AgentLink> ConnectAsync(string agent, IReadOnlyDictionary<string, string> agentHeaders, CancellationToken cancellationToken) =>
         AgentLink.ConnectAsync(http, agent, options.Value.Agents[agent], agentHeaders, options.Value.ConnectTimeout, logger, cancellationToken);

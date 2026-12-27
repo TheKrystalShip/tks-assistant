@@ -1105,6 +1105,8 @@ internal sealed class TurnManager : IDisposable
                 Silent = silent ? true : null,
                 NotifyAfter = notifyAfter,
             });
+            if (_agents is { } agents)
+                Track(agents.TurnEndedAsync(turn.Plugin, turn.Request.ConversationId, turn.Id));
             if (holdsLane)
                 lane.Gate.Release();
             _usage.TurnEnded(turn.Plugin);

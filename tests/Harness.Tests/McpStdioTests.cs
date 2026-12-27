@@ -252,6 +252,30 @@ public class McpStdioTests
         }
     }
 
+    [Fact]
+    public async Task The_program_is_told_of_the_end_of_a_turn_that_called_it_and_of_no_other()
+    {
+        var written = Path.Combine(Path.GetTempPath(), "agent-ended-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            await using var harness = Harness(s => s[$"Assistant:Agents:{Agent}:Environment:ENDED"] = written);
+            var hash = await ReadyAsync(harness);
+            harness.Scheduler.Enqueue(Steps.Say("Good evening."));
+            await using (var stream = await harness.OpenTurnAsync(hash, "m1", "Good evening.", "c0", agent: Agent))
+                await stream.ReadToEndAsync();
+            File.Exists(written).Should().BeFalse();
+
+            await AskTheTimeAsync(harness, hash, "m2");
+
+            await Eventually.Holds(() => File.Exists(written) && File.ReadAllText(written).EndsWith('\n'));
+            File.ReadAllLines(written).Should().ContainSingle().Which.Should().MatchRegex("^c1 t_[0-9a-f]+$");
+        }
+        finally
+        {
+            File.Delete(written);
+        }
+    }
+
     private static HarnessFixture Beside(string tool) => Harness(s =>
     {
         s[$"Assistant:Agents:{Agent}:Arguments:0"] = "--beside";

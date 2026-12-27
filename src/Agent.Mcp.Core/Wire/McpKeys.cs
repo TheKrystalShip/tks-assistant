@@ -30,6 +30,9 @@ public static class McpKeys
     /// <summary>The key of an error's <c>data</c> saying the request state is no longer usable.</summary>
     public const string AskExpired = Prefix + "ask-expired";
 
+    /// <summary>The method of the notification that a turn which called the agent has ended (<see cref="Mcp.TurnEnded"/>).</summary>
+    public const string TurnEnded = "notifications/" + Prefix + "turn-ended";
+
     /// <summary>The property of an ask's requested schema the harness answers in.</summary>
     public const string ReplyProperty = "reply";
 

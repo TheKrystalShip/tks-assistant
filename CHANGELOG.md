@@ -3,6 +3,11 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness 23.2.0, Agent.Mcp.Core 1.11.0: an agent on this machine hears that a turn is over
+
+- **An agent that is a program of the harness's machine is told when a turn that called it has ended,** however it did, by an MCP notification on the connection its tools have
+  (`notifications/com.thekrystalship/turn-ended`). It hears it with `OnTurnEnded`, and needs no turn's event stream for it. A server over HTTP is told nothing.
+
 ## Harness 23.1.0, Agent.Contracts 16.1.0, Agent.Mcp.Core 1.10.0, Agent.Mcp 3.11.0, Llm 42.5.0, Harness.Native 16.2.0: a conversation has a mode
 
 - **An agent may offer modes** (`AgentSettings.Modes`): Ask before edits (`ask`), Accept edits (`edits`) and Plan only (`plan`). The person chooses one for a conversation, as the
