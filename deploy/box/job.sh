@@ -43,8 +43,7 @@ case "${order[0]:-}" in
         head -c "$LARGEST" > "$DISK/draft.bp.yaml"
         # shellcheck disable=SC2016
         inside bash -c '
-            mkdir -p events && kgsm library add box /work/games >/dev/null 2>.said \
-                && kgsm blueprint try draft.bp.yaml --library box --keep /work/kept --wait "$1" --json 2>.said >.answer
+            mkdir -p events && kgsm blueprint try draft.bp.yaml --keep /work/kept --wait "$1" --json 2>.said >.answer
             ended=$?
             if [[ -s .answer ]]; then cat .answer; else cat .said; fi
             exit "$ended"' try "$seconds"
