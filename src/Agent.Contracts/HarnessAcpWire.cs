@@ -32,8 +32,8 @@ public sealed record AcpOpening
     public bool MayManageKnowledge { get; init; }
 
     /// <summary>
-    /// Whether an open connection says nothing of the person being there: an app's stands for as long as its process does. The
-    /// harness then owes them a notice when an answer ends, and the app tells it or, with the conversation on its screen, does not.
+    /// Whether an open connection says nothing of the person being there: an app's stands for as long as its process does, and one that
+    /// is kept for a page that is gone waits for it to come back. The harness then owes them a notice when an answer ends.
     /// </summary>
     public bool Watches { get; init; }
 

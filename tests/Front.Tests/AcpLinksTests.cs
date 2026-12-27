@@ -149,14 +149,16 @@ public class AcpLinksTests
         {
             Subject = "una", DisplayName = "Person una", Surface = true, TimeZone = "Europe/Madrid", Source = "Galley Site", MayDraw = true,
         };
-        harness.Openings.Should().Equal(("galley", said));
+        // The page is there from its socket's first moment to its last.
+        await Eventually.Holds(() => harness.Openings.Count == 3, "the harness is told that the page is gone");
+        harness.Openings.Should().Equal(("galley", said with { Watches = true }), ("galley", said), ("galley", said with { Watches = true }));
 
         // The person has gone elsewhere, and comes back to the same link.
         site.DefaultRequestHeaders.Remove("X-Time-Zone");
         site.DefaultRequestHeaders.Add("X-Time-Zone", "Asia/Tokyo");
         (await AskAsync(site, first.Link, received: 2)).Resumed.Should().BeTrue();
-        await Eventually.Holds(() => harness.Openings.Count == 2, "the harness is told what changed");
-        harness.Openings.Last().Should().Be(("galley", said with { TimeZone = "Asia/Tokyo" }));
+        await Eventually.Holds(() => harness.Openings.Count == 4, "the harness is told what changed");
+        harness.Openings.Last().Should().Be(("galley", said with { TimeZone = "Asia/Tokyo", Watches = true }));
     }
 
     [Fact]

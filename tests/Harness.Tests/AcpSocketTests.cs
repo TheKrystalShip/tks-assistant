@@ -89,6 +89,34 @@ public class AcpSocketTests
         await UntilAsync(page, "\"stopReason\"");
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_answer_that_ends_after_its_page_has_gone_is_owed_a_notice_and_one_whose_page_is_back_is_not(bool back)
+    {
+        await using var fx = new HarnessFixture(listening: true);
+        await fx.RegisterAsync(Profiles.Kgsm());
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        fx.Scheduler.Enqueue(Steps.SayAfter(gate.Task, "Good morning."));
+        using var page = await OpenAsync(fx, Page);
+        await InitializeAsync(page);
+        await AskAsync(page, 2, "session/prompt", """{"sessionId":"c1","prompt":[{"type":"text","text":"Hello there"}]}""");
+        await UntilAsync(page, "\"id\":2,");
+
+        // The connection stands all the while: only its opener's word of the page changes.
+        await page.OpenAsync(Page with { Watches = true }, CancellationToken.None);
+        if (back)
+            await page.OpenAsync(Page, CancellationToken.None);
+        // What is asked after an opening is answered after it was taken.
+        await AskAsync(page, 3, "session/options", """{"sessionId":"c1","cwd":"/"}""");
+        await UntilAsync(page, "\"id\":3,");
+        gate.SetResult();
+        await UntilAsync(page, "\"stopReason\"");
+
+        await Eventually.Holds(() => fx.Core.RunningTurnsOf("kgsm", "user-1").Turns.Count == 0, "the turn is over");
+        fx.Core.Notices("kgsm", "user-1").Notices.Select(n => n.Kind).Should().Equal(back ? [] : [NoticeKinds.TurnEnded]);
+    }
+
     [Fact]
     public async Task A_connection_that_does_not_say_whose_it_is_is_ended()
     {

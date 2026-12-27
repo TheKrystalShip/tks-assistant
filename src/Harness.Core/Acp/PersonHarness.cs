@@ -120,10 +120,46 @@ internal interface IPersonHarness
 internal sealed class PersonHarness(LocalHarness harness, string agent, AcpOpening opening, ILogger logger) : IPersonHarness
 {
     private readonly string _subject = opening.Subject;
-    private readonly bool _watches = opening.Watches;
+    private readonly Lock _gate = new();
+    private readonly HashSet<Reading> _readings = [];
+    private AcpOpening _opening = opening;
 
-    /// <summary>What goes with the person's next message or answer.</summary>
-    public AcpOpening Opening { get; set; } = opening;
+    /// <summary>
+    /// What goes with the person's next message or answer, and whether the connection stands for the person being there: both as
+    /// they were said last.
+    /// </summary>
+    public AcpOpening Opening
+    {
+        get { lock (_gate) return _opening; }
+        set
+        {
+            lock (_gate)
+            {
+                _opening = value;
+                foreach (var reading in _readings)
+                    reading.Is(surface: !value.Watches);
+            }
+        }
+    }
+
+    /// <summary>One log this connection reads, as a surface of the person's or as one that only watches.</summary>
+    private sealed class Reading(IFrameLog log, bool surface)
+    {
+        private IDisposable _attached = log.Attach(surface);
+        private bool _surface = surface;
+
+        public void Is(bool surface)
+        {
+            if (surface == _surface)
+                return;
+            // Attached anew before it lets go, so the log is read by somebody throughout.
+            var before = _attached;
+            (_attached, _surface) = (log.Attach(surface), surface);
+            before.Dispose();
+        }
+
+        public void End() => _attached.Dispose();
+    }
 
     public async Task<IReadOnlyList<ConversationInfo>> ConversationsAsync(CancellationToken cancellationToken) =>
         [.. (await ListAsync(cancellationToken)).Where(c => c.Subagent is null)];
@@ -267,7 +303,7 @@ internal sealed class PersonHarness(LocalHarness harness, string agent, AcpOpeni
     {
         if (harness.FindOf(agent, _subject, turnId) is not { } turn)
             yield break;
-        await foreach (var frame in FollowAsync(turn, surface: true, cancellationToken))
+        await foreach (var frame in FollowAsync(turn, cancellationToken))
         {
             yield return frame;
             if (frame is TurnFinalFrame or TurnErrorFrame)
@@ -276,24 +312,37 @@ internal sealed class PersonHarness(LocalHarness harness, string agent, AcpOpeni
     }
 
     public IAsyncEnumerable<HarnessFrame> FollowPersonAsync(CancellationToken cancellationToken) =>
-        FollowAsync(harness.EventsOf(agent, _subject), surface: !_watches, cancellationToken);
+        FollowAsync(harness.EventsOf(agent, _subject), cancellationToken);
 
-    private static async IAsyncEnumerable<HarnessFrame> FollowAsync(IFrameLog log, bool surface, [EnumeratorCancellation] CancellationToken cancellationToken)
+    private async IAsyncEnumerable<HarnessFrame> FollowAsync(IFrameLog log, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        using var listener = log.Attach(surface);
-        long after = 0;
-        while (true)
+        Reading reading;
+        lock (_gate)
+            _readings.Add(reading = new Reading(log, surface: !_opening.Watches));
+        try
         {
-            var read = log.Read(after);
-            foreach (var logged in read.Frames)
+            long after = 0;
+            while (true)
             {
-                yield return logged.Frame;
-                after = logged.Seq;
-            }
+                var read = log.Read(after);
+                foreach (var logged in read.Frames)
+                {
+                    yield return logged.Frame;
+                    after = logged.Seq;
+                }
 
-            if (read.Finished)
-                yield break;
-            await read.Changed.WaitAsync(cancellationToken);
+                if (read.Finished)
+                    yield break;
+                await read.Changed.WaitAsync(cancellationToken);
+            }
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                _readings.Remove(reading);
+                reading.End();
+            }
         }
     }
 

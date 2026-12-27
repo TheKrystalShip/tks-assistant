@@ -18,7 +18,7 @@
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
     <InvariantGlobalization>true</InvariantGlobalization>
 
-    <Version>5.1.2</Version>
+    <Version>5.1.3</Version>
     <!-- What Windows calls the program, in Task Manager among others. -->
     <AssemblyTitle>TKS Assistant – front</AssemblyTitle>
     <Authors>Heisenberg</Authors>

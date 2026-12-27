@@ -49,8 +49,8 @@ public sealed class AcpConnection : IDisposable
     }
 
     /// <summary>
-    /// What goes with the person's next message, in place of what stood. Whose connection it is, and what kind of client, was
-    /// said when it opened.
+    /// What goes with the person's next message, and whether they are there, in place of what stood. Whose connection it is, and
+    /// what kind of client, was said when it opened.
     /// </summary>
     public void Open(AcpOpening opening) => _harness.Opening = opening;
 

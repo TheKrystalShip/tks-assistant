@@ -54,6 +54,13 @@ internal sealed class AcpLinks
         public SemaphoreSlim Turning { get; } = new(1, 1);
         public DateTimeOffset UsedAt { get; set; }
         public string? Ticket { get; set; }
+
+        /// <summary>Says to the harness whose the messages are and whether their page is there, when that is not what it was told last.</summary>
+        public async Task SayAsync(AcpOpening opening)
+        {
+            if (opening != Opening)
+                await Harness.OpenAsync(Opening = opening, Link.Ended);
+        }
     }
 
     private sealed record Ticket(Entry Entry, long Had, string Origin, DateTimeOffset Until, DateTimeOffset? SignedInUntil);
@@ -87,8 +94,7 @@ internal sealed class AcpLinks
                 Forget(kept);
                 if (await kept.Link.LetGoAsync(body.Received) is { } received)
                 {
-                    if (OpeningOf(caller, timeZone) is var opening && opening != kept.Opening)
-                        await kept.Harness.OpenAsync(kept.Opening = opening, kept.Link.Ended);
+                    await kept.SayAsync(OpeningOf(caller, timeZone));
                     return Admit(kept, body.Received, resumed: true, received);
                 }
             }
@@ -145,7 +151,13 @@ internal sealed class AcpLinks
                 return;
             entry.Ticket = null;
             entry.Leaving.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            await entry.SayAsync(entry.Opening with { Watches = false });
             serving = entry.Link.ServeAsync(socket, ticket.Had, ending.Token);
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or WebSocketException or ObjectDisposedException)
+        {
+            // The harness went meanwhile: the page is let go, and begins anew.
+            return;
         }
         finally
         {
@@ -160,7 +172,14 @@ internal sealed class AcpLinks
         {
             entry.UsedAt = _clock.GetUtcNow();
             if (!entry.Link.Attached)
+            {
                 entry.Leaving.Change(Kept, Timeout.InfiniteTimeSpan);
+                await entry.SayAsync(entry.Opening with { Watches = true });
+            }
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or WebSocketException or ObjectDisposedException)
+        {
+            // The link is over, and with it the harness's connection.
         }
         finally
         {
@@ -237,8 +256,10 @@ internal sealed class AcpLinks
         entry.Ticket = null;
     }
 
+    // The page is there once its socket is.
     private static AcpOpening OpeningOf(Caller caller, string? timeZone) => new()
     {
+        Watches = true,
         Subject = caller.Subject,
         DisplayName = caller.DisplayName,
         Surface = true,

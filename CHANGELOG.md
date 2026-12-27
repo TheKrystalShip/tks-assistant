@@ -3,6 +3,11 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness 23.5.1, Front 5.1.3: an answer that ends after its page was closed is told
+
+- **A notification comes again for an answer that ends within ten minutes of its page being closed.** The front keeps a page's connection for a page that comes back, and the harness took it
+  for the person looking on. The front now says when the page's socket comes and goes, and a connection's opening, said again, changes that too.
+
 ## Harness 23.5.0, Harness.Native 17.0.0, Agent.Contracts 16.2.0: an app's conversations go by the Agent Client Protocol
 
 - **An app that embeds the harness holds its conversations over the protocol alone,** as a site's page does. The native calls `turns.start`, `turns.follow`, `turns.next`,

@@ -1305,11 +1305,11 @@ A person sees the commands and stops one:
   is one, and a connection that begins with anything else, or names nobody, is closed (`1008`).
 - **What is text is the client's,** one JSON-RPC message each. An opener passes a client's messages on as text whatever they came as, so no client can say whose it is.
 - **Said again, an opening replaces what stood** from the client's next message on: the time zone, the source of an answer (§6.2), whether they may draw and manage the
-  knowledge. Whose the connection is and which kind of client it has are decided by the first.
+  knowledge, whether they are there. Whose the connection is and which kind of client it has are decided by the first.
 - **`surface`** is a page or program of ours. It reads a conversation's history from the routes above and is told a turn whole. Any other client is told what the protocol says
   alone, has the history replayed when it asks, and sees a conversation it opened in no folder under `folder`.
-- **`watches`** says that the connection is open whether or not the person is there, as an app's is: they are then owed a notice when an answer ends (§7), which any other
-  open connection of a surface stands in for.
+- **`watches`** says that the connection stands whether or not the person is there: an app's does, and so does one the front keeps for a page that is gone and may come back. They are
+  then owed a notice when an answer ends (§7), which an open connection of a surface otherwise stands in for. It is said again as the page comes and goes.
 - **A client that closes its side** is still sent what was written to it, and then the harness closes. No turn stops with a connection. A client that leaves 64 MB unread is
   closed, as is every connection when the harness stops, and it opens another.
 
