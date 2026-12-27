@@ -1,0 +1,11 @@
+[Unit]
+Description=The box: its disk
+# Taken away when no job needs it.
+StopWhenUnneeded=true
+
+[Service]
+Type=oneshot
+RemainAfterExit=true
+EnvironmentFile=/etc/tks-box/tks-box.env
+ExecStart=/usr/local/lib/tks-box/disk.sh mount ${TKS_BOX_DISK}
+ExecStop=/usr/local/lib/tks-box/disk.sh unmount

@@ -1,0 +1,27 @@
+[Unit]
+Description=The box: one job
+CollectMode=inactive-or-failed
+# The host's public address changes, so the wall is built anew for each job. Where it cannot be, no job runs.
+Requires=tks-box-wall.service tks-box-disk.service
+After=tks-box-wall.service tks-box-disk.service
+
+[Service]
+User=tks-box
+Group=tks-box
+ExecStart=/usr/local/lib/tks-box/job.sh
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+# A job that fails is an answer, and no fault of the unit.
+SuccessExitStatus=1
+
+Slice=tks-box.slice
+# The program that takes too much is ended, and the job goes on to say so.
+OOMPolicy=continue
+RuntimeMaxSec=90min
+UMask=0077
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/run/tks-box
+# Not NoNewPrivileges=, nor a setting that implies it: bubblewrap could not start. It sets that itself for what runs in it.

@@ -3,6 +3,12 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## The box
+
+- **A place where a program nobody has vetted can run** (`deploy/box`): a view of the disk, a network, a disk and limits of its own, and a firewall rule that keeps it from everything of the house. `tks-box try <file>` proves a game's
+  blueprint in it with `kgsm blueprint try`. No part of the harness uses it.
+- `tools/box-check` proves the box on a host: its wall, blueprints that work, and broken copies that each fail at their own step.
+
 ## Harness 24.0.0, Front 6.0.0, Harness.Native 18.0.0, Agent.Contracts 17.0.0, Llm 43.0.0: everything that happens goes by the Agent Client Protocol
 
 - **The harness has one way to be talked to.** What happens to a person, the voice session, a decision on a change and an answer from a notification go over the same connection as messages and turns,

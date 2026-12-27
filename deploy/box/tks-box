@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""Asks the box for a job, over its socket.
+
+  tks-box try <blueprint file> [--job NAME] [--wait SECONDS]   prints the verdict as JSON; ends with 0 when it passed, 1 when not
+  tks-box reach <host:port>...                                 prints which of them a job can reach
+  tks-box end                                                  empties the box's disk
+"""
+import argparse
+import json
+import socket
+import sys
+
+SOCKET = "/run/tks-box/box.sock"
+
+
+def ask(order: str, body: bytes = b"") -> str:
+    with socket.socket(socket.AF_UNIX) as box:
+        box.connect(SOCKET)
+        try:
+            box.sendall(order.encode() + b"\n" + body)
+            box.shutdown(socket.SHUT_WR)
+            answer = b"".join(iter(lambda: box.recv(65536), b""))
+        except (BrokenPipeError, ConnectionResetError):
+            answer = b""
+    if not answer:
+        sys.exit("no answer: another job is in the box, or see journalctl -u 'tks-box*'")
+    return answer.decode(errors="replace")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    verbs = parser.add_subparsers(dest="verb", required=True)
+    attempt = verbs.add_parser("try")
+    attempt.add_argument("file")
+    attempt.add_argument("--job", default="hand")
+    attempt.add_argument("--wait", type=int, default=300)
+    verbs.add_parser("reach").add_argument("places", nargs="+")
+    verbs.add_parser("end")
+    said = parser.parse_args()
+
+    if said.verb == "try":
+        with open(said.file, "rb") as file:
+            answer = ask(f"try {said.job} {said.wait}", file.read())
+        print(answer, end="")
+        return 0 if json.loads(answer).get("passed") else 1
+    print(ask("end" if said.verb == "end" else " ".join(["reach", *said.places])), end="")
+    return 0
+
+
+sys.exit(main())

@@ -1,0 +1,7 @@
+[Unit]
+Description=The box: the wall between its jobs and this house
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/tks-box/tks-box.env
+ExecStart=/usr/local/lib/tks-box/wall.sh ${TKS_BOX_PUBLIC_NAME}

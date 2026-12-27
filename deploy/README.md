@@ -9,6 +9,8 @@ This repository deploys three projects. Each is a template instance (`setup.sh` 
 | The assistant front service, `tks-assistant-front` | `front/` | `tks-assistant-front.service` | none; deployed from the checkout | `/etc/tks-assistant-front/` |
 | The model server, `tks-model-server` | `model-server/` | `tks-model-server.service` | `packaging/model-server/` (tag `model-server-v*`) | `/etc/tks-model-server/` |
 
+[`box/`](box/README.md), where a program nobody has vetted runs, is installed by its own `setup.sh` alone.
+
 ```bash
 ./deploy/model-server/setup.sh && ./deploy/model-server/deploy.sh
 ./deploy/harness/setup.sh      && ./deploy/harness/deploy.sh

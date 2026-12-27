@@ -1,0 +1,10 @@
+# What a job may take of the host. setup.sh leaves a drop-in of the host's own as it is.
+[Unit]
+Description=The box: what its jobs may take
+
+[Slice]
+MemoryMax=8G
+MemorySwapMax=0
+TasksMax=2048
+CPUWeight=40
+IOWeight=40

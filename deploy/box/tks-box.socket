@@ -1,0 +1,13 @@
+[Unit]
+Description=The box: where a job is asked for
+
+[Socket]
+ListenStream=/run/tks-box/box.sock
+SocketUser=@USER@
+SocketMode=0600
+Accept=yes
+# One job at a time: a second connection is closed without an answer.
+MaxConnections=1
+
+[Install]
+WantedBy=sockets.target
