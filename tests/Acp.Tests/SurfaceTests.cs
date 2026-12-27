@@ -31,10 +31,10 @@ public class SurfaceTests
         turn.Attachments.Should().Equal("f 1");
         (await client.UntilAsync("\"id\":2"))[^1].Should().Contain("""{"messageId":"m1","_meta":{"thekrystalship.com/turnId":"t1"}}""");
 
-        client.Harness.Opens = null;
+        (client.Harness.Opens, client.Harness.Ahead) = (null, "t0");
         client.Request(3, "session/prompt", """{"sessionId":"c1","prompt":[{"type":"text","text":"Later"}],"_meta":{"thekrystalship.com/message":{"delivery":"steer"}}}""");
         (await client.ChangeAsync()).Body.Should().Contain("\"delivery\":\"steer\"");
-        (await client.UntilAsync("\"id\":3"))[^1].Should().Contain("\"thekrystalship.com/held\":true");
+        (await client.UntilAsync("\"id\":3"))[^1].Should().Contain("\"thekrystalship.com/turnId\":\"t0\",\"thekrystalship.com/held\":true");
     }
 
     [Theory]

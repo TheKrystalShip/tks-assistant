@@ -92,9 +92,9 @@ public sealed partial class LocalHarness
         ContextBreakdowns breakdowns, ConversationWarmer conversationWarmer, MemoryReading reading, MemoryProposals proposals,
         Models.ModelJobCatalog models, Knowledge.KnowledgeRunner knowledgeRunner, IAgentTools? agents = null, Shell.ShellBook? shell = null,
         Holdings.HoldingsStore? holdings = null, Holdings.IHoldingRules? holdingRules = null, ImageService? drawings = null,
-        Past.PastIndex? pastIndex = null, Past.PastRunner? pastRunner = null)
+        Past.PastIndex? pastIndex = null, Past.PastRunner? pastRunner = null, HostCalls? hostCalls = null)
     {
-        (_pastIndex, _pastRunner) = (pastIndex, pastRunner);
+        (_pastIndex, _pastRunner, _hostCalls) = (pastIndex, pastRunner, hostCalls);
         _shell = shell;
         _holdings = holdings;
         _holdingRules = holdingRules ?? new Holdings.NoHoldingRules();
@@ -135,6 +135,7 @@ public sealed partial class LocalHarness
     }
 
     private readonly HarnessSignals _signals;
+    private readonly HostCalls? _hostCalls;
 
     /// <summary>
     /// Raised, with the agent's id, when work may be waiting to start: a turn ended, or a wake was held in an inbox. What
@@ -372,13 +373,6 @@ public sealed partial class LocalHarness
                     ConversationId = request.ConversationId,
                     TurnId = hold.Taking?.Id ?? "",
                 }));
-
-    /// <summary>
-    /// Follows a turn's frames from after <paramref name="after"/>. The turn runs on whoever reads it, and counts
-    /// as followed until the reader is disposed; null for a turn that is not <paramref name="plugin"/>'s.
-    /// </summary>
-    public TurnReader? Follow(string plugin, string turnId, long after) =>
-        _turns.Find(plugin, turnId) is { } turn ? new TurnReader(turn, after) : null;
 
     internal HarnessTurn? Find(string plugin, string turnId) => _turns.Find(plugin, turnId);
 
@@ -1809,6 +1803,30 @@ public sealed partial class LocalHarness
     public Task<IReadOnlyList<HarnessSignal>> NextSignalsAsync(TimeSpan wait, CancellationToken cancellationToken = default) =>
         _signals.NextAsync(wait, cancellationToken);
 
+    /// <summary>
+    /// What the running turns of <paramref name="plugin"/> ask of the app that embeds the harness, taken from what waits, for up to
+    /// <paramref name="wait"/>. The app answers each on its own (<see cref="AnswerTool"/>, <see cref="OpenMemory"/>).
+    /// </summary>
+    public Task<IReadOnlyList<HostCall>> NextCallsAsync(string plugin, TimeSpan wait, CancellationToken cancellationToken = default) =>
+        _hostCalls?.NextAsync(plugin, wait, cancellationToken) ?? Task.FromResult<IReadOnlyList<HostCall>>([]);
+
+    /// <summary>
+    /// Starts the turn of an input that waits in a conversation's inbox, as its person: a message that was held, a wake, a
+    /// sub-agent's task or its report. An input that a turn has taken already is answered with that turn.
+    /// </summary>
+    /// <param name="work">The input, as <see cref="WorkAsync"/> lists it.</param>
+    public Task<Answer<TurnStart>> StartWorkAsync(string plugin, QueuedWork work, CancellationToken cancellationToken = default) =>
+        StartTurnAsync(
+            plugin,
+            new TurnRequest
+            {
+                MessageId = work.MessageId,
+                ConversationId = work.ConversationId,
+                Person = new TurnPerson { Subject = work.Subject, DisplayName = work.DisplayName },
+                InputId = work.InputId,
+            },
+            cancellationToken);
+
     // ---- what the harness owes a person -------------------------------------------------------
 
     /// <summary>The person's notices that are due now, oldest first.</summary>
@@ -2027,63 +2045,3 @@ public sealed record Answer<T>(T? Value, HarnessError? Refusal)
     public static Answer<T> Refused(string code, string? message = null, IReadOnlyList<string>? problems = null) =>
         new(default, LocalHarness.Error(code, message, problems));
 }
-
-/// <summary>
-/// A reader of one turn's frames, each as its event name, its position and its JSON. While it is open the turn
-/// counts it as a person's surface following it, as it counts an open stream.
-/// </summary>
-public sealed class TurnReader : IDisposable
-{
-    private readonly IFrameLog _log;
-    private readonly IDisposable _listener;
-    private long _cursor;
-
-    internal TurnReader(IFrameLog log, long after)
-    {
-        _log = log;
-        _listener = log.Attach();
-        _cursor = after;
-    }
-
-    /// <summary>
-    /// The frames after the last read; when there are none yet, waits up to <paramref name="wait"/> for one. A
-    /// gap in the log (frames dropped past its bound) is a <c>log.gap</c> frame first.
-    /// </summary>
-    public async Task<TurnFrames> NextAsync(TimeSpan wait, CancellationToken cancellationToken)
-    {
-        var read = _log.Read(_cursor);
-        if (read.Frames.Count == 0 && read.GapFirstSeq is null && !read.Finished && wait > TimeSpan.Zero)
-        {
-            using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            await Task.WhenAny(read.Changed, Task.Delay(wait, waiting.Token));
-            await waiting.CancelAsync();
-            cancellationToken.ThrowIfCancellationRequested();
-            read = _log.Read(_cursor);
-        }
-
-        var frames = new List<TurnFrame>(read.Frames.Count + 1);
-        if (read.GapFirstSeq is { } first)
-        {
-            var gap = new LogGapFrame { Seq = first - 1, FirstSeq = first };
-            frames.Add(new TurnFrame(gap.Seq, gap.Type, System.Text.Json.JsonSerializer.Serialize(gap, AgentContractsJsonContext.Default.LogGapFrame)));
-            _cursor = Math.Max(_cursor, first - 1);
-        }
-
-        foreach (var frame in read.Frames)
-        {
-            frames.Add(new TurnFrame(frame.Seq, frame.Event, frame.Json));
-            _cursor = frame.Seq;
-        }
-
-        // A read holds every frame after the cursor, so a turn that had ended when it was read has nothing more.
-        return new TurnFrames(frames, read.Finished);
-    }
-
-    public void Dispose() => _listener.Dispose();
-}
-
-/// <summary>One frame of a turn: its event name (the frame's <c>type</c>), its position and its JSON.</summary>
-public sealed record TurnFrame(long Seq, string Event, string Json);
-
-/// <summary>What one read of a turn found; <see cref="Finished"/> when the turn has ended and nothing more will come.</summary>
-public sealed record TurnFrames(IReadOnlyList<TurnFrame> Frames, bool Finished);

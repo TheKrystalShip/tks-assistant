@@ -41,6 +41,13 @@ namespace TheKrystalShip.Harness;
 public static class HarnessCoreServices
 {
     /// <summary>
+    /// For an app that runs its agent's tools itself: what the turns ask of it waits until it is taken
+    /// (<see cref="LocalHarness.NextCallsAsync"/>).
+    /// </summary>
+    public static IServiceCollection AddHostCalls(this IServiceCollection services) =>
+        services.AddSingleton(sp => new HostCalls(sp.GetRequiredService<TurnManager>()));
+
+    /// <summary>
     /// Registers the harness: the model stack under it, profiles, the base prompt, turns, tools, memory
     /// and conversations. Speech and pictures answer with an absence unless the host registers a backend
     /// for them first. The host supplies logging and an <c>IHostApplicationLifetime</c>.
@@ -215,7 +222,8 @@ public static class HarnessCoreServices
             sp.GetService<Holdings.IHoldingRules>(),
             sp.GetRequiredService<ImageService>(),
             sp.GetRequiredService<Past.PastIndex>(),
-            sp.GetRequiredService<Past.PastRunner>()));
+            sp.GetRequiredService<Past.PastRunner>(),
+            sp.GetService<HostCalls>()));
         services.AddSingleton<Voice.VoiceSessions>();
         services.AddSingleton(sp => new Voice.VoiceDesk(
             sp.GetRequiredService<LocalHarness>(), sp.GetRequiredService<TurnManager>(), sp.GetRequiredService<ProfileRegistry>(),

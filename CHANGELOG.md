@@ -3,6 +3,18 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness 23.5.0, Harness.Native 17.0.0, Agent.Contracts 16.2.0: an app's conversations go by the Agent Client Protocol
+
+- **An app that embeds the harness holds its conversations over the protocol alone,** as a site's page does. The native calls `turns.start`, `turns.follow`, `turns.next`,
+  `turns.close`, `turns.cancel`, `rules.list`, `rules.set` and `conversations.hide` are gone.
+- **`calls.next` hands the app what the turns ask of it:** its own tools to run, and private entries of the memory to open. A call of a turn that was stopped is handed to nobody.
+- **`work.start` starts the turn of an input that waits,** as the hosted driver does.
+- **An opening is said again with `acp.open` and the connection,** and `AcpOpening.Watches` keeps an app's standing connection from counting as the person being there: they are
+  still owed the notice of an answer's end.
+- **The answer to a held message names the turn it waits behind,** on every connection of a surface.
+- **An opening that says no name reads as one with an empty name.** It read as null, and no wake or waiting message of that person could be kept. A test holds every type of
+  the contracts to the rule it broke.
+
 ## Harness 23.4.1, Front 5.1.2: the programs have a name on Windows
 
 - Task Manager shows them as "TKS Assistant – harness" and "TKS Assistant – front". Nothing else changes.

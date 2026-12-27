@@ -10,11 +10,12 @@ the prompts as `tks-harness-android-arm64-<version>.tar.gz` on the tag's release
 (`/system/etc/security/cacerts`), and it draws no pictures: the image tools are never offered.
 
 The calls are the harness protocol's (`docs/harness-protocol.md`) made in process: the same contract types
-(`TheKrystalShip.Agent.Contracts`), the same frames, the same refusal codes (`HarnessErrors`). What the front does
+(`TheKrystalShip.Agent.Contracts`), the same refusal codes (`HarnessErrors`). What is said in a conversation goes by the Agent
+Client Protocol, as on a site's page (below). What the front does
 over HTTP the embedding app does here through one entry point; what differs is only how the bytes travel. The app
-is its own front and its own agent: it names its person, runs its own tools (the agent has no server, so its tools
-reach it as `tool.called` frames, `docs/harness-protocol.md` §6, as do the hidden storage tools of a mount its profile
-declares, `files_read` and `files_bytes` answered with their JSON as the text; outside a turn the host answers the same calls through its files function, below) and decides who may do what. A request's `plugin` is the id of the agent the call acts for.
+is its own front and its own agent: it names its person, runs its own tools (the agent has no server, so the app takes the calls
+with `calls.next`, below, those of the hidden storage tools of a mount its profile declares among them: `files_read` and
+`files_bytes` are answered with their JSON as the text; outside a turn the host answers the same calls through its files function, below) and decides who may do what. A request's `plugin` is the id of the agent the call acts for.
 
 ## Exports
 
@@ -53,16 +54,13 @@ request could not be read.
 | Method | Request | Reply | Protocol |
 |---|---|---|---|
 | `profiles.register` | `{ plugin, profile: PluginProfile }` | `{ hash }` | registers the agent's profile in process (`docs/harness-protocol.md` §3); an agent with a server has its definition read from it instead |
-| `acp.open` | `{ plugin, opening: AcpOpening }` | `{ connection }` | `GET /acp` (§5.12), with `mayManageKnowledge` always set |
+| `acp.open` | `{ plugin, opening: AcpOpening, connection? }` | `{ connection }` | `GET /acp` (§5.12), with `mayManageKnowledge` and `watches` always set. With `connection` the opening of one that stands is said again, such as when the person is in another time zone; `not-found` when it stands no more |
 | `acp.send` | `{ connection, message }` | `{}` | one message of the client's, as the protocol has it |
 | `acp.next` | `{ connection, waitMs }` | `{ messages: [string], ended }` | the messages for the client since the last read |
 | `acp.close` | `{ connection }` | `{}` | the connection closed; no turn stops with it |
-| `turns.start` | `{ plugin, request: TurnRequest }` | `{ turnId, held? }` | `POST /turns`, with `mayManageKnowledge` always set (the phone's one person is its operator); a request with `resume` continues the conversation's unfinished turn, and one with `continue` picks up its last turn (`docs/harness-protocol.md` §5.6). `held` is the `input.held` frame of a message the conversation's inbox holds, and `turnId` then the turn taking input there (§5.7). A message to a conversation no turn runs on is held too while reports of its sub-agents wait: `turnId` is the turn that tells them, which the message has started, and the message's own turn comes from `work` after it |
-| `turns.follow` | `{ plugin, turnId, after }` | `{ reader }` | `GET /turns/{turnId}/events?after=` |
-| `turns.next` | `{ reader, waitMs }` | `{ frames: [{ seq, event, json }], finished }` | the stream's next frames |
-| `turns.close` | `{ reader }` | `{}` | the stream closed |
-| `turns.cancel` | `{ plugin, turnId }` | `{}` | `DELETE /turns/{turnId}` |
-| `tools.answer` | `{ plugin, turnId, callId, result: ToolResultPost }` | `{}` | the host's answer to a `tool.called` frame (§6) |
+| `calls.next` | `{ plugin, waitMs }` | `{ calls: [HostCall] }` | what the running turns ask of the app (below), each handed out once |
+| `work.start` | `{ plugin, work: QueuedWork }` | `{ turnId }` | the turn of an input that waits, as `work` lists it (`docs/harness-protocol.md` §7.1). An input a turn has taken is answered with that turn; `input-unknown` when none is held |
+| `tools.answer` | `{ plugin, turnId, callId, result: ToolResultPost }` | `{}` | the app's answer to a call (§6) |
 | `tools.progress` | `{ plugin, turnId, callId, text }` | `{}` | a step of a running call, as `tool.progress` |
 | `tools.ask` | `{ plugin, turnId, callId, ask: PermissionAskPost }` | `{ decision: PermissionDecision }` | a running call's ask of the person (§6.2) |
 | `permissions.reply` | `{ plugin, subject, turnId, requestId, reply: PermissionReplyPost }` | `{}` | `POST /people/{subject}/turns/{turnId}/permissions/{requestId}` |
@@ -72,7 +70,6 @@ request could not be read.
 | `conversations.read` | `{ plugin, subject, conversationId }` | `{ conversation: ConversationHistory }` | `GET /people/{subject}/conversations/{id}`: one conversation's history and its branches; an id with no history is an empty one |
 | `conversations.warm` | `{ plugin, subject, conversationId }` | `{ warm: ConversationWarming }` | `POST /people/{subject}/conversations/{id}/warm`: `{ warming }`; the host calls it as the person starts to write or speak, or opens a conversation. An empty `conversationId` reads a new conversation's opening. The warm-up runs after the answer and opens the engine's conversation with `prefill` (below) |
 | `context.breakdown` | `{ plugin, subject, conversationId }` | `{ context: ContextBreakdown }` | `GET /people/{subject}/conversations/{id}/context`: what is in the conversation's context window now, itemized (`countAvailable` is false, with no lines, when the model file's tokenizer cannot be counted exactly or the engine cannot render); `agent-unavailable` before the agent's profile is registered |
-| `conversations.hide` | `{ plugin, subject, conversationId }` | `{}` | a conversation deleted (§9) |
 | `turns.rate` | `{ plugin, subject, conversationId, recordId, feedback: FeedbackRequest }` | `{}` | `POST /people/{subject}/conversations/{id}/turns/{recordId}/feedback` |
 | `attachments.upload` | `{ plugin, subject, name?, bytes }` (`bytes` base64) | `{ attachment: AttachmentInfo }` | `POST /people/{subject}/attachments?name=` |
 | `memories.list` | `{ plugin, subject }` | `{ memories: MemoryList }` | `GET /people/{subject}/memories` |
@@ -106,7 +103,7 @@ request could not be read.
 | `memories.proposal` | `{ plugin, subject, key, accept }` | `{ memory: MemoryEntry }` | `POST /people/{subject}/memories/{key}/proposal`: the person's answer to the day a reading proposed (`proposedDay`); accepted, a `reminder` notice falls due the day before |
 | `memories.file` | `{ plugin, subject, key, fileId }` | `{ mimeType, bytes }` (`bytes` base64) | `GET /people/{subject}/memories/{key}/files/{fileId}` |
 | `memories.sealed` | `{ plugin, subject, key }` | `{ sealed: { body?, files: [{ id, bytes }] } }` (bytes base64) | a private entry's text and files as the app sealed them, for the app to open (below); `not-found` for no such entry, `bad-request` for one that is not private |
-| `memories.open` | `{ plugin, turnId, callId, opening: { body?, pictures?: [{ id, bytes }], refused? } }` | `{}` | the app's answer to a turn's `memory.open` (below); `call-unknown` for a call that asked nothing, `call-closed` once answered or ended, `bad-request` for an answer with neither `body` nor `refused` (`declined` or `away`) |
+| `memories.open` | `{ plugin, turnId, callId, opening: { body?, pictures?: [{ id, bytes }], refused? } }` | `{}` | the app's answer to a turn that asks to open an entry (below); `call-unknown` for a call that asked nothing, `call-closed` once answered or ended, `bad-request` for an answer with neither `body` nor `refused` (`declined` or `away`) |
 | `person.read` | `{ plugin, subject }` | `{ person: PersonProfile }` | `GET /people/{subject}/profile` |
 | `person.write` | `{ plugin, subject, key, write: PersonFactWrite }` | `{ fact: PersonFact }` | `PUT /people/{subject}/profile/{key}` |
 | `person.clear` | `{ plugin, subject, key }` | `{}` | `DELETE /people/{subject}/profile/{key}` |
@@ -134,8 +131,6 @@ request could not be read.
 | `voice.utterance` | `{ plugin, subject, utterance: { text?, language?, continues?, endOfTurn?, audioMs?, unheard?, muted? } }` | `{ outcome: VoiceOutcome }` | `POST /people/{subject}/voice/utterances` with text, a settle (`{ continues }`) or unheard speech (`{ unheard: true }`): the app hears with its own recogniser, so the harness takes no audio. In a session opened with `endpointing: "client-verdict"` a spoken segment carries the app's verdict on the utterance's joined audio (below). A turn it opens (`turnId`) is followed with `turns.follow`; no session is `voice-closed`, none of `text`, `continues` and `unheard` is `bad-request` |
 | `approvals.list` | `{ plugin, subject }` | `{ permissions: PermissionList }` | `GET /people/{subject}/permissions` |
 | `approvals.remove` | `{ plugin, subject, id }` | `{}` | `DELETE /people/{subject}/permissions/{id}` |
-| `rules.list` | `{ plugin, subject, conversationId }` | `{ rules: ConversationRuleList }` | a conversation's own rules (§6.2) |
-| `rules.set` | `{ plugin, subject, conversationId, rule: { permission, allowed } }` | `{ rules: ConversationRuleList }` | one of them allowed, or taken back (§6.2) |
 
 **An app's voice session judges where a turn ends on its own verdict.** The app owns the microphone and hears with its own
 recogniser, segment by segment, and runs the end-of-turn model (Smart Turn's fp32 build, the one the host's speech daemon
@@ -157,18 +152,30 @@ nothing else. Where an answer is awaited (an ask waits, or the last turn ended w
 a `say` that asks the person to say it again; anywhere else it is `empty`. It changes nothing the session holds
 (`docs/harness-protocol.md` §12.1, "Unheard speech").
 
-**A reader is the person following.** While a turn has a reader open it counts as followed, as it counts an open
-stream; a turn runs to its end whether or not it has one. `turns.next` answers every frame after
-the last one read, waiting up to `waitMs` when there is none yet; each frame is its event name (its `type`), its
-position and its JSON, exactly as the stream would send it. `finished` says the turn has ended and nothing more
-will come. A gap in the log (frames dropped past its bound) comes first as a `log.gap` frame.
-
 ## The Agent Client Protocol
 
-An app may hold its conversations by messages of the Agent Client Protocol, version 2, as a page and an editor do (`docs/harness-protocol.md` §5.12). `acp.open` names the
+An app holds its conversations by messages of the Agent Client Protocol, version 2, as a page and an editor do (`docs/harness-protocol.md` §5.12): it sends messages,
+is told the turns, answers asks, stops a turn, and reads and changes what a conversation may do unasked. `acp.open` names the
 person and answers a connection. Each message the app's client writes is an `acp.send`, given in order. `acp.next` answers every message told since the last read, waiting up to
 `waitMs` when there is none yet, and `ended` says that nothing more will come. With `surface: true` a turn is told whole, and a conversation's history is read with
-`conversations.read`. The tools the app runs itself still reach it as `tool.called` frames of the turn (`turns.follow`), which the answer to a prompt names.
+`conversations.read`. One connection serves every conversation. A turn that something else began (`work.start`, a voice session) is told once `session/resume` names it.
+
+**A connection that stands says nothing of the person being there.** It is opened for the app's process, so what an answer's end owes the person (`notices.list`) is owed though the
+connection was told of it; the app tells it, or records it told when the conversation is on its screen. Opening the harness again ends every connection.
+
+## What a turn asks of the app
+
+The protocol has no word for a tool that the client runs, so the app takes those calls beside the connection. `calls.next` answers every call that waits, in the order they were made,
+waiting up to `waitMs` when there is none:
+
+```json
+{ "turnId": "t_…", "callId": "tc_0", "tool": "send_text", "arguments": { }, "answers": [ ], "resume": { } }
+{ "turnId": "t_…", "callId": "tc_1", "open": { "key": "policy", "summary": "Car insurance policy." } }
+```
+
+The first asks for a tool of the app's to run, and is answered with `tools.answer`; meanwhile the app may say what it is at (`tools.progress`) or put it to the permission rules
+(`tools.ask`), whose answer the connection tells. `answers` and `resume` are there when the call goes on after the person answered a question it asked (`docs/harness-protocol.md`
+§6). The second asks for a private entry to be opened, and is answered with `memories.open`. A call whose turn is over, or is being stopped, is handed out to nobody.
 
 ## Private entries
 
@@ -180,8 +187,8 @@ with a key of the device's that the harness never holds, and opens them when `re
   `sealedBody` and each sealed file in `sealedFiles`. `memories.list` lists the entry with `private: true` and an empty
   `body`; `memories.sealed` gives its sealed text and files back, which the app opens for its own Memory page, and
   `memories.file` gives one file's sealed bytes.
-- **Opening for a turn.** `recall` of a private entry's key sends a `memory.open` frame on the turn's stream,
-  `{ callId, key, summary }`, and its call waits until the app answers with `memories.open` or the turn ends. The app
+- **Opening for a turn.** `recall` of a private entry's key asks the app through `calls.next`
+  (`open: { key, summary }`), and its call waits until the app answers with `memories.open` or the turn ends. The app
   reads the sealed bytes with `memories.sealed`, opens them as its key allows (the person's unlock, asked on screen),
   and answers `{ body, pictures }` with the text and the pictures in clear, or `{ refused: "declined" }` when the person
   refused or cancelled and `{ refused: "away" }` when nothing of the app is on screen to ask. What it answers is shown to
@@ -196,8 +203,8 @@ between uses, so a timer in it would be the wrong shape. The app drives the same
 - **Opening and ringing.** After `profiles.register` (a monitor whose agent has no profile waits for it), the app calls
   `clock.tick` when it opens and whenever its alarm rings, then `work` to start what is queued. `nextAt` is when to arm one
   exact alarm; absent, there is nothing to arm. A harness that was not running fires what fell due meanwhile once.
-- **`signals.next`** is the one way the harness pushes: the app keeps a call open on a thread of its own, as it keeps a
-  reader open. Each signal names what to read again and carries no content:
+- **`signals.next`** is the one way the harness pushes: the app keeps a call open on a thread of its own, as it does for
+  `acp.next` and `calls.next`. Each signal names what to read again and carries no content:
 
   | `type` | When | The app |
   |---|---|---|
@@ -215,21 +222,20 @@ between uses, so a timer in it would be the wrong shape. The app drives the same
   say, and a reminder of a memory entry whose proposed day they accepted (`reminder`, `{ key, summary, day }`, of no
   conversation). The harness tells nothing itself; the app is the deliverer, tells what is due (a notification) and
   records it told. A notice settles when its ask is answered or lapses, when the person opens its conversation
-  (`conversations.read`, or a turn they start in it), or, for a reminder, when its entry is forgotten. A reminder is made
+  (`conversations.read`, or a message they send in it), or, for a reminder, when its entry is forgotten. A reminder is made
   with its time ahead, so `clock.changed` follows it and `nextAt` holds it until it falls due: the app's alarm rings for it
   as for a monitor.
 - **A monitor's poll** is decided as on a host (`docs/harness-protocol.md` §5.8), with one step the app supplies. `work` hands
   out each poll that is due once, in `polls`. The app runs the named tool of its own, outside any turn and with nobody to ask: a
   tool that would ask the person first is not run and answers as an error. It then calls `monitors.answer` with the
   monitor's id and the tool's result text (`isError` true when it failed or was refused). The harness holds a wake in the
-  conversation's inbox when the result meets the monitor's condition, for the app to start with `turns.start` and
-  `inputId`; a failed call wakes nobody and the monitor watches on. A poll that is not answered is handed out again after
+  conversation's inbox when the result meets the monitor's condition, for the app to start with `work.start`; a failed call wakes nobody and the monitor watches on. A poll that is not answered is handed out again after
   `Harness:Monitor:PollTimeout`.
 - **Sub-agents** run through the same calls. The `subagent` tool puts each child's task in its own conversation's inbox,
-  which `work` lists as queued input; the app starts its turn with `turns.start` and `inputId`. A child's end puts a report
+  which `work` lists as queued input; the app starts its turn with `work.start`. A child's end puts a report
   in its parent's inbox. The reports are due in `work` once none of the parent's children works any more, or ten minutes after
   the first (`docs/harness-protocol.md` §5.10), which `clock.tick` answers as `nextAt`: the alarm rings for it as for a
-  monitor. The one entry of `work` starts the turn that tells them all; `source` on its `turn.admitted` lists every report,
+  monitor. The one entry of `work` starts the turn that tells them all; the `source` its first state names lists every report,
   those that came since `work` was read included, where an inbox row holds one. The app has one model engine: turns
   that run at once take it one at a time, in the order they ask, and none is refused as busy (`Llm:Scheduler:MaxQueuePerSlot`
   is raised for it). The engine's one conversation is reopened when the turn it serves changes, so alternating turns cost a
@@ -325,7 +331,7 @@ agent's knowledge is read and embedded the same way, through `knowledge.run`.
 ## The files
 
 An app whose agent declares a mount answers the mount's hidden storage calls (`files_read`, `files_bytes`, `files_content`,
-`files_write`, `files_glob`, `files_grep`) during a turn as `tool.called` frames. Outside any turn the host gives one more
+`files_write`, `files_glob`, `files_grep`) during a turn as calls of `calls.next`. Outside any turn the host gives one more
 function, which answers the same calls with the same bodies:
 
 ```c

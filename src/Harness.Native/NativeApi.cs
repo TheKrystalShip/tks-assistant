@@ -91,7 +91,7 @@ public static unsafe class NativeApi
             // between turns, when a setting the harness reads only as it opens has changed.
             var previous = _services;
             _harness = null;
-            NativeCalls.CloseReaders();
+            NativeCalls.CloseConnections();
             previous?.Dispose();
             _services = NativeCalls.Build(open, engine, _embedder, _reader, _files, _directories);
             _harness = _services.GetRequiredService<LocalHarness>();
@@ -202,9 +202,8 @@ internal static class NativeCalls
     /// <summary>Who the phone's one person is to the knowledge's marks (who added a directory, who took a file out).</summary>
     private const string Owner = "owner";
 
-    private static readonly ConcurrentDictionary<long, TurnReader> Readers = new();
     private static readonly ConcurrentDictionary<long, AcpConnection> Clients = new();
-    private static long _nextReader;
+    private static long _nextClient;
 
     internal static ServiceProvider Build(
         NativeOpen open, EngineFunctions engine, EmbedderFunctions? embedder, ReaderFunctions? reader, FilesFunctions? files,
@@ -264,6 +263,7 @@ internal static class NativeCalls
             services.AddSingleton(directories);
         if (clock is not null)
             services.AddSingleton(clock);
+        services.AddHostCalls();
         services.AddHarnessCore(configuration);
         return services.BuildServiceProvider();
     }
@@ -282,11 +282,20 @@ internal static class NativeCalls
             case "acp.open":
             {
                 var call = Read(json, NativeJsonContext.Default.AcpOpenCall);
-                // One person manages the device's own knowledge.
-                var opened = harness.OpenAcp(call.Plugin, call.Opening with { MayManageKnowledge = true });
+                // One person manages the device's own knowledge, and a connection that stands open does not say they are there.
+                var opening = call.Opening with { MayManageKnowledge = true, Watches = true };
+                if (call.Connection is { } standing)
+                {
+                    if (!Clients.TryGetValue(standing, out var again))
+                        return Reply(new AcpOpenReply(null, Refusal(HarnessErrors.NotFound)), NativeJsonContext.Default.AcpOpenReply);
+                    again.Open(opening);
+                    return Reply(new AcpOpenReply(standing, null), NativeJsonContext.Default.AcpOpenReply);
+                }
+
+                var opened = harness.OpenAcp(call.Plugin, opening);
                 if (opened.Value is not { } client)
                     return Reply(new AcpOpenReply(null, opened.Refusal), NativeJsonContext.Default.AcpOpenReply);
-                var id = Interlocked.Increment(ref _nextReader);
+                var id = Interlocked.Increment(ref _nextClient);
                 Clients[id] = client;
                 return Reply(new AcpOpenReply(id, null), NativeJsonContext.Default.AcpOpenReply);
             }
@@ -313,43 +322,11 @@ internal static class NativeCalls
                     client.Dispose();
                 return Reply(new DoneReply(null), NativeJsonContext.Default.DoneReply);
             }
-            case "turns.start":
+            case "calls.next":
             {
-                var call = Read(json, NativeJsonContext.Default.StartTurnCall);
-                // One person manages the phone's own knowledge.
-                call.Request.MayManageKnowledge = true;
-                var answer = await harness.StartTurnAsync(call.Plugin, call.Request, none);
-                return Reply(
-                    new StartTurnReply(answer.Value?.TurnId, answer.Refusal, answer.Value?.Held), NativeJsonContext.Default.StartTurnReply);
-            }
-            case "turns.follow":
-            {
-                var call = Read(json, NativeJsonContext.Default.FollowCall);
-                if (harness.Follow(call.Plugin, call.TurnId, call.After) is not { } reader)
-                    return Reply(new FollowReply(null, Refusal(HarnessErrors.TurnUnknown)), NativeJsonContext.Default.FollowReply);
-                var id = Interlocked.Increment(ref _nextReader);
-                Readers[id] = reader;
-                return Reply(new FollowReply(id, null), NativeJsonContext.Default.FollowReply);
-            }
-            case "turns.next":
-            {
-                var call = Read(json, NativeJsonContext.Default.NextCall);
-                if (!Readers.TryGetValue(call.Reader, out var reader))
-                    return Reply(new NextReply(null, false, Refusal(HarnessErrors.TurnUnknown)), NativeJsonContext.Default.NextReply);
-                var read = await reader.NextAsync(TimeSpan.FromMilliseconds(Math.Max(call.WaitMs, 0)), none);
-                return Reply(new NextReply(read.Frames, read.Finished, null), NativeJsonContext.Default.NextReply);
-            }
-            case "turns.close":
-            {
-                if (Readers.TryRemove(Read(json, NativeJsonContext.Default.CloseCall).Reader, out var reader))
-                    reader.Dispose();
-                return Reply(new DoneReply(null), NativeJsonContext.Default.DoneReply);
-            }
-            case "turns.cancel":
-            {
-                var call = Read(json, NativeJsonContext.Default.CancelCall);
-                var refusal = harness.Cancel(call.Plugin, call.TurnId) ? null : Refusal(HarnessErrors.TurnUnknown);
-                return Reply(new DoneReply(refusal), NativeJsonContext.Default.DoneReply);
+                var call = Read(json, NativeJsonContext.Default.CallsCall);
+                var calls = await harness.NextCallsAsync(call.Plugin, TimeSpan.FromMilliseconds(Math.Max(call.WaitMs, 0)), none);
+                return Reply(new CallsReply(calls, null), NativeJsonContext.Default.CallsReply);
             }
             case "tools.answer":
             {
@@ -410,12 +387,6 @@ internal static class NativeCalls
                 var call = Read(json, NativeJsonContext.Default.WarmCall);
                 var answer = await harness.WarmConversationAsync(call.Plugin, call.Subject, call.ConversationId, none);
                 return Reply(new WarmReply(answer.Value, answer.Refusal), NativeJsonContext.Default.WarmReply);
-            }
-            case "conversations.hide":
-            {
-                var call = Read(json, NativeJsonContext.Default.HideCall);
-                var refusal = await harness.DeleteConversationAsync(call.Plugin, call.Subject, call.ConversationId, none);
-                return Reply(new DoneReply(refusal), NativeJsonContext.Default.DoneReply);
             }
             case "turns.rate":
             {
@@ -662,6 +633,12 @@ internal static class NativeCalls
                 var polls = NativeMonitors.Of(harness) is { } driven ? await driven.TakeAsync(call.Plugin, harness.Now, none) : [];
                 return Reply(new WorkReply(await harness.WorkAsync(call.Plugin, none), null) { Polls = polls }, NativeJsonContext.Default.WorkReply);
             }
+            case "work.start":
+            {
+                var call = Read(json, NativeJsonContext.Default.StartWorkCall);
+                var started = await harness.StartWorkAsync(call.Plugin, call.Work, none);
+                return Reply(new StartWorkReply(started.Value?.TurnId, started.Refusal), NativeJsonContext.Default.StartWorkReply);
+            }
             case "monitors.round":
             {
                 var call = Read(json, NativeJsonContext.Default.MonitorRoundCall);
@@ -791,19 +768,6 @@ internal static class NativeCalls
                 var call = Read(json, NativeJsonContext.Default.RemoveApprovalCall);
                 return Reply(new DoneReply(await harness.RemoveApprovalAsync(call.Plugin, call.Subject, call.Id, none)), NativeJsonContext.Default.DoneReply);
             }
-            case "rules.list":
-            {
-                var call = Read(json, NativeJsonContext.Default.ConversationRulesCall);
-                return Reply(
-                    new ConversationRulesReply(await harness.ListConversationRulesAsync(call.Plugin, call.Subject, call.ConversationId, none), null),
-                    NativeJsonContext.Default.ConversationRulesReply);
-            }
-            case "rules.set":
-            {
-                var call = Read(json, NativeJsonContext.Default.SetConversationRuleCall);
-                var set = await harness.SetConversationRuleAsync(call.Plugin, call.Subject, call.ConversationId, call.Rule, none);
-                return Reply(new ConversationRulesReply(set.Value, set.Refusal), NativeJsonContext.Default.ConversationRulesReply);
-            }
             default:
                 return Reply(new DoneReply(Refusal("unknown-method", $"No method {method}.")), NativeJsonContext.Default.DoneReply);
         }
@@ -841,12 +805,9 @@ internal static class NativeCalls
 
     internal static HarnessError Refusal(string code, string? message = null) => new() { Error = code, Message = message };
 
-    /// <summary>Closes every open reader and connection, as a harness opened again begins with none.</summary>
-    public static void CloseReaders()
+    /// <summary>Closes every open connection, as a harness opened again begins with none.</summary>
+    public static void CloseConnections()
     {
-        foreach (var id in Readers.Keys)
-            if (Readers.TryRemove(id, out var reader))
-                reader.Dispose();
         foreach (var id in Clients.Keys)
             if (Clients.TryRemove(id, out var client))
                 client.Dispose();

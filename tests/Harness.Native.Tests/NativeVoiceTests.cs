@@ -77,14 +77,12 @@ public sealed class NativeVoiceTests : IAsyncLifetime
         return registered.Hash!;
     }
 
-    // The reply of a turn the session opened, as the app reads it in the turn's frames.
+    // The reply of a turn the session opened, as the app is told it.
     private async Task<string> ReplyOfAsync(string turnId)
     {
-        var reader = (await CallAsync("turns.follow", new FollowCall(Plugin, turnId, 0), NativeJsonContext.Default.FollowCall, NativeJsonContext.Default.FollowReply)).Reader!.Value;
-        var frames = new List<TurnFrame>();
-        while (frames.All(f => f.Event != FrameTypes.TurnFinal))
-            frames.AddRange((await CallAsync("turns.next", new NextCall(reader, 20000), NativeJsonContext.Default.NextCall, NativeJsonContext.Default.NextReply)).Frames!);
-        return JsonSerializer.Deserialize(frames.Single(f => f.Event == FrameTypes.TurnFinal).Json, AgentContractsJsonContext.Default.TurnFinalFrame)!.Text;
+        var app = new AcpApp(_harness, Plugin, Subject);
+        await app.FollowAsync("c1", turnId);
+        return (await app.EndAsync(turnId)).Text;
     }
 
     [Fact]

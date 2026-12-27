@@ -54,6 +54,9 @@ internal sealed class FakeHarness : IPersonHarness
     /// <summary>The turn the next message opens; null holds it.</summary>
     public string? Opens { get; set; } = "t1";
 
+    /// <summary>The turn at work that a held message waits behind.</summary>
+    public string? Ahead { get; set; }
+
     /// <summary>What an agent asked of the harness, but for its reads.</summary>
     public Channel<(string Call, string Body)> Changes { get; } = Channel.CreateUnbounded<(string, string)>();
 
@@ -184,14 +187,14 @@ internal sealed class FakeHarness : IPersonHarness
 
     public Task<IReadOnlyList<TurnStartedEvent>> RunningAsync(CancellationToken cancellationToken) => Read<IReadOnlyList<TurnStartedEvent>>(() => [.. Running]);
 
-    public Task<string?> SendAsync(TurnRequest request, CancellationToken cancellationToken) =>
+    public Task<SentMessage> SendAsync(TurnRequest request, CancellationToken cancellationToken) =>
         Change("send", JsonSerializer.Serialize(request, Json.TurnRequest), () =>
         {
             if (Opens is not null)
-                return Opens;
+                return new SentMessage(Opens);
             _inbox.Add(new PendingInput { InputId = "in1", MessageId = request.MessageId, Text = request.Prompt });
             Publish("person", new InboxUpdatedEvent { ConversationId = Conversation, Inputs = [.. _inbox] });
-            return null;
+            return new SentMessage(Ahead, Held: true);
         });
 
     public Task WithdrawAsync(string conversationId, string messageId, CancellationToken cancellationToken) =>

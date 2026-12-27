@@ -33,7 +33,7 @@ public sealed class NativeClockTests : IAsyncLifetime
     private readonly GatedEngine _engine = new();
     private readonly ServiceProvider _services;
     private readonly LocalHarness _harness;
-    private string _hash = "";
+    private readonly AcpApp _app;
 
     public NativeClockTests()
     {
@@ -45,6 +45,7 @@ public sealed class NativeClockTests : IAsyncLifetime
             new NativeOpen { StateDirectory = Path.Combine(_root, "state"), PromptsDirectory = prompts, ContextWindow = 8192 },
             _engine, _clock);
         _harness = _services.GetRequiredService<LocalHarness>();
+        _app = new AcpApp(_harness, Plugin, Subject);
         NativeMonitors.Open(_services.GetRequiredService<TheKrystalShip.Harness.Monitors.MonitorBook>(), _harness);
     }
 
@@ -54,8 +55,6 @@ public sealed class NativeClockTests : IAsyncLifetime
 
     private async Task<TReply> CallAsync<TCall, TReply>(string method, TCall call, JsonTypeInfo<TCall> request, JsonTypeInfo<TReply> reply) =>
         JsonSerializer.Deserialize(await NativeCalls.Dispatch(_harness, method, JsonSerializer.Serialize(call, request)), reply)!;
-
-    private static readonly JsonTypeInfo<NextReply> NextType = NativeJsonContext.Default.NextReply;
 
     private async Task RegisterAsync()
     {
@@ -87,50 +86,6 @@ public sealed class NativeClockTests : IAsyncLifetime
             }),
             NativeJsonContext.Default.RegisterProfileCall, NativeJsonContext.Default.RegisterProfileReply);
         registered.Error.Should().BeNull();
-        _hash = registered.Hash!;
-    }
-
-    private async Task<string> StartAsync(TurnRequest request)
-    {
-        var started = await CallAsync("turns.start", new StartTurnCall(Plugin, request), NativeJsonContext.Default.StartTurnCall, NativeJsonContext.Default.StartTurnReply);
-        started.Error.Should().BeNull();
-        return started.TurnId!;
-    }
-
-    private Task<string> StartMessageAsync(string conversation, string messageId, string prompt) =>
-        StartAsync(new TurnRequest
-        {
-            MessageId = messageId,
-            ProfileHash = _hash,
-            ConversationId = conversation,
-            Person = new TurnPerson { Subject = Subject },
-            Prompt = prompt,
-        });
-
-    private async Task<long> FollowAsync(string turnId) =>
-        (await CallAsync("turns.follow", new FollowCall(Plugin, turnId, 0), NativeJsonContext.Default.FollowCall, NativeJsonContext.Default.FollowReply)).Reader!.Value;
-
-    // Reads a turn's frames until one of the type arrives, or the turn ends without it.
-    private async Task<List<TurnFrame>> UntilAsync(long reader, string type, List<TurnFrame>? seen = null)
-    {
-        seen ??= [];
-        while (seen.All(f => f.Event != type))
-        {
-            var next = await CallAsync("turns.next", new NextCall(reader, 20000), NativeJsonContext.Default.NextCall, NextType);
-            next.Error.Should().BeNull();
-            seen.AddRange(next.Frames!);
-            if (next.Finished && seen.All(f => f.Event != type))
-                throw new InvalidOperationException($"The turn ended without {type}: {string.Join(", ", seen.Select(f => f.Event == FrameTypes.TurnError ? f.Json : f.Event))}");
-        }
-
-        return seen;
-    }
-
-    private async Task RunToEndAsync(string turnId)
-    {
-        var reader = await FollowAsync(turnId);
-        await UntilAsync(reader, FrameTypes.TurnFinal);
-        await CallAsync("turns.close", new CloseCall(reader), NativeJsonContext.Default.CloseCall, NativeJsonContext.Default.DoneReply);
     }
 
     private async Task<IReadOnlyList<PendingInput>> InboxAsync(string conversation) =>
@@ -165,7 +120,7 @@ public sealed class NativeClockTests : IAsyncLifetime
     {
         _engine.Answers.Enqueue([new(ToolCalls: [new LiteRtLmToolCall("monitor", arguments)]), new(Done: true, PromptTokens: 100, ResponseTokens: 5)]);
         _engine.Answers.Enqueue([new(Text: "I will."), new(Done: true, PromptTokens: 110, ResponseTokens: 3)]);
-        await RunToEndAsync(await StartMessageAsync(conversation, messageId, "remind me"));
+        await _app.EndAsync(await _app.SendAsync(conversation, messageId, "remind me"));
     }
 
     [Fact]
@@ -173,29 +128,44 @@ public sealed class NativeClockTests : IAsyncLifetime
     {
         await RegisterAsync();
         _engine.Answers.Enqueue([new(Text: "It is nine."), new(Done: true, PromptTokens: 90, ResponseTokens: 4)]);
+        var end = await _app.EndAsync(await _app.SendAsync("c1", "m1", "What time is it?"));
+        (end.Text, end.Reason).Should().Be(("It is nine.", "end_turn"));
+
+        // Its settings are read and changed there too, among them what it may do unasked.
+        (await _app.RequestAsync("session/options", """{"sessionId":"c1"}""")).Error.Should().BeNull();
+        _app.Told[^1].Should().Contain("\"configId\":\"allow:*\"").And.NotContain("\"currentValue\":true");
+        (await _app.RequestAsync("session/set_config_option", """{"sessionId":"c1","configId":"allow:*","type":"boolean","value":true}""")).Error.Should().BeNull();
+        _app.Told[^1].Should().Contain("\"configId\":\"allow:*\",\"name\":\"Allow everything here\",\"currentValue\":true");
+
+        await _app.CloseAsync();
         var json = NativeJsonContext.Default;
-        var connection = (await CallAsync(
-            "acp.open", new AcpOpenCall(Plugin, new AcpOpening { Subject = Subject, DisplayName = "Una", Surface = true }), json.AcpOpenCall, json.AcpOpenReply)).Connection!.Value;
-        foreach (var message in new[]
-        {
-            """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":2}}""",
-            """{"jsonrpc":"2.0","id":2,"method":"session/prompt","params":{"sessionId":"c1","prompt":[{"type":"text","text":"What time is it?"}]}}""",
-        })
-            (await CallAsync("acp.send", new AcpSendCall(connection, message), json.AcpSendCall, json.DoneReply)).Error.Should().BeNull();
+        (await CallAsync("acp.next", new AcpNextCall(0, 0), json.AcpNextCall, json.AcpNextReply)).Error!.Error.Should().Be(HarnessErrors.NotFound);
+    }
 
-        var told = new List<string>();
-        while (!told.Any(m => m.Contains("\"stopReason\"")))
-        {
-            var next = await CallAsync("acp.next", new AcpNextCall(connection, 20000), json.AcpNextCall, json.AcpNextReply);
-            (next.Error, next.Ended).Should().Be((null, false));
-            told.AddRange(next.Messages!);
-        }
+    [Fact]
+    public async Task An_opening_said_again_goes_with_the_messages_after_it()
+    {
+        await RegisterAsync();
+        await _app.OpenAsync("Europe/Madrid");
+        // A time of day is read where the person is.
+        await _app.OpenAsync("Asia/Tokyo");
+        await RemindAsync("""{"description":"Stretch","watch":"at 20:00","prompt":"Remind me to stretch","repeat":false}""");
 
-        told[0].Should().Contain("\"protocolVersion\":2");
-        told.Should().Contain(m => m.Contains("It is nine."));
-        told[^1].Should().Contain("\"stopReason\":\"end_turn\"");
-        await CallAsync("acp.close", new AcpCloseCall(connection), json.AcpCloseCall, json.DoneReply);
-        (await CallAsync("acp.next", new AcpNextCall(connection, 0), json.AcpNextCall, json.AcpNextReply)).Error!.Error.Should().Be(HarnessErrors.NotFound);
+        (await TickAsync()).Should().Be(new DateTimeOffset(2026, 12, 2, 11, 0, 0, TimeSpan.Zero));
+    }
+
+    [Fact]
+    public async Task A_call_of_a_turn_that_was_stopped_is_handed_to_nobody()
+    {
+        await RegisterAsync();
+        _engine.Answers.Enqueue([new(ToolCalls: [new LiteRtLmToolCall("send_text", "{}")]), new(Done: true, PromptTokens: 90, ResponseTokens: 5)]);
+        var turn = await _app.SendAsync("c1", "m1", "text her");
+        await _app.UntilAsync(_ => _app.Told[^1].Contains("\"in_progress\""));
+        await _app.SayAsync($$$$"""{"jsonrpc":"2.0","method":"session/cancel","params":{"sessionId":"c1","_meta":{"thekrystalship.com/turnId":"{{{{turn}}}}"}}}""");
+        (await _app.EndAsync(turn)).Reason.Should().Be("cancelled");
+
+        var json = NativeJsonContext.Default;
+        (await CallAsync("calls.next", new CallsCall(Plugin, 0), json.CallsCall, json.CallsReply)).Calls.Should().BeEmpty();
     }
 
     [Fact]
@@ -264,12 +234,12 @@ public sealed class NativeClockTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task ATurnsEnd_IsANotice_ThatIsSignalled_Listed_AndRecordedTold()
+    public async Task ATurnsEnd_IsANotice_ThoughTheAppsConnectionStands_SignalledListedAndRecordedTold()
     {
         await RegisterAsync();
         _engine.Answers.Enqueue([new(Text: "Done."), new(Done: true, PromptTokens: 90, ResponseTokens: 2)]);
-        var turnId = await StartMessageAsync("c1", "m1", "hello");
-        await RunToEndAsync(turnId);
+        var turnId = await _app.SendAsync("c1", "m1", "hello");
+        await _app.EndAsync(turnId);
 
         var signals = await SignalsUntilAsync(s => s.Any(x => x.Type == SignalTypes.NoticeDue));
         var due = signals.Single(s => s.Type == SignalTypes.NoticeDue);
@@ -288,46 +258,41 @@ public sealed class NativeClockTests : IAsyncLifetime
         unknown.Error!.Error.Should().Be(HarnessErrors.NotFound);
     }
 
-    [Fact]
-    public async Task AnAnswer_CarriesTheSurfaceItCameFrom_ToTheFrameAndTheHistory()
+    [Theory]
+    [InlineData("Pocket")]
+    [InlineData("a notification")]
+    public async Task AnAnswer_CarriesTheSurfaceItCameFrom_ToTheTurnAndTheHistory(string source)
     {
         await RegisterAsync();
         _engine.Answers.Enqueue([new(ToolCalls: [new LiteRtLmToolCall("send_text", "{}")]), new(Done: true, PromptTokens: 90, ResponseTokens: 5)]);
         _engine.Answers.Enqueue([new(Text: "Sent."), new(Done: true, PromptTokens: 110, ResponseTokens: 2)]);
-        var turnId = await StartMessageAsync("c1", "m1", "text her");
-        var reader = await FollowAsync(turnId);
+        var turnId = await _app.SendAsync("c1", "m1", "text her");
+        var called = await _app.NextCallAsync();
 
-        var seen = await UntilAsync(reader, FrameTypes.ToolCalled);
-        var called = JsonSerializer.Deserialize(seen.Single(f => f.Event == FrameTypes.ToolCalled).Json, AgentContractsJsonContext.Default.ToolCalledFrame)!;
-
-        // The call asks from inside itself, and waits for the person.
-        var asking = CallAsync(
+        // The call asks from inside itself, and goes on once the person's answer is told.
+        (await CallAsync(
             "tools.ask",
             new AskCall(Plugin, turnId, called.CallId, new PermissionAskPost { Permission = "send_text", Patterns = ["*"], Title = "Send a text" }),
-            NativeJsonContext.Default.AskCall, NativeJsonContext.Default.AskReply);
-        seen = await UntilAsync(reader, FrameTypes.PermissionAsked, seen);
-        var asked = JsonSerializer.Deserialize(seen.Single(f => f.Event == FrameTypes.PermissionAsked).Json, AgentContractsJsonContext.Default.PermissionAskedFrame)!;
-
-        var replied = await CallAsync(
-            "permissions.reply",
-            new ReplyCall(Plugin, Subject, turnId, asked.Request.RequestId, new PermissionReplyPost { Reply = PermissionReplies.Once, Source = "Pocket" }),
-            NativeJsonContext.Default.ReplyCall, NativeJsonContext.Default.DoneReply);
-        replied.Error.Should().BeNull();
-        (await asking).Decision.Should().NotBeNull();
-
-        seen = await UntilAsync(reader, FrameTypes.PermissionReplied, seen);
-        JsonSerializer.Deserialize(seen.Single(f => f.Event == FrameTypes.PermissionReplied).Json, AgentContractsJsonContext.Default.PermissionRepliedFrame)!
-            .Source.Should().Be("Pocket");
-
-        await CallAsync(
-            "tools.answer", new AnswerToolCall(Plugin, turnId, called.CallId, new ToolResultPost { Text = "sent" }),
-            NativeJsonContext.Default.AnswerToolCall, NativeJsonContext.Default.DoneReply);
-        await UntilAsync(reader, FrameTypes.TurnFinal, seen);
+            NativeJsonContext.Default.AskCall, NativeJsonContext.Default.AskReply)).Decision!.Effect.Should().Be(PermissionActions.Ask);
+        var asked = await _app.UntilAsync(line => line.Method == "session/request_permission");
+        var request = asked.Params!.Meta!.Ask!.Request;
+        request.Title.Should().Be("Send a text");
+        if (source == "Pocket")
+            await _app.SayAsync($$$$"""{"jsonrpc":"2.0","id":{{{{asked.Id}}}},"result":{"outcome":{"outcome":"selected","optionId":"once"}}}""");
+        else
+            (await CallAsync(
+                "permissions.reply",
+                new ReplyCall(Plugin, Subject, turnId, request.RequestId, new PermissionReplyPost { Reply = PermissionReplies.Once, Source = source }),
+                NativeJsonContext.Default.ReplyCall, NativeJsonContext.Default.DoneReply)).Error.Should().BeNull();
+        var answered = $"\"reply\":\"once\",\"source\":\"{source}\"";
+        await _app.UntilAsync(_ => _app.Told[^1].Contains(answered));
+        await _app.AnswerAsync(called, "sent");
+        await _app.EndAsync(turnId);
 
         var history = await CallAsync(
             "conversations.read", new ReadConversationCall(Plugin, Subject, "c1"), NativeJsonContext.Default.ReadConversationCall,
             NativeJsonContext.Default.ReadConversationReply);
-        JsonSerializer.Serialize(history.Conversation, AgentContractsJsonContext.Default.ConversationHistory).Should().Contain("\"source\":\"Pocket\"");
+        JsonSerializer.Serialize(history.Conversation, AgentContractsJsonContext.Default.ConversationHistory).Should().Contain($"\"source\":\"{source}\"");
     }
 
     [Theory]
@@ -342,7 +307,7 @@ public sealed class NativeClockTests : IAsyncLifetime
             .ToList();
         _engine.Answers.Enqueue([new(ToolCalls: spawns), new(Done: true, PromptTokens: 90, ResponseTokens: 5)]);
         _engine.Answers.Enqueue([new(Text: "Launched."), new(Done: true, PromptTokens: 110, ResponseTokens: 2)]);
-        await RunToEndAsync(await StartMessageAsync("c1", "m1", "do the tasks"));
+        await _app.EndAsync(await _app.SendAsync("c1", "m1", "do the tasks"));
 
         // Each child's task waits in its inbox as work, which the app starts.
         var tasks = (await WorkAsync()).Queued.Where(q => q.Source?.Kind == InputSources.Subagent && q.ConversationId != "c1").ToList();
@@ -354,20 +319,14 @@ public sealed class NativeClockTests : IAsyncLifetime
             _engine.Answers.Enqueue([new(Text: $"Report {i}."), new(Done: true, PromptTokens: 50, ResponseTokens: 2)]);
         var turns = new List<string>();
         foreach (var task in tasks)
-            turns.Add(await StartAsync(new TurnRequest
-            {
-                MessageId = task.MessageId,
-                ConversationId = task.ConversationId,
-                Person = new TurnPerson { Subject = task.Subject, DisplayName = task.DisplayName },
-                InputId = task.InputId,
-            }));
+            turns.Add(await _app.StartAsync(task));
 
         await Eventually.Holds(async () => (await WorkAsync()).Running.Count == children && _engine.Started == 3, "every child runs and one has the engine");
         _engine.Active.Should().Be(1);
 
         _engine.Gate.SetResult();
         foreach (var turn in turns)
-            await RunToEndAsync(turn);
+            await _app.EndAsync(turn);
 
         _engine.MaxActive.Should().Be(1, "the phone has one engine");
         // A report is put in the parent's inbox as its child's turn leaves the lane, just after the turn's last frame: the
@@ -392,20 +351,14 @@ public sealed class NativeClockTests : IAsyncLifetime
             new(Done: true, PromptTokens: 90, ResponseTokens: 5),
         ]);
         _engine.Answers.Enqueue([new(Text: "Launched."), new(Done: true, PromptTokens: 110, ResponseTokens: 2)]);
-        await RunToEndAsync(await StartMessageAsync("c1", "m1", "do both"));
+        await _app.EndAsync(await _app.SendAsync("c1", "m1", "do both"));
         await _harness.TurnsIdleAsync();
         await CallAsync("signals.next", new SignalsCall(0), NativeJsonContext.Default.SignalsCall, NativeJsonContext.Default.SignalsReply);
 
         // One of the two ends; the app has not started the other, whose task waits.
         _engine.Answers.Enqueue([new(Text: "Three letters."), new(Done: true, PromptTokens: 50, ResponseTokens: 2)]);
         var task = (await WorkAsync()).Queued.First(q => q.Source?.Kind == InputSources.Subagent);
-        await RunToEndAsync(await StartAsync(new TurnRequest
-        {
-            MessageId = task.MessageId,
-            ConversationId = task.ConversationId,
-            Person = new TurnPerson { Subject = task.Subject, DisplayName = task.DisplayName },
-            InputId = task.InputId,
-        }));
+        await _app.EndAsync(await _app.StartAsync(task));
         await _harness.TurnsIdleAsync();
 
         // The report is a time ahead: the app is told to run its clock, which answers when the alarm is to ring.
@@ -447,7 +400,7 @@ public sealed class NativeClockTests : IAsyncLifetime
         _engine.Answers.Enqueue([new(Text: promise), new(Done: true, PromptTokens: 150, ResponseTokens: 9)]);
         _engine.Answers.Enqueue([new(Text: "Ask me again later."), new(Done: true, PromptTokens: 170, ResponseTokens: 5)]);
 
-        await RunToEndAsync(await StartMessageAsync("c1", "m1", "what is in my mail?"));
+        await _app.EndAsync(await _app.SendAsync("c1", "m1", "what is in my mail?"));
         await _harness.TurnsIdleAsync();
 
         _engine.Answers.Count.Should().Be(starts ? 3 : 0);
@@ -459,7 +412,7 @@ public sealed class NativeClockTests : IAsyncLifetime
         await RegisterAsync();
         _engine.Gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _engine.Answers.Enqueue([new(Text: "Done."), new(Done: true, PromptTokens: 90, ResponseTokens: 2)]);
-        await StartMessageAsync("c1", "m1", "hello");
+        await _app.SendAsync("c1", "m1", "hello");
         await Eventually.Holds(() => _engine.Started == 1, "the turn has the engine");
 
         var idle = _harness.TurnsIdleAsync();

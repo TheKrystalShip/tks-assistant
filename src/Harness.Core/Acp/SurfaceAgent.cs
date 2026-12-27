@@ -192,7 +192,7 @@ internal sealed class SurfaceAgent(IPersonHarness harness, Connection client, st
             throw RpcException.InvalidParams("delivery is steer or queue.");
 
         var messageId = prompt.IdempotencyKey is { Length: > 0 and <= 255 } key ? key : Guid.NewGuid().ToString("N");
-        var turnId = await Person.SendAsync(
+        var sent = await Person.SendAsync(
             new TurnRequest
             {
                 MessageId = messageId,
@@ -209,10 +209,9 @@ internal sealed class SurfaceAgent(IPersonHarness harness, Connection client, st
                 Switches = new TurnSwitches { VoiceStyle = terms.Style == "voice" ? true : null },
             },
             Stopping);
-        if (turnId is not null)
+        if (sent is { Held: false, TurnId: { } turnId })
             conversation.Show(turnId);
-        Client.Answer(
-            id, new PromptResult(messageId, turnId is null ? new Meta { Held = true } : new Meta { TurnId = turnId }), Json.AnswerPromptResult);
+        Client.Answer(id, new PromptResult(messageId, new Meta { TurnId = sent.TurnId, Held = sent.Held ? true : null }), Json.AnswerPromptResult);
     }
 
     // One turn alone, as Stop is on a site. What waits in the inbox has its turn after it.

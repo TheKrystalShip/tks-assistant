@@ -11,7 +11,7 @@ namespace TheKrystalShip.Harness.Acp;
 /// </summary>
 internal sealed record Meta
 {
-    /// <summary>The turn a state is of, a message opened, a surface comes for, or a cancel stops.</summary>
+    /// <summary>The turn a state is of, a message opened or waits behind, a surface comes for, or a cancel stops.</summary>
     [JsonPropertyName("thekrystalship.com/turnId")]
     public string? TurnId { get; init; }
 

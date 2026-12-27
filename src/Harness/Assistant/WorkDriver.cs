@@ -113,16 +113,7 @@ internal sealed class WorkDriver(
             if ((await headers.AccessAsync(agent, queued.Subject, cancellationToken)).State != AgentAccessState.Active)
                 continue;
 
-            var started = await harness.StartTurnAsync(
-                agent,
-                new TurnRequest
-                {
-                    MessageId = queued.MessageId,
-                    ConversationId = queued.ConversationId,
-                    Person = new TurnPerson { Subject = queued.Subject, DisplayName = queued.DisplayName },
-                    InputId = queued.InputId,
-                },
-                cancellationToken);
+            var started = await harness.StartWorkAsync(agent, queued, cancellationToken);
             // A wake with nothing left to tell is gone, and one that waits for the model is still in the inbox.
             if (started.Refusal is { Error: not (HarnessErrors.NothingToTell or HarnessErrors.ModelAway) } refusal)
                 logger.LogWarning(

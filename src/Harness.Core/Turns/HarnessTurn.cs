@@ -289,6 +289,9 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
         get { lock (_gate) return _listeners; }
     }
 
+    /// <summary>Hears what the turn asks of the app that embeds the harness.</summary>
+    public Action<HarnessTurn, HostCall> AsksHost { get; init; } = static (_, _) => { };
+
     /// <summary>Whether the person's event stream has a reader; set by the manager, never by default.</summary>
     public Func<bool> PersonFollows { get; init; } = static () => false;
 
@@ -556,6 +559,7 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
             _calls[callId] = call;
 
         if (announce)
+        {
             Publish(new ToolCalledFrame
             {
                 CallId = callId,
@@ -564,6 +568,9 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
                 Answers = resume?.Answers,
                 Resume = resume?.Payload,
             });
+            AsksHost(this, new HostCall(Id, callId, tool, arguments, resume?.Answers, resume?.Payload));
+        }
+
         return call;
     }
 
@@ -629,6 +636,8 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
 
         if (Publish(new MemoryOpenFrame { CallId = callId, Key = key, Summary = summary }) == 0)
             open.Answer.TrySetResult(null);
+        else
+            AsksHost(this, new HostCall(Id, callId, Open: new PrivateEntry(key, summary)));
         await using var cancelled = cancellationToken.Register(() => open.Answer.TrySetResult(null));
         return await open.Answer.Task;
     }

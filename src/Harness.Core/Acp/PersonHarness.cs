@@ -16,6 +16,11 @@ internal sealed class RefusedException(HarnessError refusal)
     public HarnessError Refusal { get; } = refusal;
 }
 
+/// <summary>What became of a message.</summary>
+/// <param name="TurnId">The turn it opened, or for one that is held the turn at work in its conversation, if there is one.</param>
+/// <param name="Held">Whether it waits in the conversation's inbox.</param>
+internal sealed record SentMessage(string? TurnId, bool Held = false);
+
 /// <summary>The harness as one person of one agent: all that an agent of the protocol asks. A refusal is a <see cref="RefusedException"/>.</summary>
 internal interface IPersonHarness
 {
@@ -94,8 +99,7 @@ internal interface IPersonHarness
     Task<IReadOnlyList<TurnStartedEvent>> RunningAsync(CancellationToken cancellationToken);
 
     /// <summary>Sends a message as it is asked for, as the person and with what they may do.</summary>
-    /// <returns>The turn it opened, or null when it waits in the conversation's inbox.</returns>
-    Task<string?> SendAsync(TurnRequest request, CancellationToken cancellationToken);
+    Task<SentMessage> SendAsync(TurnRequest request, CancellationToken cancellationToken);
 
     /// <summary>Takes a waiting message out of its conversation's inbox. The person's events say whether it was still there.</summary>
     Task WithdrawAsync(string conversationId, string messageId, CancellationToken cancellationToken);
@@ -116,6 +120,7 @@ internal interface IPersonHarness
 internal sealed class PersonHarness(LocalHarness harness, string agent, AcpOpening opening, ILogger logger) : IPersonHarness
 {
     private readonly string _subject = opening.Subject;
+    private readonly bool _watches = opening.Watches;
 
     /// <summary>What goes with the person's next message or answer.</summary>
     public AcpOpening Opening { get; set; } = opening;
@@ -226,7 +231,7 @@ internal sealed class PersonHarness(LocalHarness harness, string agent, AcpOpeni
                 .Select(t => new TurnStartedEvent { TurnId = t.TurnId, ConversationId = t.ConversationId, Prompt = t.Prompt, StartedAt = t.StartedAt }),
         ]));
 
-    public async Task<string?> SendAsync(TurnRequest request, CancellationToken cancellationToken)
+    public async Task<SentMessage> SendAsync(TurnRequest request, CancellationToken cancellationToken)
     {
         var turn = request with
         {
@@ -236,7 +241,7 @@ internal sealed class PersonHarness(LocalHarness harness, string agent, AcpOpeni
             MayManageKnowledge = Opening.MayManageKnowledge,
         };
         var started = await ValueAsync(() => harness.StartTurnAsync(agent, turn, cancellationToken));
-        return started.Held is null ? started.TurnId : null;
+        return new SentMessage(started.TurnId is { Length: > 0 } turnId ? turnId : null, started.Held is not null);
     }
 
     public Task WithdrawAsync(string conversationId, string messageId, CancellationToken cancellationToken) => AskAsync(() =>
@@ -262,7 +267,7 @@ internal sealed class PersonHarness(LocalHarness harness, string agent, AcpOpeni
     {
         if (harness.FindOf(agent, _subject, turnId) is not { } turn)
             yield break;
-        await foreach (var frame in FollowAsync(turn, cancellationToken))
+        await foreach (var frame in FollowAsync(turn, surface: true, cancellationToken))
         {
             yield return frame;
             if (frame is TurnFinalFrame or TurnErrorFrame)
@@ -271,11 +276,11 @@ internal sealed class PersonHarness(LocalHarness harness, string agent, AcpOpeni
     }
 
     public IAsyncEnumerable<HarnessFrame> FollowPersonAsync(CancellationToken cancellationToken) =>
-        FollowAsync(harness.EventsOf(agent, _subject), cancellationToken);
+        FollowAsync(harness.EventsOf(agent, _subject), surface: !_watches, cancellationToken);
 
-    private static async IAsyncEnumerable<HarnessFrame> FollowAsync(IFrameLog log, [EnumeratorCancellation] CancellationToken cancellationToken)
+    private static async IAsyncEnumerable<HarnessFrame> FollowAsync(IFrameLog log, bool surface, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        using var listener = log.Attach();
+        using var listener = log.Attach(surface);
         long after = 0;
         while (true)
         {

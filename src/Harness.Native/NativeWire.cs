@@ -33,8 +33,11 @@ public sealed record RegisterProfileCall(string Plugin, PluginProfile Profile);
 
 public sealed record RegisterProfileReply(string? Hash, HarnessError? Error);
 
-/// <summary>Opens a connection of the Agent Client Protocol for the person the opening names.</summary>
-public sealed record AcpOpenCall(string Plugin, AcpOpening Opening);
+/// <summary>
+/// Opens a connection of the Agent Client Protocol for the person the opening names, or says the opening of
+/// <paramref name="Connection"/> again, such as when the person is in another time zone.
+/// </summary>
+public sealed record AcpOpenCall(string Plugin, AcpOpening Opening, long? Connection = null);
 
 public sealed record AcpOpenReply(long? Connection, HarnessError? Error);
 
@@ -49,25 +52,15 @@ public sealed record AcpNextReply(IReadOnlyList<string>? Messages, bool Ended, H
 
 public sealed record AcpCloseCall(long Connection);
 
-public sealed record StartTurnCall(string Plugin, TurnRequest Request);
+/// <summary><c>calls.next</c>: what the running turns ask of the app.</summary>
+public sealed record CallsCall(string Plugin, int WaitMs);
 
-/// <summary>
-/// The turn the message started, or, when its conversation's inbox holds it (<paramref name="Held"/>), the turn that takes
-/// input there.
-/// </summary>
-public sealed record StartTurnReply(string? TurnId, HarnessError? Error, InputHeldFrame? Held = null);
+public sealed record CallsReply(IReadOnlyList<HostCall>? Calls, HarnessError? Error);
 
-public sealed record FollowCall(string Plugin, string TurnId, long After);
+/// <summary><c>work.start</c>: the turn of an input that waits, as <c>work</c> lists it.</summary>
+public sealed record StartWorkCall(string Plugin, QueuedWork Work);
 
-public sealed record FollowReply(long? Reader, HarnessError? Error);
-
-public sealed record NextCall(long Reader, int WaitMs);
-
-public sealed record NextReply(IReadOnlyList<TurnFrame>? Frames, bool Finished, HarnessError? Error);
-
-public sealed record CloseCall(long Reader);
-
-public sealed record CancelCall(string Plugin, string TurnId);
+public sealed record StartWorkReply(string? TurnId, HarnessError? Error);
 
 public sealed record AnswerToolCall(string Plugin, string TurnId, string CallId, ToolResultPost Result);
 
@@ -337,15 +330,6 @@ public sealed record RemoveHookCall(string Plugin, string Subject, string Name);
 
 public sealed record HooksReply(HookList? Hooks, HarnessError? Error);
 
-/// <summary><c>rules.list</c>: a conversation's own rules.</summary>
-public sealed record ConversationRulesCall(string Plugin, string Subject, string ConversationId);
-
-/// <summary><c>rules.set</c>: allows one of a conversation's offered rules, or takes it back.</summary>
-public sealed record SetConversationRuleCall(string Plugin, string Subject, string ConversationId, ConversationRulePost Rule);
-
-/// <summary>The answer of <c>rules.list</c> and <c>rules.set</c>.</summary>
-public sealed record ConversationRulesReply(ConversationRuleList? Rules, HarnessError? Error);
-
 public sealed record ContextCall(string Plugin, string Subject, string ConversationId);
 
 public sealed record ContextReply(ContextBreakdown? Context, HarnessError? Error);
@@ -359,8 +343,6 @@ public sealed record BranchCall(string Plugin, string Subject, string Conversati
 public sealed record BranchReply(ConversationInfo? Conversation, bool Created, HarnessError? Error);
 
 public sealed record RateCall(string Plugin, string Subject, string ConversationId, long RecordId, FeedbackRequest Feedback);
-
-public sealed record HideCall(string Plugin, string Subject, string ConversationId);
 
 public sealed record ReadConversationCall(string Plugin, string Subject, string ConversationId);
 
@@ -399,9 +381,10 @@ public sealed record DoneReply(HarnessError? Error);
 [JsonSerializable(typeof(AcpNextCall))]
 [JsonSerializable(typeof(AcpNextReply))]
 [JsonSerializable(typeof(AcpCloseCall))]
-[JsonSerializable(typeof(StartTurnCall))]
-[JsonSerializable(typeof(StartTurnReply))]
-[JsonSerializable(typeof(FollowCall))]
+[JsonSerializable(typeof(CallsCall))]
+[JsonSerializable(typeof(CallsReply))]
+[JsonSerializable(typeof(StartWorkCall))]
+[JsonSerializable(typeof(StartWorkReply))]
 [JsonSerializable(typeof(WorkCall))]
 [JsonSerializable(typeof(TickCall))]
 [JsonSerializable(typeof(TickReply))]
@@ -415,11 +398,6 @@ public sealed record DoneReply(HarnessError? Error);
 [JsonSerializable(typeof(MonitorAnswerCall))]
 [JsonSerializable(typeof(MonitorRoundCall))]
 [JsonSerializable(typeof(MonitorRoundReply))]
-[JsonSerializable(typeof(FollowReply))]
-[JsonSerializable(typeof(NextCall))]
-[JsonSerializable(typeof(NextReply))]
-[JsonSerializable(typeof(CloseCall))]
-[JsonSerializable(typeof(CancelCall))]
 [JsonSerializable(typeof(AnswerToolCall))]
 [JsonSerializable(typeof(ProgressCall))]
 [JsonSerializable(typeof(AskCall))]
@@ -498,9 +476,6 @@ public sealed record DoneReply(HarnessError? Error);
 [JsonSerializable(typeof(WriteHookCall))]
 [JsonSerializable(typeof(RemoveHookCall))]
 [JsonSerializable(typeof(HooksReply))]
-[JsonSerializable(typeof(ConversationRulesCall))]
-[JsonSerializable(typeof(SetConversationRuleCall))]
-[JsonSerializable(typeof(ConversationRulesReply))]
 [JsonSerializable(typeof(ContextCall))]
 [JsonSerializable(typeof(ContextReply))]
 [JsonSerializable(typeof(WarmCall))]
@@ -508,7 +483,6 @@ public sealed record DoneReply(HarnessError? Error);
 [JsonSerializable(typeof(BranchCall))]
 [JsonSerializable(typeof(BranchReply))]
 [JsonSerializable(typeof(RateCall))]
-[JsonSerializable(typeof(HideCall))]
 [JsonSerializable(typeof(ReadConversationCall))]
 [JsonSerializable(typeof(ReadConversationReply))]
 [JsonSerializable(typeof(ListConversationsCall))]

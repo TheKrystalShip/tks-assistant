@@ -797,7 +797,7 @@ line and its in-band `type`, which are equal.
 | `context.compacting` | `stage` | the context is being reduced to fit the window: `clearing`, or `summarizing` (a model call, announced before it runs) |
 | `step.ended` | `usage` | one model request of the turn finished. `usage` is `{ promptTokens, cachedTokens?, responseTokens, usedTokens, contextWindow, remainingTokens }`: `promptTokens` counts the cached ones, and `cachedTokens` is left out when the backend does not say. A turn has one per request, tool rounds included, and none for a request whose backend reported no usage |
 | `tool.started` | `callId`, `tool`, `arguments`, `title?`, `class?` | the model called a tool and the call is about to run. For every call, the harness's own tools and a call refused before it ran included; it is what a surface shows. `title` is the tool's title pattern filled from `arguments` (§6), absent when the tool declares none or an argument it needs is missing; `class` is the tool's class |
-| `tool.called` | `callId`, `tool`, `arguments`, `answers?`, `resume?` | the host is to run one of its own tools and post the result (§6). Follows the call's `tool.started`; only on a turn of an agent with no server (an app that embeds the harness). A surface of the front never sees it |
+| `tool.called` | `callId`, `tool`, `arguments`, `answers?`, `resume?` | the host is to run one of its own tools and post the result (§6); it takes the call from `calls.next` (`docs/native-interface.md`). Follows the call's `tool.started`; only on a turn of an agent with no server (an app that embeds the harness). A surface of the front never sees it |
 | `tool.progress` | `callId`, `tool`, `text` | a running tool reported a step |
 | `tool.success` | `callId`, `tool`, `text`, `card?`, `outcome?`, `durationMs`, `allowedHere` | a tool finished. For every tool, the harness's own included. `text` is what the model was given; `outcome` is the tool's one line for a surface on what came of it; `allowedHere` says the conversation's own rules let it run without asking (§6.2) |
 | `tool.failed` | `callId`, `tool`, `text`, `card?`, `outcome?`, `durationMs`, `allowedHere`, `refused`, `hook?` (the hook that stopped the call, which never ran) | a tool failed, was refused, or was not answered in time. `refused` is true on a call that was refused on a rule and did not fail: the person may not do it, or the harness sent it back before it ran, `outcome` then saying why |
@@ -1093,7 +1093,7 @@ turn as `interrupted` (§5.6).
 and after a lasting refusal the turn ends after its round (§3.3).
 
 **A host's own tools.** An agent with no server has its tools run by the host that embeds the harness, which
-receives `tool.called` on the turn's stream and answers in process: the native interface's `tools.answer`,
+takes the calls from the native interface's `calls.next` and answers in process: `tools.answer`,
 `tools.progress` and `tools.ask` (`docs/native-interface.md`) carry a result
 (`{ text, card?, outcome?, isError, terminate, pending?, ask?, refused?, durationMs? }`, `ToolResultPost`), a step of a running
 call and an ask (§6.2). A second answer to a call, or an answer to one that timed out or whose turn ended, is
@@ -1301,13 +1301,15 @@ A person sees the commands and stops one:
 `GET /acp`, upgraded to a websocket, is the harness as an agent of the Agent Client Protocol, version 2. What each of the protocol's messages is here, and what stands in
 `_meta` for a surface of ours, is `kgsm-docs/systems/assistant/acp.md`. The agent is the request's `X-Assistant-Agent`, as on every route.
 
-- **What is binary is the opener's own word,** an `AcpOpening`: `{ subject, displayName, surface, timeZone?, source?, mayDraw, mayManageKnowledge, folder? }`. The first message
+- **What is binary is the opener's own word,** an `AcpOpening`: `{ subject, displayName, surface, timeZone?, source?, mayDraw, mayManageKnowledge, watches, folder? }`. The first message
   is one, and a connection that begins with anything else, or names nobody, is closed (`1008`).
 - **What is text is the client's,** one JSON-RPC message each. An opener passes a client's messages on as text whatever they came as, so no client can say whose it is.
 - **Said again, an opening replaces what stood** from the client's next message on: the time zone, the source of an answer (§6.2), whether they may draw and manage the
   knowledge. Whose the connection is and which kind of client it has are decided by the first.
 - **`surface`** is a page or program of ours. It reads a conversation's history from the routes above and is told a turn whole. Any other client is told what the protocol says
   alone, has the history replayed when it asks, and sees a conversation it opened in no folder under `folder`.
+- **`watches`** says that the connection is open whether or not the person is there, as an app's is: they are then owed a notice when an answer ends (§7), which any other
+  open connection of a surface stands in for.
 - **A client that closes its side** is still sent what was written to it, and then the harness closes. No turn stops with a connection. A client that leaves 64 MB unread is
   closed, as is every connection when the harness stops, and it opens another.
 
@@ -2021,8 +2023,8 @@ them, since a key the server held would protect nothing from the server.
 - **Listed**, a private entry has `private: true`, an empty `body`, and files whose bytes (`.../files/{fileId}`) are the
   sealed bytes.
 - **In a turn**, it stands neither in `<memory>` nor in the search index's body: `recall` matches its summary alone and
-  lists it as private. `recall` of its key asks the host to open it with a `memory.open` frame
-  (`{ callId, key, summary }`) on the turn's stream, and the call waits, with no timeout, until the host answers or the
+  lists it as private. `recall` of its key asks the host to open it (the native interface's
+  `calls.next`, `open: { key, summary }`), and the call waits, with no timeout, until the host answers or the
   turn ends. The host answers with the entry's text and pictures in clear, or that it stays closed: `declined` (the
   person refused or cancelled) or `away` (nobody could be asked). Opened, the result reads
   `key <key>: <summary> (private, opened by the person for this turn; saved <day>)` over the text, the pictures are

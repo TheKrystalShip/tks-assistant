@@ -245,7 +245,7 @@ internal sealed class Session(
             foreach (var file in prompt.Files)
                 uploads.Add(await harness.UploadAsync(file.Name, file.Bytes, stopping));
             var answers = prompt.Answers ?? (asked is null ? null : [Form.Answer(asked, prompt.Text)]);
-            var turnId = await harness.SendAsync(
+            var sent = await harness.SendAsync(
                 new TurnRequest
                 {
                     MessageId = prompt.MessageId,
@@ -255,7 +255,7 @@ internal sealed class Session(
                     Answers = answers,
                 },
                 stopping);
-            if (turnId is not null)
+            if (sent is { Held: false, TurnId: { } turnId })
                 lock (_gate)
                     Begin(turnId, prompt.MessageId);
             else

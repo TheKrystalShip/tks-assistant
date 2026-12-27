@@ -295,6 +295,7 @@ internal sealed class TurnManager : IDisposable
             turn = created = new HarnessTurn("t_" + Guid.NewGuid().ToString("N"), plugin, request, profile, _options, _turnLogger, _clock)
             {
                 PersonFollows = () => _events.Followed(plugin, subject),
+                AsksHost = (asking, call) => HostAsked?.Invoke(asking, call),
                 ClosingInput = () => CloseInput(created!),
                 Attachments = attachments ?? [],
                 QueuedBehind = lane.Order.Count > 0 ? lane.Order[^1] : null,
@@ -859,6 +860,9 @@ internal sealed class TurnManager : IDisposable
     /// go on, an input was queued, a wake was held in a conversation's inbox, or what reports waited for is over.
     /// </summary>
     public event Action<string>? WorkChanged;
+
+    /// <summary>Raised when a turn asks something of the app that embeds the harness.</summary>
+    public event Action<HarnessTurn, HostCall>? HostAsked;
 
     /// <summary>Raised when a sub-agent's report was put in an inbox, whose wait for the others ends at a time.</summary>
     public event Action? ReportHeld;

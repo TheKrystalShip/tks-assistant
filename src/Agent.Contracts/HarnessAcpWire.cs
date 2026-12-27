@@ -7,10 +7,10 @@ namespace TheKrystalShip.Agent.Contracts;
 public sealed record AcpOpening
 {
     /// <summary>The person who writes, by the subject the harness knows them by.</summary>
-    public string Subject { get; init; } = "";
+    public string Subject { get; set; } = "";
 
     /// <summary>What the person is called.</summary>
-    public string DisplayName { get; init; } = "";
+    public string DisplayName { get; set; } = "";
 
     /// <summary>
     /// Whether the client is a surface of ours, which reads a conversation's history from the harness's other routes and is told a
@@ -30,6 +30,12 @@ public sealed record AcpOpening
 
     /// <summary>Whether they may change what the agent knows.</summary>
     public bool MayManageKnowledge { get; init; }
+
+    /// <summary>
+    /// Whether an open connection says nothing of the person being there: an app's stands for as long as its process does. The
+    /// harness then owes them a notice when an answer ends, and the app tells it or, with the conversation on its screen, does not.
+    /// </summary>
+    public bool Watches { get; init; }
 
     /// <summary>For a client that is no surface: the folder a conversation is listed under that it opened in none.</summary>
     public string? Folder { get; init; }

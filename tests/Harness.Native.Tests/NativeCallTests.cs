@@ -24,6 +24,7 @@ public sealed class NativeCallTests : IAsyncLifetime
     private readonly ScriptedEngine _engine = new();
     private readonly ServiceProvider _services;
     private readonly LocalHarness _harness;
+    private readonly AcpApp _app;
 
     public NativeCallTests()
     {
@@ -40,6 +41,7 @@ public sealed class NativeCallTests : IAsyncLifetime
             new NativeOpen { StateDirectory = Path.Combine(_root, "state"), PromptsDirectory = prompts, ContextWindow = 8192 },
             _engine);
         _harness = _services.GetRequiredService<LocalHarness>();
+        _app = new AcpApp(_harness, Plugin, "owner");
         NativeCalls.ToolSwitches = _services.GetRequiredService<Profiles.ToolSwitchBook>();
         NativeCalls.Hooks = _services.GetRequiredService<Harness.Hooks.HookBook>();
     }
@@ -70,23 +72,8 @@ public sealed class NativeCallTests : IAsyncLifetime
 
     private static T Read<T>(string json, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> type) => JsonSerializer.Deserialize(json, type)!;
 
-    private async Task<List<TurnFrame>> FramesUntilAsync(long reader, string type)
-    {
-        var seen = new List<TurnFrame>();
-        while (seen.All(f => f.Event != type))
-        {
-            var next = Read(await CallAsync("turns.next", new NextCall(reader, 5000), NativeJsonContext.Default.NextCall), NativeJsonContext.Default.NextReply);
-            next.Error.Should().BeNull();
-            seen.AddRange(next.Frames!);
-            if (next.Finished && seen.All(f => f.Event != type))
-                throw new InvalidOperationException($"The turn ended without {type}: {string.Join(", ", seen.Select(f => f.Event))}");
-        }
-
-        return seen;
-    }
-
     [Fact]
-    public async Task AMountTheHostServes_IsReadThroughToolCalledFrames_AndItsPictureReachesTheModel()
+    public async Task AMountTheHostServes_IsReadThroughItsCalls_AndItsPictureReachesTheModel()
     {
         byte[] picture = [0x89, 0x50, 0x4E, 0x47];
         _engine.Pictures = new ImageInput(true, 256);
@@ -98,32 +85,23 @@ public sealed class NativeCallTests : IAsyncLifetime
             await CallAsync("profiles.register", new RegisterProfileCall(Plugin, profile), NativeJsonContext.Default.RegisterProfileCall),
             NativeJsonContext.Default.RegisterProfileReply);
         registered.Error.Should().BeNull();
-        var request = new TurnRequest
-        {
-            MessageId = "m1", ProfileHash = registered.Hash!, ConversationId = "c1", Person = new TurnPerson { Subject = "owner" },
-            Prompt = "what's in my last screenshot?",
-        };
-        var started = Read(await CallAsync("turns.start", new StartTurnCall(Plugin, request), NativeJsonContext.Default.StartTurnCall), NativeJsonContext.Default.StartTurnReply);
-        var reader = Read(await CallAsync("turns.follow", new FollowCall(Plugin, started.TurnId!, 0), NativeJsonContext.Default.FollowCall), NativeJsonContext.Default.FollowReply).Reader!.Value;
+        var turn = await _app.SendAsync("c1", "m1", "what's in my last screenshot?");
 
-        async Task<ToolCalledFrame> AnswerNextAsync(string text)
+        async Task<HostCall> AnswerNextAsync(string text)
         {
-            var frames = await FramesUntilAsync(reader, FrameTypes.ToolCalled);
-            var called = Read(frames.Last(f => f.Event == FrameTypes.ToolCalled).Json, AgentContractsJsonContext.Default.ToolCalledFrame);
-            Read(await CallAsync("tools.answer", new AnswerToolCall(Plugin, started.TurnId!, called.CallId, new ToolResultPost { Text = text }), NativeJsonContext.Default.AnswerToolCall),
-                NativeJsonContext.Default.DoneReply).Error.Should().BeNull();
+            var called = await _app.NextCallAsync();
+            called.TurnId.Should().Be(turn);
+            await _app.AnswerAsync(called, text);
             return called;
         }
 
         var read = await AnswerNextAsync("""{"kind":"picture","mimeType":"image/png","size":4,"notes":["2026-11-20, Girona."]}""");
         read.Tool.Should().Be(AgentFileTools.Read);
-        read.Arguments.GetProperty("path").GetString().Should().Be("DCIM/Screenshots/shot.png");
+        read.Arguments!.Value.GetProperty("path").GetString().Should().Be("DCIM/Screenshots/shot.png");
         var bytes = await AnswerNextAsync($$"""{"mimeType":"image/png","data":"{{Convert.ToBase64String(picture)}}"}""");
         bytes.Tool.Should().Be(AgentFileTools.Bytes);
 
-        var rest = await FramesUntilAsync(reader, FrameTypes.TurnFinal);
-        Read(rest.Single(f => f.Event == FrameTypes.TurnFinal).Json, AgentContractsJsonContext.Default.TurnFinalFrame).Text.Should().Be("A boarding pass.");
-        await CallAsync("turns.close", new CloseCall(reader), NativeJsonContext.Default.CloseCall);
+        (await _app.EndAsync(turn)).Text.Should().Be("A boarding pass.");
 
         // A picture reopens the engine's conversation with it, so the model's second request is the last one opened.
         var model = _engine.Opens.Last().Messages.Concat(_engine.Sent.Skip(1)).ToList();
@@ -143,31 +121,13 @@ public sealed class NativeCallTests : IAsyncLifetime
             NativeJsonContext.Default.RegisterProfileReply);
         registered.Error.Should().BeNull(string.Join("; ", registered.Error?.Problems ?? []) + registered.Error?.Message);
 
-        var request = new TurnRequest
-        {
-            MessageId = "m1",
-            ProfileHash = registered.Hash!,
-            ConversationId = "c1",
-            Person = new TurnPerson { Subject = "owner" },
-            Prompt = "what time is it?",
-        };
-        var started = Read(await CallAsync("turns.start", new StartTurnCall(Plugin, request), NativeJsonContext.Default.StartTurnCall), NativeJsonContext.Default.StartTurnReply);
-        started.Error.Should().BeNull();
-        var followed = Read(await CallAsync("turns.follow", new FollowCall(Plugin, started.TurnId!, 0), NativeJsonContext.Default.FollowCall), NativeJsonContext.Default.FollowReply);
-        var reader = followed.Reader!.Value;
+        var turn = await _app.SendAsync("c1", "m1", "what time is it?");
+        var called = await _app.NextCallAsync();
+        (called.TurnId, called.Tool).Should().Be((turn, "current_time"));
+        await _app.AnswerAsync(called, """{"time":"16:05"}""");
 
-        var untilCall = await FramesUntilAsync(reader, FrameTypes.ToolCalled);
-        var called = Read(untilCall.Single(f => f.Event == FrameTypes.ToolCalled).Json, AgentContractsJsonContext.Default.ToolCalledFrame);
-        called.Tool.Should().Be("current_time");
-
-        var answered = Read(
-            await CallAsync("tools.answer", new AnswerToolCall(Plugin, started.TurnId!, called.CallId, new ToolResultPost { Text = """{"time":"16:05"}""" }), NativeJsonContext.Default.AnswerToolCall),
-            NativeJsonContext.Default.DoneReply);
-        answered.Error.Should().BeNull();
-
-        var rest = await FramesUntilAsync(reader, FrameTypes.TurnFinal);
-        Read(rest.Single(f => f.Event == FrameTypes.TurnFinal).Json, AgentContractsJsonContext.Default.TurnFinalFrame).Text.Should().Be("It is 16:05.");
-        await CallAsync("turns.close", new CloseCall(reader), NativeJsonContext.Default.CloseCall);
+        var end = await _app.EndAsync(turn);
+        (end.Text, end.Reason).Should().Be(("It is 16:05.", "end_turn"));
 
         // The engine opened once: the call's result went to the open conversation.
         _engine.Opens.Should().ContainSingle();
@@ -199,37 +159,22 @@ public sealed class NativeCallTests : IAsyncLifetime
         var registered = Read(
             await CallAsync("profiles.register", new RegisterProfileCall(Plugin, Profile()), NativeJsonContext.Default.RegisterProfileCall),
             NativeJsonContext.Default.RegisterProfileReply);
-        var request = new TurnRequest
-        {
-            MessageId = Guid.NewGuid().ToString("N"), ProfileHash = registered.Hash!, ConversationId = conversation,
-            Person = new TurnPerson { Subject = "owner" }, Prompt = prompt,
-        };
-        var started = Read(await CallAsync("turns.start", new StartTurnCall(Plugin, request), NativeJsonContext.Default.StartTurnCall), NativeJsonContext.Default.StartTurnReply);
-        var reader = Read(await CallAsync("turns.follow", new FollowCall(Plugin, started.TurnId!, 0), NativeJsonContext.Default.FollowCall), NativeJsonContext.Default.FollowReply).Reader!.Value;
-        var frames = await FramesUntilAsync(reader, FrameTypes.TurnFinal);
-        await CallAsync("turns.close", new CloseCall(reader), NativeJsonContext.Default.CloseCall);
-        return Read(frames.Single(f => f.Event == FrameTypes.TurnFinal).Json, AgentContractsJsonContext.Default.TurnFinalFrame).Text;
+        registered.Error.Should().BeNull();
+        return (await _app.EndAsync(await _app.SendAsync(conversation, Guid.NewGuid().ToString("N"), prompt))).Text;
     }
 
     [Fact]
     public async Task AnUnknownMethod_AndAnUnknownTurn_AreRefusedWithTheirCodes()
     {
         Read(await NativeCalls.Dispatch(_harness, "turns.teleport", "{}"), NativeJsonContext.Default.DoneReply).Error!.Error.Should().Be("unknown-method");
-        Read(await CallAsync("turns.follow", new FollowCall(Plugin, "nope", 0), NativeJsonContext.Default.FollowCall), NativeJsonContext.Default.FollowReply)
-            .Error!.Error.Should().Be(HarnessErrors.TurnUnknown);
         Read(await CallAsync("tools.answer", new AnswerToolCall(Plugin, "nope", "c", new ToolResultPost { Text = "x" }), NativeJsonContext.Default.AnswerToolCall), NativeJsonContext.Default.DoneReply)
             .Error!.Error.Should().Be(HarnessErrors.TurnUnknown);
     }
 
     [Fact]
-    public async Task ATurnForAnUnregisteredProfile_IsRefused()
+    public async Task AMessageToAnAgentWithNoProfile_IsRefused()
     {
-        var request = new TurnRequest
-        {
-            MessageId = "m1", ProfileHash = "unknown", ConversationId = "c1", Person = new TurnPerson { Subject = "owner" }, Prompt = "hi",
-        };
-        Read(await CallAsync("turns.start", new StartTurnCall(Plugin, request), NativeJsonContext.Default.StartTurnCall), NativeJsonContext.Default.StartTurnReply)
-            .Error!.Error.Should().Be(HarnessErrors.ProfileUnknown);
+        (await _app.RequestAsync("session/prompt", """{"sessionId":"c1","prompt":[{"type":"text","text":"hi"}]}""")).Error.Should().NotBeNull();
     }
 
     [Fact]
@@ -410,30 +355,20 @@ public sealed class NativeCallTests : IAsyncLifetime
         var registered = Read(
             await CallAsync("profiles.register", new RegisterProfileCall(Plugin, Profile()), NativeJsonContext.Default.RegisterProfileCall),
             NativeJsonContext.Default.RegisterProfileReply);
-        var request = new TurnRequest
-        {
-            MessageId = "m1", ProfileHash = registered.Hash!, ConversationId = "c1", Person = new TurnPerson { Subject = "owner" },
-            Prompt = "what is my policy number?",
-        };
-        var started = Read(await CallAsync("turns.start", new StartTurnCall(Plugin, request), NativeJsonContext.Default.StartTurnCall), NativeJsonContext.Default.StartTurnReply);
-        var reader = Read(await CallAsync("turns.follow", new FollowCall(Plugin, started.TurnId!, 0), NativeJsonContext.Default.FollowCall), NativeJsonContext.Default.FollowReply).Reader!.Value;
-
-        var asked = Read(
-            (await FramesUntilAsync(reader, FrameTypes.MemoryOpen)).Single(f => f.Event == FrameTypes.MemoryOpen).Json,
-            AgentContractsJsonContext.Default.MemoryOpenFrame);
-        asked.Key.Should().Be("policy");
+        registered.Error.Should().BeNull();
+        var turn = await _app.SendAsync("c1", "m1", "what is my policy number?");
+        var asked = await _app.NextCallAsync();
+        (asked.TurnId, asked.Tool, asked.Open).Should().Be((turn, null, new PrivateEntry("policy", "Car insurance policy.")));
         var opened = Read(
             await CallAsync(
                 "memories.open",
-                new OpenMemoryCall(Plugin, started.TurnId!, asked.CallId, new MemoryOpening { Body = "Policy 998877" }),
+                new OpenMemoryCall(Plugin, turn, asked.CallId, new MemoryOpening { Body = "Policy 998877" }),
                 NativeJsonContext.Default.OpenMemoryCall),
             NativeJsonContext.Default.DoneReply);
         opened.Error.Should().BeNull();
 
-        var rest = await FramesUntilAsync(reader, FrameTypes.TurnFinal);
-        Read(rest.Single(f => f.Event == FrameTypes.TurnFinal).Json, AgentContractsJsonContext.Default.TurnFinalFrame).Text.Should().Be("Policy 998877.");
+        (await _app.EndAsync(turn)).Text.Should().Be("Policy 998877.");
         _engine.Sent[1].ToolResponses!.Single().Content.Should().Contain("Policy 998877");
-        await CallAsync("turns.close", new CloseCall(reader), NativeJsonContext.Default.CloseCall);
     }
 
     [Fact]
@@ -519,18 +454,10 @@ public sealed class NativeCallTests : IAsyncLifetime
     private async Task<long> TurnAsync(string conversationId, string messageId, string prompt, string reply)
     {
         _engine.Answers.Enqueue([new(Text: reply), new(Done: true, PromptTokens: 50, ResponseTokens: 4)]);
-        var hash = Read(
+        Read(
             await CallAsync("profiles.register", new RegisterProfileCall(Plugin, Profile()), NativeJsonContext.Default.RegisterProfileCall),
-            NativeJsonContext.Default.RegisterProfileReply).Hash!;
-        var request = new TurnRequest
-        {
-            MessageId = messageId, ProfileHash = hash, ConversationId = conversationId, Person = new TurnPerson { Subject = "owner" }, Prompt = prompt,
-        };
-        var started = Read(await CallAsync("turns.start", new StartTurnCall(Plugin, request), NativeJsonContext.Default.StartTurnCall), NativeJsonContext.Default.StartTurnReply);
-        var reader = Read(await CallAsync("turns.follow", new FollowCall(Plugin, started.TurnId!, 0), NativeJsonContext.Default.FollowCall), NativeJsonContext.Default.FollowReply).Reader!.Value;
-        var frames = await FramesUntilAsync(reader, FrameTypes.TurnFinal);
-        await CallAsync("turns.close", new CloseCall(reader), NativeJsonContext.Default.CloseCall);
-        return Read(frames.Single(f => f.Event == FrameTypes.TurnFinal).Json, AgentContractsJsonContext.Default.TurnFinalFrame).RecordId;
+            NativeJsonContext.Default.RegisterProfileReply).Error.Should().BeNull();
+        return (await _app.EndAsync(await _app.SendAsync(conversationId, messageId, prompt))).RecordId;
     }
 
     [Fact]
@@ -584,19 +511,16 @@ public sealed class NativeCallTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task HidingAConversation_TakesItOutOfTheList_AndKeepsItsEntries()
+    public async Task DeletingAConversation_TakesItOutOfTheList_AndKeepsItsEntries()
     {
         await TurnAsync("c1", "m1", "turn on the flashlight", "Done.");
         var store = _services.GetRequiredService<IConversationStore>();
         var scope = Conversations.ConversationKeys.ScopeOf("owner");
 
-        Read(await CallAsync("conversations.hide", new HideCall(Plugin, "owner", "c1"), NativeJsonContext.Default.HideCall), NativeJsonContext.Default.DoneReply)
-            .Error.Should().BeNull();
+        (await _app.RequestAsync("session/delete", """{"sessionId":"c1"}""")).Error.Should().BeNull();
 
         (await store.ListConversationsAsync(Plugin, scope)).Should().BeEmpty();
         (await store.ListConversationsAsync(Plugin, scope, includeDeleted: true)).Should().ContainSingle().Which.Deleted.Should().BeTrue();
-        Read(await CallAsync("conversations.hide", new HideCall(Plugin, "owner", "c1"), NativeJsonContext.Default.HideCall), NativeJsonContext.Default.DoneReply)
-            .Error.Should().BeNull("hiding what is hidden is the state asked for");
     }
 
     [Fact]
@@ -604,8 +528,7 @@ public sealed class NativeCallTests : IAsyncLifetime
     {
         await TurnAsync("c1", "m1", "turn on the flashlight", "Done.");
         await TurnAsync("c2", "m2", "set a timer", "Set.");
-        Read(await CallAsync("conversations.hide", new HideCall(Plugin, "owner", "c2"), NativeJsonContext.Default.HideCall), NativeJsonContext.Default.DoneReply)
-            .Error.Should().BeNull();
+        (await _app.RequestAsync("session/delete", """{"sessionId":"c2"}""")).Error.Should().BeNull();
 
         var list = Read(
             await CallAsync("conversations.list", new ListConversationsCall(Plugin, "owner"), NativeJsonContext.Default.ListConversationsCall),
@@ -803,4 +726,6 @@ public sealed record ToolParameters
 
 [System.Text.Json.Serialization.JsonSourceGenerationOptions(PropertyNamingPolicy = System.Text.Json.Serialization.JsonKnownNamingPolicy.CamelCase)]
 [System.Text.Json.Serialization.JsonSerializable(typeof(ToolParameters))]
+[System.Text.Json.Serialization.JsonSerializable(typeof(string))]
+[System.Text.Json.Serialization.JsonSerializable(typeof(AcpApp.Line))]
 internal sealed partial class NativeTestJson : System.Text.Json.Serialization.JsonSerializerContext;
