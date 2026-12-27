@@ -102,8 +102,7 @@ public class TurnPresenceTests
         admitted.Data.TryGetProperty("ahead", out var ahead).Should().BeTrue();
         ahead.GetInt32().Should().Be(0);
         await second.ReadToEndAsync();
-        using var client = fx.Client();
-        await client.DeleteAsync(HarnessRoutes.PersonTurnCancel(Una, firstId));
+        fx.Core.FindOf("kgsm", Una, firstId)!.Cancel();
     }
 
     // ---- attaching ----------------------------------------------------------------------------
@@ -144,11 +143,11 @@ public class TurnPresenceTests
         using var otherPlugin = fx.Client("movies");
         (await client.GetAsync(HarnessRoutes.PersonTurnEvents("user-2", turnId))).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await otherPlugin.GetAsync(HarnessRoutes.PersonTurnEvents(Una, turnId))).StatusCode.Should().Be(HttpStatusCode.NotFound);
-        (await client.DeleteAsync(HarnessRoutes.PersonTurnCancel("user-2", turnId))).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        fx.Core.FindOf("kgsm", "user-2", turnId).Should().BeNull();
         (await RunningAsync(fx, "user-2")).Turns.Should().BeEmpty();
         (await RunningAsync(fx, agent: "movies")).Turns.Should().BeEmpty();
         (await RunningAsync(fx)).Turns.Should().ContainSingle("the owner still has it, uncancelled");
 
-        await client.DeleteAsync(HarnessRoutes.PersonTurnCancel(Una, turnId));
+        fx.Core.FindOf("kgsm", Una, turnId)!.Cancel();
     }
 }

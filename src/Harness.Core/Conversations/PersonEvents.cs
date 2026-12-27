@@ -99,7 +99,7 @@ internal sealed class PersonEvents(IOptions<HarnessOptions> options, TimeProvide
                 frame.Seq = Next;
                 _count++;
                 var json = JsonSerializer.Serialize(frame, frame.GetType(), AgentContractsJsonContext.Default);
-                _frames.Add(new LoggedFrame(frame.Seq, frame.Type, json));
+                _frames.Add(new LoggedFrame(frame.Seq, frame, json));
                 while (_frames.Count > capacity)
                     _frames.RemoveAt(0);
 

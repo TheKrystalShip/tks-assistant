@@ -1,9 +1,9 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace TheKrystalShip.Acp;
+namespace TheKrystalShip.Harness.Acp;
 
-// The shapes of the Agent Client Protocol, version 2, that this adapter reads and writes. A field it does not read is not
+// The shapes of the Agent Client Protocol, version 2, that the harness reads and writes. A field it does not read is not
 // declared, and is skipped. The protocol's own documentation is the authority: https://agentclientprotocol.com/protocol/v2.
 
 // ---- JSON-RPC ---------------------------------------------------------------------------------
@@ -52,7 +52,7 @@ internal sealed record RpcError(int Code, string Message, ErrorData? Data = null
 /// <summary>What an error says beside its code: the session it names, or the versions that are spoken.</summary>
 internal sealed record ErrorData(string? SessionId = null, long? Requested = null, IReadOnlyList<int>? Supported = null)
 {
-    /// <summary>The front's own status and code of a refusal, for a surface of ours.</summary>
+    /// <summary>The status and code of a refusal, as the front's routes answer it, for a surface of ours.</summary>
     public int? Status { get; init; }
     public string? Code { get; init; }
 }
@@ -65,7 +65,7 @@ internal sealed record VersionParams(long? ProtocolVersion);
 
 internal sealed record ClientParams(Implementation? Info, ClientCapabilities? Capabilities);
 
-/// <summary>What the client can do, as far as this adapter uses it.</summary>
+/// <summary>What the client can do, as far as the harness uses it.</summary>
 internal sealed record ClientCapabilities(ElicitationCapabilities? Elicitation);
 
 internal sealed record ElicitationCapabilities(Unsupported? Form);
@@ -187,7 +187,7 @@ internal sealed record ResourceBlock(EmbeddedFile Resource) : ContentBlock;
 /// <summary>What a file holds: its text, or its bytes as base64.</summary>
 internal sealed record EmbeddedFile(string? Uri, string? MimeType, string? Text, string? Blob);
 
-// ---- what the adapter tells the client --------------------------------------------------------
+// ---- what the client is told ----------------------------------------------------------------
 
 internal sealed record UpdateParams(string SessionId, SessionUpdate Update);
 

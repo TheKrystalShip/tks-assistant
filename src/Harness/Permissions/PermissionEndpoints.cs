@@ -39,16 +39,6 @@ internal static class PermissionEndpoints
             .Produces<HarnessError>(StatusCodes.Status400BadRequest)
             .Produces<HarnessError>(StatusCodes.Status404NotFound);
 
-        routes.MapGet("/people/{subject}/conversations/{conversationId}/rules", ConversationRulesAsync)
-            .WithName("conversationRules").WithTags(Tag)
-            .Produces<ConversationRuleList>();
-
-        routes.MapPost("/people/{subject}/conversations/{conversationId}/rules", SetConversationRuleAsync)
-            .WithName("setConversationRule").WithTags(Tag)
-            .Accepts<ConversationRulePost>("application/json")
-            .Produces<ConversationRuleList>()
-            .Produces<HarnessError>(StatusCodes.Status400BadRequest);
-
         routes.MapGet("/people/{subject}/monitors", MonitorsAsync)
             .WithName("monitors").WithTags("monitors")
             .Produces<MonitorList>();
@@ -92,25 +82,6 @@ internal static class PermissionEndpoints
         return post is null
             ? HarnessEndpoints.Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body says whether the rule asks: { \"asks\": false }.")
             : HarnessEndpoints.NoContentOr(await harness.SetAlwaysAskAsync(AgentScope.AgentOf(http), subject, rule, post.Asks, http.RequestAborted));
-    }
-
-    private static async Task<IResult> ConversationRulesAsync(
-        string subject, string conversationId, HttpContext http, [FromServices] LocalHarness harness) =>
-        Results.Json(
-            await harness.ListConversationRulesAsync(AgentScope.AgentOf(http), subject, conversationId, http.RequestAborted),
-            AgentContractsJsonContext.Default.ConversationRuleList);
-
-    private static async Task<IResult> SetConversationRuleAsync(
-        string subject, string conversationId, HttpContext http, [FromServices] LocalHarness harness)
-    {
-        var post = await HarnessEndpoints.ReadAsync(http, AgentContractsJsonContext.Default.ConversationRulePost);
-        if (post is null || string.IsNullOrWhiteSpace(post.Permission))
-            return HarnessEndpoints.Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body names no permission.");
-
-        var set = await harness.SetConversationRuleAsync(AgentScope.AgentOf(http), subject, conversationId, post, http.RequestAborted);
-        return set.Refusal is { } refusal
-            ? HarnessEndpoints.Refusal(refusal)
-            : Results.Json(set.Value!, AgentContractsJsonContext.Default.ConversationRuleList);
     }
 
     private static async Task<IResult> MonitorsAsync(string subject, HttpContext http, [FromServices] LocalHarness harness) =>

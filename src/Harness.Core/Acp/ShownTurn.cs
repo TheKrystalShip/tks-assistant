@@ -4,7 +4,7 @@ using System.Text.Json;
 
 using TheKrystalShip.Agent.Contracts;
 
-namespace TheKrystalShip.Acp;
+namespace TheKrystalShip.Harness.Acp;
 
 /// <summary>
 /// One turn as the client is shown it: live, a frame at a time, or whole from the history. Its messages and tool calls are

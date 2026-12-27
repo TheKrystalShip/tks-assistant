@@ -22,6 +22,12 @@ public static class HarnessRoutes
     /// </summary>
     public const string Halt = "/halt";
 
+    /// <summary>
+    /// <c>GET</c>, upgraded to a websocket: the harness as an agent of the Agent Client Protocol. The opener's messages are binary,
+    /// each an <see cref="AcpOpening"/> and the first of the connection one of them; the client's are text, each a message of the protocol.
+    /// </summary>
+    public const string Acp = "/acp";
+
     /// <summary><c>POST</c>: a completion with no tools.</summary>
     public const string Complete = "/complete";
 
@@ -245,28 +251,16 @@ public static class HarnessRoutes
     /// </summary>
     public static string Holdings(string subject) => $"/people/{Uri.EscapeDataString(subject)}/holdings";
 
-    /// <summary><c>GET</c> reads a conversation's history; <c>DELETE</c> takes it from the person's list, and erases it for an agent whose host says so.</summary>
+    /// <summary><c>GET</c>: a conversation's history (<see cref="ConversationHistory"/>).</summary>
     public static string Conversation(string subject, string conversationId) =>
         $"{Conversations(subject)}/{Uri.EscapeDataString(conversationId)}";
-
-    /// <summary>
-    /// <c>GET</c>: the rules a conversation offers and which it allows (<see cref="ConversationRuleList"/>); <c>POST</c>
-    /// allows one or takes it back (<see cref="ConversationRulePost"/>).
-    /// </summary>
-    public static string ConversationRules(string subject, string conversationId) =>
-        $"{Conversation(subject, conversationId)}/rules";
-
-    /// <summary><c>GET</c>: how a conversation's next turn is answered (<see cref="ConversationSettings"/>).</summary>
-    public static string ConversationSettings(string subject, string conversationId) =>
-        $"{Conversation(subject, conversationId)}/settings";
 
     /// <summary><c>GET</c>: the commands that run in a conversation (<see cref="ShellCommandList"/>).</summary>
     public static string ConversationShell(string subject, string conversationId) =>
         $"{Conversation(subject, conversationId)}/shell";
 
     /// <summary>
-    /// <c>GET</c>: what one of the conversation's commands printed after a point (<see cref="ShellOutputPart"/>); <c>DELETE</c>
-    /// stops it.
+    /// <c>GET</c>: what one of the conversation's commands printed after a point (<see cref="ShellOutputPart"/>).
     /// </summary>
     public static string ShellCommand(string subject, string conversationId, string commandId) =>
         $"{ConversationShell(subject, conversationId)}/{Uri.EscapeDataString(commandId)}";

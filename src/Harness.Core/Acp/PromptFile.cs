@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace TheKrystalShip.Acp;
+namespace TheKrystalShip.Harness.Acp;
 
 /// <summary>A file the client sent with a message.</summary>
 /// <param name="Name">What it is called.</param>

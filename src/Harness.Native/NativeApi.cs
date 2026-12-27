@@ -203,6 +203,7 @@ internal static class NativeCalls
     private const string Owner = "owner";
 
     private static readonly ConcurrentDictionary<long, TurnReader> Readers = new();
+    private static readonly ConcurrentDictionary<long, AcpConnection> Clients = new();
     private static long _nextReader;
 
     internal static ServiceProvider Build(
@@ -277,6 +278,40 @@ internal static class NativeCalls
                 var call = Read(json, NativeJsonContext.Default.RegisterProfileCall);
                 var answer = await harness.RegisterProfileAsync(call.Plugin, call.Profile, none);
                 return Reply(new RegisterProfileReply(answer.Value, answer.Refusal), NativeJsonContext.Default.RegisterProfileReply);
+            }
+            case "acp.open":
+            {
+                var call = Read(json, NativeJsonContext.Default.AcpOpenCall);
+                // One person manages the device's own knowledge.
+                var opened = harness.OpenAcp(call.Plugin, call.Opening with { MayManageKnowledge = true });
+                if (opened.Value is not { } client)
+                    return Reply(new AcpOpenReply(null, opened.Refusal), NativeJsonContext.Default.AcpOpenReply);
+                var id = Interlocked.Increment(ref _nextReader);
+                Clients[id] = client;
+                return Reply(new AcpOpenReply(id, null), NativeJsonContext.Default.AcpOpenReply);
+            }
+            case "acp.send":
+            {
+                var call = Read(json, NativeJsonContext.Default.AcpSendCall);
+                if (!Clients.TryGetValue(call.Connection, out var client))
+                    return Reply(new DoneReply(Refusal(HarnessErrors.NotFound)), NativeJsonContext.Default.DoneReply);
+                client.Send(System.Text.Encoding.UTF8.GetBytes(call.Message));
+                return Reply(new DoneReply(null), NativeJsonContext.Default.DoneReply);
+            }
+            case "acp.next":
+            {
+                var call = Read(json, NativeJsonContext.Default.AcpNextCall);
+                if (!Clients.TryGetValue(call.Connection, out var client))
+                    return Reply(new AcpNextReply(null, false, Refusal(HarnessErrors.NotFound)), NativeJsonContext.Default.AcpNextReply);
+                var told = await client.NextAsync(TimeSpan.FromMilliseconds(Math.Max(call.WaitMs, 0)), none);
+                return Reply(
+                    new AcpNextReply([.. told.Messages.Select(System.Text.Encoding.UTF8.GetString)], told.Ended, null), NativeJsonContext.Default.AcpNextReply);
+            }
+            case "acp.close":
+            {
+                if (Clients.TryRemove(Read(json, NativeJsonContext.Default.AcpCloseCall).Connection, out var client))
+                    client.Dispose();
+                return Reply(new DoneReply(null), NativeJsonContext.Default.DoneReply);
             }
             case "turns.start":
             {
@@ -806,12 +841,15 @@ internal static class NativeCalls
 
     internal static HarnessError Refusal(string code, string? message = null) => new() { Error = code, Message = message };
 
-    /// <summary>Closes every open reader, as a harness opened again begins with none.</summary>
+    /// <summary>Closes every open reader and connection, as a harness opened again begins with none.</summary>
     public static void CloseReaders()
     {
         foreach (var id in Readers.Keys)
             if (Readers.TryRemove(id, out var reader))
                 reader.Dispose();
+        foreach (var id in Clients.Keys)
+            if (Clients.TryRemove(id, out var client))
+                client.Dispose();
     }
 
     /// <summary>A reply that holds nothing but a refusal.</summary>

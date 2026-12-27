@@ -2,10 +2,11 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Channels;
 
-using TheKrystalShip.Agent.Contracts;
-using TheKrystalShip.Assistant.Front.Harness;
+using Microsoft.Extensions.Logging;
 
-namespace TheKrystalShip.Acp;
+using TheKrystalShip.Agent.Contracts;
+
+namespace TheKrystalShip.Harness.Acp;
 
 /// <summary>
 /// One conversation of the person, open on the connection. It shows every turn of the conversation, whoever began it, one
@@ -15,11 +16,11 @@ namespace TheKrystalShip.Acp;
 /// <param name="harness">The harness, as the person.</param>
 /// <param name="client">The client.</param>
 /// <param name="id">The conversation's id, which is the session's.</param>
-/// <param name="stopping">The end of the program.</param>
+/// <param name="stopping">The end of the connection.</param>
 /// <param name="forms">Whether the client asks the person by a form.</param>
 /// <param name="parent">The session whose assistant gave this one its work, on a sub-agent's.</param>
 internal sealed class Session(
-    PersonHarness harness, Connection client, string id, CancellationToken stopping, bool forms = false, Session? parent = null)
+    IPersonHarness harness, Connection client, string id, CancellationToken stopping, bool forms = false, Session? parent = null)
 {
     // How long a closing session waits for its work to say that it stopped.
     private static readonly TimeSpan StopsWithin = TimeSpan.FromSeconds(10);
@@ -59,9 +60,7 @@ internal sealed class Session(
     private StateUpdate? _state;
     private Work? _work;
     private string? _title;
-    private bool _thinks;
-    private ListOption? _model;
-    private IReadOnlyList<ConversationRule> _rules = [];
+    private readonly Settings _settings = new(harness, id, "Think before answering");
     private bool _closing;
 
     public string Id => id;
@@ -158,6 +157,7 @@ internal sealed class Session(
             var pictures = new Queue<ConversationImage>(await harness.PicturesAsync(id, cancellationToken));
             for (var i = 0; i < past.Count; i++)
             {
+                await client.RoomAsync(cancellationToken);
                 while (pictures.TryPeek(out var drawn) && drawn.CreatedAt < past[i].At)
                     await PictureAsync(pictures.Dequeue().Id, cancellationToken);
                 new ShownTurn(client, id, past[i].Turn.MessageId ?? $"{id}/{i}") { Forms = _toAsk is not null }
@@ -244,8 +244,17 @@ internal sealed class Session(
             var uploads = new List<string>();
             foreach (var file in prompt.Files)
                 uploads.Add(await harness.UploadAsync(file.Name, file.Bytes, stopping));
-            var answers = prompt.Answers ?? (asked is null ? null : [PersonHarness.Answer(asked, prompt.Text)]);
-            var turnId = await harness.SendAsync(id, prompt.MessageId, prompt.Text, uploads, answers, stopping);
+            var answers = prompt.Answers ?? (asked is null ? null : [Form.Answer(asked, prompt.Text)]);
+            var turnId = await harness.SendAsync(
+                new TurnRequest
+                {
+                    MessageId = prompt.MessageId,
+                    ConversationId = id,
+                    Prompt = answers is null ? prompt.Text : "",
+                    Attachments = uploads.Count == 0 ? null : uploads,
+                    Answers = answers,
+                },
+                stopping);
             if (turnId is not null)
                 lock (_gate)
                     Begin(turnId, prompt.MessageId);
@@ -257,9 +266,9 @@ internal sealed class Session(
                     await harness.WithdrawAsync(id, prompt.MessageId, stopping);
             }
         }
-        catch (Exception ex) when (ex is HarnessException or OperationCanceledException)
+        catch (Exception ex) when (ex is RefusedException or OperationCanceledException)
         {
-            Drop(prompt, ex is HarnessException refused ? AcpAgent.ErrorOf(refused) : RpcException.Cancelled().Error);
+            Drop(prompt, ex is RefusedException refused ? AcpAgent.Told(refused.Refusal) : RpcException.Cancelled().Error);
         }
     }
 
@@ -353,63 +362,23 @@ internal sealed class Session(
 
     // ---- settings and commands ----------------------------------------------------------------
 
-    private const string Allow = "allow:";
-
     /// <summary>Reads the session's settings as they stand.</summary>
-    public async Task<IReadOnlyList<ConfigOption>> SettingsAsync(CancellationToken cancellationToken)
-    {
-        var (settings, rules) = (await harness.SettingsAsync(id, cancellationToken), await harness.RulesAsync(id, cancellationToken));
-        lock (_gate)
-        {
-            (_thinks, _model, _rules) = (settings.Think, Settings.ModelOf(settings.Model), rules);
-            return Options();
-        }
-    }
+    public Task<IReadOnlyList<ConfigOption>> SettingsAsync(CancellationToken cancellationToken) => _settings.ReadAsync(cancellationToken);
 
     /// <summary>Changes one of them.</summary>
     /// <returns>All of them as they stand after, or null when the session has no such setting, or it does not take the value.</returns>
-    public async Task<IReadOnlyList<ConfigOption>?> SetAsync(SetConfigParams set, CancellationToken cancellationToken)
-    {
-        if (set is { ConfigId: Settings.Think, Value.On: { } think })
-        {
-            var thinks = await harness.ThinkAsync(id, think, cancellationToken);
-            lock (_gate)
-                _thinks = thinks;
-        }
-        else if (set is { ConfigId: { } configId, Value.On: { } allowed } && _rules.FirstOrDefault(r => Allow + r.Permission == configId) is { } rule)
-        {
-            var rules = await harness.AllowAsync(id, rule.Permission, allowed, cancellationToken);
-            lock (_gate)
-                _rules = rules;
-        }
-        // The model in use is the one there is: choosing it changes nothing.
-        else if (set.ConfigId != Settings.Model || set.Value?.Choice is not { } model || model != _model?.CurrentValue)
-            return null;
-
-        lock (_gate)
-            return Options();
-    }
+    public Task<IReadOnlyList<ConfigOption>?> SetAsync(SetConfigParams set, CancellationToken cancellationToken) => _settings.SetAsync(set, cancellationToken);
 
     /// <summary>Changes one of them while the session is open, and tells of it as of a change made anywhere else.</summary>
     /// <returns>All of them as they stand after, or null when the session has no such setting, or it does not take the value.</returns>
     public async Task<IReadOnlyList<ConfigOption>?> ChangeAsync(SetConfigParams set, CancellationToken cancellationToken)
     {
-        IReadOnlyList<ConfigOption> before;
-        lock (_gate)
-            before = Options();
-        var after = await SetAsync(set, cancellationToken);
+        var before = _settings.Options;
+        var after = await _settings.SetAsync(set, cancellationToken);
         if (after is not null && !after.SequenceEqual(before))
             Tell(new ConfigUpdate(after));
         return after;
     }
-
-    private List<ConfigOption> Options() =>
-    [
-        Settings.Thinking("Think before answering", _thinks),
-        .. _model is null ? [] : new ConfigOption[] { _model },
-        .. _rules.Select(r => new SwitchOption(
-            Allow + r.Permission, r.Permission == ConversationRules.EveryAsk ? "Allow everything here" : $"Allow here: {r.Title}", r.Allowed, "_allow", r.Title)),
-    ];
 
     public void Offer(IReadOnlyList<AvailableCommand> commands)
     {
@@ -452,16 +421,16 @@ internal sealed class Session(
         StateUpdate end;
         try
         {
-            var result = await harness.CommandAsync(command, id, null, stopping);
+            var result = await harness.CommandAsync(command, id, stopping);
             if (compaction is not null)
                 Tell(new CompactionUpdate(
                     compaction, CompactionStatus.Completed, result.Compaction is { Compacted: true, Summary: { Length: > 0 } summary } ? [new TextBlock(summary)] : null));
             Tell(new AgentMessage($"{message}/1", [new TextBlock(result.Message)]));
             end = new StateUpdate(StateUpdate.Idle, StopReasons.EndTurn);
         }
-        catch (Exception ex) when (ex is HarnessException or OperationCanceledException)
+        catch (Exception ex) when (ex is RefusedException or OperationCanceledException)
         {
-            var why = ex is HarnessException refused ? AcpAgent.ErrorOf(refused).Message : "Stopped.";
+            var why = ex is RefusedException refused ? AcpAgent.Told(refused.Refusal).Message : "Stopped.";
             if (compaction is not null)
                 Tell(new CompactionUpdate(compaction, CompactionStatus.Failed, Error: why));
             end = Failed(why);
@@ -552,7 +521,7 @@ internal sealed class Session(
         }
         catch (TimeoutException)
         {
-            Log.Write("A session was closed before its work said that it stopped.");
+            client.Logger.LogWarning("A session was closed before its work said that it stopped");
             await _following.CancelAsync();
             await _shown;
             TellState(new StateUpdate(StateUpdate.Idle, StopReasons.Cancelled));
@@ -584,14 +553,9 @@ internal sealed class Session(
                     Enqueue(started);
                     break;
 
-                case ConversationSwitchesEvent switched when switched.Think != _thinks:
-                    _thinks = switched.Think;
-                    Tell(new ConfigUpdate(Options()));
-                    break;
-
-                case ConversationRulesEvent ruled when !ruled.Rules.Select(r => r.Allowed).SequenceEqual(_rules.Select(r => r.Allowed)):
-                    _rules = ruled.Rules;
-                    Tell(new ConfigUpdate(Options()));
+                case ConversationSwitchesEvent or ConversationRulesEvent:
+                    if (_settings.Take(frame))
+                        Tell(new ConfigUpdate(_settings.Options));
                     break;
 
                 case ShellUpdatedEvent updated:
@@ -842,15 +806,15 @@ internal sealed class Session(
 
     private void Tell(SessionUpdate update) => client.Tell(id, update);
 
-    private static async Task Try(Task work)
+    private async Task Try(Task work)
     {
         try
         {
             await work;
         }
-        catch (HarnessException ex)
+        catch (RefusedException ex)
         {
-            Log.Write($"The harness refused: {ex.Message}");
+            client.Logger.LogWarning("The harness refused: {Why}", ex.Message);
         }
         catch (OperationCanceledException)
         {

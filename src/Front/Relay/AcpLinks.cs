@@ -1,14 +1,16 @@
 using System.Collections.Concurrent;
+using System.Net.WebSockets;
 using System.Security.Cryptography;
 
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
-using TheKrystalShip.Acp;
+using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Assistant.Front.Harness;
 using TheKrystalShip.Assistant.Front.Identity;
 using TheKrystalShip.Assistant.Front.Presence;
+using TheKrystalShip.Hosting;
 
 namespace TheKrystalShip.Assistant.Front.Relay;
 
@@ -23,9 +25,9 @@ internal sealed record AcpOpenBody(string? Link, long Received);
 internal sealed record AcpOpened(string Link, string Ticket, bool Resumed, long Received);
 
 /// <summary>
-/// The harness as an agent of the Agent Client Protocol, for the pages of the sites: a person signs in by a request of their own,
-/// is given a ticket, and opens a websocket with it. Behind each link stands an agent that is that person's at their site's agent,
-/// and reaches nothing else.
+/// The way of the sites' pages to the harness's agent of the Agent Client Protocol: a person signs in by a request of their own,
+/// is given a ticket, and opens a websocket with it. Behind each link stands a connection to the harness that is that person's at
+/// their site's agent. What passes between the two is not read here.
 /// </summary>
 internal sealed class AcpLinks
 {
@@ -38,13 +40,16 @@ internal sealed class AcpLinks
     /// <summary>How many links a person has at an agent. One more ends the one unused for longest.</summary>
     public const int PerPerson = 12;
 
-    private sealed class Entry(string id, string agent, string subject, AcpLink link, PersonHarness person, ITimer leaving)
+    private sealed class Entry(string id, string agent, string subject, AcpLink link, AcpSocket harness, AcpOpening opening, ITimer leaving)
     {
         public string Id { get; } = id;
         public string Agent { get; } = agent;
         public string Subject { get; } = subject;
         public AcpLink Link { get; } = link;
-        public PersonHarness Person { get; } = person;
+        public AcpSocket Harness { get; } = harness;
+
+        /// <summary>What the harness was told of the person last.</summary>
+        public AcpOpening Opening { get; set; } = opening;
         public ITimer Leaving { get; } = leaving;
         public SemaphoreSlim Turning { get; } = new(1, 1);
         public DateTimeOffset UsedAt { get; set; }
@@ -64,7 +69,6 @@ internal sealed class AcpLinks
     public AcpLinks(HarnessClient harness, PresenceBook presence, IHostApplicationLifetime lifetime, TimeProvider clock, ILogger<AcpLinks> logger)
     {
         (_harness, _presence, _lifetime, _clock, _logger) = (harness, presence, lifetime, clock, logger);
-        Log.Write = line => logger.LogWarning("{What}", line);
         lifetime.ApplicationStopping.Register(() =>
         {
             foreach (var entry in _links.Values)
@@ -83,9 +87,14 @@ internal sealed class AcpLinks
                 Forget(kept);
                 if (await kept.Link.LetGoAsync(body.Received) is { } received)
                 {
-                    kept.Person.Terms = TermsOf(caller, timeZone);
+                    if (OpeningOf(caller, timeZone) is var opening && opening != kept.Opening)
+                        await kept.Harness.OpenAsync(kept.Opening = opening, kept.Link.Ended);
                     return Admit(kept, body.Received, resumed: true, received);
                 }
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or WebSocketException)
+            {
+                // The harness ended the connection meanwhile: the page begins anew.
             }
             finally
             {
@@ -95,7 +104,7 @@ internal sealed class AcpLinks
             End(kept);
         }
 
-        return Admit(Begin(caller, timeZone), 0, resumed: false, 0);
+        return Admit(await BeginAsync(caller, timeZone), 0, resumed: false, 0);
 
         AcpOpened Admit(Entry entry, long had, bool resumed, long received)
         {
@@ -159,46 +168,52 @@ internal sealed class AcpLinks
         }
     }
 
-    private Entry Begin(Caller caller, string? timeZone)
+    private async Task<Entry> BeginAsync(Caller caller, string? timeZone)
     {
+        var opening = OpeningOf(caller, timeZone);
+        var harness = await _harness.OpenAcpAsync(caller.Agent, opening, _lifetime.ApplicationStopping);
         var theirs = _links.Values.Where(e => e.Agent == caller.Agent && e.Subject == caller.Subject).OrderBy(e => e.UsedAt).ToList();
         foreach (var oldest in theirs.Take(theirs.Count - PerPerson + 1))
             End(oldest);
 
         var id = RandomNumberGenerator.GetHexString(32, lowercase: true);
-        var link = new AcpLink();
-        var person = new PersonHarness(_harness, caller.Agent, caller.Subject, caller.DisplayName) { Terms = TermsOf(caller, timeZone) };
-        var entry = new Entry(id, caller.Agent, caller.Subject, link, person, _clock.CreateTimer(_ => End(id), null, Kept, Timeout.InfiniteTimeSpan));
+        var entry = new Entry(
+            id, caller.Agent, caller.Subject, new AcpLink(), harness, opening, _clock.CreateTimer(_ => End(id), null, Kept, Timeout.InfiniteTimeSpan));
         _links[id] = entry;
-        _ = ActAsync(caller.Agent, link, person);
+        _ = CarryAsync(entry);
         return entry;
     }
 
-    // The agent of one link, until the link is over.
-    private async Task ActAsync(string agent, AcpLink link, PersonHarness person)
+    // Carries a link's messages until the page or the harness is done with it.
+    private async Task CarryAsync(Entry entry)
     {
-        var connection = new Connection(link);
-        var acting = new SurfaceAgent(person, connection, agent, Refused, link.Ended);
+        var (link, harness) = (entry.Link, entry.Harness);
         try
         {
-            await Task.WhenAll(acting.FollowAsync(), connection.ReadAsync(acting, link.Ended));
+            await await Task.WhenAny(ToHarnessAsync(), ToPageAsync());
         }
         catch (OperationCanceledException)
         {
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "An agent of {Agent} failed; its page begins anew", agent);
-            link.End();
+            _logger.LogWarning(ex, "The harness's connection for {Agent} broke; its page begins anew", entry.Agent);
         }
-    }
 
-    // As the front's routes answer it, which is how a page knows what to say and to offer.
-    private static RpcError Refused(HarnessException ex)
-    {
-        var (status, body) = Refusals.Describe(ex);
-        return new RpcError(
-            status == StatusCodes.Status400BadRequest ? ErrorCodes.InvalidParams : ErrorCodes.InternalError, body.Error, new ErrorData { Status = status, Code = body.Code });
+        End(entry);
+        harness.Dispose();
+
+        async Task ToHarnessAsync()
+        {
+            while (await link.ReadAsync(link.Ended) is { } message)
+                await harness.SendAsync(message, link.Ended);
+        }
+
+        async Task ToPageAsync()
+        {
+            while (await harness.ReadAsync(link.Ended) is { } message)
+                link.Write(message);
+        }
     }
 
     private void End(string id)
@@ -222,6 +237,14 @@ internal sealed class AcpLinks
         entry.Ticket = null;
     }
 
-    private static PersonTerms TermsOf(Caller caller, string? timeZone) => new(
-        timeZone, string.IsNullOrWhiteSpace(caller.AgentOptions.SiteName) ? null : caller.AgentOptions.SiteName, caller.MayDraw, caller.MaySeeModels);
+    private static AcpOpening OpeningOf(Caller caller, string? timeZone) => new()
+    {
+        Subject = caller.Subject,
+        DisplayName = caller.DisplayName,
+        Surface = true,
+        TimeZone = timeZone,
+        Source = string.IsNullOrWhiteSpace(caller.AgentOptions.SiteName) ? null : caller.AgentOptions.SiteName,
+        MayDraw = caller.MayDraw,
+        MayManageKnowledge = caller.MaySeeModels,
+    };
 }

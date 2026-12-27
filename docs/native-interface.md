@@ -27,7 +27,7 @@ Strings are UTF-8 and NUL-terminated. What the harness returns, the host frees w
 | `void tks_harness_set_embedder(EmbedderFunctions*)` | Gives the host's embedding model (below, The embedder). Optional, and called before `tks_harness_open`; a harness given none finds the memory by its words alone. |
 | `void tks_harness_set_files(FilesFunctions*)` | Gives the host's files (below, The files). Optional, and called before `tks_harness_open`; a harness given none cannot reach the app's files outside a turn. |
 | `void tks_harness_set_directories(DirectoryFunctions*)` | Gives the host's directories (below, The directories). Optional, and called before `tks_harness_open`; a harness given none reads a directory added to the knowledge from the filesystem. |
-| `char* tks_harness_open(const char* open)` | Opens the harness with a `NativeOpen`; null, or why it could not. Opening again, between turns, replaces the harness with one built from the new settings, and closes every reader. |
+| `char* tks_harness_open(const char* open)` | Opens the harness with a `NativeOpen`; null, or why it could not. Opening again, between turns, replaces the harness with one built from the new settings, and closes every reader and connection. |
 | `char* tks_harness_call(const char* method, const char* request)` | One call (below): its JSON request in, its JSON reply out. Never null. |
 | `void tks_harness_engine_chunk(int64_t send, const char* chunk)` | A chunk of the engine's answer to send `send`, given while the host's `send` runs. |
 | `void tks_harness_free(char*)` | Frees what the harness returned. |
@@ -53,6 +53,10 @@ request could not be read.
 | Method | Request | Reply | Protocol |
 |---|---|---|---|
 | `profiles.register` | `{ plugin, profile: PluginProfile }` | `{ hash }` | registers the agent's profile in process (`docs/harness-protocol.md` §3); an agent with a server has its definition read from it instead |
+| `acp.open` | `{ plugin, opening: AcpOpening }` | `{ connection }` | `GET /acp` (§5.12), with `mayManageKnowledge` always set |
+| `acp.send` | `{ connection, message }` | `{}` | one message of the client's, as the protocol has it |
+| `acp.next` | `{ connection, waitMs }` | `{ messages: [string], ended }` | the messages for the client since the last read |
+| `acp.close` | `{ connection }` | `{}` | the connection closed; no turn stops with it |
 | `turns.start` | `{ plugin, request: TurnRequest }` | `{ turnId, held? }` | `POST /turns`, with `mayManageKnowledge` always set (the phone's one person is its operator); a request with `resume` continues the conversation's unfinished turn, and one with `continue` picks up its last turn (`docs/harness-protocol.md` §5.6). `held` is the `input.held` frame of a message the conversation's inbox holds, and `turnId` then the turn taking input there (§5.7). A message to a conversation no turn runs on is held too while reports of its sub-agents wait: `turnId` is the turn that tells them, which the message has started, and the message's own turn comes from `work` after it |
 | `turns.follow` | `{ plugin, turnId, after }` | `{ reader }` | `GET /turns/{turnId}/events?after=` |
 | `turns.next` | `{ reader, waitMs }` | `{ frames: [{ seq, event, json }], finished }` | the stream's next frames |
@@ -68,7 +72,7 @@ request could not be read.
 | `conversations.read` | `{ plugin, subject, conversationId }` | `{ conversation: ConversationHistory }` | `GET /people/{subject}/conversations/{id}`: one conversation's history and its branches; an id with no history is an empty one |
 | `conversations.warm` | `{ plugin, subject, conversationId }` | `{ warm: ConversationWarming }` | `POST /people/{subject}/conversations/{id}/warm`: `{ warming }`; the host calls it as the person starts to write or speak, or opens a conversation. An empty `conversationId` reads a new conversation's opening. The warm-up runs after the answer and opens the engine's conversation with `prefill` (below) |
 | `context.breakdown` | `{ plugin, subject, conversationId }` | `{ context: ContextBreakdown }` | `GET /people/{subject}/conversations/{id}/context`: what is in the conversation's context window now, itemized (`countAvailable` is false, with no lines, when the model file's tokenizer cannot be counted exactly or the engine cannot render); `agent-unavailable` before the agent's profile is registered |
-| `conversations.hide` | `{ plugin, subject, conversationId }` | `{}` | `DELETE /people/{subject}/conversations/{id}` |
+| `conversations.hide` | `{ plugin, subject, conversationId }` | `{}` | a conversation deleted (§9) |
 | `turns.rate` | `{ plugin, subject, conversationId, recordId, feedback: FeedbackRequest }` | `{}` | `POST /people/{subject}/conversations/{id}/turns/{recordId}/feedback` |
 | `attachments.upload` | `{ plugin, subject, name?, bytes }` (`bytes` base64) | `{ attachment: AttachmentInfo }` | `POST /people/{subject}/attachments?name=` |
 | `memories.list` | `{ plugin, subject }` | `{ memories: MemoryList }` | `GET /people/{subject}/memories` |
@@ -130,8 +134,8 @@ request could not be read.
 | `voice.utterance` | `{ plugin, subject, utterance: { text?, language?, continues?, endOfTurn?, audioMs?, unheard?, muted? } }` | `{ outcome: VoiceOutcome }` | `POST /people/{subject}/voice/utterances` with text, a settle (`{ continues }`) or unheard speech (`{ unheard: true }`): the app hears with its own recogniser, so the harness takes no audio. In a session opened with `endpointing: "client-verdict"` a spoken segment carries the app's verdict on the utterance's joined audio (below). A turn it opens (`turnId`) is followed with `turns.follow`; no session is `voice-closed`, none of `text`, `continues` and `unheard` is `bad-request` |
 | `approvals.list` | `{ plugin, subject }` | `{ permissions: PermissionList }` | `GET /people/{subject}/permissions` |
 | `approvals.remove` | `{ plugin, subject, id }` | `{}` | `DELETE /people/{subject}/permissions/{id}` |
-| `rules.list` | `{ plugin, subject, conversationId }` | `{ rules: ConversationRuleList }` | `GET /people/{subject}/conversations/{id}/rules` |
-| `rules.set` | `{ plugin, subject, conversationId, rule: { permission, allowed } }` | `{ rules: ConversationRuleList }` | `POST /people/{subject}/conversations/{id}/rules` |
+| `rules.list` | `{ plugin, subject, conversationId }` | `{ rules: ConversationRuleList }` | a conversation's own rules (§6.2) |
+| `rules.set` | `{ plugin, subject, conversationId, rule: { permission, allowed } }` | `{ rules: ConversationRuleList }` | one of them allowed, or taken back (§6.2) |
 
 **An app's voice session judges where a turn ends on its own verdict.** The app owns the microphone and hears with its own
 recogniser, segment by segment, and runs the end-of-turn model (Smart Turn's fp32 build, the one the host's speech daemon
@@ -158,6 +162,13 @@ stream; a turn runs to its end whether or not it has one. `turns.next` answers e
 the last one read, waiting up to `waitMs` when there is none yet; each frame is its event name (its `type`), its
 position and its JSON, exactly as the stream would send it. `finished` says the turn has ended and nothing more
 will come. A gap in the log (frames dropped past its bound) comes first as a `log.gap` frame.
+
+## The Agent Client Protocol
+
+An app may hold its conversations by messages of the Agent Client Protocol, version 2, as a page and an editor do (`docs/harness-protocol.md` §5.12). `acp.open` names the
+person and answers a connection. Each message the app's client writes is an `acp.send`, given in order. `acp.next` answers every message told since the last read, waiting up to
+`waitMs` when there is none yet, and `ended` says that nothing more will come. With `surface: true` a turn is told whole, and a conversation's history is read with
+`conversations.read`. The tools the app runs itself still reach it as `tool.called` frames of the turn (`turns.follow`), which the answer to a prompt names.
 
 ## Private entries
 

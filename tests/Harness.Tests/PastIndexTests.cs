@@ -194,7 +194,7 @@ public class PastIndexTests
         await SayAsync(fx, hash, "m1", Plumber);
         await SayAsync(fx, hash, "m2", Kitchen, conversation: "c2");
 
-        (await fx.Client().DeleteAsync(HarnessRoutes.Conversation(Una, "c1"))).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        await fx.DeleteConversationAsync(Una, "c1");
 
         Holds(fx, Plumber).Should().BeFalse();
         Items(fx).Should().ContainSingle().Which.Conversation.Should().Be($"{Una}:c2");
@@ -254,7 +254,7 @@ public class PastIndexTests
         await SayAsync(fx, hash, "m2", Kitchen, conversation: "b1");
         Items(fx).Select(i => i.Conversation).Should().Equal($"{Una}:c1", $"{Una}:b1");
 
-        await fx.Client().DeleteAsync(HarnessRoutes.Conversation(Una, "c1"));
+        await fx.DeleteConversationAsync(Una, "c1");
 
         Items(fx).Should().ContainSingle().Which.Text.Should().Be($"{Kitchen}\nok");
         Holds(fx, Plumber).Should().BeFalse();
@@ -803,7 +803,7 @@ public class PastIndexTests
         await SayAsync(fx, hash, "m1", $"my code is {Secret}", steps: [Remember("Has a code."), Steps.Say("Kept.")]);
         await SayAsync(fx, hash, "m2", Plumber);
         await ForgetAsync(fx, (await EntryAsync(fx)).Key);
-        await fx.Client().DeleteAsync(HarnessRoutes.Conversation(Una, "c1"));
+        await fx.DeleteConversationAsync(Una, "c1");
         Items(fx).Should().BeEmpty();
 
         await SayAsync(fx, hash, "m3", Kitchen);

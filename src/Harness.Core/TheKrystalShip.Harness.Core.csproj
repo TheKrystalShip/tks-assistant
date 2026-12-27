@@ -26,6 +26,12 @@
     <InternalsVisibleTo Include="TheKrystalShip.Harness.Tests" />
     <InternalsVisibleTo Include="tks-assistant-suite" />
     <InternalsVisibleTo Include="TheKrystalShip.Harness.Native.Tests" />
+    <InternalsVisibleTo Include="TheKrystalShip.Acp.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- What a refusal says to a person, which the front's routes answer with as well. -->
+    <Compile Include="..\Shared\PersonRefusals.cs" Link="Shared\PersonRefusals.cs" />
   </ItemGroup>
 
   <ItemGroup>

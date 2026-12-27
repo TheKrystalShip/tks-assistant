@@ -14,20 +14,16 @@
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
     <InvariantGlobalization>true</InvariantGlobalization>
 
-    <Version>0.5.0</Version>
+    <Version>0.6.0</Version>
     <Authors>Heisenberg</Authors>
     <NeutralLanguage>en</NeutralLanguage>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- The front's client of the harness: both call the same routes with the same types. -->
-    <Compile Include="..\Front\Harness\*.cs" LinkBase="Harness" />
     <Compile Include="..\Shared\LocalAddress.cs" Link="Shared\LocalAddress.cs" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <InternalsVisibleTo Include="TheKrystalShip.Acp.Tests" />
+    <Compile Include="..\Shared\AcpSocket.cs" Link="Shared\AcpSocket.cs" />
+    <Compile Include="..\Shared\WebSocketMessages.cs" Link="Shared\WebSocketMessages.cs" />
   </ItemGroup>
 
   <ItemGroup>

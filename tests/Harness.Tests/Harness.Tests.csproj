@@ -13,6 +13,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- The harness's connection of the Agent Client Protocol as the front and tks-acp hold it. -->
+    <Compile Include="..\..\src\Shared\AcpSocket.cs" Link="Shared\AcpSocket.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 

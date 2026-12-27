@@ -142,19 +142,10 @@ internal static class AttachmentEndpoints
         return body.ToArray();
     }
 
-    // The person's own, and a review's: only an attachment a turn of this conversation named, or of a
-    // conversation it is made from.
     private static async Task<IResult> ReadAsync(
-        string subject, string id, string attachmentId, HttpContext http,
-        [FromServices] IAttachmentStore store, [FromServices] IConversationStore conversations)
+        string subject, string id, string attachmentId, HttpContext http, [FromServices] LocalHarness harness)
     {
-        var plugin = AgentScope.AgentOf(http);
-        var key = ConversationKeys.Of(subject, id);
-        var stored = await store.GetAsync(plugin, attachmentId, http.RequestAborted);
-        if (stored is null
-            || stored.Owner != ConversationKeys.ScopeOf(subject)
-            || stored.ConversationId is not { } home
-            || (home != key && !(await conversations.ListAncestorsAsync(plugin, key, http.RequestAborted)).Contains(home)))
+        if (await harness.HeldAttachmentAsync(AgentScope.AgentOf(http), subject, id, attachmentId, http.RequestAborted) is not { } stored)
             return HarnessEndpoints.Refusal(StatusCodes.Status404NotFound, HarnessErrors.NotFound, "There is no such attachment.");
 
         http.Response.Headers.CacheControl = "private, max-age=31536000, immutable";

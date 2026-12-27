@@ -175,6 +175,7 @@ public static class HarnessHost
         var app = builder.Build();
         app.Use(LocalOnly.InvokeAsync);
         app.Use(AgentScope.InvokeAsync);
+        app.UseWebSockets();
         app.MapHarness();
         return app;
     }

@@ -382,16 +382,13 @@ public class ShellTests
     {
         await using var fx = Fixture(("Ask", "every"));
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
-        using var client = fx.Client();
         fx.Scheduler.Enqueue(Steps.Call((ShellTool.Name, Args("ls *.none"))), Steps.Say("Done."));
         await using var stream = await fx.OpenTurnAsync(hash);
         var asked = (await stream.UntilAsync(FrameTypes.PermissionAsked)).Found.Data.GetProperty("request");
         (asked.TryGetProperty("always", out var always) ? always.GetArrayLength() : 0).Should().Be(0, "a saved * would allow more than was seen");
 
-        var set = await client.PostAsJsonAsync(
-            HarnessRoutes.ConversationRules(Una, "c1"), new ConversationRulePost { Permission = ShellTool.Name, Allowed = true }, Json.ConversationRulePost);
+        await fx.AllowAsync(Una, "c1", ShellTool.Name);
 
-        set.EnsureSuccessStatusCode();
         (await stream.ReadToEndAsync()).Should().Contain(f => f.Type == FrameTypes.ToolSuccess, "the rule lets the waiting command go on");
     }
 

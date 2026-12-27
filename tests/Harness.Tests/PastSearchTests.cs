@@ -382,7 +382,7 @@ public class PastSearchTests
         fx.Scheduler.AsideText = "1";
         await SayAsync(fx, hash, "m1", "who was the boiler plumber?", "now", "Ramon Vidal.");
 
-        (await fx.Client().DeleteAsync(HarnessRoutes.Conversation(Una, "old-plumber"))).EnsureSuccessStatusCode();
+        await fx.DeleteConversationAsync(Una, "old-plumber");
 
         var card = (await HistoryAsync(fx, "now")).Entries.Single().Turn!.Past.Should().ContainSingle().Subject;
         (card.Title, card.Said, card.Deleted).Should().Be(("the plumber for the boiler is Ramon Vidal", null, true));
@@ -391,7 +391,7 @@ public class PastSearchTests
         hash = await PastAsync(erasing);
         erasing.Scheduler.AsideText = "1";
         await SayAsync(erasing, hash, "m1", "who was the boiler plumber?", "now", "Ramon Vidal.");
-        (await erasing.Client().DeleteAsync(HarnessRoutes.Conversation(Una, "old-plumber"))).EnsureSuccessStatusCode();
+        await erasing.DeleteConversationAsync(Una, "old-plumber");
         card = (await HistoryAsync(erasing, "now")).Entries.Single().Turn!.Past.Should().ContainSingle().Subject;
         (card.Title, card.Said, card.Deleted).Should().Be(("", null, true));
     }

@@ -218,13 +218,7 @@ public class McpAgentTests
     {
         await using var world = new McpWorld();
         var hash = await world.ReadyAsync();
-        using var client = world.Client();
-        var rules = await client.GetFromJsonAsync(HarnessRoutes.ConversationRules(McpWorld.Subject, "c1"), AgentContractsJsonContext.Default.ConversationRuleList);
-        var offered = rules!.Rules.Single(r => r.Permission == "delete_recipe");
-        (await client.PostAsJsonAsync(
-            HarnessRoutes.ConversationRules(McpWorld.Subject, "c1"),
-            new ConversationRulePost { Permission = offered.Permission, Allowed = true },
-            AgentContractsJsonContext.Default.ConversationRulePost)).EnsureSuccessStatusCode();
+        await world.Harness.AllowAsync(McpWorld.Subject, "c1", "delete_recipe", agent: "sample");
         world.Harness.Scheduler.Enqueue(Steps.Call(("delete_recipe", """{"id":"pancakes"}""")), Steps.Say("Deleted."));
 
         await using var stream = await world.OpenTurnAsync(hash);
@@ -295,12 +289,7 @@ public class McpAgentTests
     {
         await using var world = new McpWorld();
         var hash = await world.ReadyAsync();
-        using var client = world.Client();
-        var rules = await client.GetFromJsonAsync(HarnessRoutes.ConversationRules(McpWorld.Subject, "c1"), AgentContractsJsonContext.Default.ConversationRuleList);
-        await client.PostAsJsonAsync(
-            HarnessRoutes.ConversationRules(McpWorld.Subject, "c1"),
-            new ConversationRulePost { Permission = rules!.Rules.Single(r => r.Permission == "delete_recipe").Permission, Allowed = true },
-            AgentContractsJsonContext.Default.ConversationRulePost);
+        await world.Harness.AllowAsync(McpWorld.Subject, "c1", "delete_recipe", agent: "sample");
         world.Harness.Scheduler.Enqueue(Steps.Call(("delete_recipe", """{"id":"carbonara"}""")), Steps.Say("Deleted."));
 
         // The first retry carries a state that is not the server's own.

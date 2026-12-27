@@ -1,7 +1,7 @@
 using System.Net.WebSockets;
 using System.Threading.Channels;
 
-using TheKrystalShip.Acp;
+using TheKrystalShip.Hosting;
 
 namespace TheKrystalShip.Assistant.Front.Relay;
 
@@ -10,7 +10,7 @@ namespace TheKrystalShip.Assistant.Front.Relay;
 /// and a page that comes back says its count: what it missed is sent again, and it sends again what never arrived. The agent
 /// knows nothing of a socket that broke.
 /// </summary>
-internal sealed class AcpLink : IMessageLink
+internal sealed class AcpLink
 {
     /// <summary>How much is kept of what was sent, for a page that comes back. A page further behind than this begins anew.</summary>
     public const int KeptBytes = 8 * 1024 * 1024;
@@ -146,20 +146,11 @@ internal sealed class AcpLink : IMessageLink
 
     private async Task ReceiveAsync(WebSocket socket, CancellationToken cancellationToken)
     {
-        var buffer = new byte[16 * 1024];
-        using var message = new MemoryStream();
-        while (true)
+        while (await WebSocketMessages.ReadAsync(socket, MaxMessageBytes, cancellationToken) is { } message)
         {
-            var part = await socket.ReceiveAsync(buffer.AsMemory(), cancellationToken);
-            if (part.MessageType == WebSocketMessageType.Close || message.Length + part.Count > MaxMessageBytes)
-                return;
-            message.Write(buffer, 0, part.Count);
-            if (!part.EndOfMessage)
-                continue;
-            await _incoming.Writer.WriteAsync(message.ToArray(), cancellationToken);
+            await _incoming.Writer.WriteAsync(message.Bytes, cancellationToken);
             lock (_gate)
                 _received++;
-            message.SetLength(0);
         }
     }
 }

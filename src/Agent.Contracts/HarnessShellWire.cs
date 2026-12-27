@@ -75,10 +75,3 @@ public sealed record ShellUpdatedEvent : HarnessFrame
     /// <summary>The conversation's commands as <c>GET .../shell</c> answers them, and one the assistant waited for once more as it ended.</summary>
     public IReadOnlyList<ShellCommandInfo> Commands { get; set; } = [];
 }
-
-/// <summary>The body of <c>PATCH /people/{subject}/conversations/{id}</c>.</summary>
-public sealed record ConversationPatch
-{
-    /// <summary>The name the person gives it; blank gives it back the one it has of its first message.</summary>
-    public string? Title { get; set; }
-}

@@ -11,6 +11,7 @@ using Microsoft.Extensions.Options;
 using TheKrystalShip.Agent;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Attachments;
+using TheKrystalShip.Harness.Acp;
 using TheKrystalShip.Harness.Callers;
 using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Harness.Hooks;
@@ -77,6 +78,7 @@ internal static class HarnessEndpoints
             .Produces<HarnessError>(StatusCodes.Status409Conflict)
             .Produces<HarnessError>(StatusCodes.Status503ServiceUnavailable);
 
+        routes.MapAcp();
         routes.MapConversations();
         routes.MapPersonTurns();
         routes.MapReview();

@@ -220,6 +220,23 @@ internal sealed class HarnessFixture : IAsyncDisposable
 
     public IServiceProvider Services => _app.Services;
 
+    /// <summary>The harness itself, as an agent of the Agent Client Protocol and a host that embeds it call it.</summary>
+    public LocalHarness Core => Services.GetRequiredService<LocalHarness>();
+
+    /// <summary>The person deletes one of their conversations.</summary>
+    public async Task DeleteConversationAsync(string subject, string conversationId, string agent = "kgsm") =>
+        (await Core.DeleteConversationAsync(agent, subject, conversationId, CancellationToken.None)).Should().BeNull();
+
+    /// <summary>The person allows something in one of their conversations, or takes that back.</summary>
+    public async Task<ConversationRuleList> AllowAsync(
+        string subject, string conversationId, string permission, bool allowed = true, string agent = "kgsm")
+    {
+        var set = await Core.SetConversationRuleAsync(
+            agent, subject, conversationId, new ConversationRulePost { Permission = permission, Allowed = allowed }, CancellationToken.None);
+        set.Refusal.Should().BeNull();
+        return set.Value!;
+    }
+
     /// <summary>A client of the harness, acting for <paramref name="agent"/>; null names none.</summary>
     public HttpClient Client(string? agent = "kgsm")
     {

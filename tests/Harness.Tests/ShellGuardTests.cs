@@ -365,8 +365,7 @@ public class ShellGuardTests
     {
         await using var fx = Fixture(Folder(("publish.sh", "echo it ran\n")), "listed");
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
-        using var client = fx.Client();
-        await client.PostAsJsonAsync(HarnessRoutes.ConversationRules(Una, "c1"), new ConversationRulePost { Permission = ConversationRules.EveryAsk, Allowed = true }, Json.ConversationRulePost);
+        await fx.AllowAsync(Una, "c1", ConversationRules.EveryAsk);
         await TurnAsync(fx, hash, Steps.Call((SubagentTools.Name, """{"description":"ship","prompt":"Ship it"}""")));
         var harness = fx.Services.GetRequiredService<LocalHarness>();
         var work = (await harness.WorkAsync("kgsm")).Queued.Single(q => q.ConversationId != "c1");

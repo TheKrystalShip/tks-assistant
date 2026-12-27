@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace TheKrystalShip.Acp;
+namespace TheKrystalShip.Harness.Acp;
 
 /// <summary>What a JSON-RPC message says of its id.</summary>
 internal enum RequestIdKind

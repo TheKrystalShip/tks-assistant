@@ -179,7 +179,7 @@ public class PersonEventsTests
         switches.Str("conversationId").Should().Be("c1");
         switches.Data.GetProperty("think").GetBoolean().Should().BeTrue();
 
-        (await client.DeleteAsync(HarnessRoutes.Conversation("user-1", "c1"))).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        await fx.DeleteConversationAsync("user-1", "c1");
         (await follower.UntilAsync(FrameTypes.ConversationDeleted)).Found.Str("conversationId").Should().Be("c1");
     }
 

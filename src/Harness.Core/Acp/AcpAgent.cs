@@ -2,33 +2,31 @@ using System.Collections.Concurrent;
 using System.Reflection;
 
 using TheKrystalShip.Agent.Contracts;
-using TheKrystalShip.Assistant.Front.Harness;
 
-namespace TheKrystalShip.Acp;
+namespace TheKrystalShip.Harness.Acp;
 
 /// <summary>The agent's side of the protocol, version 2: the methods a client calls, over one person's conversations.</summary>
-internal sealed class AcpAgent(PersonHarness harness, Connection client, string agent, string folder, CancellationToken stopping) : IAgent
+/// <param name="harness">The harness, as the person.</param>
+/// <param name="client">The client.</param>
+/// <param name="agent">The product's agent.</param>
+/// <param name="folder">Where a conversation is listed that the client opened in no folder.</param>
+/// <param name="host">The program or library the harness runs in, which the client is told of.</param>
+internal sealed class AcpAgent(IPersonHarness harness, Connection client, string agent, string folder, AssemblyName host) : Agent(harness, client)
 {
-    public const int Version = 2;
-
-    private static readonly AcpJsonContext Json = AcpJsonContext.Default;
-
     private readonly ConcurrentDictionary<string, Session> _sessions = new();
 
-    // The folder the client opened each conversation in. The harness keeps none: any other stands in the program's own.
+    // The folder the client opened each conversation in. The harness keeps none: any other stands in the one it was given.
     private readonly ConcurrentDictionary<string, string> _folders = new();
-    private IReadOnlyList<AvailableCommand>? _commands;
     // The sub-agents of the open sessions, each a session of its own that only its parent opens and closes.
     private readonly ConcurrentDictionary<string, Session> _children = new();
     private readonly Lock _announcing = new();
     private bool _forms;
-    private bool _initialized;
     private bool _used;
 
-    /// <summary>Gives the person's events to the sessions they are of, until the program ends.</summary>
-    public async Task FollowAsync()
+    /// <summary>Gives the person's events to the sessions they are of, until the connection ends.</summary>
+    public override async Task FollowAsync()
     {
-        await foreach (var frame in harness.FollowPersonAsync(() => _ = FindRunningAsync(), stopping))
+        await foreach (var frame in Person.FollowPersonAsync(Stopping))
             if (frame is SubagentsUpdatedEvent { ConversationId: var of } family)
             {
                 if (Find(of) is { } parent)
@@ -49,17 +47,14 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
                 session.Take(frame);
     }
 
-    // Events may be missed while the harness is not followed: the turns that run are asked for.
     private async Task FindRunningAsync()
     {
-        if (_sessions.IsEmpty)
-            return;
         try
         {
-            foreach (var turn in await harness.RunningAsync(stopping))
+            foreach (var turn in await Person.RunningAsync(Stopping))
                 Find(turn.ConversationId)?.Found(turn);
         }
-        catch (Exception ex) when (ex is HarnessException or OperationCanceledException)
+        catch (Exception ex) when (ex is RefusedException or OperationCanceledException)
         {
         }
     }
@@ -75,7 +70,7 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
         ? RpcException.InvalidParams("The session is a sub-agent's. Its parent's assistant gives it its work.")
         : RpcException.UnknownSession(id);
 
-    private Session NewSession(string id) => new(harness, client, id, stopping, _forms)
+    private Session NewSession(string id) => new(Person, Client, id, Stopping, _forms)
     {
         ChildStarted = child =>
         {
@@ -94,7 +89,7 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
                 if (!_children.TryGetValue(info.Id, out var child))
                 {
                     parent.Announce(info);
-                    _children[info.Id] = child = new Session(harness, client, info.Id, stopping, parent: parent);
+                    _children[info.Id] = child = new Session(Person, Client, info.Id, Stopping, parent: parent);
                     child.Start();
                     _ = BeginAsync(child);
                 }
@@ -109,9 +104,9 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
     {
         try
         {
-            await child.Work.OpenAsync(stopping);
+            await child.Work.OpenAsync(Stopping);
         }
-        catch (Exception ex) when (ex is HarnessException or OperationCanceledException)
+        catch (Exception ex) when (ex is RefusedException or OperationCanceledException)
         {
         }
 
@@ -131,35 +126,17 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
 
     // ---- messages -----------------------------------------------------------------------------
 
-    public void Take(Envelope message, byte[] line)
+    /// <summary>A refusal as a client that is no surface of ours is told it.</summary>
+    public static RpcError Told(HarnessError refusal) => new(
+        refusal.Error is HarnessErrors.BadRequest or HarnessErrors.AttachmentRefused ? ErrorCodes.InvalidParams : ErrorCodes.InternalError,
+        refusal.Message ?? $"The assistant refused: {refusal.Error}.");
+
+    protected override RpcError ErrorOf(HarnessError refusal) => Told(refusal);
+
+    protected override Exception Unknown(string? conversationId) => RpcException.UnknownSession(conversationId);
+
+    protected override void Notified(string method, byte[] line)
     {
-        try
-        {
-            if (message.Id.Kind == RequestIdKind.Absent)
-                Notified(message.Method!, line);
-            else if (message.Id.Kind == RequestIdKind.Null)
-                throw new RpcException(ErrorCodes.InvalidRequest, "A request id is a string or an integer.");
-            else
-                Asked(message.Id, message.Method!, line);
-        }
-        catch (RpcException ex)
-        {
-            if (message.Id.Kind != RequestIdKind.Absent)
-                client.Fail(message.Id, ex.Error);
-        }
-    }
-
-    public static RpcError ErrorOf(HarnessException refused) => refused.Status == 0
-        ? new RpcError(ErrorCodes.InternalError, "The assistant cannot be reached.")
-        : new RpcError(
-            refused.Error is HarnessErrors.BadRequest or HarnessErrors.AttachmentRefused ? ErrorCodes.InvalidParams : ErrorCodes.InternalError,
-            refused.Detail ?? $"The assistant refused: {refused.Error}.");
-
-    private void Notified(string method, byte[] line)
-    {
-        if (!_initialized)
-            return;
-
         switch (method)
         {
             case "session/cancel":
@@ -173,16 +150,8 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
         }
     }
 
-    private void Asked(RequestId id, string method, byte[] line)
+    protected override void Asked(RequestId id, string method, byte[] line)
     {
-        if (method == "initialize")
-        {
-            Initialize(id, line);
-            return;
-        }
-
-        if (!_initialized)
-            throw new RpcException(ErrorCodes.InvalidRequest, "The connection is not initialized.");
         _used = true;
 
         switch (method)
@@ -231,19 +200,26 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
 
             case "session/delete":
                 var deleted = Connection.Params(line, Json.IncomingSessionParams).SessionId ?? "";
-                Run(id, () => DeleteAsync(id, deleted));
+                Run(id, async () =>
+                {
+                    await EndAsync(deleted);
+                    await DeleteAsync(id, deleted);
+                    _folders.TryRemove(deleted, out _);
+                });
                 break;
 
             case "session/set_config_option":
                 var set = Connection.Params(line, Json.IncomingSetConfigParams);
                 var configured = Opened(set.SessionId);
-                Run(id, async () => client.Answer(
-                    id, new ConfigResult(await configured.ChangeAsync(set, stopping) ?? throw Settings.Refused(set)), Json.AnswerConfigResult));
+                Run(id, async () => Client.Answer(
+                    id, new ConfigResult(await configured.ChangeAsync(set, Stopping) ?? throw Settings.Refused(set)), Json.AnswerConfigResult));
                 break;
 
             case "session/set_title":
                 var named = Connection.Params(line, Json.IncomingTitleParams);
-                Run(id, () => NameAsync(id, named.SessionId ?? "", named.Title?.Trim() ?? ""));
+                if (_children.ContainsKey(named.SessionId ?? ""))
+                    throw NotOpen(named.SessionId);
+                Run(id, () => NameAsync(id, named));
                 break;
 
             case "terminal/cancel":
@@ -263,7 +239,7 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
         }
     }
 
-    private void Initialize(RequestId id, byte[] line)
+    protected override void Initialize(RequestId id, byte[] line)
     {
         if (_used)
             throw new RpcException(ErrorCodes.InvalidRequest, "The connection is in use and is not initialized again.");
@@ -280,23 +256,23 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
             throw RpcException.InvalidParams("info names the client and its version.");
         _forms = about?.Capabilities?.Elicitation?.Form is not null;
 
-        _initialized = true;
-        client.Answer(
+        Initialized = true;
+        Client.Answer(
             id,
             new InitializeResult(
                 Version,
-                new Implementation("tks-acp", agent, typeof(AcpAgent).Assembly.GetName().Version!.ToString(3)),
+                new Implementation(host.Name, agent, host.Version?.ToString(3)),
                 new AgentCapabilities(new SessionCapabilities(new PromptCapabilities(new Empty(), new Empty()), new Empty(), new Empty(), new Empty()))),
             Json.AnswerInitializeResult);
     }
 
     private async Task OptionsAsync(RequestId id, string? sessionId)
     {
-        if (sessionId is not null && (await harness.ConversationsAsync(stopping)).All(c => c.Id != sessionId))
+        if (sessionId is not null && (await Person.ConversationsAsync(Stopping)).All(c => c.Id != sessionId))
             throw RpcException.UnknownSession(sessionId);
         // A conversation that is not there has the settings one begins with.
-        var session = new Session(harness, client, sessionId ?? Guid.NewGuid().ToString("N"), stopping);
-        client.Answer(id, new OptionsResult(await session.SettingsAsync(stopping), await CommandsAsync()), Json.AnswerOptionsResult);
+        var session = new Session(Person, Client, sessionId ?? Guid.NewGuid().ToString("N"), Stopping);
+        Client.Answer(id, new OptionsResult(await session.SettingsAsync(Stopping), Offered), Json.AnswerOptionsResult);
     }
 
     private static IReadOnlyList<SetConfigParams> Chosen(SetupParams setup)
@@ -314,7 +290,7 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
     {
         IReadOnlyList<ConfigOption>? options = null;
         foreach (var setting in settings)
-            options = await session.SetAsync(setting, stopping) ?? options;
+            options = await session.SetAsync(setting, Stopping) ?? options;
 
         return options;
     }
@@ -322,14 +298,14 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
     private async Task NewAsync(RequestId id, string cwd, IReadOnlyList<SetConfigParams> settings)
     {
         // The session is known before its first event can come.
-        var opened = await harness.StartConversationAsync(stopping);
+        var opened = await Person.StartConversationAsync(Stopping);
         _folders[opened.Id] = cwd;
         var session = _sessions[opened.Id] = NewSession(opened.Id);
-        await session.Work.OpenAsync(stopping);
-        var options = await session.SettingsAsync(stopping);
+        await session.Work.OpenAsync(Stopping);
+        var options = await session.SettingsAsync(Stopping);
         options = await ApplyAsync(session, settings) ?? options;
-        var commands = await CommandsAsync();
-        client.Answer(id, new NewSessionResult(opened.Id, options), Json.AnswerNewSessionResult);
+        var commands = Offered;
+        Client.Answer(id, new NewSessionResult(opened.Id, options), Json.AnswerNewSessionResult);
         session.Offer(commands);
         session.Start();
     }
@@ -339,10 +315,10 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
         if (settings.Count > 0)
         {
             // Before the history is shown, and in no conversation that is not there.
-            if ((await harness.ConversationsAsync(stopping)).All(c => c.Id != sessionId))
+            if ((await Person.ConversationsAsync(Stopping)).All(c => c.Id != sessionId))
                 throw RpcException.UnknownSession(sessionId);
-            var before = new Session(harness, client, sessionId, stopping);
-            await before.SettingsAsync(stopping);
+            var before = new Session(Person, Client, sessionId, Stopping);
+            await before.SettingsAsync(Stopping);
             await ApplyAsync(before, settings);
         }
 
@@ -356,7 +332,7 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
         var found = false;
         try
         {
-            found = await session.OpenAsync(replay, stopping);
+            found = await session.OpenAsync(replay, Stopping);
         }
         finally
         {
@@ -368,10 +344,10 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
 
         if (!found)
             throw RpcException.UnknownSession(sessionId);
-        ShowChildren(session, await harness.SubagentsAsync(sessionId, stopping));
+        ShowChildren(session, await Person.SubagentsAsync(sessionId, Stopping));
         _folders[sessionId] = cwd;
-        var (options, commands) = (await session.SettingsAsync(stopping), await CommandsAsync());
-        client.Answer(id, new ConfigResult(options), Json.AnswerConfigResult);
+        var (options, commands) = (await session.SettingsAsync(Stopping), Offered);
+        Client.Answer(id, new ConfigResult(options), Json.AnswerConfigResult);
         session.Offer(commands);
         session.Start();
     }
@@ -381,22 +357,14 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
 
     private static string? CommandOf(string text) => text.StartsWith('/') ? Commands.FirstOrDefault(c => c == text[1..].Trim()) : null;
 
-    private async Task<IReadOnlyList<AvailableCommand>> CommandsAsync() =>
-        _commands ??= [.. (await harness.CommandsAsync(stopping)).Where(c => Commands.Contains(c.Name)).Select(c => new AvailableCommand(c.Name, c.Description))];
-
-    private async Task DeleteAsync(RequestId id, string sessionId)
-    {
-        await EndAsync(sessionId);
-        await harness.DeleteConversationAsync(sessionId, stopping);
-        _folders.TryRemove(sessionId, out _);
-        client.Answer(id, new Empty(), Json.AnswerEmpty);
-    }
+    private IReadOnlyList<AvailableCommand> Offered =>
+        [.. Person.Commands.Where(c => Commands.Contains(c.Name)).Select(c => new AvailableCommand(c.Name, c.Description))];
 
     // The session takes its events until its work has stopped, and no message from now on.
     private async Task CloseAsync(RequestId id, string sessionId)
     {
         await EndAsync(sessionId);
-        client.Answer(id, new Empty(), Json.AnswerEmpty);
+        Client.Answer(id, new Empty(), Json.AnswerEmpty);
     }
 
     // Its assistant stops, and those it gave work to. Its commands and watches are the conversation's, and go on.
@@ -410,32 +378,19 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
         _sessions.TryRemove(sessionId, out _);
     }
 
-    private async Task NameAsync(RequestId id, string sessionId, string title)
-    {
-        if (_children.ContainsKey(sessionId))
-            throw NotOpen(sessionId);
-        if (title.Length == 0)
-            throw RpcException.InvalidParams("A title holds something.");
-        if (!await harness.NameConversationAsync(sessionId, title, stopping))
-            throw RpcException.UnknownSession(sessionId);
-        // The name as it is kept, which may be shorter than the one asked for.
-        var kept = (await harness.ConversationsAsync(stopping)).FirstOrDefault(c => c.Id == sessionId)?.Title;
-        client.Answer(id, new TitleResult(kept is { Length: > 0 } ? kept : title), Json.AnswerTitleResult);
-    }
-
     private async Task StopAsync(RequestId id, Task stopped)
     {
         await stopped;
-        client.Answer(id, new Empty(), Json.AnswerEmpty);
+        Client.Answer(id, new Empty(), Json.AnswerEmpty);
     }
 
     private async Task ListAsync(RequestId id, string? within)
     {
-        var sessions = (await harness.ConversationsAsync(stopping))
+        var sessions = (await Person.ConversationsAsync(Stopping))
             .OrderByDescending(c => c.LastActivityAt)
             .Select(c => new SessionInfo(c.Id, _folders.GetValueOrDefault(c.Id, folder), c.Title, c.LastActivityAt))
             .Where(s => within is null || s.Cwd == within);
-        client.Answer(id, new ListResult([.. sessions]), Json.AnswerListResult);
+        Client.Answer(id, new ListResult([.. sessions]), Json.AnswerListResult);
     }
 
     private static SetupParams Setup(byte[] line)
@@ -469,25 +424,5 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
 
         var whole = string.Join("\n\n", parts);
         return string.IsNullOrWhiteSpace(whole) && files.Count == 0 ? throw RpcException.InvalidParams("The prompt is empty.") : (whole, files);
-    }
-
-    private async void Run(RequestId id, Func<Task> work)
-    {
-        try
-        {
-            await work();
-        }
-        catch (RpcException ex)
-        {
-            client.Fail(id, ex.Error);
-        }
-        catch (HarnessException ex)
-        {
-            Log.Write($"The harness refused: {ex.Message}");
-            client.Fail(id, ErrorOf(ex));
-        }
-        catch (OperationCanceledException)
-        {
-        }
     }
 }

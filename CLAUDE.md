@@ -2,7 +2,7 @@
 
 `tks-assistant` is the assistant harness (`src/Harness`, its core `src/Harness.Core`, and `src/Harness.Native` for an
 app's own process), its model library (`src/Llm`), the agent packages a product serves its agent with
-(`src/Agent.Mcp.Core`, `src/Agent.Mcp`, `src/Agent.Contracts`), the front (`src/Front`), the adapter for ACP clients (`src/Acp`), the behavioural suite's runner (`tools/suite`) and
+(`src/Agent.Mcp.Core`, `src/Agent.Mcp`, `src/Agent.Contracts`), the front (`src/Front`), the program an ACP client starts (`src/Acp`), the behavioural suite's runner (`tools/suite`) and
 the model server's deploy (`deploy/model-server`). Canon: `../kgsm-docs/systems/assistant/` and the contracts it names.
 This repo's own docs: `README.md`, `docs/harness-protocol.md`, `docs/wire-contract.md`. The workspace rules in
 `../CLAUDE.md` bind this repo.

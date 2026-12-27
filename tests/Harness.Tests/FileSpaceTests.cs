@@ -356,10 +356,7 @@ public class FileSpaceTests
     {
         await using var world = new McpWorld();
         var hash = await world.ReadyAsync();
-        using var client = world.Client();
-        await client.PostAsJsonAsync(
-            HarnessRoutes.ConversationRules(McpWorld.Subject, "c1"), new ConversationRulePost { Permission = "write", Allowed = true },
-            AgentContractsJsonContext.Default.ConversationRulePost);
+        await world.Harness.AllowAsync(McpWorld.Subject, "c1", "write", agent: "sample");
         world.Harness.Scheduler.Enqueue(Steps.Call(("write", """{"path":"/notebook/kitchen.md","content":"mine now"}""")), Steps.Say("No."));
 
         await using var stream = await world.OpenTurnAsync(hash);
@@ -374,11 +371,10 @@ public class FileSpaceTests
     {
         await using var world = new McpWorld();
         await world.ReadyAsync();
-        using var client = world.Client();
 
-        var rules = await client.GetFromJsonAsync(HarnessRoutes.ConversationRules(McpWorld.Subject, "c1"), AgentContractsJsonContext.Default.ConversationRuleList);
+        var rules = await world.Harness.Core.ListConversationRulesAsync("sample", McpWorld.Subject, "c1", CancellationToken.None);
 
-        rules!.Rules.Select(r => (r.Permission, r.Title)).Should().ContainInOrder(
+        rules.Rules.Select(r => (r.Permission, r.Title)).Should().ContainInOrder(
             ("write", BaseTools.WriteRuleTitle), ("edit", BaseTools.EditRuleTitle));
     }
 

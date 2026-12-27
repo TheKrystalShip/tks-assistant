@@ -56,10 +56,6 @@ internal static class ConversationEndpoints
             .Produces<ConversationHistory>()
             .Produces<HarnessError>(StatusCodes.Status400BadRequest);
 
-        routes.MapGet("/people/{subject}/conversations/{id}/settings", SettingsAsync)
-            .WithName("conversationSettings").WithTags(Tag)
-            .Produces<ConversationSettings>();
-
         routes.MapGet("/people/{subject}/conversations/{id}/context", ContextAsync)
             .WithName("readConversationContext").WithTags(Tag)
             .Produces<ContextBreakdown>()
@@ -72,13 +68,6 @@ internal static class ConversationEndpoints
             .Produces<HarnessError>(StatusCodes.Status400BadRequest)
             .Produces<HarnessError>(StatusCodes.Status503ServiceUnavailable);
 
-        routes.MapPatch("/people/{subject}/conversations/{id}", NameAsync)
-            .WithName("nameConversation").WithTags(Tag)
-            .Accepts<ConversationPatch>(Json)
-            .Produces(StatusCodes.Status204NoContent)
-            .Produces<HarnessError>(StatusCodes.Status400BadRequest)
-            .Produces<HarnessError>(StatusCodes.Status404NotFound);
-
         routes.MapGet("/people/{subject}/conversations/{id}/shell", ShellCommands)
             .WithName("shellCommands").WithTags(Tag)
             .Produces<ShellCommandList>();
@@ -87,16 +76,6 @@ internal static class ConversationEndpoints
             .WithName("shellOutput").WithTags(Tag)
             .Produces<ShellOutputPart>()
             .Produces<HarnessError>(StatusCodes.Status404NotFound);
-
-        routes.MapDelete("/people/{subject}/conversations/{id}/shell/{commandId}", StopShellCommandAsync)
-            .WithName("stopShellCommand").WithTags(Tag)
-            .Produces(StatusCodes.Status204NoContent)
-            .Produces<HarnessError>(StatusCodes.Status404NotFound);
-
-        routes.MapDelete("/people/{subject}/conversations/{id}", DeleteAsync)
-            .WithName("deleteConversation").WithTags(Tag)
-            .Produces(StatusCodes.Status204NoContent)
-            .Produces<HarnessError>(StatusCodes.Status400BadRequest);
 
         routes.MapPost("/people/{subject}/conversations/{id}/turns/{recordId:long}/feedback", FeedbackAsync)
             .WithName("rateTurn").WithTags(Tag)
@@ -149,18 +128,7 @@ internal static class ConversationEndpoints
             : Results.Json(list.Value!, AgentContractsJsonContext.Default.ConversationList);
     }
 
-    private static async Task<IResult> SettingsAsync(string subject, string id, HttpContext http, [FromServices] LocalHarness harness) =>
-        Results.Json(
-            await harness.ReadSettingsAsync(AgentScope.AgentOf(http), subject, id, http.RequestAborted),
-            AgentContractsJsonContext.Default.ConversationSettings);
-
-    private static async Task<IResult> StartAsync(
-        string subject,
-        HttpContext http,
-        [FromServices] IConversationStore store,
-        [FromServices] LocalHarness harness,
-        [FromServices] PersonEvents events,
-        [FromServices] IOptions<LlmBackendOptions> backend)
+    private static async Task<IResult> StartAsync(string subject, HttpContext http, [FromServices] LocalHarness harness)
     {
         if (Blank(subject))
             return NoSubject();
@@ -170,30 +138,13 @@ internal static class ConversationEndpoints
             return HarnessEndpoints.Refusal(
                 StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body is not a conversation request.");
 
-        var id = request.ConversationId?.Trim();
-        if (string.IsNullOrEmpty(id))
-            id = Guid.NewGuid().ToString("N");
-        if (id.Length > 200 || id.Contains('/'))
-            return HarnessEndpoints.Refusal(
-                StatusCodes.Status400BadRequest, HarnessErrors.BadRequest,
-                "conversationId is at most 200 characters and holds no '/'.");
-
-        var plugin = AgentScope.AgentOf(http);
-        var key = ConversationKeys.Of(subject, id);
-        var created = await store.CreateConversationAsync(plugin, key, http.RequestAborted);
-        if (created)
-            events.Publish(plugin, subject, new ConversationStartedEvent { ConversationId = id });
-
-        var row = (await store.ListConversationsAsync(plugin, ConversationKeys.ScopeOf(subject), cancellationToken: http.RequestAborted))
-            .FirstOrDefault(r => r.ConversationId == key);
-        var info = row is null
-            ? new ConversationInfo { Id = id, Title = ConversationTitle.NewConversation, Think = backend.Value.Think }
-            : InfoOf(row, subject, backend.Value.Think);
-
-        return Results.Json(
-            info,
-            AgentContractsJsonContext.Default.ConversationInfo,
-            statusCode: created ? StatusCodes.Status201Created : StatusCodes.Status200OK);
+        var started = await harness.StartConversationAsync(AgentScope.AgentOf(http), subject, request.ConversationId, http.RequestAborted);
+        return started.Refusal is { } refusal
+            ? HarnessEndpoints.Refusal(refusal)
+            : Results.Json(
+                started.Value!.Conversation,
+                AgentContractsJsonContext.Default.ConversationInfo,
+                statusCode: started.Value.Created ? StatusCodes.Status201Created : StatusCodes.Status200OK);
     }
 
     private static async Task<IResult> BranchAsync(
@@ -297,14 +248,6 @@ internal static class ConversationEndpoints
         return Results.Json(new HeldChanges { Changes = [.. held] }, AgentContractsJsonContext.Default.HeldChanges);
     }
 
-    private static async Task<IResult> NameAsync(string subject, string id, HttpContext http, [FromServices] LocalHarness harness)
-    {
-        var patch = await HarnessEndpoints.ReadAsync(http, AgentContractsJsonContext.Default.ConversationPatch);
-        return patch?.Title is not { } title
-            ? HarnessEndpoints.Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The body gives a title: { \"title\": \"Date parser\" }.")
-            : HarnessEndpoints.NoContentOr(await harness.NameConversationAsync(AgentScope.AgentOf(http), subject, id, title, http.RequestAborted));
-    }
-
     private static IResult ShellCommands(string subject, string id, HttpContext http, [FromServices] LocalHarness harness) =>
         Results.Json(harness.ShellCommands(AgentScope.AgentOf(http), subject, id), AgentContractsJsonContext.Default.ShellCommandList);
 
@@ -315,23 +258,6 @@ internal static class ConversationEndpoints
         return part.Refusal is { } refusal
             ? HarnessEndpoints.Refusal(refusal)
             : Results.Json(part.Value!, AgentContractsJsonContext.Default.ShellOutputPart);
-    }
-
-    private static async Task<IResult> StopShellCommandAsync(
-        string subject, string id, string commandId, HttpContext http, [FromServices] LocalHarness harness) =>
-        HarnessEndpoints.NoContentOr(await harness.StopShellCommandAsync(AgentScope.AgentOf(http), subject, id, commandId));
-
-    private static async Task<IResult> DeleteAsync(
-        string subject,
-        string id,
-        HttpContext http,
-        [FromServices] LocalHarness harness)
-    {
-        if (Blank(subject))
-            return NoSubject();
-
-        return HarnessEndpoints.NoContentOr(
-            await harness.DeleteConversationAsync(AgentScope.AgentOf(http), subject, id, http.RequestAborted));
     }
 
     private static async Task<IResult> FeedbackAsync(

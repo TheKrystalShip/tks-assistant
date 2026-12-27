@@ -69,13 +69,13 @@ public class ShellPeopleTests
         part.Should().BeEquivalentTo(new ShellOutputPart { Text = "serving\nagain\n", Next = 14, Running = true }, "a line is told once it is whole");
         (await OutputAsync(client, told.Id, _ => true, after: 8)).Text.Should().Be("again\n");
 
-        (await client.DeleteAsync(HarnessRoutes.ShellCommand(Una, "c1", told.Id))).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await fx.Core.StopShellCommandAsync("kgsm", Una, "c1", told.Id)).Should().BeNull();
 
         (await ToldAsync(events)).Should().ContainSingle().Which.Should().Match<ShellCommandInfo>(c => c.End == ShellEnds.StoppedByThePerson && c.ExitCode == null);
         (await OutputAsync(client, told.Id, p => !p.Running, after: part.Next)).Text.Should().Be("half", "nothing follows an end");
         (await client.GetFromJsonAsync(HarnessRoutes.ConversationShell(Una, "c1"), Json.ShellCommandList))!.Commands.Should().ContainSingle();
         (await client.GetFromJsonAsync(HarnessRoutes.ConversationShell(Una, "c2"), Json.ShellCommandList))!.Commands.Should().BeEmpty();
-        (await client.DeleteAsync(HarnessRoutes.ShellCommand(Una, "c1", told.Id))).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await fx.Core.StopShellCommandAsync("kgsm", Una, "c1", told.Id))!.Error.Should().Be(HarnessErrors.NotFound);
 
         for (var turn = 0; turn < 2; turn++)
         {
@@ -100,7 +100,7 @@ public class ShellPeopleTests
         var told = (await ToldAsync(events)).Should().ContainSingle().Subject;
         told.Background.Should().BeFalse();
         (await OutputAsync(client, told.Id, p => p.Text.Length > 0)).Text.Should().Be("testing\n");
-        (await client.DeleteAsync(HarnessRoutes.ShellCommand(Una, "c1", told.Id))).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await fx.Core.StopShellCommandAsync("kgsm", Una, "c1", told.Id)).Should().BeNull();
 
         var success = (await turn.UntilAsync(FrameTypes.ToolSuccess)).Found;
         success.Str("callId").Should().Be(told.CallId);
@@ -122,10 +122,10 @@ public class ShellPeopleTests
         var id = (await ToldAsync(events))[0].Id;
         await OutputAsync(client, id, p => p.Text.Length > 0);
 
-        foreach (var route in new[] { HarnessRoutes.ShellCommand("user-2", "c1", id), HarnessRoutes.ShellCommand(Una, "c2", id), HarnessRoutes.ShellCommand(Una, "c1", "../" + id) })
+        foreach (var (subject, conversation, command) in new[] { ("user-2", "c1", id), (Una, "c2", id), (Una, "c1", "../" + id) })
         {
-            (await client.GetAsync(route)).StatusCode.Should().Be(HttpStatusCode.NotFound);
-            (await client.DeleteAsync(route)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+            (await client.GetAsync(HarnessRoutes.ShellCommand(subject, conversation, command))).StatusCode.Should().Be(HttpStatusCode.NotFound);
+            (await fx.Core.StopShellCommandAsync("kgsm", subject, conversation, command))!.Error.Should().Be(HarnessErrors.NotFound);
         }
     }
 

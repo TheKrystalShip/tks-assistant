@@ -247,7 +247,7 @@ public class ResumeTests
         await using (var resumed = await fx.OpenTurnAsync(hash, messageId: "m2", prompt: "", conversation: "c-a", shape: r => r.Resume = true))
             await resumed.ReadToEndAsync();
         using (var client = fx.Client())
-            (await client.DeleteAsync(HarnessRoutes.Conversation(Una, "c-b"))).IsSuccessStatusCode.Should().BeTrue();
+            await fx.DeleteConversationAsync(Una, "c-b");
 
         (await WorkAsync(fx)).Unfinished.Should().BeEmpty();
     }

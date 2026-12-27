@@ -3,6 +3,21 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness 23.0.0, Agent.Contracts 16.0.0, Harness.Native 16.1.0, Front 4.11.0, tks-acp 0.6.0: the harness speaks the Agent Client Protocol itself
+
+- **`GET /acp` on the harness** is a websocket of the protocol's messages, on the core's own events. The opener says in binary whose the connection is (`AcpOpening`); what is
+  in text is the client's. `LocalHarness.OpenAcp` is the same agent for a host that embeds the core.
+- **The native library has it too:** `acp.open`, `acp.send`, `acp.next` and `acp.close`, messages in and messages out.
+- **The front signs a page in and passes its messages on,** unread. A page's messages, answers and refusals stay as they are. A harness that restarts ends every link, and its
+  page begins anew; while it is away `POST /acp` answers `503 assistant-unavailable`.
+- **A page names, deletes and stops over the protocol:** `session/set_title`, `session/delete` and `terminal/cancel`, for any conversation of the person's. A conversation's own
+  rules are among its settings (`allow:<permission>`).
+- **`tks-acp` is standard input and output joined to the harness's socket.** It ends with an error when the harness cannot be reached or goes away; its client starts it again.
+- **An agent's `info` is the harness's name and version** (`tks-assistant`), for a page and for a client of `tks-acp`.
+- **Gone from the harness's routes, since the protocol does it:** `PATCH` and `DELETE /people/{subject}/conversations/{id}`, its `/settings` and `/rules`, `DELETE …/shell/{commandId}`
+  and `DELETE /people/{subject}/turns/{turnId}`; and from the contract `ConversationPatch`, `HarnessRoutes.ConversationRules` and `.ConversationSettings`. The native calls stay.
+- The harness and the front are deployed together, the harness first.
+
 ## Front 4.10.0, tks-acp 0.5.0, Harness 22.4.0, Llm 42.4.0, Agent.Contracts 15.4.0: a conversation names its model
 
 - **The model is a setting of a conversation over the Agent Client Protocol** (`model`, type `select`, category `model`), for a site's page and for a client of `tks-acp`. The

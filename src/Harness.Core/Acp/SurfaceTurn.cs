@@ -1,16 +1,17 @@
 using System.Text;
 using System.Text.Json;
 
-using TheKrystalShip.Agent.Contracts;
-using TheKrystalShip.Assistant.Front.Harness;
+using Microsoft.Extensions.Logging;
 
-namespace TheKrystalShip.Acp;
+using TheKrystalShip.Agent.Contracts;
+
+namespace TheKrystalShip.Harness.Acp;
 
 /// <summary>
 /// One turn as a surface of ours is shown it, whole and as it happens: the protocol's messages, and on them what it has no word for.
 /// Its reply is one message and its reasoning another, so what is written is what the turn's record holds.
 /// </summary>
-internal sealed class SurfaceTurn(PersonHarness harness, Connection client, string sessionId, string turnId, CancellationToken stopping)
+internal sealed class SurfaceTurn(IPersonHarness harness, Connection client, string sessionId, string turnId, CancellationToken stopping)
 {
     private readonly StringBuilder _written = new();
     private readonly Dictionary<string, long> _asks = [];
@@ -191,9 +192,9 @@ internal sealed class SurfaceTurn(PersonHarness harness, Connection client, stri
         {
             await harness.ReplyAsync(turnId, requestId, reply, stopping, string.IsNullOrWhiteSpace(words) ? null : words.Trim());
         }
-        catch (Exception ex) when (ex is HarnessException or OperationCanceledException)
+        catch (Exception ex) when (ex is RefusedException or OperationCanceledException)
         {
-            Log.Write($"An answer was not taken: {ex.Message}");
+            client.Logger.LogWarning("An answer was not taken: {Why}", ex.Message);
         }
     }
 

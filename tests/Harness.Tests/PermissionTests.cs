@@ -195,16 +195,16 @@ public class PermissionTests
             await one.ReadToEndAsync();
 
         fx.Clock.Advance(TimeSpan.FromMinutes(1));
-        await SetRuleAsync(fx, "server_action", true);
+        await fx.AllowAsync("user-1", "c1", "server_action", true);
         fx.Clock.Advance(TimeSpan.FromMinutes(1));
-        await SetRuleAsync(fx, ConversationRules.EveryAsk, true);
+        await fx.AllowAsync("user-1", "c1", ConversationRules.EveryAsk, true);
         fx.Clock.Advance(TimeSpan.FromMinutes(1));
-        await SetRuleAsync(fx, "server_action", false);
+        await fx.AllowAsync("user-1", "c1", "server_action", false);
         fx.Clock.Advance(TimeSpan.FromMinutes(1));
         fx.Scheduler.Enqueue(Steps.Say("Two."));
         await using (var two = await fx.OpenTurnAsync(hash, messageId: "m2"))
             await two.ReadToEndAsync();
-        await SetRuleAsync(fx, "server_action", true, conversation: "c2");
+        await fx.AllowAsync("user-1", "c2", "server_action");
 
         using var client = fx.Client();
         var history = (await client.GetFromJsonAsync(HarnessRoutes.Conversation("user-1", "c1"), Json.ConversationHistory))!;
@@ -351,17 +351,6 @@ public class PermissionTests
     private static PluginProfile Offering() =>
         Profile(new PermissionRule { Permission = "server_action", Pattern = "*", Action = PermissionActions.Ask, Title = "Start and stop servers" });
 
-    private static async Task<ConversationRuleList> SetRuleAsync(
-        HarnessFixture fx, string permission, bool allowed, string conversation = "c1", HttpStatusCode expect = HttpStatusCode.OK)
-    {
-        using var client = fx.Client();
-        var response = await client.PostAsync(
-            HarnessRoutes.ConversationRules("user-1", conversation),
-            JsonContent.Create(new ConversationRulePost { Permission = permission, Allowed = allowed }, Json.ConversationRulePost));
-        response.StatusCode.Should().Be(expect);
-        return response.IsSuccessStatusCode ? (await response.Content.ReadFromJsonAsync(Json.ConversationRuleList))! : new();
-    }
-
     [Fact]
     public async Task A_conversation_offers_each_default_that_asks_under_a_title_and_every_ask()
     {
@@ -371,13 +360,14 @@ public class PermissionTests
             new PermissionRule { Permission = "remove_server", Pattern = "*", Action = PermissionActions.Ask },
             new PermissionRule { Permission = "get_status", Pattern = "*", Action = PermissionActions.Allow, Title = "Read status" }));
 
-        using var client = fx.Client();
-        var rules = (await client.GetFromJsonAsync(HarnessRoutes.ConversationRules("user-1", "c1"), Json.ConversationRuleList))!.Rules;
+        var rules = (await fx.Core.ListConversationRulesAsync("kgsm", "user-1", "c1", CancellationToken.None)).Rules;
 
         rules.Select(r => r.Permission).Should().Equal("server_action", ConversationRules.EveryAsk);
         rules[0].Title.Should().Be("Start and stop servers");
         rules.Should().OnlyContain(r => !r.Allowed && r.ChangedAt == null);
-        await SetRuleAsync(fx, "remove_server", true, expect: HttpStatusCode.BadRequest);
+        (await fx.Core.SetConversationRuleAsync(
+            "kgsm", "user-1", "c1", new ConversationRulePost { Permission = "remove_server", Allowed = true }, CancellationToken.None))
+            .Refusal!.Error.Should().Be(HarnessErrors.BadRequest);
     }
 
     [Fact]
@@ -387,7 +377,7 @@ public class PermissionTests
         var hash = await fx.RegisterAsync(Offering());
         await using var follower = await SseStream.OpenAsync(fx.Client(), new HttpRequestMessage(HttpMethod.Get, HarnessRoutes.PersonEvents("user-1")));
 
-        var set = await SetRuleAsync(fx, "server_action", true);
+        var set = await fx.AllowAsync("user-1", "c1", "server_action", true);
         set.Rules.Single(r => r.Permission == "server_action").Allowed.Should().BeTrue();
         var told = (await follower.UntilAsync(FrameTypes.ConversationRules)).Found;
         told.Str("conversationId").Should().Be("c1");
@@ -404,7 +394,7 @@ public class PermissionTests
         using var client = fx.Client();
         var history = (await client.GetFromJsonAsync(HarnessRoutes.Conversation("user-1", "c1"), Json.ConversationHistory))!;
         history.Entries.Single(e => e.Kind == HistoryEntryKinds.Turn).Turn!.Tools.Single().Permission!.Reply.Should().Be(PermissionOutcome.Here);
-        (await client.GetFromJsonAsync(HarnessRoutes.ConversationRules("user-1", "c2"), Json.ConversationRuleList))!
+        (await fx.Core.ListConversationRulesAsync("kgsm", "user-1", "c2", CancellationToken.None))
             .Rules.Should().OnlyContain(r => !r.Allowed, "a conversation's rules are its own");
     }
 
@@ -419,7 +409,7 @@ public class PermissionTests
             var (_, decision) = await AskAsync(fx, turnId, callId, Stop());
             decision!.Effect.Should().Be(PermissionActions.Ask);
 
-            await SetRuleAsync(fx, ConversationRules.EveryAsk, true);
+            await fx.AllowAsync("user-1", "c1", ConversationRules.EveryAsk, true);
 
             var (replied, _) = await stream.UntilAsync(FrameTypes.PermissionReplied);
             replied.Str("reply").Should().Be(PermissionReplies.Once);
@@ -434,8 +424,8 @@ public class PermissionTests
     {
         await using var fx = new HarnessFixture();
         var hash = await fx.RegisterAsync(Offering());
-        await SetRuleAsync(fx, "server_action", true);
-        var rules = await SetRuleAsync(fx, "server_action", false);
+        await fx.AllowAsync("user-1", "c1", "server_action", true);
+        var rules = await fx.AllowAsync("user-1", "c1", "server_action", false);
         var standing = rules.Rules.Single(r => r.Permission == "server_action");
         standing.Allowed.Should().BeFalse();
         standing.ChangedAt.Should().NotBeNull();

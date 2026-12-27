@@ -33,6 +33,9 @@ namespace TheKrystalShip.Harness;
 /// <summary>What taking a message came to: the turn it started, or the turn that takes it when the inbox holds it (<paramref name="Held"/>).</summary>
 public sealed record TurnStart(string TurnId, InputHeldFrame? Held);
 
+/// <summary>A conversation that was asked for, and whether it was brought into being now.</summary>
+public sealed record ConversationStart(ConversationInfo Conversation, bool Created);
+
 /// <summary>
 /// What a plugin does with the harness (<c>docs/harness-protocol.md</c>), called in process: register a
 /// profile, start a turn, follow its frames, answer its calls and their asks, cancel it, compact a
@@ -379,6 +382,31 @@ public sealed partial class LocalHarness
 
     internal HarnessTurn? Find(string plugin, string turnId) => _turns.Find(plugin, turnId);
 
+    /// <summary>The plugin's turn, when it is the subject's own: another person's is as unknown as one that never was.</summary>
+    internal HarnessTurn? FindOf(string plugin, string subject, string turnId) =>
+        _turns.Find(plugin, turnId) is { } turn && string.Equals(turn.Request.Person.Subject, subject, StringComparison.Ordinal) ? turn : null;
+
+    /// <summary>What happens to a person, as every surface of theirs is told it.</summary>
+    internal IFrameLog EventsOf(string plugin, string subject) => _events.Follow(plugin, subject);
+
+    /// <summary>A person's turns that have not ended.</summary>
+    public RunningTurns RunningTurnsOf(string plugin, string subject) => new()
+    {
+        Turns =
+        [
+            .. _turns.OpenTurnsOf(plugin, subject).Select(t => new RunningTurn
+            {
+                TurnId = t.Id,
+                ConversationId = t.Request.ConversationId,
+                Prompt = AnswerText.Of(t.Request.Prompt, t.Request.Answers),
+                StartedBy = t.Request.Person.DisplayName,
+                StartedAt = t.StartedAt,
+                State = t.Running ? TurnStates.Running : TurnStates.Queued,
+                QueuedBehind = t.QueuedBehind,
+            }),
+        ],
+    };
+
     /// <summary>
     /// Gives an embedding app the monitors to drive: their changes reach it as <c>clock.changed</c>. The app runs their
     /// rounds and answers their polls itself (<see cref="MonitorBook"/>).
@@ -580,6 +608,32 @@ public sealed partial class LocalHarness
                 }),
             ],
         });
+    }
+
+    /// <summary>
+    /// Brings a conversation into being, by the id the caller gives or a new one. One that is there already is answered as it is.
+    /// </summary>
+    public async Task<Answer<ConversationStart>> StartConversationAsync(
+        string plugin, string subject, string? id, CancellationToken cancellationToken)
+    {
+        id = id?.Trim();
+        if (string.IsNullOrEmpty(id))
+            id = Guid.NewGuid().ToString("N");
+        if (id.Length > 200 || id.Contains('/'))
+            return Answer<ConversationStart>.Refused(HarnessErrors.BadRequest, "conversationId is at most 200 characters and holds no '/'.");
+
+        var key = ConversationKeys.Of(subject, id);
+        var created = await _conversations.CreateConversationAsync(plugin, key, cancellationToken);
+        if (created)
+            _events.Publish(plugin, subject, new ConversationStartedEvent { ConversationId = id });
+
+        var row = (await _conversations.ListConversationsAsync(plugin, ConversationKeys.ScopeOf(subject), cancellationToken: cancellationToken))
+            .FirstOrDefault(r => r.ConversationId == key);
+        return Answer<ConversationStart>.Of(new ConversationStart(
+            row is null
+                ? new ConversationInfo { Id = id, Title = ConversationTitle.NewConversation, Think = _thinkDefault }
+                : ConversationShapes.InfoOf(row, subject, _thinkDefault),
+            created));
     }
 
     /// <summary>
@@ -957,6 +1011,29 @@ public sealed partial class LocalHarness
         more > 0 && _holdings is { } holdings && _holdingRules.LimitOf(plugin) is { } limit && holdings.Of(plugin, subject, 0).Bytes + more > limit
             ? Error(HarnessErrors.StorageFull, $"Your files here take {limit / 1_000_000} MB, the most they may. Delete a chat or something remembered with a file first.")
             : null;
+
+    /// <summary>
+    /// A file of a conversation: only one that a turn of it named, or of a conversation it is made from. Null when there is none.
+    /// </summary>
+    internal async Task<Llm.Models.StoredAttachment?> HeldAttachmentAsync(
+        string plugin, string subject, string conversationId, string attachmentId, CancellationToken cancellationToken)
+    {
+        var key = ConversationKeys.Of(subject, conversationId);
+        return await _attachments.GetAsync(plugin, attachmentId, cancellationToken) is { ConversationId: { } home } stored
+            && stored.Owner == ConversationKeys.ScopeOf(subject)
+            && (home == key || (await _conversations.ListAncestorsAsync(plugin, key, cancellationToken)).Contains(home))
+                ? stored
+                : null;
+    }
+
+    /// <summary>The pictures drawn in a conversation that are still there.</summary>
+    internal Task<ImageList> PicturesAsync(string plugin, string subject, string conversationId, CancellationToken cancellationToken) =>
+        _drawings?.ListAsync(plugin, subject, conversationId, cancellationToken) ?? Task.FromResult(new ImageList());
+
+    /// <summary>One of them; null when it is gone.</summary>
+    internal Task<Llm.Models.StoredImage?> PictureAsync(
+        string plugin, string subject, string conversationId, string imageId, CancellationToken cancellationToken) =>
+        _drawings?.HeldAsync(plugin, subject, conversationId, imageId, cancellationToken) ?? Task.FromResult<Llm.Models.StoredImage?>(null);
 
     /// <summary>Takes a file a person attaches, for a turn of theirs to name; answers what it was taken as.</summary>
     public async Task<Answer<AttachmentInfo>> UploadAttachmentAsync(

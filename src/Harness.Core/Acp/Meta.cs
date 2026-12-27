@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 
 using TheKrystalShip.Agent.Contracts;
 
-namespace TheKrystalShip.Acp;
+namespace TheKrystalShip.Harness.Acp;
 
 /// <summary>
 /// What the assistant and a surface of ours say on the protocol's messages where the protocol has no word. The names are those of

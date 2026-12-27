@@ -52,7 +52,7 @@ public class ReviewTests
         var (fx, _) = await SeededAsync();
         await using var _ = fx;
         using (var client = fx.Client())
-            (await client.DeleteAsync(HarnessRoutes.Conversation("una", "c2"))).StatusCode.Should().Be(HttpStatusCode.NoContent);
+            await fx.DeleteConversationAsync("una", "c2");
 
         var people = await GetAsync(fx, HarnessRoutes.ReviewPeople, Json.ReviewPeople);
 
@@ -71,7 +71,7 @@ public class ReviewTests
         var (fx, _) = await SeededAsync();
         await using var _ = fx;
         using (var client = fx.Client())
-            await client.DeleteAsync(HarnessRoutes.Conversation("una", "c2"));
+            await fx.DeleteConversationAsync("una", "c2");
 
         var list = await GetAsync(fx, HarnessRoutes.ReviewConversations, Json.ReviewConversationList);
 
@@ -90,7 +90,7 @@ public class ReviewTests
         var (fx, _) = await SeededAsync();
         await using var _ = fx;
         using (var client = fx.Client())
-            await client.DeleteAsync(HarnessRoutes.Conversation("una", "c2"));
+            await fx.DeleteConversationAsync("una", "c2");
         const string Base = HarnessRoutes.ReviewConversations;
 
         (await GetAsync(fx, Base + "?person=una", Json.ReviewConversationList)).Conversations
@@ -164,7 +164,7 @@ public class ReviewTests
         }
 
         using (var client = fx.Client())
-            await client.DeleteAsync(HarnessRoutes.Conversation("una", "c9"));
+            await fx.DeleteConversationAsync("una", "c9");
 
         var transcript = await GetAsync(fx, HarnessRoutes.ReviewConversation("una", "c9"), Json.ReviewConversation);
 

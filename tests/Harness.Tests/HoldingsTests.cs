@@ -138,7 +138,7 @@ public class HoldingsTests
         await using var fx = Harness();
         await FillAsync(fx, await fx.RegisterAsync(Profiles.Kgsm()));
 
-        (await fx.Client().DeleteAsync(HarnessRoutes.Conversation(Una, "c1"))).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        await fx.DeleteConversationAsync(Una, "c1");
 
         (await HeldAsync(fx)).Should().BeEquivalentTo(new PersonHoldings { Memories = 1, MemoryFiles = 1 }, o => o.Excluding(h => h.Bytes));
         // The upload the paper was kept from was in no chat, and goes a while after by itself.
@@ -152,7 +152,7 @@ public class HoldingsTests
         await using var fx = Harness(erases: false);
         await SayAsync(fx, await fx.RegisterAsync(Profiles.Kgsm()), "m1", $"about {Said}");
 
-        (await fx.Client().DeleteAsync(HarnessRoutes.Conversation(Una, "c1"))).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        await fx.DeleteConversationAsync(Una, "c1");
 
         (await HeldAsync(fx)).Conversations.Should().Be(0);
         FileOf(fx).Should().Contain(Said);
@@ -171,13 +171,13 @@ public class HoldingsTests
             forked.EnsureSuccessStatusCode();
         await SayAsync(fx, hash, "m3", "said in the fork", conversation: "b1");
 
-        await fx.Client().DeleteAsync(HarnessRoutes.Conversation(Una, "c1"));
+        await fx.DeleteConversationAsync(Una, "c1");
 
         FileOf(fx).Should().Contain(Said).And.NotContain(Beside, "no fork holds what came after the cut");
         (await HeldAsync(fx)).Conversations.Should().Be(1);
         (await fx.Client().GetFromJsonAsync(HarnessRoutes.Conversation(Una, "b1"), Json.Default.ConversationHistory))!.Entries.Should().HaveCount(2);
 
-        await fx.Client().DeleteAsync(HarnessRoutes.Conversation(Una, "b1"));
+        await fx.DeleteConversationAsync(Una, "b1");
 
         FileOf(fx).Should().NotContain(Said);
     }
@@ -191,7 +191,7 @@ public class HoldingsTests
         await fx.Client().PostAsJsonAsync(
             HarnessRoutes.Branches(Una, "c1"), new BranchConversationRequest { ConversationId = "b1", ThroughRecordId = through }, Json.Default.BranchConversationRequest);
 
-        await fx.Client().DeleteAsync(HarnessRoutes.Conversation(Una, "c1"));
+        await fx.DeleteConversationAsync(Una, "c1");
 
         FileOf(fx).Should().NotContain(Said);
     }

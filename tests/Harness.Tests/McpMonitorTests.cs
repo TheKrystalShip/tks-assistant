@@ -616,8 +616,7 @@ public class McpMonitorTests
 
     private static async Task DeleteAsync(McpWorld world)
     {
-        using var client = world.Client();
-        (await client.DeleteAsync(HarnessRoutes.Conversation(Una, "c1"))).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        await world.Harness.DeleteConversationAsync(Una, "c1", "sample");
     }
 
     // Nothing waits for the conversation, so nothing asks the model again, and it is not back in the person's list.

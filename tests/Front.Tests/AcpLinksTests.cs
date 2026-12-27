@@ -1,14 +1,23 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Assistant.Front.Harness;
 using TheKrystalShip.Assistant.Front.Presence;
 using TheKrystalShip.Assistant.Front.Relay;
+using TheKrystalShip.Hosting;
 using TheKrystalShip.Testing;
 
 namespace TheKrystalShip.Assistant.Front.Tests;
@@ -59,32 +68,116 @@ public class AcpLinksTests
         throw new InvalidOperationException($"The socket ended without {part}.");
     }
 
-    [Fact]
-    public async Task A_message_reaches_the_harness_as_the_person_s_with_what_they_may_do()
+    /// <summary>The harness's end of the connections: it keeps whose each was said to be, and gives every message back.</summary>
+    private sealed class HarnessEnd : IAsyncDisposable
     {
-        await using var fx = new FrontFixture();
+        private readonly WebApplication _app;
+        private readonly CancellationTokenSource _gone = new();
+
+        public ConcurrentQueue<(string Agent, AcpOpening Opening)> Openings { get; } = new();
+
+        public HarnessEnd()
+        {
+            var builder = WebApplication.CreateSlimBuilder();
+            builder.WebHost.UseTestServer();
+            builder.Logging.ClearProviders();
+            _app = builder.Build();
+            _app.UseWebSockets();
+            _app.Map(HarnessRoutes.Acp, ServeAsync);
+            _app.StartAsync().GetAwaiter().GetResult();
+        }
+
+        public FrontFixture Front() => new(configure: builder =>
+        {
+            builder.Services.RemoveAll<HarnessClient>();
+            builder.Services.AddSingleton(new HarnessClient(_app.GetTestClient(), (agent, cancellationToken) =>
+            {
+                if (_gone.IsCancellationRequested)
+                    throw new WebSocketException("There is no harness.");
+                var client = _app.GetTestServer().CreateWebSocketClient();
+                client.ConfigureRequest = request => request.Headers[HarnessClient.AgentHeader] = agent;
+                return client.ConnectAsync(new Uri("ws://localhost" + HarnessRoutes.Acp), cancellationToken);
+            }));
+        });
+
+        /// <summary>The harness goes away, and its connections with it.</summary>
+        public void Go() => _gone.Cancel();
+
+        private async Task ServeAsync(HttpContext http)
+        {
+            using var socket = await http.WebSockets.AcceptWebSocketAsync();
+            try
+            {
+                while (await WebSocketMessages.ReadAsync(socket, int.MaxValue, _gone.Token) is { } message)
+                    if (message.Type == WebSocketMessageType.Binary)
+                        Openings.Enqueue((http.Request.Headers[HarnessClient.AgentHeader]!, JsonSerializer.Deserialize(message.Bytes, AgentContractsJsonContext.Default.AcpOpening)!));
+                    else
+                        await socket.SendAsync(message.Bytes, WebSocketMessageType.Text, true, _gone.Token);
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or IOException or WebSocketException)
+            {
+            }
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            Go();
+            await _app.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task The_harness_is_told_whose_the_messages_are_and_given_them_as_they_came()
+    {
+        await using var harness = new HarnessEnd();
+        await using var fx = harness.Front();
         fx.Auth.AssistantActions = _ => ["assistant:images"];
         var site = Una(fx);
         site.DefaultRequestHeaders.Add("X-Time-Zone", "Europe/Madrid");
+        var first = await AskAsync(site);
+        using (var socket = await OpenAsync(fx, first))
+        {
+            await SendAsync(socket, Unknown(1));
+            (await NextAsync(socket)).Should().Be(Unknown(1));
+            // A page that says whose it is says nothing: what it sends reaches the harness as a message of the client's.
+            const string Forged = """{"subject":"rae","mayDraw":true}""";
+            await socket.SendAsync(Encoding.UTF8.GetBytes(Forged), WebSocketMessageType.Binary, true, CancellationToken.None);
+            (await NextAsync(socket)).Should().Be(Forged);
+        }
+
+        var said = new AcpOpening
+        {
+            Subject = "una", DisplayName = "Person una", Surface = true, TimeZone = "Europe/Madrid", Source = "Galley Site", MayDraw = true,
+        };
+        harness.Openings.Should().Equal(("galley", said));
+
+        // The person has gone elsewhere, and comes back to the same link.
+        site.DefaultRequestHeaders.Remove("X-Time-Zone");
+        site.DefaultRequestHeaders.Add("X-Time-Zone", "Asia/Tokyo");
+        (await AskAsync(site, first.Link, received: 2)).Resumed.Should().BeTrue();
+        await Eventually.Holds(() => harness.Openings.Count == 2, "the harness is told what changed");
+        harness.Openings.Last().Should().Be(("galley", said with { TimeZone = "Asia/Tokyo" }));
+    }
+
+    [Fact]
+    public async Task A_harness_that_goes_ends_the_link_and_one_that_is_away_opens_none()
+    {
+        await using var harness = new HarnessEnd();
+        await using var fx = harness.Front();
+        var site = Una(fx);
         using var socket = await OpenAsync(fx, await AskAsync(site));
+        harness.Go();
+        (await NextAsync(socket)).Should().BeNull();
 
-        await SendAsync(socket, Initialize);
-        (await UntilAsync(socket, "\"id\":1")).Should().Contain("\"protocolVersion\":2");
-        await SendAsync(socket, """{"jsonrpc":"2.0","id":3,"method":"session/prompt","params":{"sessionId":"c9","prompt":[{"type":"text","text":"Hello"},{"type":"resource_link","name":"a.png","uri":"tks-file:f1"}]}}""");
-        await Eventually.Holds(() => fx.Harness.Calls.Any(c => c is { Method: "POST", Path: "/turns" }), "the message is sent on");
-
-        var turn = JsonSerializer.Deserialize(fx.Harness.Calls.Single(c => c.Path == "/turns").Body, AgentContractsJsonContext.Default.TurnRequest)!;
-        (turn.Person.Subject, turn.ConversationId, turn.Prompt, turn.TimeZone, turn.MayDraw, turn.MayManageKnowledge)
-            .Should().Be(("una", "c9", "Hello", "Europe/Madrid", true, false));
-        turn.Attachments.Should().Equal("f1");
-        fx.Harness.Calls.Where(c => c.Path == "/turns" || c.Path.Contains("/conversations", StringComparison.Ordinal))
-            .Should().OnlyContain(c => c.Agent == "galley");
+        var refused = await site.PostAsync("/acp", JsonContent.Create(new AcpOpenBody(null, 0), FrontJsonContext.Default.AcpOpenBody));
+        refused.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
     }
 
     [Fact]
     public async Task A_page_that_comes_back_is_given_what_it_missed_and_nothing_twice()
     {
-        await using var fx = new FrontFixture();
+        await using var harness = new HarnessEnd();
+        await using var fx = harness.Front();
         var site = Una(fx);
         var first = await AskAsync(site);
         using (var lost = await OpenAsync(fx, first))
@@ -108,7 +201,8 @@ public class AcpLinksTests
     [Fact]
     public async Task Coming_back_takes_the_link_from_the_socket_that_had_it()
     {
-        await using var fx = new FrontFixture();
+        await using var harness = new HarnessEnd();
+        await using var fx = harness.Front();
         var site = Una(fx);
         var first = await AskAsync(site);
         using var asleep = await OpenAsync(fx, first);
@@ -123,7 +217,8 @@ public class AcpLinksTests
     [Fact]
     public async Task A_ticket_opens_one_socket_soon_and_from_the_page_it_was_given_to()
     {
-        await using var fx = new FrontFixture();
+        await using var harness = new HarnessEnd();
+        await using var fx = harness.Front();
         var site = Una(fx);
         Func<string, string?, Func<Task>> opening = (ticket, origin) => () => fx.SocketAsync("/acp?ticket=" + ticket, origin);
 
@@ -151,7 +246,8 @@ public class AcpLinksTests
     [Fact]
     public async Task A_link_is_gone_on_with_by_its_person_at_its_agent_alone()
     {
-        await using var fx = new FrontFixture();
+        await using var harness = new HarnessEnd();
+        await using var fx = harness.Front();
         var opened = await AskAsync(Una(fx));
 
         foreach (var other in new[] { fx.Client(fx.Auth.Site("rae", FrontFixture.GalleyAudience)), fx.Client(fx.Auth.Site("una", FrontFixture.KgsmAudience)) })
@@ -168,7 +264,8 @@ public class AcpLinksTests
     [Fact]
     public async Task A_link_outlives_its_sign_in_and_ends_when_nobody_comes_back()
     {
-        await using var fx = new FrontFixture();
+        await using var harness = new HarnessEnd();
+        await using var fx = harness.Front();
         var site = Una(fx);
         var first = await AskAsync(site);
         using var socket = await OpenAsync(fx, first);

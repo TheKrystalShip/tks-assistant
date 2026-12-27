@@ -127,8 +127,7 @@ public class NoticeTests
         await using var open = stream;
         (await DueAsync(fx)).Notices.Should().ContainSingle();
 
-        using var client = fx.Client();
-        (await client.DeleteAsync(HarnessRoutes.PersonTurnCancel(Una, turnId))).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        fx.Core.FindOf("kgsm", Una, turnId)!.Cancel();
         await stream.ReadToEndAsync();
 
         var replied = (await follower.UntilAsync(FrameTypes.PermissionReplied)).Found;
@@ -146,7 +145,7 @@ public class NoticeTests
         BookOf(fx).TurnEnded("kgsm", Una, "c1", "t_c1", TurnEndOutcomes.Ok, null);
         BookOf(fx).TurnEnded("kgsm", Una, "c2", "t_c2", TurnEndOutcomes.Ok, null);
         using var client = fx.Client();
-        (await client.GetAsync(HarnessRoutes.ConversationSettings(Una, "c1"))).StatusCode.Should().Be(HttpStatusCode.OK);
+        await fx.Core.ReadSettingsAsync("kgsm", Una, "c1", CancellationToken.None);
         (await DueAsync(fx)).Notices.Should().HaveCount(3, "a read of its settings opens nothing");
 
         (await client.GetAsync(HarnessRoutes.Conversation(Una, "c1"))).StatusCode.Should().Be(HttpStatusCode.OK);
@@ -198,8 +197,7 @@ public class NoticeTests
         var hash = await fx.RegisterAsync(Profile());
         var (stream, turnId, _, _) = await AskingAsync(fx, hash);
         await using var open = stream;
-        using var client = fx.Client();
-        await client.DeleteAsync(HarnessRoutes.PersonTurnCancel(Una, turnId));
+        fx.Core.FindOf("kgsm", Una, turnId)!.Cancel();
         await stream.ReadToEndAsync();
 
         (await DueAsync(fx)).Notices.Should().BeEmpty("the ask lapsed and a cancelled turn has nothing to tell");

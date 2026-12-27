@@ -1,6 +1,6 @@
 using TheKrystalShip.Agent.Contracts;
 
-namespace TheKrystalShip.Acp;
+namespace TheKrystalShip.Harness.Acp;
 
 /// <summary>The assistant's questions as a form, and what was filled in as its answers.</summary>
 internal static class Form
@@ -54,6 +54,19 @@ internal static class Form
         }
 
         return any ? answers : null;
+    }
+
+    /// <summary>A message as the answer to a question: one of its options, or words of the person's own.</summary>
+    public static QuestionAnswer Answer(AskedQuestion asked, string text)
+    {
+        var option = asked.Options.FirstOrDefault(o => string.Equals(o.Label, text.Trim(), StringComparison.OrdinalIgnoreCase));
+        return new QuestionAnswer
+        {
+            Question = asked.Question,
+            Header = asked.Header,
+            Labels = option is null ? [] : [option.Label],
+            Text = option is null ? text : null,
+        };
     }
 
     private static string Key(int i) => $"q{i + 1}";

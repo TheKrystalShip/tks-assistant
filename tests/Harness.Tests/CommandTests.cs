@@ -84,9 +84,7 @@ public class CommandTests
         await using var fx = new HarnessFixture(
             new Dictionary<string, string?> { ["Llm:Family"] = "gemma4", ["Llm:Variant"] = "12b" }, model: "gemma4:12b");
         await RunAsync(fx, "think", new CommandRequest { Subject = Una, ConversationId = "c1", Argument = "on" });
-        using var client = fx.Client();
-        Task<ConversationSettings?> ReadAsync(string id) =>
-            client.GetFromJsonAsync(HarnessRoutes.ConversationSettings(Una, id), AgentContractsJsonContext.Default.ConversationSettings);
+        Task<ConversationSettings> ReadAsync(string id) => fx.Core.ReadSettingsAsync("kgsm", Una, id, CancellationToken.None);
 
         var model = new ConversationModel { Id = "gemma4:12b", Name = "Gemma 4 12B" };
         (await ReadAsync("c1")).Should().Be(new ConversationSettings { Think = true, Model = model });

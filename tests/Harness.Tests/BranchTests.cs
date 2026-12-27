@@ -157,7 +157,7 @@ public class BranchTests
         empty.Conversations.Select(c => c.Id).Should().Equal("c1");
 
         await SpeakAsync(fx, hash, "b1", "edited");
-        (await client.DeleteAsync(HarnessRoutes.Conversation(Una, "c1"))).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        await fx.DeleteConversationAsync(Una, "c1");
 
         var list = (await client.GetFromJsonAsync(HarnessRoutes.Conversations(Una), AgentContractsJsonContext.Default.ConversationList))!;
         var branch = list.Conversations.Should().ContainSingle().Subject;

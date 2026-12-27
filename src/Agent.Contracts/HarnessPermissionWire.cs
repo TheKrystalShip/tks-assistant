@@ -388,14 +388,14 @@ public static class ConversationRules
     public const string EveryAsk = "*";
 }
 
-/// <summary>The answer of <c>GET /people/{subject}/conversations/{id}/rules</c>, and of a change to one.</summary>
+/// <summary>The rules a conversation offers and which it allows, as they stand after a change to one too.</summary>
 public sealed record ConversationRuleList
 {
     /// <summary>The offered rules in the profile's order, then <see cref="ConversationRules.EveryAsk"/>.</summary>
     public IReadOnlyList<ConversationRule> Rules { get; set; } = [];
 }
 
-/// <summary>The body of <c>POST /people/{subject}/conversations/{id}/rules</c>: allows a rule, or takes it back.</summary>
+/// <summary>Allows a rule in a conversation, or takes it back.</summary>
 public sealed record ConversationRulePost
 {
     /// <summary>An offered permission, or <see cref="ConversationRules.EveryAsk"/>.</summary>

@@ -20,7 +20,7 @@ internal static class PersonTurnEndpoints
     {
         const string Tag = "turns";
 
-        routes.MapGet("/people/{subject}/turns", ListAsync)
+        routes.MapGet("/people/{subject}/turns", List)
             .WithName("personTurns").WithTags(Tag)
             .Produces<RunningTurns>()
             .Produces<HarnessError>(StatusCodes.Status400BadRequest);
@@ -28,11 +28,6 @@ internal static class PersonTurnEndpoints
         routes.MapGet("/people/{subject}/turns/{turnId}/events", EventsAsync)
             .WithName("personTurnEvents").WithTags(Tag)
             .Produces<string>(StatusCodes.Status200OK, "text/event-stream")
-            .Produces<HarnessError>(StatusCodes.Status404NotFound);
-
-        routes.MapDelete("/people/{subject}/turns/{turnId}", CancelAsync)
-            .WithName("cancelPersonTurn").WithTags(Tag)
-            .Produces(StatusCodes.Status204NoContent)
             .Produces<HarnessError>(StatusCodes.Status404NotFound);
 
         routes.MapGet("/people/{subject}/conversations/{id}/inbox", Inbox)
@@ -78,39 +73,16 @@ internal static class PersonTurnEndpoints
         return Results.NoContent();
     }
 
-    private static IResult List(string subject, HttpContext http, TurnManager turns)
-    {
-        if (string.IsNullOrWhiteSpace(subject))
-            return HarnessEndpoints.Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The person's subject is required.");
-
-        return Results.Json(
-            new RunningTurns
-            {
-                Turns =
-                [
-                    .. turns.OpenTurnsOf(AgentScope.AgentOf(http), subject).Select(t => new RunningTurn
-                    {
-                        TurnId = t.Id,
-                        ConversationId = t.Request.ConversationId,
-                        Prompt = AnswerText.Of(t.Request.Prompt, t.Request.Answers),
-                        StartedBy = t.Request.Person.DisplayName,
-                        StartedAt = t.StartedAt,
-                        State = t.Running ? TurnStates.Running : TurnStates.Queued,
-                        QueuedBehind = t.QueuedBehind,
-                    }),
-                ],
-            },
-            AgentContractsJsonContext.Default.RunningTurns);
-    }
-
-    private static Task<IResult> ListAsync(string subject, HttpContext http, [FromServices] TurnManager turns) =>
-        Task.FromResult(List(subject, http, turns));
+    private static IResult List(string subject, HttpContext http, [FromServices] LocalHarness harness) =>
+        string.IsNullOrWhiteSpace(subject)
+            ? HarnessEndpoints.Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The person's subject is required.")
+            : Results.Json(harness.RunningTurnsOf(AgentScope.AgentOf(http), subject), AgentContractsJsonContext.Default.RunningTurns);
 
     private static async Task<IResult> EventsAsync(
         string subject, string turnId, HttpContext http,
-        [FromServices] TurnManager turns, [FromServices] IOptions<HarnessOptions> options)
+        [FromServices] LocalHarness harness, [FromServices] IOptions<HarnessOptions> options)
     {
-        if (Own(turns, http, subject, turnId) is not { } turn)
+        if (harness.FindOf(AgentScope.AgentOf(http), subject, turnId) is not { } turn)
             return HarnessEndpoints.Refusal(StatusCodes.Status404NotFound, HarnessErrors.TurnUnknown);
 
         var named = http.Request.Query["after"].ToString();
@@ -121,20 +93,4 @@ internal static class PersonTurnEndpoints
         await TurnStream.WriteAsync(http, turn, after, options.Value.Heartbeat);
         return Results.Empty;
     }
-
-    private static Task<IResult> CancelAsync(string subject, string turnId, HttpContext http, [FromServices] TurnManager turns)
-    {
-        if (Own(turns, http, subject, turnId) is not { } turn)
-            return Task.FromResult(HarnessEndpoints.Refusal(StatusCodes.Status404NotFound, HarnessErrors.TurnUnknown));
-
-        turn.Cancel();
-        return Task.FromResult(Results.NoContent());
-    }
-
-    // The plugin's turn, when it is the subject's own.
-    private static HarnessTurn? Own(TurnManager turns, HttpContext http, string subject, string turnId) =>
-        turns.Find(AgentScope.AgentOf(http), turnId) is { } turn
-        && string.Equals(turn.Request.Person.Subject, subject, StringComparison.Ordinal)
-            ? turn
-            : null;
 }

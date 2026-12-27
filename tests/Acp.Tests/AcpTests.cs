@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 
 using TheKrystalShip.Agent.Contracts;
 
-namespace TheKrystalShip.Acp.Tests;
+namespace TheKrystalShip.Harness.Acp.Tests;
 
 public sealed class AcpTests
 {
@@ -69,19 +69,6 @@ public sealed class AcpTests
     }
 
     [Fact]
-    public async Task A_connection_that_breaks_loses_and_repeats_nothing()
-    {
-        await using var client = new FakeClient();
-        await client.OpenAsync();
-        client.Harness.Begin("t1", "Hello");
-        client.Harness.Publish("t1", new TextDeltaFrame { Text = "One" });
-        await client.UntilAsync("One");
-        client.Harness.Break("t1");
-        client.Harness.Publish("t1", new TextDeltaFrame { Text = "Two" });
-        (await client.UntilAsync("Two")).Should().ContainSingle();
-    }
-
-    [Fact]
     public async Task A_held_message_is_answered_once_its_turn_begins()
     {
         await using var client = new FakeClient();
@@ -90,7 +77,7 @@ public sealed class AcpTests
         client.Harness.Begin("t1", "First");
         await client.UntilAsync("\"running\"");
         client.Request(3, "session/prompt", Prompt);
-        (await client.ChangeAsync()).Call.Should().Be("POST /turns");
+        (await client.ChangeAsync()).Call.Should().Be("send");
 
         client.Harness.Publish("t1", new TurnFinalFrame { Text = "Done" });
         (await client.UntilAsync(Idle("end_turn"))).Should().NotContain(l => l.Contains("\"id\":3"));
@@ -114,7 +101,7 @@ public sealed class AcpTests
         client.Write("""{"jsonrpc":"2.0","method":"session/cancel","params":{"sessionId":"c1"}}""");
 
         List<string> calls = [(await client.ChangeAsync()).Call, (await client.ChangeAsync()).Call];
-        calls.Should().BeEquivalentTo("DELETE /people/me/conversations/c1/inbox/in1", "DELETE /people/me/turns/t1");
+        calls.Should().BeEquivalentTo("withdraw", "cancel t1");
         client.Harness.Release(null);
         client.Harness.Publish("t1", new TurnErrorFrame { Code = "cancelled", Message = "Stopped" });
         var lines = await client.UntilAsync(Idle("cancelled"));
@@ -133,7 +120,7 @@ public sealed class AcpTests
         client.Harness.Begin("t1", "First");
         await client.UntilAsync("\"running\"");
         client.Request(3, "session/prompt", Prompt);
-        await client.ChangeAsync();
+        var waits = JsonSerializer.Deserialize((await client.ChangeAsync()).Body, AgentContractsJsonContext.Default.TurnRequest)!;
         // The answer to a message after it says that the first is known to wait.
         client.Harness.Opens = "t2";
         client.Request(4, "session/prompt", Prompt);
@@ -141,7 +128,7 @@ public sealed class AcpTests
         await client.ChangeAsync();
 
         client.Write("""{"jsonrpc":"2.0","method":"$/cancel_request","params":{"requestId":3}}""");
-        (await client.ChangeAsync()).Call.Should().Be("DELETE /people/me/conversations/c1/inbox/in1");
+        (await client.ChangeAsync()).Should().Be(("withdraw", waits.MessageId));
         client.Harness.Release(null);
         (await client.UntilAsync("\"id\":3"))[^1].Should().Contain("-32800");
     }
@@ -162,8 +149,8 @@ public sealed class AcpTests
 
         client.Write($$"""{"jsonrpc":"2.0","id":1,"result":{{result}}}""");
         var (call, body) = await client.ChangeAsync();
-        call.Should().Be("POST /people/me/turns/t1/permissions/p1");
-        body.Should().Contain($"\"reply\":\"{reply}\"");
+        call.Should().Be("reply t1/p1");
+        body.Should().Be(reply);
 
         client.Harness.Publish("t1", new PermissionRepliedFrame { RequestId = "p1", Reply = reply });
         (await client.UntilAsync("\"running\"")).Should().NotContain(l => l.Contains("cancel_request"));
@@ -217,11 +204,11 @@ public sealed class AcpTests
     }
 
     [Fact]
-    public async Task An_answer_of_the_harness_that_cannot_be_read_is_an_error_of_the_request()
+    public async Task What_the_harness_refuses_is_an_error_of_the_request()
     {
         await using var client = new FakeClient();
         client.Harness.Conversations.Add(new ConversationInfo { Id = "c1" });
-        client.Harness.History = "7";
+        client.Harness.Refusal = new HarnessError { Error = "failed" };
         await client.InitializeAsync();
         client.Request(2, "session/resume", Resume);
         (await client.UntilAsync("\"id\":2")).Should().ContainSingle().Which.Should().Contain("-32603");
@@ -234,7 +221,7 @@ public sealed class AcpTests
     {
         await using var client = new FakeClient();
         client.Harness.Conversations.Add(new ConversationInfo { Id = "c1", Title = "Greetings" });
-        client.Harness.Running.Add(new RunningTurn { TurnId = "t1", ConversationId = "c1", Prompt = "Hello" });
+        client.Harness.Running.Add(new TurnStartedEvent { TurnId = "t1", ConversationId = "c1", Prompt = "Hello" });
         client.Harness.History = """{"kind":"turn","turn":{"prompt":"Hello","messageId":"m1","outcome":"unfinished"}}""";
         client.Harness.Publish("t1", new TextDeltaFrame { Text = "So far" });
         await client.InitializeAsync();
@@ -272,7 +259,7 @@ public sealed class AcpTests
         await client.ChangeAsync();
         // The turn is admitted, and the person's events have not told of it.
         client.Request(4, "session/close", """{"sessionId":"c1"}""");
-        (await client.ChangeAsync()).Call.Should().Be("DELETE /people/me/turns/t1");
+        (await client.ChangeAsync()).Call.Should().Be("cancel t1");
         client.Harness.Begin("t1", "Hello");
         client.Harness.Publish("t1", new TurnErrorFrame { Code = "cancelled" });
         var lines = await client.UntilAsync("\"id\":4");
@@ -303,8 +290,8 @@ public sealed class AcpTests
             {"type":"resource","resource":{"uri":"file:///work/my%20notes.txt","mimeType":"text/plain","text":"heron"}}]}
             """.ReplaceLineEndings(""));
 
-        (await client.ChangeAsync()).Call.Should().Be("POST /people/me/attachments?name=picture.png");
-        (await client.ChangeAsync()).Should().Be(("POST /people/me/attachments?name=my%20notes.txt", "heron"));
+        (await client.ChangeAsync()).Call.Should().Be("upload picture.png");
+        (await client.ChangeAsync()).Should().Be(("upload my notes.txt", "heron"));
         (await client.ChangeAsync()).Body.Should().Contain("\"attachments\":[\"a1\",\"a2\"]");
         client.Harness.Begin("t1", "What is this?");
         (await client.UntilAsync("user_message"))[^1].Should().Contain("\"type\":\"image\",\"data\":\"AQID\"").And.Contain("\"name\":\"my notes.txt\"");
@@ -424,7 +411,7 @@ public sealed class AcpTests
         await client.OpenAsync();
         client.Request(3, "session/delete", """{"sessionId":"c1"}""");
         (await client.UntilAsync("\"id\":3"))[^1].Should().Contain("\"result\":{}");
-        (await client.ChangeAsync()).Call.Should().Be("DELETE /people/me/conversations/c1");
+        (await client.ChangeAsync()).Call.Should().Be("delete c1");
         client.Request(4, "session/prompt", Prompt);
         (await client.UntilAsync("\"id\":4"))[^1].Should().Contain("-32002");
     }

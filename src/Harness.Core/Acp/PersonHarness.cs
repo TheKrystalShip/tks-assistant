@@ -1,0 +1,319 @@
+using System.Runtime.CompilerServices;
+
+using Microsoft.Extensions.Logging;
+
+using TheKrystalShip.Agent.Commands;
+using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Harness.Turns;
+using TheKrystalShip.Llm.Backends;
+
+namespace TheKrystalShip.Harness.Acp;
+
+/// <summary>What the harness did not do for the person, and why.</summary>
+internal sealed class RefusedException(HarnessError refusal)
+    : Exception(refusal.Message is { Length: > 0 } message ? $"{refusal.Error}: {message}" : refusal.Error)
+{
+    public HarnessError Refusal { get; } = refusal;
+}
+
+/// <summary>The harness as one person of one agent: all that an agent of the protocol asks. A refusal is a <see cref="RefusedException"/>.</summary>
+internal interface IPersonHarness
+{
+    /// <summary>The person's conversations: none that is hidden, and none of a sub-agent.</summary>
+    Task<IReadOnlyList<ConversationInfo>> ConversationsAsync(CancellationToken cancellationToken);
+
+    /// <summary>One of the person's conversations, a sub-agent's included; null when it is not there.</summary>
+    Task<ConversationInfo?> ConversationAsync(string conversationId, CancellationToken cancellationToken);
+
+    Task<ConversationInfo> StartConversationAsync(CancellationToken cancellationToken);
+
+    /// <summary>Deletes a conversation. One that is not there is left so.</summary>
+    Task DeleteConversationAsync(string conversationId, CancellationToken cancellationToken);
+
+    /// <returns>False when there is none.</returns>
+    Task<bool> NameConversationAsync(string conversationId, string title, CancellationToken cancellationToken);
+
+    // ---- what runs beside a turn --------------------------------------------------------------
+
+    Task<IReadOnlyList<ShellCommandInfo>> CommandsOfAsync(string conversationId, CancellationToken cancellationToken);
+
+    /// <summary>What a command printed from a point on; null when nothing of it is kept.</summary>
+    Task<ShellOutputPart?> OutputAsync(string conversationId, string commandId, long after, CancellationToken cancellationToken);
+
+    /// <returns>False when it does not run.</returns>
+    Task<bool> StopCommandAsync(string conversationId, string commandId, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<MonitorInfo>> MonitorsAsync(string conversationId, CancellationToken cancellationToken);
+
+    /// <returns>False when it does not stand.</returns>
+    Task<bool> StopMonitorAsync(string monitorId, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<SubagentInfo>> SubagentsAsync(string conversationId, CancellationToken cancellationToken);
+
+    // ---- settings and commands ----------------------------------------------------------------
+
+    /// <summary>How the next turn of a conversation is answered; what one begins with, when there is no such conversation.</summary>
+    Task<ConversationSettings> SettingsAsync(string conversationId, CancellationToken cancellationToken);
+
+    /// <returns>Whether it thinks from now on.</returns>
+    Task<bool> ThinkAsync(string conversationId, bool on, CancellationToken cancellationToken);
+
+    /// <summary>What a conversation may be allowed to do without asking, and what it is.</summary>
+    Task<IReadOnlyList<ConversationRule>> RulesAsync(string conversationId, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<ConversationRule>> AllowAsync(string conversationId, string permission, bool allowed, CancellationToken cancellationToken);
+
+    /// <summary>The commands the harness answers to.</summary>
+    IReadOnlyList<CommandInfo> Commands { get; }
+
+    Task<CommandResult> CommandAsync(string command, string conversationId, CancellationToken cancellationToken);
+
+    // ---- files --------------------------------------------------------------------------------
+
+    /// <summary>Gives the harness a file for the next message, which names it by the id that is answered.</summary>
+    Task<string> UploadAsync(string file, byte[] bytes, CancellationToken cancellationToken);
+
+    /// <summary>What a file of a conversation holds; null when it is no longer there.</summary>
+    Task<byte[]?> AttachmentAsync(string conversationId, string attachmentId, CancellationToken cancellationToken);
+
+    /// <summary>The pictures the assistant drew in a conversation that are still there, oldest first.</summary>
+    Task<IReadOnlyList<ConversationImage>> PicturesAsync(string conversationId, CancellationToken cancellationToken);
+
+    /// <summary>One of them; null when it is gone.</summary>
+    Task<(byte[] Bytes, string MimeType)?> PictureAsync(string conversationId, string imageId, CancellationToken cancellationToken);
+
+    // ---- turns --------------------------------------------------------------------------------
+
+    /// <summary>The turns of a conversation and when each was, oldest first.</summary>
+    Task<IReadOnlyList<(HistoryTurn Turn, DateTimeOffset At)>> HistoryAsync(string conversationId, CancellationToken cancellationToken);
+
+    /// <summary>The person's turns that run or wait to, oldest first, as the events that told of their start.</summary>
+    Task<IReadOnlyList<TurnStartedEvent>> RunningAsync(CancellationToken cancellationToken);
+
+    /// <summary>Sends a message as it is asked for, as the person and with what they may do.</summary>
+    /// <returns>The turn it opened, or null when it waits in the conversation's inbox.</returns>
+    Task<string?> SendAsync(TurnRequest request, CancellationToken cancellationToken);
+
+    /// <summary>Takes a waiting message out of its conversation's inbox. The person's events say whether it was still there.</summary>
+    Task WithdrawAsync(string conversationId, string messageId, CancellationToken cancellationToken);
+
+    /// <summary>Stops a turn. One that has ended is left as it is.</summary>
+    Task CancelTurnAsync(string turnId, CancellationToken cancellationToken);
+
+    Task ReplyAsync(string turnId, string requestId, string reply, CancellationToken cancellationToken, string? words = null);
+
+    /// <summary>The frames of a turn from its first to its last. They end without a terminal frame when the harness holds the turn no longer.</summary>
+    IAsyncEnumerable<HarnessFrame> FollowTurnAsync(string turnId, CancellationToken cancellationToken);
+
+    /// <summary>The person's events, beginning with those of the past that are kept, for as long as they are read.</summary>
+    IAsyncEnumerable<HarnessFrame> FollowPersonAsync(CancellationToken cancellationToken);
+}
+
+/// <summary>The harness as the person a connection was opened for.</summary>
+internal sealed class PersonHarness(LocalHarness harness, string agent, AcpOpening opening, ILogger logger) : IPersonHarness
+{
+    private readonly string _subject = opening.Subject;
+
+    /// <summary>What goes with the person's next message or answer.</summary>
+    public AcpOpening Opening { get; set; } = opening;
+
+    public async Task<IReadOnlyList<ConversationInfo>> ConversationsAsync(CancellationToken cancellationToken) =>
+        [.. (await ListAsync(cancellationToken)).Where(c => c.Subagent is null)];
+
+    public async Task<ConversationInfo?> ConversationAsync(string conversationId, CancellationToken cancellationToken) =>
+        (await ListAsync(cancellationToken)).FirstOrDefault(c => c.Id == conversationId);
+
+    private async Task<IReadOnlyList<ConversationInfo>> ListAsync(CancellationToken cancellationToken) =>
+        (await ValueAsync(() => harness.ListConversationsAsync(agent, _subject, includeHidden: false, cancellationToken))).Conversations;
+
+    public async Task<ConversationInfo> StartConversationAsync(CancellationToken cancellationToken) =>
+        (await ValueAsync(() => harness.StartConversationAsync(agent, _subject, null, cancellationToken))).Conversation;
+
+    public async Task DeleteConversationAsync(string conversationId, CancellationToken cancellationToken) =>
+        await DoneAsync(() => harness.DeleteConversationAsync(agent, _subject, conversationId, cancellationToken));
+
+    public Task<bool> NameConversationAsync(string conversationId, string title, CancellationToken cancellationToken) =>
+        DoneAsync(() => harness.NameConversationAsync(agent, _subject, conversationId, title, cancellationToken));
+
+    // ---- what runs beside a turn --------------------------------------------------------------
+
+    public Task<IReadOnlyList<ShellCommandInfo>> CommandsOfAsync(string conversationId, CancellationToken cancellationToken) =>
+        AskAsync(() => Task.FromResult(harness.ShellCommands(agent, _subject, conversationId).Commands));
+
+    public Task<ShellOutputPart?> OutputAsync(string conversationId, string commandId, long after, CancellationToken cancellationToken) =>
+        AskAsync(() => Task.FromResult(harness.ShellOutput(agent, _subject, conversationId, commandId, after).Value));
+
+    public Task<bool> StopCommandAsync(string conversationId, string commandId, CancellationToken cancellationToken) =>
+        DoneAsync(() => harness.StopShellCommandAsync(agent, _subject, conversationId, commandId));
+
+    public Task<IReadOnlyList<MonitorInfo>> MonitorsAsync(string conversationId, CancellationToken cancellationToken) =>
+        AskAsync(async () => (await harness.ConversationMonitorsAsync(agent, _subject, conversationId, cancellationToken)).Monitors);
+
+    public Task<bool> StopMonitorAsync(string monitorId, CancellationToken cancellationToken) =>
+        DoneAsync(() => harness.StopMonitorAsync(agent, _subject, monitorId, cancellationToken));
+
+    public async Task<IReadOnlyList<SubagentInfo>> SubagentsAsync(string conversationId, CancellationToken cancellationToken) =>
+        (await ReadAsync(conversationId, cancellationToken)).Subagents;
+
+    private Task<ConversationHistory> ReadAsync(string conversationId, CancellationToken cancellationToken) =>
+        ValueAsync(() => harness.ReadConversationAsync(agent, _subject, conversationId, harness.Now, cancellationToken));
+
+    // ---- settings and commands ----------------------------------------------------------------
+
+    public Task<ConversationSettings> SettingsAsync(string conversationId, CancellationToken cancellationToken) =>
+        AskAsync(() => harness.ReadSettingsAsync(agent, _subject, conversationId, cancellationToken));
+
+    public async Task<bool> ThinkAsync(string conversationId, bool on, CancellationToken cancellationToken) =>
+        (await RunAsync(BaselineCommands.Think, conversationId, on ? ChatCommandCatalog.On : ChatCommandCatalog.Off, cancellationToken)).State ?? on;
+
+    public Task<IReadOnlyList<ConversationRule>> RulesAsync(string conversationId, CancellationToken cancellationToken) =>
+        AskAsync(async () => (await harness.ListConversationRulesAsync(agent, _subject, conversationId, cancellationToken)).Rules);
+
+    public async Task<IReadOnlyList<ConversationRule>> AllowAsync(
+        string conversationId, string permission, bool allowed, CancellationToken cancellationToken) =>
+        (await ValueAsync(() => harness.SetConversationRuleAsync(
+            agent, _subject, conversationId, new ConversationRulePost { Permission = permission, Allowed = allowed }, cancellationToken))).Rules;
+
+    public IReadOnlyList<CommandInfo> Commands => LocalHarness.Commands;
+
+    public Task<CommandResult> CommandAsync(string command, string conversationId, CancellationToken cancellationToken) =>
+        RunAsync(command, conversationId, null, cancellationToken);
+
+    private Task<CommandResult> RunAsync(string command, string conversationId, string? argument, CancellationToken cancellationToken) =>
+        ValueAsync(() => harness.RunCommandAsync(
+            agent, command, new CommandRequest { Subject = _subject, ConversationId = conversationId, Argument = argument }, cancellationToken));
+
+    // ---- files --------------------------------------------------------------------------------
+
+    public async Task<string> UploadAsync(string file, byte[] bytes, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return (await ValueAsync(() => harness.UploadAttachmentAsync(agent, _subject, file, bytes, cancellationToken))).Id;
+        }
+        finally
+        {
+            LargeBuffers.Release();
+        }
+    }
+
+    public Task<byte[]?> AttachmentAsync(string conversationId, string attachmentId, CancellationToken cancellationToken) =>
+        AskAsync(async () => (await harness.HeldAttachmentAsync(agent, _subject, conversationId, attachmentId, cancellationToken))?.Bytes);
+
+    public Task<IReadOnlyList<ConversationImage>> PicturesAsync(string conversationId, CancellationToken cancellationToken) =>
+        AskAsync<IReadOnlyList<ConversationImage>>(async () =>
+            [.. (await harness.PicturesAsync(agent, _subject, conversationId, cancellationToken)).Images.OrderBy(i => i.CreatedAt)]);
+
+    public Task<(byte[] Bytes, string MimeType)?> PictureAsync(string conversationId, string imageId, CancellationToken cancellationToken) =>
+        AskAsync<(byte[], string)?>(async () =>
+            await harness.PictureAsync(agent, _subject, conversationId, imageId, cancellationToken) is { } held ? (held.Bytes, held.MimeType) : null);
+
+    // ---- turns --------------------------------------------------------------------------------
+
+    public async Task<IReadOnlyList<(HistoryTurn Turn, DateTimeOffset At)>> HistoryAsync(string conversationId, CancellationToken cancellationToken) =>
+        [.. (await ReadAsync(conversationId, cancellationToken)).Entries.Where(e => e.Turn is not null).Select(e => (e.Turn!, e.StartedAt ?? e.CreatedAt))];
+
+    public Task<IReadOnlyList<TurnStartedEvent>> RunningAsync(CancellationToken cancellationToken) =>
+        AskAsync(() => Task.FromResult<IReadOnlyList<TurnStartedEvent>>(
+        [
+            .. harness.RunningTurnsOf(agent, _subject).Turns.OrderBy(t => t.StartedAt)
+                .Select(t => new TurnStartedEvent { TurnId = t.TurnId, ConversationId = t.ConversationId, Prompt = t.Prompt, StartedAt = t.StartedAt }),
+        ]));
+
+    public async Task<string?> SendAsync(TurnRequest request, CancellationToken cancellationToken)
+    {
+        var turn = request with
+        {
+            Person = new TurnPerson { Subject = _subject, DisplayName = Opening.DisplayName },
+            TimeZone = Opening.TimeZone,
+            MayDraw = Opening.MayDraw,
+            MayManageKnowledge = Opening.MayManageKnowledge,
+        };
+        var started = await ValueAsync(() => harness.StartTurnAsync(agent, turn, cancellationToken));
+        return started.Held is null ? started.TurnId : null;
+    }
+
+    public Task WithdrawAsync(string conversationId, string messageId, CancellationToken cancellationToken) => AskAsync(() =>
+    {
+        if (harness.InboxOf(agent, _subject, conversationId).Inputs.FirstOrDefault(i => i.MessageId == messageId) is { } input)
+            harness.CancelInput(agent, _subject, conversationId, input.InputId);
+        return Task.FromResult(true);
+    });
+
+    public Task CancelTurnAsync(string turnId, CancellationToken cancellationToken) => AskAsync(() =>
+    {
+        harness.FindOf(agent, _subject, turnId)?.Cancel();
+        return Task.FromResult(true);
+    });
+
+    public Task ReplyAsync(string turnId, string requestId, string reply, CancellationToken cancellationToken, string? words = null) =>
+        AskAsync(async () => await harness.ReplyAsync(
+            agent, _subject, turnId, requestId, new PermissionReplyPost { Reply = reply, Message = words, Source = Opening.Source }, cancellationToken) is { } refusal
+                ? throw new RefusedException(refusal)
+                : true);
+
+    public async IAsyncEnumerable<HarnessFrame> FollowTurnAsync(string turnId, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        if (harness.FindOf(agent, _subject, turnId) is not { } turn)
+            yield break;
+        await foreach (var frame in FollowAsync(turn, cancellationToken))
+        {
+            yield return frame;
+            if (frame is TurnFinalFrame or TurnErrorFrame)
+                yield break;
+        }
+    }
+
+    public IAsyncEnumerable<HarnessFrame> FollowPersonAsync(CancellationToken cancellationToken) =>
+        FollowAsync(harness.EventsOf(agent, _subject), cancellationToken);
+
+    private static async IAsyncEnumerable<HarnessFrame> FollowAsync(IFrameLog log, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        using var listener = log.Attach();
+        long after = 0;
+        while (true)
+        {
+            var read = log.Read(after);
+            foreach (var logged in read.Frames)
+            {
+                yield return logged.Frame;
+                after = logged.Seq;
+            }
+
+            if (read.Finished)
+                yield break;
+            await read.Changed.WaitAsync(cancellationToken);
+        }
+    }
+
+    // ---- asking -------------------------------------------------------------------------------
+
+    // Off the caller's thread, which may hold a session's lock. What goes wrong inside is a refusal like any other, so one
+    // request of one person's fails and nothing else does.
+    private async Task<T> AskAsync<T>(Func<Task<T>> ask)
+    {
+        try
+        {
+            return await Task.Run(ask, CancellationToken.None);
+        }
+        catch (Exception ex) when (ex is not (RefusedException or OperationCanceledException))
+        {
+            logger.LogError(ex, "A request over the Agent Client Protocol failed for {Agent}", agent);
+            throw new RefusedException(new HarnessError { Error = "failed" });
+        }
+    }
+
+    private async Task<T> ValueAsync<T>(Func<Task<Harness.Answer<T>>> ask) where T : class
+    {
+        var answer = await AskAsync(ask);
+        return answer.Refusal is { } refusal ? throw new RefusedException(refusal) : answer.Value!;
+    }
+
+    // Answers whether what it acts on is there.
+    private async Task<bool> DoneAsync(Func<Task<HarnessError?>> act) => await AskAsync(act) switch
+    {
+        null => true,
+        { Error: HarnessErrors.NotFound } => false,
+        var refusal => throw new RefusedException(refusal),
+    };
+}

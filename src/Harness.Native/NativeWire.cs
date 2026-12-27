@@ -33,6 +33,22 @@ public sealed record RegisterProfileCall(string Plugin, PluginProfile Profile);
 
 public sealed record RegisterProfileReply(string? Hash, HarnessError? Error);
 
+/// <summary>Opens a connection of the Agent Client Protocol for the person the opening names.</summary>
+public sealed record AcpOpenCall(string Plugin, AcpOpening Opening);
+
+public sealed record AcpOpenReply(long? Connection, HarnessError? Error);
+
+/// <param name="Message">One message of the client's, as the protocol has it.</param>
+public sealed record AcpSendCall(long Connection, string Message);
+
+public sealed record AcpNextCall(long Connection, int WaitMs);
+
+/// <param name="Messages">The messages for the client, in order.</param>
+/// <param name="Ended">Whether nothing more will come.</param>
+public sealed record AcpNextReply(IReadOnlyList<string>? Messages, bool Ended, HarnessError? Error);
+
+public sealed record AcpCloseCall(long Connection);
+
 public sealed record StartTurnCall(string Plugin, TurnRequest Request);
 
 /// <summary>
@@ -377,6 +393,12 @@ public sealed record DoneReply(HarnessError? Error);
 [JsonSerializable(typeof(NativeOpen))]
 [JsonSerializable(typeof(RegisterProfileCall))]
 [JsonSerializable(typeof(RegisterProfileReply))]
+[JsonSerializable(typeof(AcpOpenCall))]
+[JsonSerializable(typeof(AcpOpenReply))]
+[JsonSerializable(typeof(AcpSendCall))]
+[JsonSerializable(typeof(AcpNextCall))]
+[JsonSerializable(typeof(AcpNextReply))]
+[JsonSerializable(typeof(AcpCloseCall))]
 [JsonSerializable(typeof(StartTurnCall))]
 [JsonSerializable(typeof(StartTurnReply))]
 [JsonSerializable(typeof(FollowCall))]

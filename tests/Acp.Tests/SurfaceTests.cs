@@ -2,7 +2,7 @@ using System.Text.Json;
 
 using TheKrystalShip.Agent.Contracts;
 
-namespace TheKrystalShip.Acp.Tests;
+namespace TheKrystalShip.Harness.Acp.Tests;
 
 /// <summary>The agent of our own surfaces: how a message is taken, and that a turn is told whole.</summary>
 public class SurfaceTests
@@ -10,8 +10,7 @@ public class SurfaceTests
     // A surface on the connection, initialized.
     private static async Task<FakeClient> OpenAsync()
     {
-        var client = new FakeClient((harness, connection, stopping) => new SurfaceAgent(
-            harness, connection, "local", refused => new RpcError(ErrorCodes.InternalError, "No.", new ErrorData { Status = refused.Status, Code = refused.Error }), stopping));
+        var client = new FakeClient(surface: true);
         await client.InitializeAsync();
         return client;
     }
@@ -27,8 +26,8 @@ public class SurfaceTests
              "_meta":{"thekrystalship.com/message":{"rewindThrough":0,"speak":true,"speechFormat":"pcm","style":"voice"}}}
             """.ReplaceLineEndings(""));
         var turn = JsonSerializer.Deserialize((await client.ChangeAsync()).Body, AgentContractsJsonContext.Default.TurnRequest)!;
-        (turn.MessageId, turn.ConversationId, turn.Prompt, turn.RewindThrough, turn.Speak, turn.SpeechFormat, turn.Switches.VoiceStyle, turn.Person.Subject)
-            .Should().Be(("m1", "c1", "Look", 0L, true, "pcm", true, "me"));
+        (turn.MessageId, turn.ConversationId, turn.Prompt, turn.RewindThrough, turn.Speak, turn.SpeechFormat, turn.Switches.VoiceStyle)
+            .Should().Be(("m1", "c1", "Look", 0L, true, "pcm", true));
         turn.Attachments.Should().Equal("f 1");
         (await client.UntilAsync("\"id\":2"))[^1].Should().Contain("""{"messageId":"m1","_meta":{"thekrystalship.com/turnId":"t1"}}""");
 
@@ -106,23 +105,51 @@ public class SurfaceTests
     }
 
     [Fact]
-    public async Task The_settings_of_a_conversation_are_thinking_and_the_model()
+    public async Task The_settings_of_a_conversation_are_thinking_the_model_and_what_it_may_do_unasked()
     {
         await using var client = await OpenAsync();
         const string Model = """{"type":"select","configId":"model","name":"Model","currentValue":"gemma4:12b","options":[{"value":"gemma4:12b","name":"Gemma 4 12B"}],"category":"model"}""";
+        static string Rules(bool shell) => $$"""
+            ,{"type":"boolean","configId":"allow:shell","name":"Allow here: Run commands","currentValue":{{(shell ? "true" : "false")}},"category":"_allow","description":"Run commands"},
+            """.Trim();
         client.Request(2, "session/options", """{"cwd":"/"}""");
         (await client.UntilAsync("\"id\":2"))[^1].Should().Contain(
-            "\"configOptions\":[" + """{"type":"boolean","configId":"think","name":"Thinking","currentValue":false,"category":"thought_level"},""" + Model + "]");
+            "\"configOptions\":[" + """{"type":"boolean","configId":"think","name":"Thinking","currentValue":false,"category":"thought_level"},""" + Model + Rules(false));
 
         client.Request(3, "session/set_config_option", """{"sessionId":"c1","configId":"think","type":"boolean","value":true}""");
         (await client.UntilAsync("\"id\":3"))[^1].Should().Contain("\"currentValue\":true").And.Contain(Model);
-        (await client.ChangeAsync()).Call.Should().Be("POST /commands/think");
+        (await client.ChangeAsync()).Call.Should().Be("think");
         client.Request(4, "session/set_config_option", """{"sessionId":"c1","configId":"model","type":"id","value":"gemma4:12b"}""");
         (await client.UntilAsync("\"id\":4"))[^1].Should().Contain(Model);
         client.Request(5, "session/set_config_option", """{"sessionId":"c1","configId":"model","type":"id","value":"other"}""");
         (await client.UntilAsync("\"id\":5"))[^1].Should().Contain("-32602").And.Contain("There is no model other.");
+        client.Request(7, "session/set_config_option", """{"sessionId":"c1","configId":"allow:shell","type":"boolean","value":true}""");
+        (await client.UntilAsync("\"id\":7"))[^1].Should().Contain(Rules(true));
+        (await client.ChangeAsync()).Call.Should().Be("allow shell");
         client.Request(6, "session/resume", """{"sessionId":"c1","cwd":"/"}""");
-        (await client.UntilAsync("\"id\":6"))[^1].Should().Contain("\"currentValue\":true").And.Contain(Model);
+        (await client.UntilAsync("\"id\":6"))[^1].Should().Contain("\"currentValue\":true").And.Contain(Model + Rules(true));
+    }
+
+    // What the person does with a conversation they have not opened on this connection.
+    [Fact]
+    public async Task A_conversation_is_named_and_deleted_and_its_command_stopped_without_being_opened()
+    {
+        await using var client = await OpenAsync();
+        client.Harness.Conversations.Add(new ConversationInfo { Id = "c1", Title = "Old" });
+        client.Harness.Shell.Add(new ShellCommandInfo { Id = "sh_1", Command = "npm test" });
+        client.Request(2, "session/set_title", """{"sessionId":"c1","title":" New "}""");
+        (await client.UntilAsync("\"id\":2"))[^1].Should().Contain("\"result\":{\"title\":\"New\"}");
+        client.Request(3, "terminal/cancel", """{"sessionId":"c1","terminalId":"sh_1"}""");
+        (await client.UntilAsync("\"id\":3"))[^1].Should().Contain("\"result\":{}");
+        client.Request(4, "session/delete", """{"sessionId":"c1"}""");
+        (await client.UntilAsync("\"id\":4"))[^1].Should().Contain("\"result\":{}");
+        (await client.ChangeAsync(), await client.ChangeAsync(), await client.ChangeAsync()).Should().Be((("name c1", "New"), ("stop sh_1", ""), ("delete c1", "")));
+
+        foreach (var (method, more) in new[] { ("session/set_title", ",\"title\":\"x\""), ("session/delete", ""), ("terminal/cancel", ",\"terminalId\":\"sh_9\"") })
+        {
+            client.Request(5, method, $$"""{"sessionId":"gone"{{more}}}""");
+            (await client.UntilAsync("\"id\":5"))[^1].Should().Contain("\"data\":{\"status\":404,\"code\":\"not-found\"}", method);
+        }
     }
 
     [Fact]
@@ -137,8 +164,7 @@ public class SurfaceTests
 
         client.Write($$$$"""{"jsonrpc":"2.0","id":{{{{IdOf(ask)}}}},"result":{"outcome":{"outcome":"selected","optionId":"reject"},"_meta":{"thekrystalship.com/words":" Not there "}}}""");
         var reply = await client.ChangeAsync();
-        reply.Call.Should().EndWith("/permissions/r1");
-        reply.Body.Should().Contain("\"reply\":\"reject\"").And.Contain("\"message\":\"Not there\"");
+        reply.Should().Be(("reply t1/r1", "reject: Not there"));
         client.Harness.Publish("t1", new PermissionRepliedFrame { RequestId = "r1", CallId = "a", Reply = "reject", Source = "Cinema" });
         (await client.UntilAsync("\"reply\":{"))[^1].Should().Contain("\"source\":\"Cinema\"");
     }
@@ -153,15 +179,15 @@ public class SurfaceTests
         var ask = (await client.UntilAsync("session/request_permission"))[^1];
         client.Write($$$$"""{"jsonrpc":"2.0","id":{{{{IdOf(ask)}}}},"result":{"outcome":{"outcome":"cancelled"}}}""");
         client.Write("""{"jsonrpc":"2.0","method":"session/cancel","params":{"sessionId":"c1","_meta":{"thekrystalship.com/turnId":"t1"}}}""");
-        (await client.ChangeAsync()).Call.Should().Be("DELETE /people/me/turns/t1", "the next that is asked of the harness is the stop, and no answer came before it");
+        (await client.ChangeAsync()).Call.Should().Be("cancel t1", "the next that is asked of the harness is the stop, and no answer came before it");
     }
 
     [Fact]
     public async Task A_conversation_that_is_opened_shows_what_runs_in_it_and_what_begins_after()
     {
         await using var client = await OpenAsync();
-        client.Harness.Running.Add(new RunningTurn { TurnId = "t5", ConversationId = "c1" });
-        client.Harness.Running.Add(new RunningTurn { TurnId = "t6", ConversationId = "c2" });
+        client.Harness.Running.Add(new TurnStartedEvent { TurnId = "t5", ConversationId = "c1" });
+        client.Harness.Running.Add(new TurnStartedEvent { TurnId = "t6", ConversationId = "c2" });
         client.Harness.Publish("t5", new TextDeltaFrame { Text = "So far" });
         client.Harness.Publish("t4", new TurnFinalFrame { Text = "Earlier", Outcome = "ok" });
         client.Request(2, "session/resume", """{"sessionId":"c1","cwd":"/","_meta":{"thekrystalship.com/turnId":"t4"}}""");

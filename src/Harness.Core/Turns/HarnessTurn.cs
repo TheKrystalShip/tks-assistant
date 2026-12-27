@@ -12,12 +12,16 @@ using TheKrystalShip.Llm.Models;
 
 namespace TheKrystalShip.Harness.Turns;
 
-/// <summary>One frame as the log holds it: already written as the SSE event it is sent as.</summary>
-/// <param name="Seq">The frame's position in its turn.</param>
-/// <param name="Event">The SSE event name, which is also the in-band <c>type</c>.</param>
+/// <summary>One frame as the log holds it: as it was published, and already written as the SSE event it is sent as.</summary>
+/// <param name="Seq">The frame's position in its log.</param>
+/// <param name="Frame">The frame, which nothing changes once it is published.</param>
 /// <param name="Json">The frame's data, compact JSON on one line.</param>
 /// <param name="AudioBytes">The base64 characters of audio the frame holds; 0 for a frame that holds none.</param>
-internal sealed record LoggedFrame(long Seq, string Event, string Json, int AudioBytes = 0);
+internal sealed record LoggedFrame(long Seq, HarnessFrame Frame, string Json, int AudioBytes = 0)
+{
+    /// <summary>The SSE event name, which is also the in-band <c>type</c>.</summary>
+    public string Event => Frame.Type;
+}
 
 /// <summary>What reading a turn's log from a position found.</summary>
 /// <param name="Frames">Every held frame after the position, in order.</param>
@@ -391,7 +395,7 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
             var json = JsonSerializer.Serialize(frame, frame.GetType(), AgentContractsJsonContext.Default);
             var audio = frame is AudioDeltaFrame spoken ? spoken.Data.Length : 0;
             _audioBytes += audio;
-            _log.Add(new LoggedFrame(frame.Seq, frame.Type, json, audio));
+            _log.Add(new LoggedFrame(frame.Seq, frame, json, audio));
             while (_log.Count > Math.Max(1, _options.MaxLogFrames))
             {
                 _audioBytes -= _log[0].AudioBytes;

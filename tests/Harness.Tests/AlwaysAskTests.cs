@@ -158,9 +158,9 @@ public class AlwaysAskTests
     {
         await using var fx = WithScript(ask);
         var hash = await fx.RegisterAsync(Profiles.Kgsm());
-        using var client = fx.Client();
-        foreach (var permission in new[] { ConversationRules.EveryAsk, ShellTool.Name })
-            await client.PostAsJsonAsync(HarnessRoutes.ConversationRules(Una, "c1"), new ConversationRulePost { Permission = permission, Allowed = true }, Json.ConversationRulePost);
+        await fx.AllowAsync(Una, "c1", ConversationRules.EveryAsk);
+        if (ask == "every") // the one host whose every command asks offers a rule for them
+            await fx.AllowAsync(Una, "c1", ShellTool.Name);
 
         for (var time = 0; time < 2; time++)
         {

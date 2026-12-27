@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 
 using TheKrystalShip.Agent.Contracts;
 
-namespace TheKrystalShip.Acp.Tests;
+namespace TheKrystalShip.Harness.Acp.Tests;
 
 /// <summary>What goes on in a session beside its assistant's words: commands, watches, sub-agents, and questions as forms.</summary>
 public sealed class WorkTests
@@ -37,14 +37,14 @@ public sealed class WorkTests
         client.Harness.Publish("t1", Started("shell"));
         await client.UntilAsync("tool_call_update");
         client.Harness.Printed["sh_1"] = "one\n";
-        client.Harness.Commands.Add(Shell(background: false));
+        client.Harness.Shell.Add(Shell(background: false));
         client.Harness.TellCommands();
 
         var lines = await client.UntilAsync("terminal_output_chunk");
         lines[0].Should().Contain("\"terminal_update\",\"terminalId\":\"sh_1\",\"command\":\"npm test\",\"capabilities\":{\"cancel\":{}}");
         lines[1].Should().Contain("\"toolCallId\":\"t1/a\",\"content\":[{\"type\":\"terminal\",\"terminalId\":\"sh_1\"}]");
         client.Harness.Printed["sh_1"] += "two\n";
-        client.Harness.Commands[0] = Shell(false) with { EndedAt = DateTimeOffset.UtcNow, End = ShellEnds.Exited, ExitCode = 1 };
+        client.Harness.Shell[0] = Shell(false) with { EndedAt = DateTimeOffset.UtcNow, End = ShellEnds.Exited, ExitCode = 1 };
         client.Harness.TellCommands();
         lines.AddRange(await client.UntilAsync("exitStatus"));
         Printed(lines).Should().Be("one\ntwo\n");
@@ -62,7 +62,7 @@ public sealed class WorkTests
         await client.OpenAsync();
         client.Harness.Begin("t1", "Serve it");
         (await client.UntilAsync("state_update"))[^1].Should().Contain("\"background\":[]");
-        client.Harness.Commands.Add(Shell(background: true));
+        client.Harness.Shell.Add(Shell(background: true));
         client.Harness.TellCommands();
         var listed = "\"background\":[{\"type\":\"terminal\",\"terminalId\":\"sh_1\"}]";
         (await client.UntilAsync(listed))[0].Should().Contain("terminal_update", "it is told of before it is listed");
@@ -70,14 +70,14 @@ public sealed class WorkTests
         (await client.UntilAsync("\"idle\""))[^1].Should().Contain(listed);
 
         client.Request(3, "terminal/cancel", """{"sessionId":"c1","terminalId":"sh_1"}""");
-        (await client.ChangeAsync()).Call.Should().Be("DELETE /people/me/conversations/c1/shell/sh_1");
+        (await client.ChangeAsync()).Call.Should().Be("stop sh_1");
         await client.UntilAsync("\"id\":3,\"result\"");
         client.Request(4, "terminal/cancel", """{"sessionId":"c1","terminalId":"sh_1"}""");
         (await client.UntilAsync("\"id\":4"))[^1].Should().Contain("-32602", "it is being stopped");
         client.Request(5, "terminal/cancel", """{"sessionId":"c9","terminalId":"sh_1"}""");
         (await client.UntilAsync("\"id\":5"))[^1].Should().Contain("-32002");
 
-        client.Harness.Commands[0] = Shell(true) with { EndedAt = DateTimeOffset.UtcNow, End = ShellEnds.StoppedByThePerson };
+        client.Harness.Shell[0] = Shell(true) with { EndedAt = DateTimeOffset.UtcNow, End = ShellEnds.StoppedByThePerson };
         client.Harness.TellCommands();
         var end = await client.UntilAsync("\"background\":[]");
         end[^2].Should().Contain("\"exitStatus\":{}");
@@ -97,7 +97,7 @@ public sealed class WorkTests
         lines[0].Should().Contain("\"title\":\"Ketchup ready\"").And.Contain("in_progress").And.Contain("\"cancel\":{}");
 
         client.Request(3, "tool_call/cancel", """{"sessionId":"c1","toolCallId":"monitor/m1"}""");
-        (await client.ChangeAsync()).Call.Should().Be("DELETE /people/me/monitors/m1");
+        (await client.ChangeAsync()).Call.Should().Be("stop m1");
         client.Request(4, "tool_call/cancel", """{"sessionId":"c1","toolCallId":"t1/a"}""");
         (await client.UntilAsync("\"id\":4"))[^1].Should().Contain("-32602");
         client.Harness.Publish("person", new MonitorsUpdatedEvent
@@ -112,8 +112,8 @@ public sealed class WorkTests
     {
         await using var client = new FakeClient();
         client.Harness.Conversations.Add(new ConversationInfo { Id = "c1", Title = "Old" });
-        client.Harness.Commands.Add(Shell(background: true));
-        client.Harness.Commands.Add(Shell(background: true) with { Id = "sh_0", EndedAt = DateTimeOffset.UtcNow });
+        client.Harness.Shell.Add(Shell(background: true));
+        client.Harness.Shell.Add(Shell(background: true) with { Id = "sh_0", EndedAt = DateTimeOffset.UtcNow });
         await client.InitializeAsync();
         client.Request(2, "session/resume", Resume);
 
@@ -159,7 +159,7 @@ public sealed class WorkTests
 
         client.Write("""{"jsonrpc":"2.0","id":1,"result":{"action":"accept","content":{"q1_own":" Gamma ","q2":["443","8080"]}}}""");
         var (call, body) = await client.ChangeAsync();
-        call.Should().Be("POST /turns");
+        call.Should().Be("send");
         var sent = JsonSerializer.Deserialize(body, AgentContractsJsonContext.Default.TurnRequest)!;
         sent.Prompt.Should().BeEmpty();
         sent.Answers.Should().BeEquivalentTo(
@@ -257,7 +257,7 @@ public sealed class WorkTests
         }
 
         client.Write("""{"jsonrpc":"2.0","method":"session/cancel","params":{"sessionId":"k1"}}""");
-        (await client.ChangeAsync()).Call.Should().Be("DELETE /people/me/turns/t9");
+        (await client.ChangeAsync()).Call.Should().Be("cancel t9");
         client.Harness.Publish("t9", new TurnErrorFrame { Code = "cancelled", Message = "Stopped" });
         lines = await client.UntilAsync("\"background\":[]}}}");
         lines.Should().Contain(l => l.Contains("$/cancel_request")).And.Contain(l => l.StartsWith("""{"method":"session/update","params":{"sessionId":"k1","update":{"sessionUpdate":"state_update","state":"idle","stopReason":"cancelled"""));
@@ -305,7 +305,7 @@ public sealed class WorkTests
         await using var client = new FakeClient();
         await client.OpenAsync();
         client.Request(3, "session/set_title", """{"sessionId":"c1","title":" Date parser "}""");
-        (await client.ChangeAsync()).Should().Be(("PATCH /people/me/conversations/c1", "{\"title\":\"Date parser\"}"));
+        (await client.ChangeAsync()).Should().Be(("name c1", "Date parser"));
         (await client.UntilAsync("\"id\":3"))[^1].Should().Contain("\"result\":{\"title\":\"");
         client.Request(4, "session/set_title", """{"sessionId":"c1","title":" "}""");
         (await client.UntilAsync("\"id\":4"))[^1].Should().Contain("-32602");

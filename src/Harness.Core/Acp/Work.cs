@@ -1,15 +1,16 @@
 using System.Text;
 
-using TheKrystalShip.Agent.Contracts;
-using TheKrystalShip.Assistant.Front.Harness;
+using Microsoft.Extensions.Logging;
 
-namespace TheKrystalShip.Acp;
+using TheKrystalShip.Agent.Contracts;
+
+namespace TheKrystalShip.Harness.Acp;
 
 /// <summary>
 /// What runs in a session beside its turn's own steps: its commands, each a terminal, and what it watches, each a tool call
 /// that lasts as long as the watch.
 /// </summary>
-internal sealed class Work(PersonHarness harness, Connection client, string sessionId, Action changed, CancellationToken stopping)
+internal sealed class Work(IPersonHarness harness, Connection client, string sessionId, Action changed, CancellationToken stopping)
 {
     // How often a command that runs is asked for what it printed.
     private static readonly TimeSpan Reads = TimeSpan.FromMilliseconds(500);
@@ -191,9 +192,9 @@ internal sealed class Work(PersonHarness harness, Connection client, string sess
                             Tell(new TerminalOutputChunk(command.Info.Id, Convert.ToBase64String(Encoding.UTF8.GetBytes(text))));
                     }
                 }
-                catch (HarnessException ex)
+                catch (RefusedException ex)
                 {
-                    Log.Write($"A command's output was not read: {ex.Message}");
+                    client.Logger.LogWarning("A command's output was not read: {Why}", ex.Message);
                 }
 
                 if (ended)

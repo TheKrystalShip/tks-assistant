@@ -40,25 +40,22 @@ public class ConversationRouteTests
         await SpeakAsync(fx, hash, "chat-a", "first question");
         fx.Clock.Advance(TimeSpan.FromSeconds(1));
         await SpeakAsync(fx, hash, "chat-b", "second question");
-        using var client = fx.Client();
-        Task<HttpResponseMessage> NameAsync(string id, string title) => client.PatchAsync(
-            HarnessRoutes.Conversation(Una, id),
-            JsonContent.Create(new ConversationPatch { Title = title }, AgentContractsJsonContext.Default.ConversationPatch));
+        async Task<string?> NameAsync(string id, string title) => (await fx.Core.NameConversationAsync("kgsm", Una, id, title, CancellationToken.None))?.Error;
 
-        (await NameAsync("chat-a", "  Date\nparser ")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await NameAsync("chat-a", "  Date\nparser ")).Should().BeNull();
         fx.Clock.Advance(TimeSpan.FromSeconds(1));
         await SpeakAsync(fx, hash, "chat-a", "and another");
         var named = await ListAsync(fx);
         named.Conversations.Single(c => c.Id == "chat-a").Title.Should().Be("Date parser");
 
-        (await NameAsync("chat-b", "Other")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await NameAsync("chat-b", "Other")).Should().BeNull();
         (await ListAsync(fx)).Conversations.Select(c => c.Title).Should().Equal(["Date parser", "Other"], "naming one is no activity in it");
-        (await NameAsync("chat-a", " ")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await NameAsync("chat-a", " ")).Should().BeNull();
         (await ListAsync(fx)).Conversations.Single(c => c.Id == "chat-a").Title.Should().Be("first question");
-        (await NameAsync("none", "x")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await NameAsync("none", "x")).Should().Be(HarnessErrors.NotFound);
 
-        await client.DeleteAsync(HarnessRoutes.Conversation(Una, "chat-b"));
-        (await NameAsync("chat-b", "Back")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        await fx.DeleteConversationAsync(Una, "chat-b");
+        (await NameAsync("chat-b", "Back")).Should().Be(HarnessErrors.NotFound);
         (await ListAsync(fx)).Conversations.Should().ContainSingle();
     }
 
@@ -183,7 +180,7 @@ public class ConversationRouteTests
         await SpeakAsync(fx, hash, "c1", "hello");
         using var client = fx.Client();
 
-        (await client.DeleteAsync(HarnessRoutes.Conversation(Una, "c1"))).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        await fx.DeleteConversationAsync(Una, "c1");
 
         (await ListAsync(fx)).Conversations.Should().BeEmpty();
         var history = await client.GetFromJsonAsync(

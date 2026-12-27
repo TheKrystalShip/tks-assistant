@@ -111,6 +111,7 @@ The front acts on `error`; `message` and `problems` are for a log.
 | `POST /people/{subject}/resume` | the agent's header source says the person's access is back, so the work held for them goes on (§3.3) |
 | `GET /status` | the backend, the scheduler, the registered profiles, per-agent usage and the speech daemon (§14) |
 | `GET /models` | the jobs the assistant's models do and what fills each (§14.1) |
+| `GET /acp` | a websocket: the harness as an agent of the Agent Client Protocol (§5.12) |
 | `POST /turns` | take a message: opens its turn and answers its event stream, or answers `input.held` when the conversation's inbox holds it (§5.7) |
 | `GET /turns/{turnId}/events?after=<seq>` | reattach to a turn's stream and replay what was missed |
 | `DELETE /turns/{turnId}` | cancel a turn; `204` |
@@ -119,7 +120,6 @@ The front acts on `error`; `message` and `problems` are for a log.
 | `POST /people/{subject}/conversations` | start a conversation |
 | `POST /people/{subject}/conversations/{id}/branches` | branch a conversation (§9.5) |
 | `GET /people/{subject}/conversations/{id}` | one conversation's history |
-| `DELETE /people/{subject}/conversations/{id}` | delete a conversation; `204` |
 | `GET /people/{subject}/holdings` | what is kept of the person under the agent |
 | `DELETE /people/{subject}/holdings` | erase all of it; answers what is still there |
 | `POST /people/{subject}/conversations/{id}/turns/{recordId}/feedback` | rate a turn; `204` |
@@ -139,21 +139,15 @@ The front acts on `error`; `message` and `problems` are for a log.
 | `POST /people/{subject}/voice/utterances` | an utterance, as a recording or as text, answered with what it became (§12.1) |
 | `GET /people/{subject}/turns` | the person's turns that have not ended (§9.2) |
 | `GET /people/{subject}/turns/{turnId}/events?after=<seq>` | follow one of the person's turns (§9.2) |
-| `DELETE /people/{subject}/turns/{turnId}` | cancel one of the person's turns; `204` |
 | `POST /people/{subject}/turns/{turnId}/permissions/{requestId}` | the person's answer to an ask (§6.2); `204` |
 | `GET /people/{subject}/permissions` | the agent's rules and the person's saved approvals (§6.2) |
 | `DELETE /people/{subject}/permissions/{id}` | remove a saved approval; `204` |
 | `PUT /people/{subject}/permissions/always/{rule}` | whether a command that always asks does so in the project's folder (§6.2); `204` |
-| `PATCH /people/{subject}/conversations/{id}` | name a conversation; `204` (§9) |
 | `GET /people/{subject}/conversations/{id}/shell` | the commands that run in a conversation (§5.11) |
 | `GET /people/{subject}/conversations/{id}/shell/{commandId}?after=<byte>` | what one of them printed from a point on (§5.11) |
-| `DELETE /people/{subject}/conversations/{id}/shell/{commandId}` | stop one; `204` (§5.11) |
 | `GET /people/{subject}/monitors` | the person's standing monitors, then those ended in the last day (§5.8) |
 | `GET /people/{subject}/conversations/{id}/monitors` | a conversation's monitors (§5.8) |
 | `DELETE /people/{subject}/monitors/{monitorId}` | stop a monitor; `204` (§5.8) |
-| `GET /people/{subject}/conversations/{id}/settings` | how a conversation's next turn is answered: whether it reasons first, and the model (§9) |
-| `GET /people/{subject}/conversations/{id}/rules` | the rules a conversation offers and which it allows (§6.2) |
-| `POST /people/{subject}/conversations/{id}/rules` | allow one of a conversation's rules, or take it back (§6.2) |
 | `GET /review/people` | who has talked to the agent (§9.3) |
 | `GET /review/conversations` | the agent's conversations across people, filterable and paged (§9.3) |
 | `GET /review/people/{subject}/conversations/{id}` | one conversation in full, hidden or not (§9.3) |
@@ -1297,10 +1291,27 @@ A person sees the commands and stops one:
 - `GET .../shell/{commandId}?after=<byte>` answers `{ text, skipped, next, running }`: the whole lines from that byte on while it runs, and all
   that is left once it has ended. `next` is the `after` of the next request. A part holds the last 64 KB at most, and `skipped` counts the lines
   before it that are left out. The values of the host's secrets are marked, as the model reads them. `404` when nothing of it is kept.
-- `DELETE .../shell/{commandId}` stops it and all it started: `204`, or `404` when it does not run. The call that waits for it goes on with what it
+- `terminal/cancel` of the Agent Client Protocol (§5.12), with the command's id as `terminalId`, stops it and all it started, and is refused when it does not run. The call that waits for it goes on with what it
   printed and that the person stopped it. One of the background reports nothing, and the reminder of the conversation's next turn says that the
   person stopped it.
 - Each start, move to the background and end arrives as `shell.updated` (§9.1), with one the assistant waited for once more as it ended.
+
+### 5.12 The Agent Client Protocol
+
+`GET /acp`, upgraded to a websocket, is the harness as an agent of the Agent Client Protocol, version 2. What each of the protocol's messages is here, and what stands in
+`_meta` for a surface of ours, is `kgsm-docs/systems/assistant/acp.md`. The agent is the request's `X-Assistant-Agent`, as on every route.
+
+- **What is binary is the opener's own word,** an `AcpOpening`: `{ subject, displayName, surface, timeZone?, source?, mayDraw, mayManageKnowledge, folder? }`. The first message
+  is one, and a connection that begins with anything else, or names nobody, is closed (`1008`).
+- **What is text is the client's,** one JSON-RPC message each. An opener passes a client's messages on as text whatever they came as, so no client can say whose it is.
+- **Said again, an opening replaces what stood** from the client's next message on: the time zone, the source of an answer (§6.2), whether they may draw and manage the
+  knowledge. Whose the connection is and which kind of client it has are decided by the first.
+- **`surface`** is a page or program of ours. It reads a conversation's history from the routes above and is told a turn whole. Any other client is told what the protocol says
+  alone, has the history replayed when it asks, and sees a conversation it opened in no folder under `folder`.
+- **A client that closes its side** is still sent what was written to it, and then the harness closes. No turn stops with a connection. A client that leaves 64 MB unread is
+  closed, as is every connection when the harness stops, and it opens another.
+
+A host that embeds the harness has the same agent through `LocalHarness.OpenAcp` (`docs/native-interface.md`, "The Agent Client Protocol").
 
 ### 6.1 Changes
 
@@ -1422,10 +1433,8 @@ from its agent, permission and pattern, and granting a removed approval again st
 
 **A conversation's own rules.** A conversation offers to allow each permission the profile's defaults ask about under
 a `title`, and every ask at once (permission `*`), for every turn of that conversation alone, attended or not; a deny
-in any set still wins. `GET /people/{subject}/conversations/{id}/rules` answers `{ rules }`, each
-`{ permission, title, allowed, changedAt? }`, the offered permissions in the profile's order and then `*` with an empty
-title. `POST` the same route with `{ permission, allowed }` allows one or takes it back and answers the list; a
-permission the conversation does not offer is `400 bad-request`. A change is kept as an entry of the conversation, which its history
+in any set still wins. They are settings of the conversation over the Agent Client Protocol (`allow:<permission>`, §5.12): the offered
+permissions in the profile's order and then `*`. A permission the conversation does not offer is refused. A change is kept as an entry of the conversation, which its history
 carries as a `rule` entry (§9), and the person's event stream carries `conversation.rules`. A rule allowed lets every waiting ask
 of the person's turns that it now covers go on, as `once`. A call that only the conversation's rules allowed is
 recorded with `permission.reply` `here`, and its `tool.success` or `tool.failed` carries `allowedHere: true`.
@@ -1597,8 +1606,6 @@ that agent and person.
 | `GET /people/{subject}/conversations` | → `{ conversations: [ConversationInfo] }`, most recently active first |
 | `POST /people/{subject}/conversations` | `{ conversationId? }` → `ConversationInfo`; `201` when created, `200` when the person already had it. Without an id the harness mints one |
 | `GET /people/{subject}/conversations/{id}` | → `{ id, think, entries: [..] }`, oldest first. An id with no history is an empty list |
-| `PATCH /people/{subject}/conversations/{id}` | `{ title }` → `204`. The name stands in place of the first message as the title, whatever is said after, until a blank one takes it back. Its white space is made single spaces, and it is cut to the length of a title. `404 not-found` for an unknown conversation |
-| `DELETE /people/{subject}/conversations/{id}` | → `204`, once what the conversation has going has ended: its turn, the messages and wakes that wait, its sub-agents, commands, monitors and memory review. For an agent with `EraseDeleted` it is then erased with its files, its sub-agents and its monitors; the turns a fork of it holds stay out of the list until the last such fork goes. For any other it leaves the list, every turn stays recorded, and a later turn in it brings it back |
 | `POST .../conversations/{id}/branches` | `{ conversationId?, throughRecordId? }` → `ConversationInfo`; `201` when created, `200` when the id already is that branch cut at the same turn (§9.5). `400` when `throughRecordId` is not a turn the conversation holds, or the id names another conversation; `404 not-found` for an unknown conversation |
 | `POST .../conversations/{id}/turns/{recordId}/feedback` | `{ rating?: "up"\|"down", note? }` → `204`. No rating withdraws a verdict; a note is kept on `down` only. `404 not-found` when the turn is not in that person's conversation or one it inherits (§9.5) |
 | `GET .../conversations/{id}/context` | → `{ countAvailable, lines: [{ key, tokens, count? }], tokens?, windowTokens, reserveTokens, freeTokens?, running, measured? }`. What is in the conversation's context window now, itemized. `lines` holds every key, in this order: `system-prompt`, `product-instructions`, `base-tools`, `product-tools` (the deferred ones included), `skills` (the catalog and the skills loaded), `memory`, `summary`, `messages`, `replies`, `tool-calls` (every tool round trip but a skill's, calls and results) and `images` (`count` is how many). Every line is counted by the model's own tokenizer over the prompt its chat template renders, template wrapping included, so the lines add up to `tokens`, the size of the request the model reads, which is what the context fitter decides from; the images are the backend's per-image cost. A backend that cannot count (`countAvailable` false) gives `lines` empty and no `tokens` or `freeTokens`. `running` says the figures are those of the request the conversation's running turn is working on, its tool results so far included; otherwise they are the request its next turn would open with, before that turn's own prompt. `reserveTokens` is the window's share kept for the reply, and `freeTokens` is the window less the reserve less `tokens`, never below 0. `measured` is the backend's own count of the latest request (`TurnUsage`), absent when it has counted none. `503 agent-unavailable` when the agent has served no definition yet |
@@ -1607,9 +1614,11 @@ that agent and person.
 
 `GET .../conversations/{id}` answers `{ id, think, entries, branchedFrom?, branches, subagent?, subagents }` (§5.10).
 
-`GET .../conversations/{id}/settings` answers `{ think, model: { id, name } }`, how the conversation's next turn is answered unless the turn says otherwise: `think` as
-above, and the language model, by the id the harness names it with to its server and the name people call it (`Llm:Profile:Title`, or its registration's). An id with no history
-answers what a conversation begins with. Unlike a read of the history it is not opening the conversation, so what the person is owed there stays owed (§9.7).
+A conversation is named and deleted over the Agent Client Protocol (§5.12). **A name** stands in place of the first message as the title, whatever is said after,
+until a blank one takes it back; its white space is made single spaces, and it is cut to the length of a title. **A deletion** is answered once what the conversation
+has going has ended: its turn, the messages and wakes that wait, its sub-agents, commands, monitors and memory review. For an agent with `EraseDeleted` it is then erased with its
+files, its sub-agents and its monitors; the turns a fork of it holds stay out of the list until the last such fork goes. For any other it leaves the list, every turn stays
+recorded, and a later turn in it brings it back.
 
 `ConversationInfo` is `{ id, title, createdAt, lastActivityAt, turnCount, think, branchedFrom?, hidden, subagent?, subagentsWorking, subagentAsking }` (the last three are §5.10's), where `hidden` is true only on the native listing that includes hidden conversations (the HTTP listing leaves them out, so it answers false): `id` is the front's
 own, `title` is the first prompt with words in it, shortened (`New chat` while there is none), and `think` is the switch the
@@ -1680,7 +1689,6 @@ surface that opens later lists what has not ended and follows what it chooses.
 |---|---|
 | `GET /people/{subject}/turns` | the person's turns that have not ended, oldest first: `{ turns: [{ turnId, conversationId, prompt, startedBy, startedAt, state, queuedBehind? }] }`, `state` being `running` or `queued` |
 | `GET /people/{subject}/turns/{turnId}/events?after=<seq>` | the turn's own stream (§5), replayed from the frames after `seq`, so a surface sees it frame by frame whenever it joined |
-| `DELETE /people/{subject}/turns/{turnId}` | cancel the turn; `204` |
 
 A turn is reached only through the person who opened it: a turn of another person, or of another agent,
 answers `404 turn-unknown`, exactly as an unknown one does.

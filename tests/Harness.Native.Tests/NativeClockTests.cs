@@ -169,6 +169,36 @@ public sealed class NativeClockTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task An_app_holds_a_conversation_by_messages_of_the_agent_client_protocol()
+    {
+        await RegisterAsync();
+        _engine.Answers.Enqueue([new(Text: "It is nine."), new(Done: true, PromptTokens: 90, ResponseTokens: 4)]);
+        var json = NativeJsonContext.Default;
+        var connection = (await CallAsync(
+            "acp.open", new AcpOpenCall(Plugin, new AcpOpening { Subject = Subject, DisplayName = "Una", Surface = true }), json.AcpOpenCall, json.AcpOpenReply)).Connection!.Value;
+        foreach (var message in new[]
+        {
+            """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":2}}""",
+            """{"jsonrpc":"2.0","id":2,"method":"session/prompt","params":{"sessionId":"c1","prompt":[{"type":"text","text":"What time is it?"}]}}""",
+        })
+            (await CallAsync("acp.send", new AcpSendCall(connection, message), json.AcpSendCall, json.DoneReply)).Error.Should().BeNull();
+
+        var told = new List<string>();
+        while (!told.Any(m => m.Contains("\"stopReason\"")))
+        {
+            var next = await CallAsync("acp.next", new AcpNextCall(connection, 20000), json.AcpNextCall, json.AcpNextReply);
+            (next.Error, next.Ended).Should().Be((null, false));
+            told.AddRange(next.Messages!);
+        }
+
+        told[0].Should().Contain("\"protocolVersion\":2");
+        told.Should().Contain(m => m.Contains("It is nine."));
+        told[^1].Should().Contain("\"stopReason\":\"end_turn\"");
+        await CallAsync("acp.close", new AcpCloseCall(connection), json.AcpCloseCall, json.DoneReply);
+        (await CallAsync("acp.next", new AcpNextCall(connection, 0), json.AcpNextCall, json.AcpNextReply)).Error!.Error.Should().Be(HarnessErrors.NotFound);
+    }
+
+    [Fact]
     public async Task ATick_FiresWhatIsDue_AndSaysWhenTheNextOneFallsDue()
     {
         await RegisterAsync();

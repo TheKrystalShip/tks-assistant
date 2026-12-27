@@ -1,24 +1,28 @@
-using System.IO.Pipelines;
-using System.Net;
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Serialization.Metadata;
 using System.Threading.Channels;
 
+using Microsoft.Extensions.Logging.Abstractions;
+
 using TheKrystalShip.Agent.Contracts;
-using TheKrystalShip.Assistant.Front.Harness;
 
-namespace TheKrystalShip.Acp.Tests;
+namespace TheKrystalShip.Harness.Acp.Tests;
 
-/// <summary>A harness whose turns run as the test says: what it publishes is what the adapter follows.</summary>
-internal sealed class FakeHarness : HttpMessageHandler
+/// <summary>A harness whose turns run as the test says: what it publishes is what an agent follows.</summary>
+internal sealed class FakeHarness : IPersonHarness
 {
     private static readonly AgentContractsJsonContext Json = AgentContractsJsonContext.Default;
 
     private readonly Lock _gate = new();
-    private readonly Dictionary<string, List<(long Seq, string Text)>> _logs = [];
-    private readonly Dictionary<string, List<PipeWriter>> _readers = [];
+    private readonly Dictionary<string, Log> _logs = [];
     private readonly List<PendingInput> _inbox = [];
+    private int _uploads;
+
+    private sealed class Log
+    {
+        public List<HarnessFrame> Frames { get; } = [];
+        public TaskCompletionSource More { get; set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
 
     public const string Conversation = "c1";
 
@@ -27,26 +31,30 @@ internal sealed class FakeHarness : HttpMessageHandler
     /// <summary>The turns of the conversation, as the harness writes them.</summary>
     public string History { get; set; } = "";
     public string Subagents { get; set; } = "";
-    public List<RunningTurn> Running { get; } = [];
+    public List<TurnStartedEvent> Running { get; } = [];
     public List<ConversationRule> Rules { get; } = [new() { Permission = "shell", Title = "Run commands" }, new() { Permission = "*" }];
-    private int _uploads;
+
+    /// <summary>What reading a conversation is refused with.</summary>
+    public HarnessError? Refusal { get; set; }
 
     /// <summary>Whether the conversation thinks before it answers.</summary>
     public bool Thinks { get; set; }
 
-    /// <summary>The conversation's commands and what each has printed, its watches, and what an unknown one is answered with.</summary>
-    public List<ShellCommandInfo> Commands { get; } = [];
+    /// <summary>The conversation's commands and what each has printed, its watches, and the pictures drawn in it.</summary>
+    public List<ShellCommandInfo> Shell { get; } = [];
     public Dictionary<string, string> Printed { get; } = [];
     public List<MonitorInfo> Monitors { get; } = [];
     public List<ConversationImage> Pictures { get; } = [];
 
+    public IReadOnlyList<CommandInfo> Commands => [new CommandInfo { Name = "new" }, new CommandInfo { Name = "compact", Description = "Makes room" }];
+
     /// <summary>Tells that the commands are as they now stand.</summary>
-    public void TellCommands() => Publish("person", new ShellUpdatedEvent { ConversationId = Conversation, Commands = [.. Commands] });
+    public void TellCommands() => Publish("person", new ShellUpdatedEvent { ConversationId = Conversation, Commands = [.. Shell] });
 
     /// <summary>The turn the next message opens; null holds it.</summary>
     public string? Opens { get; set; } = "t1";
 
-    /// <summary>The requests the adapter made, but for its reads.</summary>
+    /// <summary>What an agent asked of the harness, but for its reads.</summary>
     public Channel<(string Call, string Body)> Changes { get; } = Channel.CreateUnbounded<(string, string)>();
 
     /// <summary>Begins a turn and tells the person's surfaces.</summary>
@@ -70,172 +78,212 @@ internal sealed class FakeHarness : HttpMessageHandler
         Publish("person", new InboxUpdatedEvent { ConversationId = Conversation });
     }
 
-    /// <summary>Adds a frame to a turn's stream, or to the person's.</summary>
+    /// <summary>Adds a frame to a turn's log, or to the person's.</summary>
     public void Publish(string log, HarnessFrame frame)
     {
         lock (_gate)
         {
-            var frames = Of(_logs, log);
-            frame.Seq = frames.Count + 1;
-            var text = $"event: {frame.Type}\ndata: {JsonSerializer.Serialize(frame, frame.GetType(), Json)}\n\n";
-            frames.Add((frame.Seq, text));
-            foreach (var reader in Of(_readers, log))
-                Write(reader, text);
+            var of = Of(log);
+            of.Frames.Add(frame);
+            var told = of.More;
+            of.More = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            told.SetResult();
         }
     }
 
-    /// <summary>Breaks every connection that follows the log.</summary>
-    public void Break(string log)
+    // ---- as the agent asks it -----------------------------------------------------------------
+
+    public Task<IReadOnlyList<ConversationInfo>> ConversationsAsync(CancellationToken cancellationToken) =>
+        Read<IReadOnlyList<ConversationInfo>>(() => [.. Conversations]);
+
+    public Task<ConversationInfo?> ConversationAsync(string conversationId, CancellationToken cancellationToken) =>
+        Read(() => Conversations.FirstOrDefault(c => c.Id == conversationId));
+
+    public Task<ConversationInfo> StartConversationAsync(CancellationToken cancellationToken) => Change("start", "", () =>
+    {
+        Conversations.Add(new ConversationInfo { Id = Conversation, Title = "New conversation" });
+        return Conversations[^1];
+    });
+
+    public Task DeleteConversationAsync(string conversationId, CancellationToken cancellationToken) =>
+        Change($"delete {conversationId}", "", () => Conversations.RemoveAll(c => c.Id == conversationId));
+
+    public Task<bool> NameConversationAsync(string conversationId, string title, CancellationToken cancellationToken) =>
+        Change($"name {conversationId}", title, () =>
+        {
+            if (Conversations.FirstOrDefault(c => c.Id == conversationId) is not { } named)
+                return false;
+            named.Title = title;
+            Publish("person", new ConversationUpdatedEvent { ConversationId = conversationId, Change = ConversationChanges.Named });
+            return true;
+        });
+
+    public Task<IReadOnlyList<ShellCommandInfo>> CommandsOfAsync(string conversationId, CancellationToken cancellationToken) =>
+        Read<IReadOnlyList<ShellCommandInfo>>(() => conversationId == Conversation ? [.. Shell] : []);
+
+    public Task<ShellOutputPart?> OutputAsync(string conversationId, string commandId, long after, CancellationToken cancellationToken) =>
+        Read(() => Printed.TryGetValue(commandId, out var printed)
+            ? new ShellOutputPart { Text = printed[(int)after..], Next = printed.Length, Running = true }
+            : null);
+
+    public Task<bool> StopCommandAsync(string conversationId, string commandId, CancellationToken cancellationToken) =>
+        Change($"stop {commandId}", "", () => Shell.Any(c => c.Id == commandId));
+
+    public Task<IReadOnlyList<MonitorInfo>> MonitorsAsync(string conversationId, CancellationToken cancellationToken) =>
+        Read<IReadOnlyList<MonitorInfo>>(() => conversationId == Conversation ? [.. Monitors] : []);
+
+    public Task<bool> StopMonitorAsync(string monitorId, CancellationToken cancellationToken) => Change($"stop {monitorId}", "", () => true);
+
+    public Task<IReadOnlyList<SubagentInfo>> SubagentsAsync(string conversationId, CancellationToken cancellationToken) =>
+        Read(() => Kept().Subagents);
+
+    public Task<ConversationSettings> SettingsAsync(string conversationId, CancellationToken cancellationToken) =>
+        Read(() => new ConversationSettings { Think = Thinks, Model = new ConversationModel { Id = "gemma4:12b", Name = "Gemma 4 12B" } });
+
+    public Task<bool> ThinkAsync(string conversationId, bool on, CancellationToken cancellationToken) => Change("think", "", () => Thinks = on);
+
+    public Task<IReadOnlyList<ConversationRule>> RulesAsync(string conversationId, CancellationToken cancellationToken) =>
+        Read<IReadOnlyList<ConversationRule>>(() => [.. Rules.Select(r => r with { })]);
+
+    public Task<IReadOnlyList<ConversationRule>> AllowAsync(string conversationId, string permission, bool allowed, CancellationToken cancellationToken) =>
+        Change<IReadOnlyList<ConversationRule>>($"allow {permission}", "", () =>
+        {
+            Rules.Single(r => r.Permission == permission).Allowed = allowed;
+            return [.. Rules.Select(r => r with { })];
+        });
+
+    public Task<CommandResult> CommandAsync(string command, string conversationId, CancellationToken cancellationToken) =>
+        Change($"command {command}", "", () => new CommandResult
+        {
+            Command = command, Message = "Made room.", Compaction = new CompactionResult { Compacted = true, Summary = "What was said" },
+        });
+
+    public Task<string> UploadAsync(string file, byte[] bytes, CancellationToken cancellationToken) =>
+        Change($"upload {file}", Encoding.UTF8.GetString(bytes), () => $"a{++_uploads}");
+
+    public Task<byte[]?> AttachmentAsync(string conversationId, string attachmentId, CancellationToken cancellationToken) => Read<byte[]?>(() => [1, 2, 3]);
+
+    public Task<IReadOnlyList<ConversationImage>> PicturesAsync(string conversationId, CancellationToken cancellationToken) =>
+        Read<IReadOnlyList<ConversationImage>>(() => conversationId == Conversation ? [.. Pictures] : []);
+
+    public Task<(byte[] Bytes, string MimeType)?> PictureAsync(string conversationId, string imageId, CancellationToken cancellationToken) =>
+        Read<(byte[], string)?>(() => (new byte[] { 1, 2, 3 }, "image/png"));
+
+    public Task<IReadOnlyList<(HistoryTurn Turn, DateTimeOffset At)>> HistoryAsync(string conversationId, CancellationToken cancellationToken) =>
+        Read<IReadOnlyList<(HistoryTurn, DateTimeOffset)>>(() => Refusal is { } refusal
+            ? throw new RefusedException(refusal)
+            : [.. Kept().Entries.Select(e => (e.Turn!, e.StartedAt ?? e.CreatedAt))]);
+
+    public Task<IReadOnlyList<TurnStartedEvent>> RunningAsync(CancellationToken cancellationToken) => Read<IReadOnlyList<TurnStartedEvent>>(() => [.. Running]);
+
+    public Task<string?> SendAsync(TurnRequest request, CancellationToken cancellationToken) =>
+        Change("send", JsonSerializer.Serialize(request, Json.TurnRequest), () =>
+        {
+            if (Opens is not null)
+                return Opens;
+            _inbox.Add(new PendingInput { InputId = "in1", MessageId = request.MessageId, Text = request.Prompt });
+            Publish("person", new InboxUpdatedEvent { ConversationId = Conversation, Inputs = [.. _inbox] });
+            return null;
+        });
+
+    public Task WithdrawAsync(string conversationId, string messageId, CancellationToken cancellationToken) =>
+        Change("withdraw", messageId, () => true);
+
+    public Task CancelTurnAsync(string turnId, CancellationToken cancellationToken) => Change($"cancel {turnId}", "", () => true);
+
+    public Task ReplyAsync(string turnId, string requestId, string reply, CancellationToken cancellationToken, string? words = null) =>
+        Change($"reply {turnId}/{requestId}", words is null ? reply : $"{reply}: {words}", () => true);
+
+    public IAsyncEnumerable<HarnessFrame> FollowPersonAsync(CancellationToken cancellationToken) => FollowTurnAsync("person", cancellationToken);
+
+    public async IAsyncEnumerable<HarnessFrame> FollowTurnAsync(
+        string turnId, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        for (var at = 0; ; at++)
+        {
+            HarnessFrame? next;
+            Task more;
+            lock (_gate)
+                (next, more) = (Of(turnId).Frames.ElementAtOrDefault(at), Of(turnId).More.Task);
+            if (next is null)
+            {
+                await more.WaitAsync(cancellationToken);
+                at--;
+                continue;
+            }
+
+            yield return next;
+            if (next is TurnFinalFrame or TurnErrorFrame)
+                yield break;
+        }
+    }
+
+    // As the harness does, off the caller's thread, which may hold a session's lock.
+    private Task<T> Read<T>(Func<T> read) => Task.Run(() =>
     {
         lock (_gate)
-        {
-            foreach (var reader in Of(_readers, log))
-                reader.Complete();
-            _readers.Remove(log);
-        }
-    }
+            return read();
+    });
 
-    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    // Told once it is done, so a test that goes on from here changes nothing of that answer.
+    private async Task<T> Change<T>(string call, string body, Func<T> change)
     {
-        var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);
-        var path = request.RequestUri!.AbsolutePath;
-        var after = long.Parse(request.RequestUri.Query is { Length: > 0 } query && query.StartsWith("?after=", StringComparison.Ordinal) ? query["?after=".Length..] : "0");
-        string[] parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
-        HttpResponseMessage response;
-        lock (_gate)
-            response = Respond(request.Method, parts, body, after);
-        // Told once it is answered, so a test that goes on from here changes nothing of that answer.
-        if (request.Method != HttpMethod.Get)
-            Changes.Writer.TryWrite(($"{request.Method} {request.RequestUri.PathAndQuery}", body));
-        return response;
+        var made = await Read(change);
+        Changes.Writer.TryWrite((call, body));
+        return made;
     }
 
-    private HttpResponseMessage Respond(HttpMethod method, string[] parts, string body, long after)
-    {
-        switch (method.Method, parts)
-        {
-            case ("GET", ["people", _, "events"]): return Follow("person", after);
-            case ("GET", ["people", _, "turns", var turn, "events"]): return Follow(turn, after);
-            case ("GET", ["people", _, "turns"]): return Answer(new RunningTurns { Turns = [.. Running] }, Json.RunningTurns);
-            case ("GET", ["people", _, "conversations"]): return Answer(new ConversationList { Conversations = [.. Conversations] }, Json.ConversationList);
-            case ("GET", ["people", _, "conversations", _, "settings"]):
-                return Answer(new ConversationSettings { Think = Thinks, Model = new ConversationModel { Id = "gemma4:12b", Name = "Gemma 4 12B" } }, Json.ConversationSettings);
-            case ("GET", ["people", _, "conversations", _]): return new HttpResponseMessage { Content = new StringContent($$"""{"id":"c1","entries":[{{History}}],"subagents":[{{Subagents}}]}""") };
-            case ("GET", ["people", _, "conversations", var of, "shell"]):
-                return Answer(new ShellCommandList { Commands = of == Conversation ? [.. Commands] : [] }, Json.ShellCommandList);
-            case ("GET", ["people", _, "conversations", var of, "images"]):
-                return Answer(new ImageList { Images = of == Conversation ? [.. Pictures] : [] }, Json.ImageList);
-            case ("GET", ["people", _, "conversations", _, "images", _]): return new HttpResponseMessage { Content = new ByteArrayContent([1, 2, 3]) };
-            case ("GET", ["people", _, "conversations", _, "shell", var command]):
-                if (!Printed.TryGetValue(command, out var printed))
-                    return new HttpResponseMessage(HttpStatusCode.NotFound);
-                return Answer(new ShellOutputPart { Text = printed[(int)after..], Next = printed.Length, Running = true }, Json.ShellOutputPart);
-            case ("GET", ["people", _, "conversations", var of, "monitors"]):
-                return Answer(new MonitorList { Monitors = of == Conversation ? [.. Monitors] : [] }, Json.MonitorList);
-            case ("PATCH", ["people", _, "conversations", var named]):
-                if (Conversations.FirstOrDefault(c => c.Id == named) is not { } conversation)
-                    return new HttpResponseMessage(HttpStatusCode.NotFound);
-                conversation.Title = JsonSerializer.Deserialize(body, Json.ConversationPatch)!.Title!;
-                Publish("person", new ConversationUpdatedEvent { ConversationId = named, Change = ConversationChanges.Named });
-                return new HttpResponseMessage(HttpStatusCode.NoContent);
+    private ConversationHistory Kept() =>
+        JsonSerializer.Deserialize($$"""{"id":"c1","entries":[{{History}}],"subagents":[{{Subagents}}]}""", Json.ConversationHistory)!;
 
-            case ("GET", ["people", _, "conversations", _, "inbox"]): return Answer(new ConversationInbox { Inputs = [.. _inbox] }, Json.ConversationInbox);
-
-            case ("POST", ["people", _, "conversations"]):
-                Conversations.Add(new ConversationInfo { Id = Conversation, Title = "New conversation" });
-                return Answer(Conversations[^1], Json.ConversationInfo);
-
-            case ("POST", ["turns"]):
-                var sent = JsonSerializer.Deserialize(body, Json.TurnRequest)!;
-                if (Opens is not null)
-                    return Stream(new TurnAdmittedFrame { TurnId = Opens, ConversationId = Conversation });
-                _inbox.Add(new PendingInput { InputId = "in1", MessageId = sent.MessageId, Text = sent.Prompt });
-                Publish("person", new InboxUpdatedEvent { ConversationId = Conversation, Inputs = [.. _inbox] });
-                return Stream(new InputHeldFrame { InputId = "in1" });
-
-            case ("GET", ["people", _, "conversations", _, "rules"]): return Answer(new ConversationRuleList { Rules = [.. Rules] }, Json.ConversationRuleList);
-            case ("POST", ["people", _, "conversations", _, "rules"]):
-                var post = JsonSerializer.Deserialize(body, Json.ConversationRulePost)!;
-                Rules.Single(r => r.Permission == post.Permission).Allowed = post.Allowed;
-                return Answer(new ConversationRuleList { Rules = [.. Rules] }, Json.ConversationRuleList);
-            case ("GET", ["people", _, "conversations", _, "attachments", _]): return new HttpResponseMessage { Content = new ByteArrayContent([1, 2, 3]) };
-            case ("POST", ["people", _, "attachments"]): return Answer(new AttachmentInfo { Id = $"a{++_uploads}" }, Json.AttachmentInfo);
-            case ("GET", ["commands"]):
-                return Answer(new CommandList { Commands = [new CommandInfo { Name = "new" }, new CommandInfo { Name = "compact", Description = "Makes room" }] }, Json.CommandList);
-            case ("POST", ["commands", var command]):
-                if (command == "think")
-                    Thinks = body.Contains("\"on\"");
-                return Answer(new CommandResult
-                {
-                    Command = command, Message = "Made room.", State = body.Contains("\"on\""),
-                    Compaction = new CompactionResult { Compacted = true, Summary = "What was said" },
-                }, Json.CommandResult);
-
-            default: return new HttpResponseMessage(HttpStatusCode.NoContent);
-        }
-    }
-
-    private HttpResponseMessage Follow(string log, long after)
-    {
-        var pipe = new Pipe();
-        foreach (var (_, text) in Of(_logs, log).Where(f => f.Seq > after))
-            Write(pipe.Writer, text);
-        Of(_readers, log).Add(pipe.Writer);
-        return new HttpResponseMessage { Content = new StreamContent(pipe.Reader.AsStream()) };
-    }
-
-    private static HttpResponseMessage Stream(HarnessFrame frame) =>
-        new() { Content = new StringContent($"event: {frame.Type}\ndata: {JsonSerializer.Serialize(frame, frame.GetType(), Json)}\n\n") };
-
-    private static HttpResponseMessage Answer<T>(T value, JsonTypeInfo<T> type) => new() { Content = new StringContent(JsonSerializer.Serialize(value, type)) };
-
-    // A write completes at once: no test writes near what a pipe holds.
-    private static void Write(PipeWriter writer, string text) => _ = writer.WriteAsync(Encoding.UTF8.GetBytes(text));
-
-    private static List<T> Of<T>(Dictionary<string, List<T>> of, string log) => of.TryGetValue(log, out var list) ? list : of[log] = [];
+    private Log Of(string log) => _logs.TryGetValue(log, out var known) ? known : _logs[log] = new Log();
 }
 
-/// <summary>A client of the adapter, which writes lines and reads those that come.</summary>
+/// <summary>A client of an agent, which gives it messages and reads those that come.</summary>
 internal sealed class FakeClient : IAsyncDisposable
 {
-    private readonly Pipe _in = new();
-    private readonly Pipe _out = new();
-    private readonly CancellationTokenSource _stopping = new();
-    private readonly StreamReader _reader;
-    private readonly Task _served;
+    private readonly Connection _connection = new(NullLogger.Instance);
+    private readonly Agent _agent;
+    private readonly Queue<string> _told = [];
+    private readonly Task _followed;
 
     public FakeHarness Harness { get; } = new();
 
-    /// <param name="made">Makes the agent, when it is not the one for a client of any kind.</param>
-    public FakeClient(Func<PersonHarness, Connection, CancellationToken, IAgent>? made = null)
+    /// <param name="surface">Whether the client is a surface of ours.</param>
+    public FakeClient(bool surface = false)
     {
-        var harness = new PersonHarness(new HarnessClient(new HttpClient(Harness) { BaseAddress = new Uri("http://harness/") }), "local", "me", "Me");
-        var connection = new Connection(new LineLink(_in.Reader.AsStream(), _out.Writer.AsStream()));
-        var agent = made?.Invoke(harness, connection, _stopping.Token) ?? new AcpAgent(harness, connection, "local", "/home/me", _stopping.Token);
-        _reader = new StreamReader(_out.Reader.AsStream());
-        _served = Task.WhenAll(agent.FollowAsync(), connection.ReadAsync(agent, _stopping.Token));
+        var host = typeof(FakeClient).Assembly.GetName();
+        _agent = surface ? new SurfaceAgent(Harness, _connection, "local", host) : new AcpAgent(Harness, _connection, "local", "/home/me", host);
+        _followed = Task.Run(_agent.FollowAsync);
     }
 
-    public void Write(string line) => _ = _in.Writer.WriteAsync(Encoding.UTF8.GetBytes(line + "\n"));
+    public void Write(string line) => _connection.Take(_agent, Encoding.UTF8.GetBytes(line));
 
     public void Request(int id, string method, string parameters) =>
         Write($$"""{"jsonrpc":"2.0","id":{{id}},"method":"{{method}}","params":{{parameters}}}""");
 
-    /// <summary>Reads on to the line that holds <paramref name="part"/>, and gives every line it read.</summary>
+    /// <summary>Reads on to the message that holds <paramref name="part"/>, and gives every one it read.</summary>
     public async Task<List<string>> UntilAsync(string part)
     {
         var lines = new List<string>();
-        while (await _reader.ReadLineAsync(TestContextToken) is { } line)
+        while (true)
         {
-            lines.Add(line);
-            if (line.Contains(part, StringComparison.Ordinal))
-                return lines;
-        }
+            while (_told.TryDequeue(out var line))
+            {
+                lines.Add(line);
+                if (line.Contains(part, StringComparison.Ordinal))
+                    return lines;
+            }
 
-        throw new InvalidOperationException($"The adapter ended without {part}. It wrote:\n{string.Join('\n', lines)}");
+            var (messages, over) = await _connection.NextAsync(Timeout.InfiniteTimeSpan, TestContextToken);
+            if (over)
+                throw new InvalidOperationException($"The agent ended without {part}. It told:\n{string.Join('\n', lines)}");
+            foreach (var message in messages)
+                _told.Enqueue(Encoding.UTF8.GetString(message));
+        }
     }
 
-    /// <summary>The next change the adapter asked of the harness.</summary>
+    /// <summary>The next change the agent asked of the harness.</summary>
     public async Task<(string Call, string Body)> ChangeAsync() => await Harness.Changes.Reader.ReadAsync(TestContextToken);
 
     public Task InitializeAsync(string capabilities = "{}")
@@ -250,7 +298,7 @@ internal sealed class FakeClient : IAsyncDisposable
         await InitializeAsync(capabilities);
         Request(2, "session/new", """{"cwd":"/work"}""");
         await UntilAsync("available_commands_update");
-        (await ChangeAsync()).Call.Should().Be("POST /people/me/conversations");
+        (await ChangeAsync()).Call.Should().Be("start");
     }
 
     // Ends a test that waits for what never comes; no assertion rests on how long it is.
@@ -258,10 +306,10 @@ internal sealed class FakeClient : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        await _stopping.CancelAsync();
+        _connection.End();
         try
         {
-            await _served;
+            await _followed;
         }
         catch (OperationCanceledException)
         {

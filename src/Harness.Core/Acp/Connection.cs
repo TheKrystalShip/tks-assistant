@@ -1,9 +1,11 @@
 using System.Collections.Concurrent;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
+using System.Threading.Channels;
 
-namespace TheKrystalShip.Acp;
+using Microsoft.Extensions.Logging;
+
+namespace TheKrystalShip.Harness.Acp;
 
 /// <summary>A request that is answered with an error.</summary>
 internal sealed class RpcException(int code, string message, ErrorData? data = null) : Exception(message)
@@ -17,91 +19,104 @@ internal sealed class RpcException(int code, string message, ErrorData? data = n
     public static RpcException Cancelled() => new(ErrorCodes.Cancelled, "Request cancelled");
 }
 
-/// <summary>What the client sent, once it is known to be a message.</summary>
-internal interface IMessages
+/// <summary>JSON-RPC with the client. What it is told waits here until whoever carries the messages takes it.</summary>
+internal sealed class Connection(ILogger logger)
 {
-    /// <summary>
-    /// Takes a request or a notification. Called for one message at a time, in the order they were sent: what depends on that
-    /// order is done before this returns.
-    /// </summary>
-    void Take(Envelope message, byte[] line);
-}
+    // A client that has left this much unread is taken for gone. A replay stops well before it, until some of it is read.
+    private const long MostUnread = 64 * 1024 * 1024;
+    private const long ReplaysBelow = 8 * 1024 * 1024;
 
-/// <summary>What answers a client, and tells it what happens at the harness.</summary>
-internal interface IAgent : IMessages
-{
-    /// <summary>Follows the person's events until the connection ends.</summary>
-    Task FollowAsync();
-}
-
-/// <summary>Carries whole messages to and from the client.</summary>
-internal interface IMessageLink
-{
-    /// <summary>The client's next message; null when it is gone for good.</summary>
-    ValueTask<byte[]?> ReadAsync(CancellationToken cancellationToken);
-
-    /// <summary>Takes a message for the client. Called for one at a time. One the client can no longer be given is dropped.</summary>
-    void Write(byte[] message);
-}
-
-/// <summary>Messages over two streams, one a line. Nothing but messages is written to the output.</summary>
-internal sealed class LineLink(Stream input, Stream output) : IMessageLink
-{
-    private readonly StreamReader _reader = new(input, new UTF8Encoding(false));
-
-    public async ValueTask<byte[]?> ReadAsync(CancellationToken cancellationToken) =>
-        await _reader.ReadLineAsync(cancellationToken) is { } text ? Encoding.UTF8.GetBytes(text) : null;
-
-    public void Write(byte[] message)
-    {
-        try
-        {
-            output.Write(message);
-            output.WriteByte((byte)'\n');
-            output.Flush();
-        }
-        catch (IOException)
-        {
-            // The client is gone. Its input ends as well, which ends the program.
-        }
-    }
-}
-
-/// <summary>JSON-RPC with the client, over whatever carries the messages.</summary>
-internal sealed class Connection(IMessageLink link)
-{
     private static readonly AcpJsonContext Json = AcpJsonContext.Default;
 
-    private readonly Lock _writing = new();
+    private readonly Channel<byte[]> _told = Channel.CreateUnbounded<byte[]>();
+    private readonly CancellationTokenSource _ended = new();
     private readonly ConcurrentDictionary<long, Action<byte[]>> _asked = new();
+    private TaskCompletionSource _taken = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private long _unread;
     private long _lastId;
 
-    /// <summary>Reads until the client is gone.</summary>
-    public async Task ReadAsync(IMessages messages, CancellationToken cancellationToken)
+    /// <summary>What was done and went wrong. No line holds what was said.</summary>
+    public ILogger Logger => logger;
+
+    /// <summary>Cancelled once the connection is over.</summary>
+    public CancellationToken Ended => _ended.Token;
+
+    /// <summary>Tells the client nothing more. What it was told is still there to be taken.</summary>
+    public void End()
     {
-        while (await link.ReadAsync(cancellationToken) is { } line)
+        _told.Writer.TryComplete();
+        _ = _ended.CancelAsync();
+    }
+
+    /// <summary>What the client was told since the last call, waiting up to <paramref name="wait"/> when that is nothing yet.</summary>
+    /// <returns>The messages in order, and whether nothing more will come.</returns>
+    public async Task<(IReadOnlyList<byte[]> Messages, bool Over)> NextAsync(TimeSpan wait, CancellationToken cancellationToken)
+    {
+        var messages = Told();
+        if (messages.Count > 0)
+            return (messages, false);
+
+        using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        waiting.CancelAfter(wait);
+        try
         {
-            if (line.AsSpan().Trim(" \t\r"u8).IsEmpty)
-                continue;
-
-            Envelope? message = null;
-            try
-            {
-                message = JsonSerializer.Deserialize(line, Json.Envelope);
-            }
-            catch (JsonException)
-            {
-            }
-
-            if (message is null || message.Jsonrpc != "2.0")
-                Fail(RequestId.Null, IsJson(line)
-                    ? new RpcError(ErrorCodes.InvalidRequest, "Invalid request")
-                    : new RpcError(ErrorCodes.ParseError, "Parse error"));
-            else if (message.Method is not null)
-                messages.Take(message, line);
-            else if (message.Id.Kind == RequestIdKind.Number && _asked.TryRemove(message.Id.Number, out var answered))
-                answered(line);
+            return await _told.Reader.WaitToReadAsync(waiting.Token) ? (Told(), false) : ([], true);
         }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return ([], false);
+        }
+    }
+
+    private List<byte[]> Told()
+    {
+        var messages = new List<byte[]>();
+        while (_told.Reader.TryRead(out var message))
+            messages.Add(message);
+        if (messages.Count > 0)
+        {
+            Interlocked.Add(ref _unread, -messages.Sum(m => (long)m.Length));
+            Interlocked.Exchange(ref _taken, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).TrySetResult();
+        }
+
+        return messages;
+    }
+
+    /// <summary>Waits until the client has read enough for more of a replay, which has no pace of its own.</summary>
+    public async Task RoomAsync(CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            var taken = Volatile.Read(ref _taken).Task;
+            if (Interlocked.Read(ref _unread) <= ReplaysBelow)
+                return;
+            await taken.WaitAsync(cancellationToken);
+        }
+    }
+
+    /// <summary>Takes the client's next message for <paramref name="agent"/>.</summary>
+    public void Take(Agent agent, byte[] line)
+    {
+        if (line.AsSpan().Trim(" \t\r"u8).IsEmpty)
+            return;
+
+        Envelope? message = null;
+        try
+        {
+            message = JsonSerializer.Deserialize(line, Json.Envelope);
+        }
+        catch (JsonException)
+        {
+        }
+
+        if (message is null || message.Jsonrpc != "2.0")
+            Fail(RequestId.Null, IsJson(line)
+                ? new RpcError(ErrorCodes.InvalidRequest, "Invalid request")
+                : new RpcError(ErrorCodes.ParseError, "Parse error"));
+        else if (message.Method is not null)
+            agent.Take(message, line);
+        else if (message.Id.Kind == RequestIdKind.Number && _asked.TryRemove(message.Id.Number, out var answered))
+            answered(line);
     }
 
     /// <summary>The parameters of a message.</summary>
@@ -190,7 +205,9 @@ internal sealed class Connection(IMessageLink link)
     private void Write<T>(T message, JsonTypeInfo<T> type)
     {
         var bytes = JsonSerializer.SerializeToUtf8Bytes(message, type);
-        lock (_writing)
-            link.Write(bytes);
+        if (Interlocked.Add(ref _unread, bytes.Length) - bytes.Length > MostUnread)
+            End();
+        else
+            _told.Writer.TryWrite(bytes);
     }
 }
