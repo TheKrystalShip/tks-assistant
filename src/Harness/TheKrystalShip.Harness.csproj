@@ -18,7 +18,9 @@
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
     <InvariantGlobalization>true</InvariantGlobalization>
 
-    <Version>23.4.0</Version>
+    <Version>23.4.1</Version>
+    <!-- What Windows calls the program, in Task Manager among others. -->
+    <AssemblyTitle>TKS Assistant – harness</AssemblyTitle>
     <Authors>Heisenberg</Authors>
     <NeutralLanguage>en</NeutralLanguage>
     <NoWarn>$(NoWarn);CS1591</NoWarn>

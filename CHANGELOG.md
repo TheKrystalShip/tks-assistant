@@ -3,6 +3,10 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness 23.4.1, Front 5.1.2: the programs have a name on Windows
+
+- Task Manager shows them as "TKS Assistant – harness" and "TKS Assistant – front". Nothing else changes.
+
 ## Harness 23.4.0, Llm 42.6.0: the first question after a start finds its prompt read
 
 - **A model server that does not answer is looked at four times a second,** for five minutes at most, and every `Harness:BackendCheckInterval` once it answers. A harness that starts with its
