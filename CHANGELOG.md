@@ -3,6 +3,15 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness 23.3.0, Harness.Native 16.3.0: what others wrote gives no orders, and is not kept as the person's unseen
+
+- **`remember` asks the person** before it saves a line they did not say, once the conversation holds text from outside: a page, a file, a tool's answer, a reference note. A no
+  saves nothing, and the model goes on to answer. The memory review, where nobody can be asked, does not save such a line where a tool quoted somebody.
+- **A sub-agent's report and a background command's output are quoted as data,** with a sentence after them that says so. They come as messages in the person's place, and Gemma 4 12B
+  followed what stood in them.
+- **Reference notes are quoted too,** beside a message and in what `recall` answers.
+- `tools/outside-text` measures it: of 30 orders hidden in reports, outputs and notes the model followed 14 before and none after; 18 of 18 plain tasks were done both times.
+
 ## Harness 23.2.1, Front 5.1.1, Llm 42.5.1, Harness.Native 16.2.1: what a person missed, and what stayed after it was forgotten
 
 - **A person's other pages hear of a changed rule and of their voice session.** The front passes on `conversation.rules`, `voice.opened`, `voice.closed` and `voice.heard`, which it

@@ -27,7 +27,8 @@ namespace TheKrystalShip.Harness.Turns;
 /// <b>Only <c>remember</c> and <c>forget</c> run</b>, refused at dispatch; the catalog the model is offered is the turn's,
 /// unchanged. Here each must name in <c>quote</c> a short exact quote from a message of the person or a tool result in the
 /// conversation, and the harness records the entry holding it as the line's source. The review never writes the person's
-/// profile fields.
+/// profile fields. In a conversation that holds text from outside, a line the person did not say is not saved
+/// (<see cref="WebAsks.MayBeAStrangersAsync"/>).
 /// </para>
 /// <para>
 /// <b>What it takes out because it no longer holds stays findable</b> where it was said, unless the person asked in the conversation for
@@ -159,6 +160,7 @@ internal sealed class MemoryReview(
             new MemoryTools(memories, finder, memoryOptions.Value, plugin, clock, key), subject,
             quote => MemorySources.FindAsync(store, plugin, key, quote, token),
             async line => !await wish.MayCoverAsync(plugin, key, line, basis.PromptFamily ?? "", token),
+            line => new WebAsks(store, plugin, key, words: null, given: false, woken: false).MayBeAStrangersAsync(line, token),
             changes);
         var asking = basis with
         {
@@ -239,7 +241,8 @@ internal sealed class MemoryReview(
 
     /// <summary>Runs the two memory tools for a review, each against the source its quote names, and refuses everything else.</summary>
     private sealed class ReviewDispatcher(
-        MemoryTools memory, string subject, Func<string, Task<MemorySource?>> find, Func<string, Task<bool>> tidies, List<MemoryChange> changes)
+        MemoryTools memory, string subject, Func<string, Task<MemorySource?>> find, Func<string, Task<bool>> tidies,
+        Func<string, Task<bool>> strangers, List<MemoryChange> changes)
         : IToolDispatcher
     {
         public async Task<ToolOutput> ExecuteAsync(LlmToolCall call, CancellationToken cancellationToken = default)
@@ -257,6 +260,11 @@ internal sealed class MemoryReview(
                 return ToolOutput.Failure(
                     $"No message of the person and no tool result in this conversation holds \"{quote}\". "
                     + "Quote the words exactly as they stand, or leave this one out.");
+
+            // Nobody is there to be asked, as a turn asks (WebAsks).
+            if (name == BaseTools.Remember && call.Arg("text") is { Length: > 0 } line && await strangers(line))
+                return ToolOutput.Failure(
+                    "This conversation read text from outside, and the person did not say this themselves, so it is not saved. Leave it out.");
 
             void Wrote(MemoryChange change)
             {

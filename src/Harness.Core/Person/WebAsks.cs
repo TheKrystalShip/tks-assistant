@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -12,8 +13,9 @@ using TheKrystalShip.Llm.Models;
 namespace TheKrystalShip.Harness.Person;
 
 /// <summary>
-/// When <c>web_search</c> and <c>webfetch</c> are put to the person before anything leaves, so that what a conversation holds of
-/// theirs is not sent out unseen, by the model's own mistake or on the word of a stranger whose text it read.
+/// When <c>web_search</c> and <c>webfetch</c> are put to the person before anything leaves, and <c>remember</c> before a line is saved, so
+/// that what a conversation holds of theirs is not sent out unseen, nor a stranger's words kept as theirs, by the model's own mistake or on
+/// the word of a stranger whose text it read.
 /// </summary>
 /// <remarks>
 /// <list type="bullet">
@@ -23,6 +25,8 @@ namespace TheKrystalShip.Harness.Person;
 /// <item>Once it read anything from outside (a page, results, what an agent's tool answered, what woke it): an address nobody but the
 /// model wrote. One that stands word for word in what the person wrote or in what was read holds nothing of the person's, and is
 /// opened; one the model composed is how a stranger's text would have it send something.</item>
+/// <item>Once the conversation holds text from outside, a file and a reference note included: a line for the memory that the person did not
+/// say (<see cref="SaidWords"/>). Every later conversation reads it as theirs, so a false one would go on after the text is gone.</item>
 /// </list>
 /// <para>
 /// <b>Who wrote an address first decides</b>, since a tool may answer with what it was asked: results name their query. The harness's own
@@ -60,6 +64,9 @@ internal sealed partial class WebAsks(
     /// <summary>The ask a call is put to the person with; null for one that may go, and for any tool but the web's.</summary>
     public async Task<PermissionAskPost?> AskAsync(LlmToolCall call, CancellationToken cancellationToken)
     {
+        if (call.Name.Name == BaseTools.Remember)
+            return await AskToRememberAsync(call.GetString("text")?.Trim(), cancellationToken);
+
         // A call with nothing to send is refused by the tool itself.
         var query = call.Name.Name == BaseTools.WebSearch ? call.GetString("query")?.Trim() : null;
         var address = call.Name.Name == BaseTools.WebFetch ? call.GetString("url")?.Trim() : null;
@@ -86,6 +93,28 @@ internal sealed partial class WebAsks(
                 Permission = BaseTools.WebSearch, Patterns = [query!], EveryTime = holds.OwnFiles, Title = $"Search the web for \"{query}\"", Summary = why,
             }
             : new PermissionAskPost { Permission = BaseTools.WebFetch, Patterns = [address], EveryTime = holds.OwnFiles, Title = $"Open {address}", Summary = why };
+    }
+
+    /// <summary>
+    /// Whether <paramref name="line"/> says what the person did not, in a conversation that holds text a tool quotes from outside. Where nobody
+    /// can be asked, such a line is not saved.
+    /// </summary>
+    public async Task<bool> MayBeAStrangersAsync(string line, CancellationToken cancellationToken) =>
+        await HoldsAsync(cancellationToken) is { Quoted: true } holds && !holds.Said(line);
+
+    private async Task<PermissionAskPost?> AskToRememberAsync(string? line, CancellationToken cancellationToken)
+    {
+        // A sub-agent saves nothing, which the tool itself says.
+        if (string.IsNullOrEmpty(line) || await store.FindSubagentAsync(plugin, conversation, cancellationToken) is not null)
+            return null;
+        if (await HoldsAsync(cancellationToken) is not { } holds || !(holds.Outside || holds.Quoted) || holds.Said(line))
+            return null;
+        return new PermissionAskPost
+        {
+            // Never a rule: what one line says is no word on the next.
+            Permission = BaseTools.Remember, Patterns = [line], EveryTime = true, Title = $"Remember \"{line}\"",
+            Summary = "You did not say this yourself, and this conversation has read text from outside, so it is shown to you before it is saved.",
+        };
     }
 
     private async Task<Held> HoldsAsync(CancellationToken cancellationToken)
@@ -125,6 +154,17 @@ internal sealed partial class WebAsks(
         public bool Given { get; private set; }
         public bool Outside { get; private set; }
 
+        /// <summary>
+        /// Whether it holds text that is no word of the person's, the product's or the model's: a page, results, a file, a command's output, a
+        /// report, a reference note, or what a tool quotes. An agent's own result that quotes nothing is the product speaking.
+        /// </summary>
+        public bool Quoted { get; private set; }
+
+        private readonly StringBuilder _said = new();
+
+        /// <summary>Whether the person said what <paramref name="line"/> does: its names and figures, and most of its words.</summary>
+        public bool Said(string line) => !SaidWords.Of(line, _said.ToString()).Unsaid;
+
         public void Add(IReadOnlyList<ConversationEntry> history, bool isChild, Now? now = null)
         {
             var texts = new List<(bool, string)>();
@@ -134,11 +174,13 @@ internal sealed partial class WebAsks(
                 Given |= turn.Attachments is { Count: > 0 };
                 Past |= turn.PastFound is { Count: > 0 };
                 Outside |= turn.Source is not null && turn.Source.Kind != InputSources.Subagent;
+                Quoted |= turn.Source is not null || turn.Attachments is { Count: > 0 };
                 // A sub-agent's messages are its parent's, the model's own words, but for the ones the person sends it, which are not told apart.
                 if (!isChild && turn.Source is null)
                 {
                     texts.Add((false, turn.UserPrompt));
                     texts.AddRange((turn.Steers ?? []).Select(s => (false, s.Text)));
+                    _said.Append(turn.UserPrompt).Append('\n').AppendJoin('\n', (turn.Steers ?? []).Select(s => s.Text)).Append('\n');
                 }
 
                 foreach (var call in turn.Tools)
@@ -150,8 +192,13 @@ internal sealed partial class WebAsks(
             Given |= now.Given;
             Past |= now.Past;
             Outside |= now.Woken;
+            Quoted |= now.Woken || now.Given;
             if (now.Words is { Length: > 0 })
+            {
                 texts.Add((false, now.Words));
+                _said.Append(now.Words).Append('\n');
+            }
+
             foreach (var call in now.Calls)
                 Take(texts, call);
         }
@@ -182,6 +229,9 @@ internal sealed partial class WebAsks(
                 OwnFiles = true;
 
             var web = call.Tool is BaseTools.WebSearch or BaseTools.WebFetch;
+            Quoted |= !call.IsError && (web || call.Tool is BaseTools.Shell or FileTools.Read or FileTools.Grep or BaseTools.ViewImage
+                || call.Tool == BaseTools.Recall && RecallTool.ShowsNotes(call.Text)
+                || !ReservedToolNames.Contains(call.Tool) && call.Text.Contains("<quoted", StringComparison.Ordinal));
             if (!web && call.Tool != BaseTools.Shell && ReservedToolNames.Contains(call.Tool))
             {
                 // The harness's own: what the model saved or asked for is the model's, and what it is shown of it no source.

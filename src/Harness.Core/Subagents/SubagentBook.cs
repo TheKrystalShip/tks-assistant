@@ -427,19 +427,19 @@ internal sealed class SubagentBook
             if (told.Count > 0)
             {
                 body.Append("The person wrote to this subagent since its last report:\n");
-                foreach (var wrote in told)
-                    body.Append("- ").Append(wrote.ReplaceLineEndings(" ")).Append('\n');
+                foreach (var line in told)
+                    body.Append("- ").Append(line.ReplaceLineEndings(" ")).Append('\n');
                 body.Append('\n');
             }
 
+            var wrote = state == SubagentReportStates.Stopped || text == SubagentTools.NoText ? null : text;
             body.Append(state == SubagentReportStates.Stopped ? SubagentTools.Cancelled
-                : reason is null ? text
-                : text is null ? reason
-                : $"{reason}\n\n{SubagentTools.WrittenBefore}\n{text}");
+                : reason is not null ? wrote is null ? reason : $"{reason}\n\n{SubagentTools.WrittenBefore}"
+                : wrote is null ? text : "");
             var parentId = ConversationKeys.IdOf(spec.Subject, link.ParentKey);
             _turns.HoldInput(
                 plugin, spec.Subject, spec.DisplayName, spec.Zone, parentId, $"report_{childId}_{now.ToUnixTimeMilliseconds()}",
-                SubagentTools.Report(childId, wire, spec.Description, body.ToString()),
+                SubagentTools.Report(childId, wire, spec.Description, body.ToString().TrimEnd(), wrote),
                 SourceShapes.Of(
                     InputSources.SubagentReport,
                     new SourceReport

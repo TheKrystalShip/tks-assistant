@@ -69,7 +69,7 @@ public class SubagentReportTests
         input.Text.Should().Be(
             $"<background-result kind=\"subagent\" sessionID=\"{childId}\" state=\"partial\" description=\"Backups\">\n"
             + "This is only part of the work. The subagent reached its limit of steps before it was done. "
-            + "A follow-up with this sessionID goes on with the work.\n\nTwo of nine looked at.\n</background-result>");
+            + $"A follow-up with this sessionID goes on with the work.\n<quoted source=\"report\">\nTwo of nine looked at.\n</quoted>\n{SubagentTools.AsData}\n</background-result>");
         report.Should().BeEquivalentTo(new SourceReport
         {
             Id = childId, Title = "Backups", State = SubagentStates.Partial, Limit = SubagentLimits.Steps, Steps = 3, Text = "Two of nine looked at.",
@@ -111,7 +111,7 @@ public class SubagentReportTests
         frames[^1].Str("code").Should().Be("interrupted");
         var why = frames[^1].Str("message")!;
         var (input, report) = await ReportAsync(fx);
-        input.Text.Should().Contain("state=\"error\"").And.Contain($"{why}\n\nBefore that it had written:\nTerraria has none so far.\n</background-result>");
+        input.Text.Should().Contain("state=\"error\"").And.Contain($"{why}\n\nBefore that it had written:\n<quoted source=\"report\">\nTerraria has none so far.\n</quoted>\n{SubagentTools.AsData}\n</background-result>");
         report.Should().BeEquivalentTo(new SourceReport
         {
             Id = childId, Title = "Backups", State = SubagentStates.Failed, Reason = why, Text = "Terraria has none so far.",

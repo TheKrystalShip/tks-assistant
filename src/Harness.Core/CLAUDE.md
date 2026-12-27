@@ -33,6 +33,9 @@ with `Enclosed.In`. Text put in by hand that holds the tag ends the block, and w
 speaking. Every other element that quotes takes its text through `Enclosed.In` with its own name, as `DecisionsSince`
 does.
 
+**Text from outside that comes as a message of its own** (a wake, a report, an output) is followed as the person's unless a sentence after the
+quote says that it is data (`SubagentTools.AsData`). `tools/outside-text` measures it: run it after changing how such text is written.
+
 ## A new base tool
 
 A test asks for its name in `ReservedToolNames` (`src/Agent.Contracts/CLAUDE.md`). Nothing asks for the rest:
@@ -45,8 +48,8 @@ A test asks for its name in `ReservedToolNames` (`src/Agent.Contracts/CLAUDE.md`
   and make the unmade-change check count it: with another kind, a true "I've saved it" is taken back. `read`, `search`
   and `fetch` make the loop guard expect the same answer twice.
 - `WebAsks` takes the results of every reserved name but the web's and `shell` for the harness's own words. A tool
-  that brings in text from outside is excepted there, or an address a stranger's text named is opened with nobody
-  asked.
+  that brings in text from outside is excepted there, and counted in `Quoted`, or an address a stranger's text named is
+  opened, and a line of it remembered, with nobody asked.
 - `AgentToolDispatcher.Reads`, for a tool that changes nothing: with another, an answer that never came says that the
   change may have been made.
 - `SubagentBook.RefusalInSubagent`, when a sub-agent may not use it.

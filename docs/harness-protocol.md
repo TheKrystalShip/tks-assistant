@@ -625,7 +625,7 @@ tks-embedding's for the model's build or the deployment's own (`Harness:Knowledg
 build stands beside no message by meaning). A passage of a text document is found by its meaning alone, scoring at least
 the floor: the documents of one product share most of their words, so a word a message shares with one says nothing
 about which it asks for, and a host with no embedding model puts no passage beside a message. Each passage stands
-whole, its heading path and its document's path (under `/knowledge`, §4) before it and the document's credit line after it,
+whole inside `<quoted source="...">`, its heading path and its document's path (under `/knowledge`, §4) before it and the document's credit line after it,
 under the lead "Reference notes this assistant keeps for everyone it talks to, which may bear on this message. They are not
 something the person said or saved, and they do not stand in for what a tool reports. Use one only when it bears on
 the request." A picture, video or other file stands as a line (`path, kind, day, place: what it is`) under its own lead,
@@ -1226,7 +1226,7 @@ set to the prompt on a follow-up. A call that is refused is a failed call whose 
 - **A report** is held in the parent's inbox, queued, each time the child goes idle (no turn of it runs or waits and its
   inbox is empty): the turn ended, failed or was stopped. Its text is OpenCode's
   `<background-result kind="subagent" sessionID="..." state="completed|partial|error|cancelled" description="...">` message
-  holding the child's whole last answer, uncut, or OpenCode's `Subagent completed without a text response.` or
+  holding the child's whole last answer, uncut, inside `<quoted source="report">` with a sentence after it that says it is data, or OpenCode's `Subagent completed without a text response.` or
   `Subagent cancelled` when it has none. A run that a limit ended (§6.3) is `partial`: the text opens by saying that it is part
   of the work, which limit ended it, the step limit or the loop guard, and that a follow-up with the same `sessionID` goes on
   with the work. A run that failed or was interrupted is `error`: the reason, then what the child had written by then. When
@@ -1277,7 +1277,7 @@ set to the prompt on a follow-up. A call that is refused is a failed call whose 
 On a host with a shell (`Harness:Shell:Enabled`), a command the model leaves in the background, or that outlasts
 `Harness:Shell:ForegroundWait`, belongs to its conversation. When it ends, the conversation's inbox gains a queued input with
 `source: { kind: "shell", title: <the command on one line>, attended?, reports: [{ id: <the command's id>, title, text }] }` (`text` is how it ended and its output), whose text to the model is
-`<background-result kind="shell" id state command>` around the output and exit code; `state` is `completed`, `stopped`, or `cut-off` for one the
+`<background-result kind="shell" id state command>` around how it ended and, quoted as data, the output and exit code; `state` is `completed`, `stopped`, or `cut-off` for one the
 harness's own end took with it. The turn it opens is attended as the one that started the command was, and tells every end that
 waits in the inbox with the same `attended`. An end waits for no other command: a server left running would hold them all. A command the
 model stops itself, one ended by `POST /halt`, and one whose conversation is deleted report nothing.
@@ -1995,7 +1995,7 @@ A page is an entry the assistant adds to: one for each thing the person owns or 
 
 The agent's knowledge (§10.3) is searched by `recall` as well, by words and by meaning over the passages of the agent's
 documents: its matches follow the person's under "Reference notes of this assistant's knowledge match; open a document
-whole with the read tool", each a passage's heading path with its document's path under `/knowledge`, and the passage whole while
+whole with the read tool", each a passage's heading path with its document's path under `/knowledge`, and the passage, quoted, whole while
 the result has room, else the words around the match. When nothing matches and the search by meaning did not run, the result says so,
 since something saved in other words was then not looked for. A key is only
 ever a saved entry's. `forget` refuses a draft's `kn-` key: "That is one of this assistant's reference notes, not

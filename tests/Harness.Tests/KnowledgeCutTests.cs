@@ -264,8 +264,8 @@ public sealed class KnowledgeCutTests : IDisposable
 
         var (message, frames) = await MessageAsync(fx, "How does a grapple end?");
 
-        message.Should().Contain("- Grappling (/knowledge/rules/grappling.md)\n  # Grappling\n  \n  A grapple ends when the creature escapes. See Conditions.\n- Conditions")
-            .And.EndWith("- Conditions > Restrained (/knowledge/rules/conditions.md)\n  ## Restrained\n  \n  Speed is 0.\n</system-reminder>");
+        message.Should().Contain("- Grappling (/knowledge/rules/grappling.md)\n<quoted source=\"/knowledge/rules/grappling.md\">\n# Grappling\n\nA grapple ends when the creature escapes. See Conditions.\n</quoted>\n- Conditions")
+            .And.EndWith("- Conditions > Restrained (/knowledge/rules/conditions.md)\n<quoted source=\"/knowledge/rules/conditions.md\">\n## Restrained\n\nSpeed is 0.\n</quoted>\n</system-reminder>");
         var used = frames.Single(f => f.Type == "memory.used").Data.GetProperty("entries").EnumerateArray()
             .Select(e => (Key: e.GetProperty("key").GetString()!, Match: e.GetProperty("match").GetString()!)).ToList();
         used.Should().HaveCount(2);

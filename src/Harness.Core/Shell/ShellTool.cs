@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Llm.Models;
+using TheKrystalShip.Harness.Subagents;
 using TheKrystalShip.Llm.Files;
 
 namespace TheKrystalShip.Harness.Shell;
@@ -115,9 +116,18 @@ public static class ShellTool
         return $"<environment>\nWorking directory: {directory}\nGit repository: {(git ? "yes" : "no")}\nSystem: Linux, bash\n</environment>";
     }
 
-    /// <summary>The report of a background command, in the form a sub-agent's has.</summary>
-    public static string Report(string id, string state, string command, string body) =>
-        $"<background-result kind=\"shell\" id=\"{id}\" state=\"{state}\" command=\"{Line(command).Replace('"', '\'')}\">\n{Enclosed.In("background-result", body)}\n</background-result>";
+    /// <summary>
+    /// The report of a background command, in the form a sub-agent's has: the harness's sentence that opens <paramref name="body"/>, and what the
+    /// command came to, quoted.
+    /// </summary>
+    public static string Report(string id, string state, string command, string body)
+    {
+        var opening = new[] { Ended(id), CutOff(id) }.FirstOrDefault(o => body.StartsWith(o + "\n", StringComparison.Ordinal));
+        var printed = opening is null ? body : body[(opening.Length + 1)..];
+        var text = body == Ended(id) || body == CutOff(id) ? body
+            : $"{(opening is null ? "" : opening + "\n")}{FileShape.Quoted("output", printed)}\n{SubagentTools.AsData}";
+        return $"<background-result kind=\"shell\" id=\"{id}\" state=\"{state}\" command=\"{Line(command).Replace('"', '\'')}\">\n{Enclosed.In("background-result", text)}\n</background-result>";
+    }
 
     /// <summary>A command on one short line.</summary>
     public static string Line(string command)

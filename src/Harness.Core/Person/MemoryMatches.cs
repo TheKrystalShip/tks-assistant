@@ -7,6 +7,7 @@ using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Embedding;
 using TheKrystalShip.Harness.Knowledge;
 using TheKrystalShip.Harness.Profiles;
+using TheKrystalShip.Llm.Files;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 
@@ -125,8 +126,7 @@ public sealed class MemoryMatches(
                 text.Append("- ").Append(hit.Title).Append(" (").Append(knowledge.DisplayPath(plugin, hit.Collection, hit.Path)).Append(")\n");
                 // A whole document ends on a line break, which would stand as a blank line of its own.
                 var body = hit.Text.Replace("\r\n", "\n", StringComparison.Ordinal);
-                foreach (var line in (hit.Whole ? body.TrimEnd('\n') : body).Split('\n'))
-                    text.Append("  ").Append(line).Append('\n');
+                text.Append(FileShape.Quoted(knowledge.DisplayPath(plugin, hit.Collection, hit.Path), hit.Whole ? body.TrimEnd('\n') : body)).Append('\n');
                 if (hit.Attribution?.Credit is { Length: > 0 } credit)
                     text.Append("  (").Append(credit).Append(")\n");
                 used.Add(new MemoryUseRecord(

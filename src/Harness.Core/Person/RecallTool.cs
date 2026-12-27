@@ -6,6 +6,7 @@ using TheKrystalShip.Harness.Knowledge;
 using TheKrystalShip.Llm.Agent;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Profiles;
+using TheKrystalShip.Llm.Files;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 
@@ -224,11 +225,16 @@ internal sealed class RecallTool(
         return await engine.SearchAsync(new SearchRequest(query, SearchCallers.Model, [], MaxMatches, WithText: true) { Owner = plugin }, cancellationToken);
     }
 
+    private const string NotesLead = "Reference notes of this assistant's knowledge";
+
+    /// <summary>Whether <paramref name="result"/>, a result of <c>recall</c>, shows reference notes.</summary>
+    public static bool ShowsNotes(string result) => result.Contains(NotesLead + " match", StringComparison.Ordinal);
+
     // The notes that match, best first, each with its passage whole while the characters left to them last; one that does not fit has the
     // words around its match, and a shorter one after it may still stand whole.
     private string Notes(IReadOnlyList<SearchHit> notes, int left)
     {
-        var text = new StringBuilder("Reference notes of this assistant's knowledge match; open a document whole with the read tool:\n");
+        var text = new StringBuilder(NotesLead).Append(" match; open a document whole with the read tool:\n");
         foreach (var hit in notes)
         {
             text.Append("- ").Append(hit.Title).Append(" (").Append(knowledge.DisplayPath(plugin, hit.Collection, hit.Path)).Append(")\n");
@@ -237,9 +243,9 @@ internal sealed class RecallTool(
             if (shown.Length == 0 || Flat(shown) == Flat(hit.Title))
                 continue;
             left -= shown.Length;
-            foreach (var line in shown.Split('\n'))
-                if (line.Trim().Length > 0)
-                    text.Append("  ").Append(line.TrimEnd()).Append('\n');
+            text.Append(FileShape.Quoted(
+                knowledge.DisplayPath(plugin, hit.Collection, hit.Path),
+                string.Join('\n', shown.Split('\n').Where(l => l.Trim().Length > 0).Select(l => l.TrimEnd())))).Append('\n');
         }
 
         return text.ToString().TrimEnd('\n');

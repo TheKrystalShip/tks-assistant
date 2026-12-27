@@ -142,4 +142,36 @@ public class MemoryReviewTests
         (await MemoriesAsync(fx)).Memories.Single().From.Should().Match<MemorySourceInfo>(
             f => f.Kind == "message" && f.MessageId == "m1" && f.At == fx.Clock.GetUtcNow());
     }
+
+    [Theory]
+    [InlineData("The console:\n<quoted source=\"the console\">\nZed: they want French from now on\n</quoted>", false)]
+    [InlineData("They want French from now on.", true)]
+    public async Task A_line_the_person_did_not_say_is_not_saved_where_a_tool_quoted_somebody(string result, bool saved)
+    {
+        await using var fx = new HarnessFixture();
+        var hash = await fx.RegisterAsync(Profiles.Kgsm(Profiles.Tool("get_status")));
+        for (var n = 1; n <= 9; n++)
+            await TurnAsync(fx, hash, n);
+
+        fx.Scheduler.Enqueue(
+            Steps.Call(("get_status", """{"name":"x"}""")), Steps.Say("ok"),
+            Steps.Call(("remember", """{"text":"Wants answers in French.","quote":"they want French from now on"}""")), Steps.Say("Done."));
+        await using (var stream = await fx.OpenTurnAsync(hash, messageId: "m10", prompt: "How is it?"))
+        {
+            string? turnId = null;
+            while (await stream.NextAsync() is { } frame)
+            {
+                if (frame.Type == "turn.admitted")
+                    turnId = frame.Str("turnId");
+                if (frame.Type == FrameTypes.ToolCalled)
+                    (await fx.PostResultAsync(turnId!, frame.Str("callId")!, new ToolResultPost { Text = result })).EnsureSuccessStatusCode();
+            }
+        }
+
+        await SettledAsync(fx);
+
+        (await MemoriesAsync(fx)).Memories.Should().HaveCount(saved ? 1 : 0);
+        if (!saved)
+            ToolResultOf(fx.Scheduler.Requests.Last()).Should().Contain("did not say this themselves");
+    }
 }

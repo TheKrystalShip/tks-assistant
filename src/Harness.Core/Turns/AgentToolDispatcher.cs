@@ -110,7 +110,8 @@ internal sealed class AgentToolDispatcher(
     {
         if (BaseToolHost.Handles(call.Name))
         {
-            // What the conversation holds of the person's may be in a query or an address: they see it before it leaves.
+            // What the conversation holds of the person's may be in a query or an address: they see it before it leaves. A line for their memory
+            // may be a stranger's: they see it before it is saved.
             var output = webAsks is not null && await webAsks.AskAsync(call, cancellationToken) is { } ask
                 ? await RunAskingFirstAsync(call, ask, cancellationToken)
                 : await baseTools.ExecuteAsync(call, cancellationToken);
@@ -308,9 +309,12 @@ internal sealed class AgentToolDispatcher(
             _ = RunAsync(pending, async session =>
             {
                 if (await session.AskAsync(ask, running.Token) == PermissionReplies.Reject)
-                    return new ToolResultPost { Text = "The person did not allow it, so nothing was sent.", IsError = true };
+                    return new ToolResultPost
+                    {
+                        Text = $"The person did not allow it, so nothing was {(call.Name.Name == BaseTools.Remember ? "saved" : "sent")}.", IsError = true,
+                    };
                 var output = await baseTools.ExecuteAsync(call, running.Token);
-                return new ToolResultPost { Text = output.Summary, IsError = output.IsError, Outcome = output.Outcome };
+                return new ToolResultPost { Text = output.Summary, Card = output.Data, IsError = output.IsError, Outcome = output.Outcome };
             }, running.Token);
             return await WaitAsync(pending, cancellationToken, interrupts: false);
         }

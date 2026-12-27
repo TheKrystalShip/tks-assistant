@@ -9,7 +9,8 @@ Each tool's README says what it measures and how it is run. Here is what ties th
 - **`suite/elsewhere.sh` holds a copy of the live model server's configuration:** the model files, the picture's
   tokens, the slots, the context and the flags. Change it with `deploy/model-server`, or a run there measures another
   configuration and says nothing.
-- **Some tools hold a copy of the harness's words** and go on measuring the old ones: `photo-check/models.py` and
+- **Some tools hold a copy of the harness's words** and go on measuring the old ones: `outside-text` (the tools, the forms of a result; its base prompt and
+  the sentence after a report are read from the source), `photo-check/models.py` and
   `score.py` (`MemoryReading`), `long-past/prepare.py` (`ConversationTitle`, `PastIndex`), `past-search/Starting.cs`
   (the tools' descriptions and the memory block), `summary-check/Program.cs` (the line of a cleared result), and the
   sampling values in the Python tools (`ModelFamilies`). `forget-wish`, `memory-change` and part of `photo-check` read

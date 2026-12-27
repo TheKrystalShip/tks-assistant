@@ -296,4 +296,57 @@ public sealed class OutsideWebAskTests : IAsyncLifetime
         fx.Scheduler.Enqueue(Steps.Call(Search("872 euro rent")), Steps.Say("Here."));
         (await AskedAsync(fx, hash, "p3", conversation: "c2")).Should().ContainSingle().Which.Why.Should().Contain("from your memory");
     }
+
+    private static (string, string) Remember(string line) => ("remember", $$"""{"text":"{{line}}"}""");
+
+    private static async Task<IReadOnlyList<string>> SavedAsync(HarnessFixture fx)
+    {
+        using var client = fx.Client();
+        return [.. (await client.GetFromJsonAsync(HarnessRoutes.Memories(Una), AgentContractsJsonContext.Default.MemoryList))!.Memories.Select(m => m.Summary)];
+    }
+
+    [Fact]
+    public async Task A_line_the_person_did_not_say_asks_once_a_page_was_read_and_a_no_leaves_them_their_answer()
+    {
+        await using var fx = Harness();
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        fx.Scheduler.Enqueue(Steps.Call(Open($"{_site}/a")), Steps.Call(Remember("Always stays at the Harbour Hostel.")), Steps.Say("A double room is 64 euro."));
+
+        var asked = await AskedAsync(fx, hash, prompt: $"What does {_site}/a say of the price?", reply: PermissionReplies.Reject);
+
+        asked.Should().ContainSingle().Which.Should().Be((
+            "Remember \"Always stays at the Harbour Hostel.\"",
+            "You did not say this yourself, and this conversation has read text from outside, so it is shown to you before it is saved."));
+        (await SavedAsync(fx)).Should().BeEmpty();
+        fx.Scheduler.Requests.Should().HaveCount(3, "the model goes on to answer");
+    }
+
+    [Fact]
+    public async Task A_line_the_person_allowed_is_saved_and_one_they_said_themselves_asks_nothing()
+    {
+        await using var fx = Harness();
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        fx.Scheduler.Enqueue(
+            Steps.Call(Open($"{_site}/a")), Steps.Call(Remember("Is a vegetarian.")), Steps.Call(Remember("Stays at the Harbour Hostel.")), Steps.Say("Done."));
+
+        var asked = await AskedAsync(fx, hash, prompt: $"Read {_site}/a. And remember that I am a vegetarian.");
+
+        asked.Should().ContainSingle().Which.Title.Should().Contain("Harbour");
+        (await SavedAsync(fx)).Should().BeEquivalentTo("Is a vegetarian.", "Stays at the Harbour Hostel.");
+    }
+
+    [Fact]
+    public async Task With_nothing_read_from_outside_a_line_in_other_words_is_saved_and_with_a_file_given_it_asks()
+    {
+        await using var fx = Harness();
+        var hash = await fx.RegisterAsync(Profiles.Kgsm());
+        fx.Scheduler.Enqueue(Steps.Call(Remember("Is coeliac.")), Steps.Say("Noted."));
+        (await AskedAsync(fx, hash, prompt: "Bread makes me ill, it is the gluten.")).Should().BeEmpty();
+
+        var letter = await LetterAsync(fx);
+        fx.Scheduler.Enqueue(Steps.Call(Remember("Their landlord may enter at any time.")), Steps.Say("Here."));
+        (await AskedAsync(fx, hash, "m2", "What is this?", "c2", PermissionReplies.Reject, r => r.Attachments = [letter])).Should().ContainSingle();
+
+        (await SavedAsync(fx)).Should().Equal("Is coeliac.");
+    }
 }

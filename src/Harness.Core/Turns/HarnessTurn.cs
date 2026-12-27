@@ -854,7 +854,8 @@ internal sealed class HarnessTurn : IFrameLog, IDisposable
         if (reply == PermissionReplies.Reject)
         {
             call.Refusal = message is null ? PermissionRules.Rejected : PermissionRules.Corrected(message);
-            call.RefusalEndsTurn = message is null;
+            // A line that is not to be saved takes nothing from what the person asked: the model goes on to answer it.
+            call.RefusalEndsTurn = message is null && call.Tool != BaseTools.Remember;
             _rejected.Add(Signature(call));
         }
     }
