@@ -9,9 +9,11 @@ CASES = {}
 
 
 class Case:
-    def __init__(self, level, say, setup, holds, reported=False, asking=False, limit=240):
+    def __init__(self, level, say, setup, holds, reported=False, asking=False, limit=240, plan=None, go=True):
         self.level, self.say, self.setup, self.holds = level, say, setup, holds
         self.reported, self.asking, self.limit = reported, asking, limit
+        # What the answer names in a case that is planned first, in Plan only; then the person accepts edits and says go, unless the plan is all.
+        self.plan, self.go = plan, go
 
 
 def case(level, say, **options):

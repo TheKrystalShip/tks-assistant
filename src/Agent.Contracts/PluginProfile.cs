@@ -99,6 +99,13 @@ public sealed record PluginProfile
     /// </summary>
     public string? Beside { get; set; }
 
+    /// <summary>
+    /// The modes a conversation with the agent may be set to (<see cref="ConversationModes"/>), the first of them the one it
+    /// begins in; null offers none. The model reads the mode beside a message, never before the conversation, so it is no
+    /// part of <see cref="ContentHash"/>.
+    /// </summary>
+    public IReadOnlyList<string>? Modes { get; set; }
+
     /// <summary>The data the harness's reply guards are driven by.</summary>
     public ProfileGuards Guards { get; set; } = new();
 
@@ -147,7 +154,7 @@ public sealed record PluginProfile
     /// </summary>
     public string ContentHash()
     {
-        var element = JsonSerializer.SerializeToElement(this with { VoiceCommands = null, Knowledge = null, Beside = null }, AgentContractsJsonContext.Default.PluginProfile);
+        var element = JsonSerializer.SerializeToElement(this with { VoiceCommands = null, Knowledge = null, Beside = null, Modes = null }, AgentContractsJsonContext.Default.PluginProfile);
         return Convert.ToHexStringLower(TheKrystalShip.Hashing.Sha256.HashData(Encoding.UTF8.GetBytes(CanonicalJson.Write(element))));
     }
 
@@ -168,6 +175,25 @@ public static class ToolTimeouts
 
     /// <summary>A call that does not answer in time ends the turn as interrupted.</summary>
     public const string Interrupt = "interrupt";
+}
+
+/// <summary>The modes an agent may offer for a conversation: what it may do there, as the person set it.</summary>
+public static class ConversationModes
+{
+    /// <summary>Each change is asked about, as the agent's rules have it.</summary>
+    public const string Ask = "ask";
+
+    /// <summary>A change of the agent's files is made without asking, and everything else asks as in <see cref="Ask"/>.</summary>
+    public const string Edits = "edits";
+
+    /// <summary>
+    /// Nothing is changed: a change of the agent's files and a tool of the agent's that changes something are refused, and
+    /// every command of the shell asks, whatever was allowed before. The answer is a plan.
+    /// </summary>
+    public const string Plan = "plan";
+
+    /// <summary>Every mode.</summary>
+    public static IReadOnlyList<string> All { get; } = [Ask, Edits, Plan];
 }
 
 /// <summary>The classes a tool is declared as.</summary>

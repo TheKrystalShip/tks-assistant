@@ -135,9 +135,13 @@ internal sealed partial class ShellBook : IDisposable
     /// <summary>What is hidden from what the conversations' commands print and the file tools read.</summary>
     public ShellSecrets Secrets => _secrets;
 
-    /// <summary>Runs a call of <c>shell</c> for the conversation in <paramref name="scope"/>, <paramref name="by"/> naming its turn and itself.</summary>
+    /// <summary>
+    /// Runs a call of <c>shell</c> for the conversation in <paramref name="scope"/>, <paramref name="by"/> naming its turn and itself. With
+    /// <paramref name="everyCommand"/> the person is asked whatever the settings and their earlier answers allow.
+    /// </summary>
     public async Task<ToolResultPost> RunAsync(
-        LlmToolCall call, (string Turn, string Call) by, SubagentScope scope, IAgentCallSession session, CancellationToken cancellationToken)
+        LlmToolCall call, (string Turn, string Call) by, SubagentScope scope, IAgentCallSession session, CancellationToken cancellationToken,
+        bool everyCommand = false)
     {
         ShellArgs? args;
         try
@@ -157,7 +161,7 @@ internal sealed partial class ShellBook : IDisposable
         if (args!.Timeout is <= 0)
             return Failed("timeout must be a number of seconds, 1 or more.");
 
-        var (ask, reading, directory, gone) = await AskForAsync(command, scope, cancellationToken);
+        var (ask, reading, directory, gone) = await AskForAsync(command, scope, cancellationToken, everyCommand);
         if (ask is not null && await session.AskAsync(ask, cancellationToken) == PermissionReplies.Reject)
             return Failed("The person did not allow it, so nothing was run.");
         cancellationToken.ThrowIfCancellationRequested();

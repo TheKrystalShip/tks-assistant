@@ -4,6 +4,7 @@ using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Agent.Replies;
 using TheKrystalShip.Harness.Events;
 using TheKrystalShip.Harness.Monitors;
+using TheKrystalShip.Harness.Permissions;
 using TheKrystalShip.Harness.Person;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Harness.Shell;
@@ -57,6 +58,8 @@ internal sealed class AgentToolDispatcher(
             return ToolOutput.Failure(refusal) with { Refused = true };
         if (shell?.Secrets.RefusalFor(call) is { } marked)
             return marked;
+        if (await RefusedByModeAsync(call, cancellationToken) is { } planned)
+            return planned;
 
         // A skill's tool called before its skill, the harness's own as well as the agent's: the harness knows which skill the
         // call needs, so it loads it. A reading runs at once, and so does what asks the person before it acts, since they see it
@@ -82,6 +85,21 @@ internal sealed class AgentToolDispatcher(
 
         return await RunCallAsync(call, cancellationToken);
     }
+
+    // A conversation set to change nothing refuses what changes the agent's files, and the agent's own tools that change anything. What
+    // the harness keeps of its own (a to-do list, a monitor, a sub-agent) is no change, and the shell asks for every command.
+    private async Task<ToolOutput?> RefusedByModeAsync(LlmToolCall call, CancellationToken cancellationToken)
+    {
+        var tool = call.Name.Name;
+        var changes = tool is FileTools.Write or FileTools.Edit
+            || turn.Profile.Profile.Tools.FirstOrDefault(t => t.Name == tool) is { Class: ToolClasses.Write or ToolClasses.Reversible };
+        return changes && await ChangesNothingAsync(cancellationToken)
+            ? ToolOutput.Failure(ConversationMode.Refusal(tool)) with { Refused = true }
+            : null;
+    }
+
+    private async Task<bool> ChangesNothingAsync(CancellationToken cancellationToken) =>
+        await turns.ModeAsync(turn.Plugin, turn.Request.Person.Subject, turn.Request.ConversationId, cancellationToken) is { ChangesNothing: true };
 
     // Whether a call of the tool only reads, and asks the person nothing: the agent's own, or one of the harness's.
     private bool OnlyReads(string tool) =>
@@ -143,6 +161,12 @@ internal sealed class AgentToolDispatcher(
     {
         if (shell?.Secrets.RefusalFor(call) is { } marked)
             return marked;
+        if (await RefusedByModeAsync(call, cancellationToken) is { } planned)
+        {
+            MeasuredValues.NoteChange(made: false);
+            return planned;
+        }
+
         var callId = call.Id ?? Guid.NewGuid().ToString("N");
         var timeout = turn.Profile.TimeoutSecondsOf(call.Name.Name) is { } seconds ? TimeSpan.FromSeconds(seconds) : defaultTimeout;
         var pending = turn.OpenCall(callId, call.Name.Name, call.Arguments, timeout, null, announce: false);
@@ -334,7 +358,8 @@ internal sealed class AgentToolDispatcher(
         using var running = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         try
         {
-            _ = RunAsync(pending, session => shell.RunAsync(call, (turn.Id, callId), scope, session, running.Token), running.Token);
+            var everyCommand = await ChangesNothingAsync(cancellationToken);
+            _ = RunAsync(pending, session => shell.RunAsync(call, (turn.Id, callId), scope, session, running.Token, everyCommand), running.Token);
             return await WaitAsync(pending, cancellationToken, interrupts: false);
         }
         catch

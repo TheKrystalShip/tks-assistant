@@ -6818,6 +6818,11 @@
             "type": "boolean",
             "description": "Whether the conversation\u0027s next turn reasons first."
           },
+          "mode": {
+            "type": "string",
+            "description": "The mode it is in, one of ConversationModes; absent for an agent that offers none.",
+            "nullable": true
+          },
           "seq": {
             "type": "integer",
             "description": "The frame\u0027s position in its turn, from 1, increasing by one. A reader that reattaches asks for the frames after the last seq it saw. A heartbeat repeats the latest one.",

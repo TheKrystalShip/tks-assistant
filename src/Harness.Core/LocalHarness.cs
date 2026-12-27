@@ -712,7 +712,36 @@ public sealed partial class LocalHarness
     public async Task<ConversationSettings> ReadSettingsAsync(string plugin, string subject, string id, CancellationToken cancellationToken)
     {
         var preferences = await _conversations.GetPreferencesAsync(plugin, ConversationKeys.Of(subject, id), cancellationToken);
-        return new ConversationSettings { Think = preferences.Think ?? _thinkDefault, Model = _model };
+        return new ConversationSettings
+        {
+            Think = preferences.Think ?? _thinkDefault,
+            Model = _model,
+            Mode = (await _turns.ModeAsync(plugin, subject, id, cancellationToken))?.Id,
+            Modes = [.. _registry.Modes(plugin).Select(m => new ConversationModeChoice(m.Id, m.Name))],
+        };
+    }
+
+    /// <summary>
+    /// Sets the mode a conversation is in, from the next thing the assistant does, and tells the person's surfaces. What waits for
+    /// the person's word and the mode allows goes on; what it would refuse stays theirs to answer. Set in a sub-agent's conversation
+    /// it is its parent's. A mode the agent does not offer is <c>400 bad-request</c>.
+    /// </summary>
+    public async Task<Answer<ConversationSettings>> SetModeAsync(
+        string plugin, string subject, string conversationId, string mode, CancellationToken cancellationToken)
+    {
+        if (_registry.Modes(plugin).All(m => m.Id != mode))
+            return Answer<ConversationSettings>.Refused(HarnessErrors.BadRequest, $"This conversation has no mode {mode}.");
+
+        var holder = await _turns.ModeHolderAsync(plugin, subject, conversationId, cancellationToken);
+        await _conversations.SetPreferencesAsync(plugin, ConversationKeys.Of(subject, holder), new Llm.Models.ConversationPreferences(null, mode), cancellationToken);
+        foreach (var id in new[] { holder, conversationId }.Distinct(StringComparer.Ordinal))
+        {
+            var now = await ReadSettingsAsync(plugin, subject, id, cancellationToken);
+            _events.Publish(plugin, subject, new ConversationSwitchesEvent { ConversationId = id, Think = now.Think, Mode = now.Mode });
+        }
+
+        await _turns.SettleAllowedAsync(plugin, subject, cancellationToken);
+        return Answer<ConversationSettings>.Of(await ReadSettingsAsync(plugin, subject, conversationId, cancellationToken));
     }
 
     /// <summary>
@@ -1840,7 +1869,8 @@ public sealed partial class LocalHarness
         var offered = rules
             .Where(r => r.Action == PermissionActions.Ask && !string.IsNullOrWhiteSpace(r.Title))
             .Select(r => (r.Permission, Title: r.Title!.Trim()));
-        if (profile.Mount is { Writable: true })
+        // Where the conversation has a mode, the mode decides them.
+        if (profile.Mount is { Writable: true } && _registry.Modes(plugin).Count == 0)
             offered = offered.Concat(new[] { (BaseTools.Write, BaseTools.WriteRuleTitle), (BaseTools.Edit, BaseTools.EditRuleTitle) }
                 .Where(f => !rules.Any(r => r.Permission == f.Item1 && r.Action != PermissionActions.Ask)));
         if (AsksOfTheShell(rules))

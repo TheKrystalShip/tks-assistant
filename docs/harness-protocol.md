@@ -1657,7 +1657,7 @@ turn nobody follows, and a reply nobody follows is not read aloud.
 | `conversation.started` | `conversationId`, `branchedFrom?` | a conversation was created (the start route, the branches route, the `new` command); a branch carries `branchedFrom` (§9.5) |
 | `conversation.updated` | `conversationId`, `change` | the log grew or changed: `turn` (a turn was recorded; the title, count and activity time may have moved), `compacted`, `feedback`, `reviewed` (a memory review wrote something), `rewound` (the conversation was taken back to an earlier turn, §9.6), `named` (the person named it) |
 | `conversation.deleted` | `conversationId` | a conversation was hidden |
-| `conversation.switches` | `conversationId`, `think` | the `think` command moved the switch; `think` is where it now stands |
+| `conversation.switches` | `conversationId`, `think`, `mode?` | a switch was moved: where thinking now stands, and the mode, for an agent that has modes |
 | `conversation.rules` | `conversationId`, `rules` | a conversation's own rules changed; `rules` is where they now stand (§6.2) |
 | `monitors.updated` | `conversationId`, `monitors` | a conversation's monitors changed, looked, fired or ended (§5.8) |
 | `shell.updated` | `conversationId`, `commands` | a command of the conversation began to last, went to the background or ended (§5.11) |

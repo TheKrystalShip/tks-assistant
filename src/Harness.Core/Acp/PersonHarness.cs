@@ -58,6 +58,9 @@ internal interface IPersonHarness
     /// <returns>Whether it thinks from now on.</returns>
     Task<bool> ThinkAsync(string conversationId, bool on, CancellationToken cancellationToken);
 
+    /// <returns>The settings as they stand after.</returns>
+    Task<ConversationSettings> ModeAsync(string conversationId, string mode, CancellationToken cancellationToken);
+
     /// <summary>What a conversation may be allowed to do without asking, and what it is.</summary>
     Task<IReadOnlyList<ConversationRule>> RulesAsync(string conversationId, CancellationToken cancellationToken);
 
@@ -165,6 +168,9 @@ internal sealed class PersonHarness(LocalHarness harness, string agent, AcpOpeni
 
     public async Task<bool> ThinkAsync(string conversationId, bool on, CancellationToken cancellationToken) =>
         (await RunAsync(BaselineCommands.Think, conversationId, on ? ChatCommandCatalog.On : ChatCommandCatalog.Off, cancellationToken)).State ?? on;
+
+    public Task<ConversationSettings> ModeAsync(string conversationId, string mode, CancellationToken cancellationToken) =>
+        ValueAsync(() => harness.SetModeAsync(agent, _subject, conversationId, mode, cancellationToken));
 
     public Task<IReadOnlyList<ConversationRule>> RulesAsync(string conversationId, CancellationToken cancellationToken) =>
         AskAsync(async () => (await harness.ListConversationRulesAsync(agent, _subject, conversationId, cancellationToken)).Rules);

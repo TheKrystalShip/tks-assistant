@@ -949,7 +949,7 @@ treats the stream as an optimisation: a surface with none is correct, only slowe
 | `conversation.started` | `{ conversationId, branchedFrom? }` | a conversation exists and is listable; a branch carries `branchedFrom` (§4.1) |
 | `conversation.updated` | `{ conversationId, change }` | its log grew or changed; `change` is `turn` (a turn was recorded, so the title, count and activity time may have moved), `compacted`, `feedback`, `reviewed` (a memory review wrote something, so the conversation holds a `review` entry), `rewound` (the conversation was taken back to an earlier turn, §4.3) or `named` (the person named it). A client re-reads the conversation |
 | `conversation.deleted` | `{ conversationId }` | it was hidden and leaves the list |
-| `conversation.switches` | `{ conversationId, think }` | where the switches now stand, resolved as the list resolves them |
+| `conversation.switches` | `{ conversationId, think, mode? }` | where the switches now stand, resolved as the list resolves them |
 | `conversation.rules` | `{ conversationId, rules }` | a conversation's own rules as they now stand |
 | `monitors.updated` | `{ conversationId, monitors }` | a conversation's monitors as they now stand, after a change, a look, a wake or an end |
 | `shell.updated` | `{ conversationId, commands }` | a conversation's commands as they now stand, and one the assistant waited for once more as it ended |

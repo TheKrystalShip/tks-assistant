@@ -1350,8 +1350,8 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
     {
         using var connection = Open();
         using var cmd = connection.CreateCommand();
-        // Newest first, and the fold below takes the first non-null it sees — so the scan stops as soon
-        // as the switch is answered. Preference entries are a handful per
+        // Newest first, and the fold below takes the first non-null it sees of each switch — so the scan stops as soon
+        // as every switch is answered. Preference entries are a handful per
         // conversation (one per time somebody flipped a switch), so this is bounded by hand-typing.
         cmd.CommandText =
             """
@@ -1364,22 +1364,27 @@ public sealed partial class SqliteConversationStore : IConversationStore, IAttac
         cmd.Parameters.AddWithValue("$preference", KindPreference);
 
         bool? think = null;
+        string? mode = null;
         using var reader = cmd.ExecuteReader();
-        while (reader.Read() && think is null)
-            think = JsonSerializer.Deserialize(reader.GetString(0), StoreJsonContext.Default.PreferencePayload)?.Think;
+        while ((think is null || mode is null) && reader.Read())
+        {
+            var set = JsonSerializer.Deserialize(reader.GetString(0), StoreJsonContext.Default.PreferencePayload);
+            think ??= set?.Think;
+            mode ??= set?.Mode;
+        }
 
-        return new ConversationPreferences(think);
+        return new ConversationPreferences(think, mode);
     }
 
     private void SetPreferences(string plugin, string conversationId, ConversationPreferences delta)
     {
         // An append saying nothing is still an append — and it would sit in the log claiming a switch was
         // touched when none was. Nothing to record is not an error, it is simply no entry.
-        if (delta.Think is null)
+        if (delta.Think is null && delta.Mode is null)
             return;
 
         Insert(plugin, conversationId, KindPreference, _clock.GetUtcNow(),
-            JsonSerializer.Serialize(new PreferencePayload(delta.Think), StoreJsonContext.Default.PreferencePayload));
+            JsonSerializer.Serialize(new PreferencePayload(delta.Think, delta.Mode), StoreJsonContext.Default.PreferencePayload));
     }
 
     private bool CreateConversation(string plugin, string conversationId)

@@ -3,20 +3,22 @@ using TheKrystalShip.Agent.Contracts;
 namespace TheKrystalShip.Harness.Acp;
 
 /// <summary>
-/// The settings of one conversation as the protocol has them: whether the assistant thinks before it answers, its model, and
-/// what it may do there without asking.
+/// The settings of one conversation as the protocol has them: the mode it works in, for an agent that has modes, whether it
+/// thinks before it answers, its model, and what it may do there without asking.
 /// </summary>
 /// <param name="harness">The harness, as the person.</param>
 /// <param name="conversationId">The conversation. One that is not there has the settings one begins with.</param>
-/// <param name="thinking">What the client calls the first of them.</param>
+/// <param name="thinking">What the client calls the thinking.</param>
 internal sealed class Settings(IPersonHarness harness, string conversationId, string thinking)
 {
+    private const string Mode = "mode";
     private const string Think = "think";
     private const string Model = "model";
     private const string Allow = "allow:";
 
     private readonly Lock _gate = new();
     private bool _thinks;
+    private ListOption? _mode;
     private ListOption? _model;
     private IReadOnlyList<ConversationRule> _rules = [];
 
@@ -28,6 +30,7 @@ internal sealed class Settings(IPersonHarness harness, string conversationId, st
             lock (_gate)
                 return
                 [
+                    .. _mode is null ? [] : new ConfigOption[] { _mode },
                     new SwitchOption(Think, thinking, _thinks, "thought_level"),
                     .. _model is null ? [] : new ConfigOption[] { _model },
                     .. _rules.Select(r => new SwitchOption(
@@ -44,6 +47,7 @@ internal sealed class Settings(IPersonHarness harness, string conversationId, st
             // The model is chosen from a list that holds the one the harness runs.
             var model = settings.Model;
             (_thinks, _model, _rules) = (settings.Think, new(Model, "Model", model.Id, [new ListValue(model.Id, model.Name)], "model"), rules);
+            _mode = ModeOf(settings);
         }
 
         return Options;
@@ -53,7 +57,13 @@ internal sealed class Settings(IPersonHarness harness, string conversationId, st
     /// <returns>All of them as they stand after, or null when there is no such setting, or it does not take the value.</returns>
     public async Task<IReadOnlyList<ConfigOption>?> SetAsync(SetConfigParams set, CancellationToken cancellationToken)
     {
-        if (set is { ConfigId: Think, Value.On: { } think })
+        if (set is { ConfigId: Mode, Value.Choice: { } mode } && _mode?.Options.Any(o => o.Value == mode) == true)
+        {
+            var settings = await harness.ModeAsync(conversationId, mode, cancellationToken);
+            lock (_gate)
+                _mode = ModeOf(settings);
+        }
+        else if (set is { ConfigId: Think, Value.On: { } think })
         {
             var thinks = await harness.ThinkAsync(conversationId, think, cancellationToken);
             lock (_gate)
@@ -79,8 +89,9 @@ internal sealed class Settings(IPersonHarness harness, string conversationId, st
         lock (_gate)
             switch (changed)
             {
-                case ConversationSwitchesEvent switched when switched.Think != _thinks:
+                case ConversationSwitchesEvent switched when switched.Think != _thinks || Moves(switched.Mode):
                     _thinks = switched.Think;
+                    _mode = Moves(switched.Mode) ? _mode! with { CurrentValue = switched.Mode! } : _mode;
                     return true;
                 case ConversationRulesEvent ruled when !ruled.Rules.Select(r => r.Allowed).SequenceEqual(_rules.Select(r => r.Allowed)):
                     _rules = ruled.Rules;
@@ -89,6 +100,11 @@ internal sealed class Settings(IPersonHarness harness, string conversationId, st
                     return false;
             }
     }
+
+    private static ListOption? ModeOf(ConversationSettings settings) =>
+        settings.Mode is { } mode ? new(Mode, "Mode", mode, [.. settings.Modes.Select(m => new ListValue(m.Id, m.Name))], "mode") : null;
+
+    private bool Moves(string? mode) => mode is not null && _mode is not null && mode != _mode.CurrentValue;
 
     /// <summary>A change that names no setting there is, or a value the setting does not take.</summary>
     public static RpcException Refused(SetConfigParams set) => RpcException.InvalidParams(

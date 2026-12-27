@@ -1037,6 +1037,16 @@ public sealed class SqliteConversationStoreTests : IDisposable
     }
 
     [Fact]
+    public void Each_switch_stands_as_it_was_set_last_whatever_was_said_of_the_other()
+    {
+        var store = Create();
+        store.SetPreferences("web:u:a", new ConversationPreferences(null, "plan"));
+        store.SetPreferences("web:u:a", new ConversationPreferences(Think: true));
+
+        store.GetPreferences("web:u:a").Should().Be(new ConversationPreferences(true, "plan"));
+    }
+
+    [Fact]
     public void Preferences_AreWrittenAsDeltas_SoAWriteThatSaysNothingLeavesWhatStands()
     {
         var store = Create();

@@ -46,6 +46,7 @@ public sealed class ProfileRegistry(
     private readonly Dictionary<string, PluginProfile> _given = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IReadOnlyList<VoiceCommand>> _voice = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string?> _beside = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, IReadOnlyList<Permissions.ConversationMode>> _modes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ProfileKnowledge> _knowledge = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IReadOnlyList<string>> _floorNotes = new(StringComparer.Ordinal);
 
@@ -82,6 +83,10 @@ public sealed class ProfileRegistry(
             knowledge = null;
         }
 
+        var modes = Permissions.ConversationMode.Of(profile.Modes);
+        foreach (var unknown in (profile.Modes ?? []).Where(id => modes.All(m => m.Id != id)))
+            logger.LogWarning("The mode '{Mode}' of {Agent} is left out: the harness knows none of that name", unknown, plugin);
+
         var given = profile;
         profile = WithoutMemoryTools(switches.Apply(plugin, profile));
         var hash = profile.ContentHash();
@@ -89,10 +94,11 @@ public sealed class ProfileRegistry(
         lock (_gate)
         {
             _given[plugin] = given;
-            // The commands, the tool beside a message and the cut are no part of the hash, so a profile registered again under its hash still brings the
+            // The commands, the tool beside a message, the modes and the cut are no part of the hash, so a profile registered again under its hash still brings the
             // agent's latest.
             _voice[plugin] = voice;
             _beside[plugin] = profile.Beside;
+            _modes[plugin] = modes;
             if (knowledge is null)
                 _knowledge.Remove(plugin);
             else
@@ -162,6 +168,13 @@ public sealed class ProfileRegistry(
     {
         lock (_gate)
             return _voice.GetValueOrDefault(plugin) ?? [];
+    }
+
+    /// <summary>The modes a conversation with the agent may be set to, as the definition registered last names them; none when it names none.</summary>
+    internal IReadOnlyList<Permissions.ConversationMode> Modes(string plugin)
+    {
+        lock (_gate)
+            return _modes.GetValueOrDefault(plugin) ?? [];
     }
 
     /// <summary>The tool whose text stands beside a person's message (<see cref="PluginProfile.Beside"/>), as the definition registered last names it; null when it names none.</summary>

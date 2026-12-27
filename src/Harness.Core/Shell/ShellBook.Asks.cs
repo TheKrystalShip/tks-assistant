@@ -21,14 +21,14 @@ internal sealed partial class ShellBook
     /// <param name="Gone">The folder it would have run in, where that is no longer there.</param>
     internal readonly record struct Asked(PermissionAskPost? Ask, CommandReading Reading, string Directory, string? Gone);
 
-    internal async Task<Asked> AskForAsync(string command, SubagentScope scope, CancellationToken cancellationToken)
+    internal async Task<Asked> AskForAsync(string command, SubagentScope scope, CancellationToken cancellationToken, bool every = false)
     {
         var directory = DirectoryOf(scope, out var gone);
-        if (_options.Ask == ShellAsk.None)
+        if (_options.Ask == ShellAsk.None && !every)
             return new Asked(null, new CommandReading([], [], []), directory, gone);
 
         var reading = Read(command, directory, scope);
-        return new Asked(AskFor(command, await StandingAsync(reading.Met, scope, cancellationToken)), reading, directory, gone);
+        return new Asked(AskFor(command, await StandingAsync(reading.Met, scope, cancellationToken), every), reading, directory, gone);
     }
 
     /// <summary>
@@ -42,7 +42,7 @@ internal sealed partial class ShellBook
 
     private string DownloadsOf(string plugin, string subject, string conversationId) => FolderOf(plugin, subject, conversationId) + ".downloads";
 
-    private PermissionAskPost? AskFor(string command, IReadOnlyList<CommandFinding> met)
+    private PermissionAskPost? AskFor(string command, IReadOnlyList<CommandFinding> met, bool every)
     {
         if (met.Count > 0)
         {
@@ -59,10 +59,11 @@ internal sealed partial class ShellBook
             };
         }
 
-        return _options.Ask != ShellAsk.Every ? null : new PermissionAskPost
+        return _options.Ask != ShellAsk.Every && !every ? null : new PermissionAskPost
         {
             Permission = ShellTool.Name,
             Patterns = [command],
+            EveryTime = every,
             // "Always" saves this command alone. A rule reads * and ? as wildcards, so one that holds them can be allowed only once.
             Always = command.AsSpan().IndexOfAny('*', '?') >= 0 ? [] : null,
             Title = $"Run {ShellTool.Line(command)}",

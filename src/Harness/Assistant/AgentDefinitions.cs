@@ -255,6 +255,7 @@ internal sealed class AgentDefinitions(
             Knowledge = settings?.Knowledge,
             Memory = settings?.Memory,
             Beside = beside,
+            Modes = settings?.Modes,
         }, ttl);
     }
 

@@ -983,12 +983,41 @@ internal sealed class TurnManager : IDisposable
         }
     }
 
-    /// <summary>The allow rules a conversation's own rules come to: one for each permission it allows, on everything.</summary>
+    /// <summary>
+    /// The allow rules a conversation's own rules and its mode come to: one for each permission they allow, on everything. What
+    /// a mode decides, it decides alone.
+    /// </summary>
     public async Task<IReadOnlyList<PermissionRule>> HereAsync(
-        string plugin, string subject, string conversationId, CancellationToken cancellationToken) =>
-        [.. (await _store.GetRulesAsync(plugin, ConversationKeys.Of(subject, conversationId), cancellationToken))
-            .Where(r => r.Allowed)
-            .Select(r => new PermissionRule { Permission = r.Permission, Pattern = "*", Action = PermissionActions.Allow })];
+        string plugin, string subject, string conversationId, CancellationToken cancellationToken)
+    {
+        var mode = await ModeAsync(plugin, subject, conversationId, cancellationToken);
+        return
+        [
+            .. (await _store.GetRulesAsync(plugin, ConversationKeys.Of(subject, conversationId), cancellationToken))
+                .Where(r => r.Allowed && (mode is null || !ConversationMode.Decides.Contains(r.Permission)))
+                .Select(r => r.Permission)
+                .Concat(mode?.Allows ?? [])
+                .Select(p => new PermissionRule { Permission = p, Pattern = "*", Action = PermissionActions.Allow }),
+        ];
+    }
+
+    /// <summary>
+    /// The mode a conversation is in now; null for an agent that offers none. A sub-agent is in its parent's, whenever that
+    /// changes. One no longer offered, and a conversation nobody set, is in the first.
+    /// </summary>
+    internal async Task<ConversationMode?> ModeAsync(string plugin, string subject, string conversationId, CancellationToken cancellationToken)
+    {
+        if (_profiles?.Modes(plugin) is not { Count: > 0 } offered)
+            return null;
+        var holder = await ModeHolderAsync(plugin, subject, conversationId, cancellationToken);
+        var set = (await _store.GetPreferencesAsync(plugin, ConversationKeys.Of(subject, holder), cancellationToken)).Mode;
+        return offered.FirstOrDefault(m => m.Id == set) ?? offered[0];
+    }
+
+    /// <summary>The conversation whose mode this one is in: its parent for a sub-agent's, itself for any other.</summary>
+    internal async Task<string> ModeHolderAsync(string plugin, string subject, string conversationId, CancellationToken cancellationToken) =>
+        (Subagents is null ? null : await Subagents.ParentIdAsync(plugin, subject, ConversationKeys.Of(subject, conversationId), cancellationToken))
+        ?? conversationId;
 
     private void Replied(HarnessTurn turn, IReadOnlyList<SettledAsk> settled)
     {
@@ -1387,6 +1416,10 @@ internal sealed class TurnManager : IDisposable
                     : null,
                 rewind.Opening));
 
+        var mode = await ModeAsync(turn.Plugin, request.Person.Subject, request.ConversationId, token);
+        if (ConversationMode.NoteFor(mode, replayed, child: parentId is not null) is { } allowed)
+            reminder = reminder.Replace("</system-reminder>", allowed + "\n</system-reminder>", StringComparison.Ordinal);
+
         if (DecisionsSince.Block(replayed, conversation, cuts) is { } decided)
             reminder = reminder.Replace("</system-reminder>", decided + "\n</system-reminder>", StringComparison.Ordinal);
         // A monitor's wake the person asked to hear (its time came, what it waited for happened, its time ran out) always has
@@ -1585,7 +1618,8 @@ internal sealed class TurnManager : IDisposable
             Preamble = preamble,
             Tools = prompt.Tools,
             Bridge = bridge,
-            TodoGate = _hooks?.IsOn(turn.Plugin, TurnGates.Todo) ?? true,
+            // A list written while nothing may be changed is the plan, and holds no turn until it is done.
+            TodoGate = mode is not { ChangesNothing: true } && (_hooks?.IsOn(turn.Plugin, TurnGates.Todo) ?? true),
             // Not for a command in the background: a server left running would keep the list from ever holding a turn.
             ReportsToCome = Subagents is { } subagents ? cancel => subagents.WillReportAsync(turn.Plugin, conversation, cancel) : null,
             Hooks = [new ReplyReviewHook(review, check => _hooks?.TitleOf(turn.Plugin, check) ?? check), .. _hooks?.WrittenFor(turn.Plugin, request.ConversationId) ?? []],

@@ -143,7 +143,18 @@ public sealed record ConversationSettings
 
     /// <summary>The language model that answers it.</summary>
     public ConversationModel Model { get; set; } = new();
+
+    /// <summary>The mode it is in, one of <see cref="Modes"/>; absent for an agent that offers none.</summary>
+    public string? Mode { get; set; }
+
+    /// <summary>The modes it can be set to, in the agent's order; empty for an agent that offers none.</summary>
+    public IReadOnlyList<ConversationModeChoice> Modes { get; set; } = [];
 }
+
+/// <summary>A mode a conversation can be set to.</summary>
+/// <param name="Id">One of <see cref="ConversationModes"/>.</param>
+/// <param name="Name">What people call it, such as <c>Plan only</c>.</param>
+public sealed record ConversationModeChoice(string Id, string Name);
 
 /// <summary>A language model as a conversation names it.</summary>
 public sealed record ConversationModel

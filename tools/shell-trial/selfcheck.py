@@ -155,6 +155,9 @@ if os.environ.get("TRIAL_CASES"):
 
 wrong = 0
 for name in sys.argv[1:] or CASES:
+    # A case that is planned first is another case of the same checks.
+    if CASES[name].plan:
+        continue
     for solved in (False, True):
         subprocess.run("pkill -9 -f '^python3 /work'; find /work -mindepth 1 -delete", shell=True)
         holds = CASES[name].setup()

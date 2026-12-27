@@ -3,6 +3,15 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness 23.1.0, Agent.Contracts 16.1.0, Agent.Mcp.Core 1.10.0, Agent.Mcp 3.11.0, Llm 42.5.0, Harness.Native 16.2.0: a conversation has a mode
+
+- **An agent may offer modes** (`AgentSettings.Modes`): Ask before edits (`ask`), Accept edits (`edits`) and Plan only (`plan`). The person chooses one for a conversation, as the
+  Agent Client Protocol's setting of the category `mode`, and it counts from the next thing the assistant does.
+- **Plan only is held to by the harness:** a change of the agent's files and any tool of the agent's that changes something are refused before they run, and every command asks, whatever
+  was allowed before. The model is told beside each message, and once when it has ended.
+- **Where a conversation has a mode, it offers no rule for writing and editing files,** which the mode decides. A sub-agent is in its parent's mode.
+- `conversation.switches` carries `mode`, and a conversation's settings `mode` and `modes`. An agent that offers none is as it was.
+
 ## Harness 23.0.0, Agent.Contracts 16.0.0, Harness.Native 16.1.0, Front 5.1.0, tks-acp 0.6.0: the harness speaks the Agent Client Protocol itself
 
 - **`GET /acp` on the harness** is a websocket of the protocol's messages, on the core's own events. The opener says in binary whose the connection is (`AcpOpening`); what is

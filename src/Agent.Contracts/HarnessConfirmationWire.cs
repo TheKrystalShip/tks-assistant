@@ -253,6 +253,9 @@ public sealed record ConversationSwitchesEvent : HarnessFrame
 
     /// <summary>Whether the conversation's next turn reasons first.</summary>
     public bool Think { get; set; }
+
+    /// <summary>The mode it is in, one of <see cref="ConversationModes"/>; absent for an agent that offers none.</summary>
+    public string? Mode { get; set; }
 }
 
 /// <summary><c>confirmation.pending</c> — a change waits on the person's decision, in the named conversation.</summary>

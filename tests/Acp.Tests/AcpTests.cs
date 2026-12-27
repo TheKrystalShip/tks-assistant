@@ -339,6 +339,28 @@ public sealed class AcpTests
     }
 
     [Fact]
+    public async Task The_mode_of_a_session_is_its_first_setting_and_is_changed_from_here_and_elsewhere()
+    {
+        static string Mode(string now) =>
+            $$"""{"type":"select","configId":"mode","name":"Mode","currentValue":"{{now}}","options":[{"value":"ask","name":"Ask before edits"},{"value":"plan","name":"Plan only"}],"category":"mode"}""";
+        await using var client = new FakeClient();
+        client.Harness.Mode = "ask";
+        await client.InitializeAsync();
+        client.Request(2, "session/new", """{"cwd":"/work"}""");
+        (await client.UntilAsync("\"id\":2"))[^1].Should().Contain("\"configOptions\":[" + Mode("ask"));
+        await client.ChangeAsync();
+
+        client.Request(3, "session/set_config_option", """{"sessionId":"c1","configId":"mode","type":"id","value":"plan"}""");
+        (await client.UntilAsync("\"id\":3"))[^1].Should().Contain(Mode("plan"));
+        (await client.ChangeAsync()).Call.Should().Be("mode plan");
+        client.Request(4, "session/set_config_option", """{"sessionId":"c1","configId":"mode","type":"id","value":"reckless"}""");
+        (await client.UntilAsync("\"id\":4"))[^1].Should().Contain("-32602");
+
+        client.Harness.Publish("person", new ConversationSwitchesEvent { ConversationId = "c1", Think = false, Mode = "ask" });
+        (await client.UntilAsync("config_option_update"))[^1].Should().Contain(Mode("ask"));
+    }
+
+    [Fact]
     public async Task A_session_s_settings_are_known_and_chosen_before_it_begins()
     {
         await using var client = new FakeClient();

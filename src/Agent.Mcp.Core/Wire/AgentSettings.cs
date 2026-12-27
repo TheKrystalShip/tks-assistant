@@ -51,6 +51,12 @@ public sealed record AgentSettings
     public bool? Memory { get; init; }
 
     /// <summary>
+    /// The modes a conversation may be set to, of <see cref="ConversationModes"/>, the first the one it begins in: an agent whose
+    /// changes a person may want asked about, made at once or only planned. Absent: none.
+    /// </summary>
+    public string[]? Modes { get; init; }
+
+    /// <summary>
     /// The tool whose text the harness puts beside a person's message: what the agent knows as they write, such as what is
     /// open on their computer. It is hidden, of class read, and called with no arguments before each turn a message of the
     /// person's starts. It has a second; a turn goes on without what is late, failed or empty. Absent: none.
