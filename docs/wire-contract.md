@@ -397,7 +397,7 @@ A history entry is `{ kind, createdAt, startedAt?, recordId, conversationId?, tu
   transcript shows what was asked and how it was answered. A tool that put questions to the person in place of a result
   carries them as `questions`, `[{ question, header?, options: [{ label, description? }], multiple, custom }]`, as its
   `question` frame carried them (§2.1), so a reloaded conversation draws the question card again. A record may hold a `confirmation` of another `kind`,
-  which a client shows as ended. `outcome` is `ok`, `error`, `capHit`, `cancelled`, `empty`, `interrupted` (cut off after it wrote steps,
+  which a client does not draw. `outcome` is `ok`, `error`, `capHit`, `cancelled`, `empty`, `interrupted` (cut off after it wrote steps,
   and ended when the next message arrived) or `unfinished`. `unattended` is `true` on a turn nobody started, `source` is
   what started it (`{ kind, id, title }`), and `silent` is `true` on an unattended turn whose whole reply was `[SILENT]`,
   which a surface folds into one quiet line.
