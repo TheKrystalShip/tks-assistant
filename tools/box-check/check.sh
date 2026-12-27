@@ -74,8 +74,7 @@ trial at-a-prompt    ready   'Choose World'           45  terraria   's/^  execu
 trial memory         ready   'ended by itself'        30  terraria   's/^  executable_file: .*/  executable_file: python3/' "s/^  executable_arguments: .*/  executable_arguments: \"-c x=b'x'*(9<<30);input()\"/"
 trial terraria       pass    'Server started'         300 terraria
 trial wrong-steam-id install ''                       120 corekeeper 's/^  steam_app_id: .*/  steam_app_id: 999999999/'
-# Without -port the game is joined by its id over Steam and opens none of its own, so the port the blueprint names is taken out.
-trial corekeeper     pass    'GameID'                 120 corekeeper 's/^  ports: .*/  ports: ""/'
+trial corekeeper     pass    'Steam GameID'           120 corekeeper
 trial valheim        pass    'Opened Steam server'    600 valheim
 asked end && { tks-box end > /dev/null; say end "ok: the disk is emptied"; }
 exit "$failed"
