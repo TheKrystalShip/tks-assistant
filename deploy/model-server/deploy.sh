@@ -9,13 +9,13 @@
 # stops before touching anything — it never half-deploys and never blocks on a password.
 #
 # What it does:
-#   1. fetches any model the env file names that is not on disk (as you — the running server is
+#   1. fetches any model the presets name that is not on disk (as you — the running server is
 #      untouched while it downloads),
 #   2. refreshes the systemd unit if it changed (writing a file you own + daemon-reload),
-#   3. restarts the server when its unit or its env file changed since the last deploy, and starts it
+#   3. restarts the server when its unit, its env file or its presets changed since the last deploy, and starts it
 #      when it is not running — otherwise leaves it alone, because a restart empties every slot and
 #      each assistant's next turn re-reads its whole prompt,
-#   4. verifies with a REAL health probe — the server answers /health only once the model is loaded.
+#   4. verifies with a REAL probe: the server says that a model is loaded.
 #
 # Knobs: HEALTH_TRIES.
 #
@@ -41,7 +41,7 @@ fi
 # ── 1. The models ─────────────────────────────────────────────────────────────
 "${DEPLOY_DIR}/fetch-models.sh" --dir "$MODELS_DIR"
 if ! models_present; then
-    err "${ENV_FILE} names a model that is not on disk and fetch-models.sh does not know:"
+    err "${PRESETS_FILE} is missing, or names a model that is not on disk and fetch-models.sh does not know:"
     configured_models | while IFS= read -r m; do [[ -s "$m" ]] || err "    $m"; done
     exit 1
 fi
@@ -59,10 +59,10 @@ if [[ "$UNIT_CHANGED" -eq 1 ]]; then
 fi
 
 # ── 3. Restart on a change, start when down ───────────────────────────────────
-# The env file and the key file are the host's and are edited outside this script, so what was last
-# deployed is recorded beside the unit and compared. llama-server reads both only when it starts.
+# The env file, the presets and the key file are the host's and are edited outside this script, so what was last
+# deployed is recorded beside the unit and compared. llama-server reads them only when it starts.
 ENV_STAMP="${UNIT_DIR}/.${PROJECT}.env.sha256"
-env_sum="$(cat "$ENV_FILE" "$KEY_FILE" 2>/dev/null | sha256sum | cut -d' ' -f1)"
+env_sum="$(cat "$ENV_FILE" "$PRESETS_FILE" "$KEY_FILE" 2>/dev/null | sha256sum | cut -d' ' -f1)"
 ENV_CHANGED=0
 [[ "$(cat "$ENV_STAMP" 2>/dev/null)" == "$env_sum" ]] || ENV_CHANGED=1
 
@@ -83,7 +83,7 @@ if wait_health; then
     log "${PROJECT} is up and serving ✓"
     systemctl --no-pager --lines=0 status "$SERVICE" 2>/dev/null | head -n 4 || true
 else
-    err "the server did not answer /health within ${HEALTH_TRIES}s."
+    err "the server had no model loaded within ${HEALTH_TRIES}s."
     err "recent logs:"
     journalctl -u "$SERVICE" -n 30 --no-pager || true
     exit 1

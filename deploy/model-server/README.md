@@ -1,6 +1,6 @@
 # The model server
 
-`tks-model-server` is the organization's language model: one llama.cpp `llama-server` holding the chat
+`tks-model-server` is the organization's language model: llama.cpp's `llama-server` as a router, holding the chat
 model that answers every assistant turn on its host. It names no product. The harness beside it reaches
 it as `Llm:Provider=LlamaCpp` at `Llm:Endpoint` on loopback, and no plugin knows a model server exists.
 The embedding model the harness searches by meaning with is tks-embedding's router, `tks-embedding-server`,
@@ -12,12 +12,12 @@ from that repository's package (its README, "A host's embedding router"); `fetch
 ./deploy/model-server/deploy.sh    # every deploy. NO sudo, NO prompts.
 ```
 
-`setup.sh` seeds `/etc/tks-model-server/tks-model-server.env` from `tks-model-server.env.example`,
-puts the two units in the user-owned `/etc/tks-model-server/systemd/` with `/etc/systemd/system/` symlinked
+`setup.sh` seeds `/etc/tks-model-server/tks-model-server.env` from `tks-model-server.env.example` and `presets.ini` from
+`presets.ini.example`, puts the unit in the user-owned `/etc/tks-model-server/systemd/` with `/etc/systemd/system/` symlinked
 to them, makes `/var/lib/llama/models` yours, installs a polkit grant scoped to the units, and enables them.
 `deploy.sh` fetches any missing model (`fetch-models.sh`), refreshes the units, restarts each server only
-when what it reads changed (the chat model's unit or env file; the router's unit or the key file), and
-waits for both to answer `/health`. A packaged host gets the same files
+when what it reads changed (the unit, the env file, the presets or the key file), and
+waits until a model is loaded. A packaged host gets the same files
 from the `tks-model-server` package (`../../packaging/model-server/`).
 
 The binary is llama.cpp's own `/usr/bin/llama-server`, from the package manager: `llama-cpp`, with
@@ -33,11 +33,24 @@ does without; a request in progress keeps it up.
 
 **llama.cpp's own unloading does not serve for that.** With `--sleep-idle-seconds` the server frees the memory on its own
 clock and not when asked, keeps 116 MiB of it, and loads the model again for any request, whoever sends it, one that
-only counts tokens included. In router mode `POST /models/unload` returns all of it when asked, but any client that
-holds a key can load the model again with a query parameter, and every client then has to name the model on every route.
+only counts tokens included. The router's `POST /models/unload` returns all of it when asked, but any client that
+holds a key can load the model again with a query parameter.
 
-The server answers `/health` with 200 only once the model is loaded, and the unit counts as
-started only from then.
+The unit counts as started only once a model is loaded. `/health` answers for the router, before that and without a key: what
+waits for the model asks `GET /models` for its `status`.
+
+## Which models, and one at a time
+
+`/etc/tks-model-server/presets.ini` has a section for each model, with everything that is the model's own: its files, its context
+and slots, its image budget, its draft head. The router starts a model as a process of its own, with the unit's arguments and the
+section's, and passes requests on in about 2 ms. It holds no memory on the card itself.
+
+**A request names its model** by the section's name or an alias: in the body, or as `?model=` where there is none (`/props`, `/slots`).
+One that names none is refused with `400`. An alias may hold a colon and a section's name may not, since llama.cpp reads a
+quantization after it.
+
+**One is loaded at a time** (`LLAMA_ARG_MODELS_MAX=1`), which is what a 12 GB card holds. A request for another waits until the loaded
+one has answered what it was asked, takes its place, and every conversation of the first is read again from its start.
 
 ## Who may ask
 
@@ -58,15 +71,15 @@ ufw. A machine dropped from the list keeps its rule until `ufw delete` removes i
 
 ## Slots, families and the context window
 
-`LLAMA_ARG_N_PARALLEL` is the number of slots, and a slot keeps the KV cache of the last prompt it
+`parallel` is the number of slots, and a slot keeps the KV cache of the last prompt it
 served. **One slot per prompt family**: an assistant sending one system prompt and tool catalog is one
 family, and a request landing on a slot that holds another family's prefix re-reads its whole prompt.
 Measured on an RTX 3060 with gemma4 12B, a 10k-token prompt is about 10 s cold and under a second warm.
 Anything that varies between one assistant's turns therefore belongs in the turn's context, after the
 conversation, never in the system prompt.
 
-`LLAMA_ARG_CTX_SIZE` is the **total**, divided evenly between the slots. Each slot holds
-`CTX_SIZE / N_PARALLEL` tokens, fixed at launch; a request cannot change it. An assistant on
+`ctx-size` is the **total**, divided evenly between the slots. Each slot holds
+`ctx-size / parallel` tokens, fixed at launch; a request cannot change it. An assistant on
 `TheKrystalShip.Llm` reads that per-slot figure from `GET /props` and measures its usage and fits each
 request to it, so a change to the slots here reaches every assistant without touching their
 configuration.
@@ -93,7 +106,7 @@ and silently never acts. With it the model's own template formats tool calls and
 under a constrained grammar. Confirm the template loaded can call tools:
 
 ```bash
-curl -s 127.0.0.1:8081/props | jq '{chat_template_caps, total_slots, n_ctx: .default_generation_settings.n_ctx}'
+curl -s '127.0.0.1:8081/props?model=gemma4-12b' | jq '{chat_template_caps, total_slots, n_ctx: .default_generation_settings.n_ctx}'
 ```
 
 `n_ctx` there is the per-slot figure.
@@ -102,7 +115,7 @@ curl -s 127.0.0.1:8081/props | jq '{chat_template_caps, total_slots, n_ctx: .def
 
 From the models' own publishers' GGUF repositories, never an Ollama blob store: Ollama's blobs are not portable
 GGUFs, and mainline llama.cpp refuses some of them. Gemma's is Google's (`google/gemma-4-12B-it-qat-q4_0-gguf`), which
-carries Google's chat template; its draft head is a conversion, since Google publishes none as a GGUF. `fetch-models.sh` knows the ones the env template
+carries Google's chat template; its draft head is a conversion, since Google publishes none as a GGUF. `fetch-models.sh` knows the ones the presets template
 names; a host naming another puts it in `/var/lib/llama/models` itself.
 
 ## Multi-token prediction
@@ -110,8 +123,8 @@ names; a host naming another puts it in `/var/lib/llama/models` itself.
 The model's draft head proposes several tokens and the main model verifies them in one pass. Output is
 identical; only the speed changes, in proportion to how predictable the text is. Measured on an RTX
 3060 with gemma4 12B and two slots: tool-call decoding 33–53% faster, free prose 13%, a whole turn
-12–20%, for 0.56 GB of GPU memory. It is on in the env template, through the four
-`LLAMA_ARG_SPEC_*` keys llama-server reads itself. The draft is three tokens, llama.cpp's default: six,
+12–20%, for 0.56 GB of GPU memory. It is on in the presets template, through the four
+`spec-*` keys. The draft is three tokens, llama.cpp's default: six,
 which Google's configuration of the draft model names, wrote 70 tokens a second against 81 over five prompts.
 
 ## Memory on the card
@@ -128,7 +141,7 @@ tks-gpu reserves its peak and a margin for it; what the reservation leaves is it
 `tools/vision-check/` measures what follows; run it after a change to the model, its projector, the
 budget or llama.cpp. A picture arrives at the size the harness gives it: whole
 48-pixel tiles that fill 1,120 tokens and never pass it, which is how Gemma 4 is trained. The server is given that budget
-as its maximum (`LLAMA_ARG_IMAGE_MAX_TOKENS`) and no minimum: with one, llama.cpp enlarges a smaller picture past the
+as its maximum (`image-max-tokens`) and no minimum: with one, llama.cpp enlarges a smaller picture past the
 budget and the model misplaces what it points at. A client that sends pictures as they are gets llama.cpp's own sizing.
 Gemma 4 attends across an image's tokens both ways, so llama.cpp reads an image in one step: it shrinks a
 budget above `-ub` to fit, and aborts on an image that comes out larger than `-ub`. Measured over 22 screenshots with

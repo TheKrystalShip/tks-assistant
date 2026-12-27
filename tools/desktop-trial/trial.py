@@ -121,7 +121,7 @@ def chord(keys):
     return [k.strip() for k in keys.split('+') if k.strip()]
 
 def ask_model(messages):
-    body = json.dumps({"messages": messages, "tools": TOOLS, "tool_choice": "auto", "max_tokens": 600, "temperature": 0.2}).encode()
+    body = json.dumps({"model": "gemma4-12b", "messages": messages, "tools": TOOLS, "tool_choice": "auto", "max_tokens": 600, "temperature": 0.2}).encode()
     req = urllib.request.Request(MODEL, body, {"Content-Type": "application/json", "Authorization": "Bearer " + KEY})
     started = time.time()
     with urllib.request.urlopen(req, timeout=120) as r:

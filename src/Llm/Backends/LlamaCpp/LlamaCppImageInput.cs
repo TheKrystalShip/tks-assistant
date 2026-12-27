@@ -39,6 +39,7 @@ public sealed class LlamaCppImageInput : ILlmImageInput, IDisposable
 
     private readonly LlamaCppContextWindow _window;
     private readonly HttpClient _httpClient;
+    private readonly string _model;
     private readonly ILogger<LlamaCppImageInput> _logger;
     private readonly SemaphoreSlim _measuring = new(1, 1);
 
@@ -64,6 +65,7 @@ public sealed class LlamaCppImageInput : ILlmImageInput, IDisposable
         _window = window;
         _logger = logger;
         // A measurement queues behind whatever the server is generating, so it waits as a turn would.
+        _model = options.Value.Model;
         _httpClient = new HttpClient(handler)
         {
             BaseAddress = new Uri(options.Value.Endpoint),
@@ -118,7 +120,8 @@ public sealed class LlamaCppImageInput : ILlmImageInput, IDisposable
 
     private async Task<int?> PromptTokensAsync(bool withImage, CancellationToken cancellationToken)
     {
-        var body = new StringBuilder("{\"messages\":[{\"role\":\"user\",\"content\":");
+        var body = new StringBuilder($"{{\"model\":\"{JsonEncodedText.Encode(_model)}\",");
+        body.Append("\"messages\":[{\"role\":\"user\",\"content\":");
         body.Append(withImage
             ? "[{\"type\":\"text\",\"text\":\"Hi\"},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64," + LargePng + "\"}}]"
             : "\"Hi\"");

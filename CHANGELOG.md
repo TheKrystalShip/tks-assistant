@@ -3,6 +3,16 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## tks-model-server 1.7.0, Llm 42.3.0, Harness 22.3.1: the model server is a router
+
+- **`tks-model-server` runs llama.cpp's router,** with one model at a time on the card. What a model is loaded with (its files, context, slots, image budget,
+  draft head) is its section in `/etc/tks-model-server/presets.ini`, and the env file keeps the address and the keys. The unit counts as started once a model is
+  loaded, which `/health` does not say.
+- **Every request to llama.cpp names the model** (`Llm:Model`), those for the window, the slots, the template and the tokens included. A server of one model
+  reads past the name.
+- A host deployed before writes its models into `presets.ini` and names that file in its env file (`LLAMA_ARG_MODELS_PRESET`, `LLAMA_ARG_MODELS_MAX`) in place of
+  the `LLAMA_ARG_*` keys of the model.
+
 ## tks-acp 0.3.0: what goes on beside the assistant's words
 
 - **A question is a form** (`elicitation/create`) for a client that has them, a field for each question and one for words of the person's own. What is filled in is

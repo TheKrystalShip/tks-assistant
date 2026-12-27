@@ -53,6 +53,8 @@ ENV_DIR="/etc/${PROJECT}"
 ENV_FILE="${ENV_DIR}/${PROJECT}.env"
 # The repo template setup.sh seeds ENV_FILE from. Leave empty for a project with no env file.
 ENV_EXAMPLE="${DEPLOY_DIR}/${PROJECT}.env.example"
+# The models and what each is loaded with. Seeded and left alone like the env file, which names it.
+PRESETS_EXAMPLE="${DEPLOY_DIR}/presets.ini.example"
 
 # Health verification. A model takes seconds to load, so the probe is given a minute or two.
 HEALTH_TRIES="${HEALTH_TRIES:-180}"
@@ -76,25 +78,31 @@ env_value() {   # $1 = key, $2 = default
     printf '%s' "${value:-$2}"
 }
 
-# The server answers /health with 200 only once the model is loaded.
+# /health is the router's own, so the probe asks for the state of the models: one is loaded.
 health_probe() {
     local host port
     host="$(env_value LLAMA_ARG_HOST 127.0.0.1)"
     [[ "$host" == "0.0.0.0" ]] && host=127.0.0.1
     port="$(env_value LLAMA_ARG_PORT 8080)"
-    curl -fsS -o /dev/null --max-time 2 "http://${host}:${port}/health" 2>/dev/null
+    # The key goes in on standard input, so it is on no command line.
+    sed -n 's/^[^#[:space:]].*/Authorization: Bearer &/p' "$KEY_FILE" | head -n 1 \
+        | curl -fsS --max-time 2 -H @- "http://${host}:${port}/models" 2>/dev/null | grep -q '"value":"loaded"'
 }
 
-# Every model path the env file names, one per line.
+# The presets file, as the env file names it.
+PRESETS_FILE="$(env_value LLAMA_ARG_MODELS_PRESET "${ENV_DIR}/presets.ini")"
+
+# Every model path the presets name, one per line.
 configured_models() {
-    [[ -r "$ENV_FILE" ]] || return 0
-    grep -E '^[[:space:]]*LLAMA_ARG_(MODEL|MMPROJ|SPEC_DRAFT_MODEL)[[:space:]]*=' "$ENV_FILE" \
-        | sed 's/^[^=]*=//; s/[[:space:]]*$//'
+    [[ -r "$PRESETS_FILE" ]] || return 0
+    grep -E '^[[:space:]]*(model|mmproj|spec-draft-model)[[:space:]]*=' "$PRESETS_FILE" \
+        | sed 's/^[^=]*=[[:space:]]*//; s/[[:space:]]*$//'
 }
 
-# Whether the server can start: every model the env file names is on disk.
+# Whether the server can start: it has presets, and every model they name is on disk.
 models_present() {
     local m
+    [[ -r "$PRESETS_FILE" ]] || return 1
     while IFS= read -r m; do
         [[ -z "$m" || -s "$m" ]] || return 1
     done < <(configured_models)
@@ -124,6 +132,11 @@ setup_project_extras() {
     if [[ ! -d "$MODELS_DIR" ]]; then
         log "creating ${MODELS_DIR} (owned by ${DEPLOY_USER}) — deploy.sh fetches the models into it"
         $SUDO install -d -m 0755 -o "$DEPLOY_USER" -g "$DEPLOY_GROUP" "$MODELS_DIR"
+    fi
+
+    if [[ ! -e "$PRESETS_FILE" ]]; then
+        log "creating ${PRESETS_FILE} from template — the models this server holds"
+        $SUDO install -m 0644 "$PRESETS_EXAMPLE" "$PRESETS_FILE"
     fi
 
     # The key file exists from the start, empty, so the unit's LLAMA_ARG_API_KEY_FILE always names a

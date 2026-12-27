@@ -1,5 +1,5 @@
 [Unit]
-# The organization's model server: one llama.cpp process holding the chat model the harness on
+# The organization's model server: llama.cpp's router, holding the chat model the harness on
 # this host answers every assistant turn with. It names no product. Loaded at boot, and stopped only while the harness
 # lends the card. Setup and the flag rationale: README.md beside this file.
 Description=TheKrystalShip model server (llama.cpp)
@@ -12,9 +12,9 @@ Type=simple
 User=kgsm
 Group=kgsm
 
-# The model, its projector, the address, the context and the slot count are this host's choices, and
-# they live in the env file as the LLAMA_ARG_* variables llama-server reads itself. What stays below is
-# what every host runs with.
+# The address and the keys are this host's choices, in the env file as the LLAMA_ARG_* variables llama-server reads
+# itself, and so are the models, with their context and slots, in the presets file it names. What stays below is what every
+# host and every model runs with: the router starts each model as a process of its own, with these arguments.
 EnvironmentFile=/etc/tks-model-server/tks-model-server.env
 
 # --jinja is REQUIRED: without it llama-server accepts the tools array and never emits a tool call, so
@@ -35,11 +35,14 @@ EnvironmentFile=/etc/tks-model-server/tks-model-server.env
 #   about 2,870 tokens — and a cap sized to catch a hang truncates it mid-argument. A client timeout
 #   fails safe; a truncated write does not.
 # -ub 1280 is the most tokens one step reads, and an image's tokens are read in one step (the model
-#   attends across an image both ways), so it stays above the most an image comes to: the env file's
+#   attends across an image both ways), so it stays above the most an image comes to: the presets'
 #   image budget and a few percent more. llama.cpp shrinks an image budget above it to fit, and aborts on
 #   an image that comes out larger. Each 512 tokens of it costs the card memory (README.md).
 # --spec-draft-n-ubatch 512 keeps the draft head's step at the size it needs, which spares the memory
 #   a step the size of the model's would take.
+# The router lists a cache of downloaded models beside the presets. There is none here to list.
+Environment=LLAMA_CACHE=/tmp/llama-cache
+
 ExecStart=/usr/bin/llama-server \
     --jinja \
     -r "</s>" \
@@ -52,8 +55,9 @@ ExecStart=/usr/bin/llama-server \
     --no-ui
 
 # Started means serving: the model takes several seconds to load, and a unit ordered After= this one
-# should find it answering.
-ExecStartPost=/bin/sh -c 'until curl -sf -o /dev/null "http://${LLAMA_ARG_HOST}:${LLAMA_ARG_PORT}/health"; do sleep 0.5; done'
+# should find it answering. /health is the router's own and says nothing of a model, so its list of models is asked, with a key
+# where there is one, given on standard input and on no command line.
+ExecStartPost=/bin/sh -c 'until sed -n "s/^[^#[:space:]].*/Authorization: Bearer &/p;" "${LLAMA_ARG_API_KEY_FILE}" | head -n 1 | curl -sf -H @- "http://${LLAMA_ARG_HOST}:${LLAMA_ARG_PORT}/models" | grep -q "value.:.loaded"; do sleep 0.5; done'
 TimeoutStartSec=300
 
 Restart=on-failure

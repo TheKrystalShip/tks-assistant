@@ -216,7 +216,7 @@ public sealed class LlamaCppTokenCounter : ILlmTokenCounter, IDisposable
                 TemplatePath, template, LlmWireJsonContext.Default.LlamaCppTemplateRequest,
                 LlmWireJsonContext.Default.LlamaCppTemplateAnswer, limit.Token).ConfigureAwait(false);
             var tokens = await PostAsync(
-                TokenizePath, new LlamaCppTokenizeRequest { Content = prompt.Prompt }, LlmWireJsonContext.Default.LlamaCppTokenizeRequest,
+                TokenizePath, new LlamaCppTokenizeRequest { Model = _options.Model, Content = prompt.Prompt }, LlmWireJsonContext.Default.LlamaCppTokenizeRequest,
                 LlmWireJsonContext.Default.LlamaCppTokenizeAnswer, limit.Token).ConfigureAwait(false);
             return tokens.Tokens.Count;
         }
@@ -243,6 +243,7 @@ public sealed class LlamaCppTokenCounter : ILlmTokenCounter, IDisposable
     {
         var shape = new LlamaCppTemplateRequest
         {
+            Model = built.Model,
             Tools = tools.Count > 0 ? [.. tools] : null,
             ToolChoice = tools.Count > 0 ? built.ToolChoice : null,
             ParallelToolCalls = tools.Count > 0 ? built.ParallelToolCalls : null,

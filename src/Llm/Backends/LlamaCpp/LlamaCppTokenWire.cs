@@ -8,6 +8,11 @@ namespace TheKrystalShip.Llm.Backends.LlamaCpp;
 /// </summary>
 public sealed record LlamaCppTemplateRequest
 {
+    /// <summary>The model whose template or tokenizer is asked for; a server that holds several sends the request on by it.</summary>
+    [JsonPropertyName("model")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Model { get; init; }
+
     [JsonPropertyName("messages")] public List<LlamaCppMessage> Messages { get; init; } = [];
 
     [JsonPropertyName("tools")]
@@ -39,6 +44,11 @@ public sealed record LlamaCppTemplateAnswer
 /// </summary>
 public sealed record LlamaCppTokenizeRequest
 {
+    /// <summary>The model whose template or tokenizer is asked for; a server that holds several sends the request on by it.</summary>
+    [JsonPropertyName("model")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Model { get; init; }
+
     [JsonPropertyName("content")] public string Content { get; init; } = "";
     [JsonPropertyName("add_special")] public bool AddSpecial { get; init; } = true;
     [JsonPropertyName("parse_special")] public bool ParseSpecial { get; init; } = true;

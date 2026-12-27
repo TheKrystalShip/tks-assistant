@@ -236,7 +236,8 @@ public class BackendClientTests
         await client.ChatAsync(Hi, null, new LlmRequestOptions { Think = false });
         await client.ChatAsync(Hi, null, new LlmRequestOptions { Think = false });
 
-        server.Bodies.Count(b => b.Contains("parse_special")).Should().Be(1);
+        server.Bodies.Where(b => b.Contains("parse_special")).Should().ContainSingle()
+            .Which.Should().Contain("\"model\"");
         server.Bodies.Where(b => b.Contains("\"messages\""))
             .Select(b => JsonDocument.Parse(b).RootElement.GetProperty("logit_bias").GetProperty("100").GetDouble())
             .Should().AllBeEquivalentTo(-100.0);

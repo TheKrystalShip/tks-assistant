@@ -49,12 +49,15 @@ internal sealed record RerankItem(int Index, double RelevanceScore);
 
 internal sealed record RerankUsage(int PromptTokens);
 
-internal sealed record TokenizeRequest(string Content, bool ParseSpecial);
+internal sealed record TokenizeRequest(string Content, bool ParseSpecial, string Model = "gemma4-12b");
 
 internal sealed record TokenizeAnswer(IReadOnlyList<int> Tokens);
 
 internal sealed record ChatRequest(IReadOnlyList<ChatMessage> Messages, double Temperature, double TopP, int TopK, int MaxTokens)
 {
+    /// <summary>The chat model's name at the model server. A server of one model reads past it.</summary>
+    public string Model { get; init; } = "gemma4-12b";
+
     public IReadOnlyList<ChatTool>? Tools { get; init; }
 
     public string? ToolChoice { get; init; }

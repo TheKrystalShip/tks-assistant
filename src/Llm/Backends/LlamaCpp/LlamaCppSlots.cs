@@ -16,6 +16,7 @@ public sealed class LlamaCppSlots : IDisposable
     private static readonly TimeSpan AskTimeout = TimeSpan.FromSeconds(3);
 
     private readonly HttpClient _httpClient;
+    private readonly string _slots;
 
     public LlamaCppSlots(IOptions<LlmBackendOptions> options, IOptions<LlamaCppOptions> llamaCpp)
         : this(options, llamaCpp, new HttpClientHandler())
@@ -24,6 +25,7 @@ public sealed class LlamaCppSlots : IDisposable
 
     internal LlamaCppSlots(IOptions<LlmBackendOptions> options, IOptions<LlamaCppOptions> llamaCpp, HttpMessageHandler handler)
     {
+        _slots = LlamaCppRoute.Of(SlotsPath, options.Value.Model);
         _httpClient = new HttpClient(handler) { BaseAddress = new Uri(options.Value.Endpoint), Timeout = AskTimeout };
         if (!string.IsNullOrWhiteSpace(llamaCpp.Value.ApiKey))
             _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", llamaCpp.Value.ApiKey);
@@ -34,7 +36,7 @@ public sealed class LlamaCppSlots : IDisposable
     {
         try
         {
-            using var response = await _httpClient.GetAsync(SlotsPath, cancellationToken).ConfigureAwait(false);
+            using var response = await _httpClient.GetAsync(_slots, cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
                 return null;
 

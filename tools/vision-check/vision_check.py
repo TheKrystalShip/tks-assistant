@@ -80,6 +80,7 @@ def main():
     headers = {"Content-Type": "application/json", **({"Authorization": "Bearer " + key} if key else {})}
 
     def call(body):
+        body = {"model": "gemma4-12b", **body}
         req = urllib.request.Request(args.endpoint.rstrip("/") + "/v1/chat/completions", json.dumps(body).encode(), headers)
         return json.load(urllib.request.urlopen(req, timeout=900))
 

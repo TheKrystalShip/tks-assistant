@@ -27,7 +27,7 @@ optdepends=(
     'llama-cpp: provides /usr/bin/llama-server'
     'ggml-cuda: runs it on an NVIDIA card (ggml-vulkan and ggml-hip on others)'
 )
-backup=('etc/tks-model-server/tks-model-server.env')
+backup=('etc/tks-model-server/tks-model-server.env' 'etc/tks-model-server/presets.ini')
 install="tks-model-server.install"
 
 package() {
@@ -44,6 +44,7 @@ package() {
     # EnvironmentFile=. Listed in backup=(), so an upgrade writes .pacnew beside what a host chose.
     install -Dm640 -g 0 "${repo}/deploy/model-server/tks-model-server.env.example" \
         "${pkgdir}/etc/tks-model-server/tks-model-server.env"
+    install -Dm644 "${repo}/deploy/model-server/presets.ini.example" "${pkgdir}/etc/tks-model-server/presets.ini"
 
     # Where the GGUFs go. The unit reads them under ReadOnlyPaths=/var/lib/llama as the kgsm account,
     # which is also what fetches them.

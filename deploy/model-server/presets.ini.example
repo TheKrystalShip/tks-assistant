@@ -1,0 +1,43 @@
+# The models this server holds, one section each. Seeded to /etc/tks-model-server/presets.ini once and never overwritten; a
+# change is a restart. A key is a llama-server argument without its dashes. What every model is loaded with stands on the
+# unit's command line, which a section cannot overrule.
+#
+# A section's name is the name of the model in a request. It holds no colon: llama.cpp takes what follows one for a quantization
+# and writes it in capitals. An alias may hold one.
+#
+# Every path must name a file that is there. deploy/model-server/deploy.sh fetches the ones fetch-models.sh knows into
+# /var/lib/llama/models.
+
+version = 1
+
+[gemma4-12b]
+alias = gemma4:12b
+# Loaded as the server starts, and what its unit waits for.
+load-on-startup = true
+
+# A GGUF carrying a tools-capable chat template, or --jinja has nothing to work with and no tool is ever called.
+model = /var/lib/llama/models/gemma-4-12b-it-qat-q4_0.gguf
+# The vision projector that ships beside it. Without one the model is text-only.
+mmproj = /var/lib/llama/models/gemma-4-12b-it-qat-mmproj.gguf
+# The most tokens a picture takes, Google's highest budget for the model. The harness scales every picture to fill it, so
+# the server scales none. There is no minimum on purpose: with one, llama.cpp enlarges a smaller picture past the budget,
+# and the model misplaces what it sees (README.md, "Images"). A picture's tokens are read in one batch, so the unit's -ub
+# stays above this, and each 512 tokens of batch costs the card memory (README.md, "Memory on the card").
+image-max-tokens = 1120
+
+# One slot per prompt family: an assistant that sends one system prompt is one family, and a request
+# that lands on a slot holding another family's prefix re-reads its whole prompt (about 10 s for a
+# 10k-token prompt on an RTX 3060, against under a second warm).
+parallel = 2
+# The TOTAL context, divided evenly between the slots. Each slot holds ctx-size / parallel tokens,
+# and every assistant reads that per-slot figure from GET /props (README.md, "Memory on the card").
+ctx-size = 69632
+
+# Multi-token prediction: the model's draft head proposes several tokens and the main model verifies them in one pass. Output
+# is identical; only the speed changes. Measured on an RTX 3060 with gemma4 12B: tool-call decoding
+# 33-53% faster, free prose 13%, a whole turn 12-20%, for 0.56 GB of GPU memory. Comment all four out
+# to run without it.
+spec-type = draft-mtp
+spec-draft-model = /var/lib/llama/models/mtp-gemma-4-12b-q8_0.gguf
+spec-draft-type-k = q8_0
+spec-draft-type-v = q8_0

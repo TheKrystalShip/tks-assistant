@@ -41,7 +41,7 @@ def main():
         near = sorted(case["near"] + [{"line": o, "gold": "stands"} for o in (OTHERS[:8 - len(case["near"])] if args.full else [])], key=lambda n: (sum(map(ord, n["line"])) * (seed + 6)) % 97)
         content = QUESTION.replace("{saved}", case["new"]).replace("{near}", "\n".join(f"{i}. {n['line']}" for i, n in enumerate(near, 1)))
         request = urllib.request.Request(f"{server}/v1/chat/completions", json.dumps({
-            "messages": [{"role": "user", "content": content}], "temperature": 1.0, "top_p": 0.95, "top_k": 64, "max_tokens": TOKENS, "seed": seed,
+            "model": "gemma4-12b", "messages": [{"role": "user", "content": content}], "temperature": 1.0, "top_p": 0.95, "top_k": 64, "max_tokens": TOKENS, "seed": seed,
             "chat_template_kwargs": {"enable_thinking": True}}).encode(), {"Content-Type": "application/json", "Authorization": f"Bearer {key}"})
         began = time.monotonic()
         with urllib.request.urlopen(request, timeout=600) as answer:

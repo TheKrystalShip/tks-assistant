@@ -45,7 +45,7 @@ def main():
     def ask(case, seed):
         request = urllib.request.Request(
             f"{server}/v1/chat/completions", json.dumps({
-                "messages": [{"role": "user", "content": question(case["line"], case["wrote"])}], "temperature": 1.0, "top_p": 0.95, "top_k": 64,
+                "model": "gemma4-12b", "messages": [{"role": "user", "content": question(case["line"], case["wrote"])}], "temperature": 1.0, "top_p": 0.95, "top_k": 64,
                 "max_tokens": TOKENS, "seed": seed, "chat_template_kwargs": {"enable_thinking": True}}).encode(),
             {"Content-Type": "application/json", "Authorization": f"Bearer {key}"})
         began = time.monotonic()

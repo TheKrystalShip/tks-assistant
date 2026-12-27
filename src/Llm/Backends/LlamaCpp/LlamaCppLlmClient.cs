@@ -155,7 +155,7 @@ public class LlamaCppLlmClient : ILlmClient
         {
             try
             {
-                var body = $$"""{"content":"{{JsonEncodedText.Encode(text)}}","parse_special":true,"add_special":false}""";
+                var body = $$"""{"model":"{{JsonEncodedText.Encode(_options.Model)}}","content":"{{JsonEncodedText.Encode(text)}}","parse_special":true,"add_special":false}""";
                 using var content = new StringContent(body, Encoding.UTF8, "application/json");
                 using var response = await _httpClient.PostAsync(TokenizePath, content, token);
                 if (!response.IsSuccessStatusCode)

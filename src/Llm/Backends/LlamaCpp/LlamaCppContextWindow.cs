@@ -46,6 +46,7 @@ public sealed class LlamaCppContextWindow : ILlmContextWindow, IBackendTopology,
     private static readonly TimeSpan AskTimeout = TimeSpan.FromSeconds(3);
 
     private readonly HttpClient _httpClient;
+    private readonly string _props;
     private readonly int _configured;
     private readonly TimeProvider _time;
     private readonly IBackendPresence _presence;
@@ -80,6 +81,7 @@ public sealed class LlamaCppContextWindow : ILlmContextWindow, IBackendTopology,
         IBackendPresence? presence = null)
     {
         _presence = presence ?? AlwaysPresent.Instance;
+        _props = LlamaCppRoute.Of(PropsPath, options.Value.Model);
         _configured = options.Value.ContextWindow;
         _time = time;
         _logger = logger;
@@ -200,7 +202,7 @@ public sealed class LlamaCppContextWindow : ILlmContextWindow, IBackendTopology,
     {
         try
         {
-            using var response = await _httpClient.GetAsync(PropsPath, cancellationToken).ConfigureAwait(false);
+            using var response = await _httpClient.GetAsync(_props, cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
                 return null;
 
