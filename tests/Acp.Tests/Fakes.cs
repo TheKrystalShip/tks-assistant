@@ -31,6 +31,9 @@ internal sealed class FakeHarness : HttpMessageHandler
     public List<ConversationRule> Rules { get; } = [new() { Permission = "shell", Title = "Run commands" }, new() { Permission = "*" }];
     private int _uploads;
 
+    /// <summary>Whether the conversation thinks before it answers.</summary>
+    public bool Thinks { get; set; }
+
     /// <summary>The conversation's commands and what each has printed, its watches, and what an unknown one is answered with.</summary>
     public List<ShellCommandInfo> Commands { get; } = [];
     public Dictionary<string, string> Printed { get; } = [];
@@ -115,6 +118,8 @@ internal sealed class FakeHarness : HttpMessageHandler
             case ("GET", ["people", _, "turns", var turn, "events"]): return Follow(turn, after);
             case ("GET", ["people", _, "turns"]): return Answer(new RunningTurns { Turns = [.. Running] }, Json.RunningTurns);
             case ("GET", ["people", _, "conversations"]): return Answer(new ConversationList { Conversations = [.. Conversations] }, Json.ConversationList);
+            case ("GET", ["people", _, "conversations", _, "settings"]):
+                return Answer(new ConversationSettings { Think = Thinks, Model = new ConversationModel { Id = "gemma4:12b", Name = "Gemma 4 12B" } }, Json.ConversationSettings);
             case ("GET", ["people", _, "conversations", _]): return new HttpResponseMessage { Content = new StringContent($$"""{"id":"c1","entries":[{{History}}],"subagents":[{{Subagents}}]}""") };
             case ("GET", ["people", _, "conversations", var of, "shell"]):
                 return Answer(new ShellCommandList { Commands = of == Conversation ? [.. Commands] : [] }, Json.ShellCommandList);
@@ -158,6 +163,8 @@ internal sealed class FakeHarness : HttpMessageHandler
             case ("GET", ["commands"]):
                 return Answer(new CommandList { Commands = [new CommandInfo { Name = "new" }, new CommandInfo { Name = "compact", Description = "Makes room" }] }, Json.CommandList);
             case ("POST", ["commands", var command]):
+                if (command == "think")
+                    Thinks = body.Contains("\"on\"");
                 return Answer(new CommandResult
                 {
                     Command = command, Message = "Made room.", State = body.Contains("\"on\""),

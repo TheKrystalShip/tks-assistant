@@ -79,6 +79,21 @@ public class CommandTests
     }
 
     [Fact]
+    public async Task A_conversations_settings_are_its_thinking_and_the_model_by_its_id_and_the_name_people_call_it()
+    {
+        await using var fx = new HarnessFixture(
+            new Dictionary<string, string?> { ["Llm:Family"] = "gemma4", ["Llm:Variant"] = "12b" }, model: "gemma4:12b");
+        await RunAsync(fx, "think", new CommandRequest { Subject = Una, ConversationId = "c1", Argument = "on" });
+        using var client = fx.Client();
+        Task<ConversationSettings?> ReadAsync(string id) =>
+            client.GetFromJsonAsync(HarnessRoutes.ConversationSettings(Una, id), AgentContractsJsonContext.Default.ConversationSettings);
+
+        var model = new ConversationModel { Id = "gemma4:12b", Name = "Gemma 4 12B" };
+        (await ReadAsync("c1")).Should().Be(new ConversationSettings { Think = true, Model = model });
+        (await ReadAsync("not-begun")).Should().Be(new ConversationSettings { Think = false, Model = model });
+    }
+
+    [Fact]
     public async Task Think_toggles_and_names_the_state_and_the_next_turn_follows_it()
     {
         await using var fx = new HarnessFixture();

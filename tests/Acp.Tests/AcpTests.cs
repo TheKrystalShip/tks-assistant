@@ -340,6 +340,13 @@ public sealed class AcpTests
         client.Request(5, "session/set_config_option", """{"sessionId":"c1","configId":"allow:other","type":"boolean","value":true}""");
         (await client.UntilAsync("\"id\":5"))[^1].Should().Contain("-32602");
 
+        client.Request(6, "session/set_config_option", """{"sessionId":"c1","configId":"model","type":"id","value":"gemma4:12b"}""");
+        var chosen = await client.UntilAsync("\"id\":6");
+        chosen[^1].Should().Contain("""{"type":"select","configId":"model","name":"Model","currentValue":"gemma4:12b","options":[{"value":"gemma4:12b","name":"Gemma 4 12B"}],"category":"model"}""");
+        chosen.Should().NotContain(l => l.Contains("config_option_update"), "nothing changed");
+        client.Request(7, "session/set_config_option", """{"sessionId":"c1","configId":"model","type":"id","value":"other"}""");
+        (await client.UntilAsync("\"id\":7"))[^1].Should().Contain("-32602").And.Contain("There is no model other.");
+
         client.Harness.Publish("person", new ConversationSwitchesEvent { ConversationId = "c1", Think = false });
         (await client.UntilAsync("config_option_update"))[^1].Should().Contain("\"currentValue\":false,\"category\":\"thought_level\"");
     }

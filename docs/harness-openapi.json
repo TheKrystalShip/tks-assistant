@@ -873,6 +873,44 @@
         }
       }
     },
+    "/people/{subject}/conversations/{id}/settings": {
+      "get": {
+        "tags": [
+          "conversations"
+        ],
+        "operationId": "conversationSettings",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationSettings"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/people/{subject}/conversations/{id}/context": {
       "get": {
         "tags": [
@@ -6993,6 +7031,20 @@
         },
         "description": "The answer to listing a person\u0027s conversations, most recently active first."
       },
+      "ConversationModel": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The model\u0027s id, as the harness names it to its server."
+          },
+          "name": {
+            "type": "string",
+            "description": "What people call it, such as \u0060Gemma 4 12B\u0060; its id where the harness knows no other name."
+          }
+        },
+        "description": "A language model as a conversation names it."
+      },
       "ConversationPatch": {
         "type": "object",
         "properties": {
@@ -7101,6 +7153,19 @@
           }
         },
         "description": "\u0060conversation.rules\u0060 \u2014 on a person\u0027s event stream: a conversation\u0027s own rules changed, on whichever surface."
+      },
+      "ConversationSettings": {
+        "type": "object",
+        "properties": {
+          "think": {
+            "type": "boolean",
+            "description": "Whether it reasons first."
+          },
+          "model": {
+            "$ref": "#/components/schemas/ConversationModel"
+          }
+        },
+        "description": "How a conversation\u0027s next turn is answered, unless the turn says otherwise."
       },
       "ConversationStartedEvent": {
         "type": "object",

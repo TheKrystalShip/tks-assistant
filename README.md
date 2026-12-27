@@ -138,7 +138,7 @@ owns that loop and nothing about what the tools do:
   profile's value standing, and one the profile leaves unset is the server's own.
 - **The model profile.** `Llm:Family` and `Llm:Variant` declare the model the server runs, and
   `ModelProfileSource` resolves them once, at startup, into the values everything that varies by model
-  reads: the base prompt, sampling, and how the backend renders the family (its dialect: the schema
+  reads: what people call the model, the base prompt, sampling, and how the backend renders the family (its dialect: the schema
   projection, the template variable that switches reasoning, the tokens barred without reasoning, the
   markers that identify its template). Each value is the first set of `Llm:Profile`, the variant, the
   family and the generic profile; the model's name is never read. A family that is not registered, or a
@@ -720,7 +720,7 @@ The last line is a chat in the terminal on the protocol's own library, which tal
   folder the program was started in.
 
 **The front serves another agent to the pages of the sites** (`SurfaceAgent`, joined in `src/Front/Relay/AcpLinks.cs`, which compiles these files in), for
-the person a page is signed in as. It tells a turn whole (`SurfaceTurn`), with what the protocol has no word for in `_meta` (`Meta`), and replays no history. `AcpLink` keeps what it sent, so a page that lost its socket is given what it missed on the next one.
+the person a page is signed in as. It tells a turn whole (`SurfaceTurn`), with what the protocol has no word for in `_meta` (`Meta`), and replays no history. Its settings are thinking and the model (`Settings`); the conversation's rules have the front's routes. `AcpLink` keeps what it sent, so a page that lost its socket is given what it missed on the next one.
 
 What crosses it is in `../kgsm-docs/systems/assistant/acp.md`.
 

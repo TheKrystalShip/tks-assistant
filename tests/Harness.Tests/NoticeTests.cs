@@ -145,9 +145,10 @@ public class NoticeTests
         await using var open = stream;
         BookOf(fx).TurnEnded("kgsm", Una, "c1", "t_c1", TurnEndOutcomes.Ok, null);
         BookOf(fx).TurnEnded("kgsm", Una, "c2", "t_c2", TurnEndOutcomes.Ok, null);
-        (await DueAsync(fx)).Notices.Should().HaveCount(3);
-
         using var client = fx.Client();
+        (await client.GetAsync(HarnessRoutes.ConversationSettings(Una, "c1"))).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await DueAsync(fx)).Notices.Should().HaveCount(3, "a read of its settings opens nothing");
+
         (await client.GetAsync(HarnessRoutes.Conversation(Una, "c1"))).StatusCode.Should().Be(HttpStatusCode.OK);
 
         (await DueAsync(fx)).Notices.Select(n => n.Id).Should().Equal("t_c2");

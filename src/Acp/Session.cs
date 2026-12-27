@@ -60,6 +60,7 @@ internal sealed class Session(
     private Work? _work;
     private string? _title;
     private bool _thinks;
+    private ListOption? _model;
     private IReadOnlyList<ConversationRule> _rules = [];
     private bool _closing;
 
@@ -352,37 +353,37 @@ internal sealed class Session(
 
     // ---- settings and commands ----------------------------------------------------------------
 
-    private const string Think = "think";
     private const string Allow = "allow:";
 
     /// <summary>Reads the session's settings as they stand.</summary>
     public async Task<IReadOnlyList<ConfigOption>> SettingsAsync(CancellationToken cancellationToken)
     {
-        var (thinks, rules) = (await harness.ThinksAsync(id, cancellationToken), await harness.RulesAsync(id, cancellationToken));
+        var (settings, rules) = (await harness.SettingsAsync(id, cancellationToken), await harness.RulesAsync(id, cancellationToken));
         lock (_gate)
         {
-            (_thinks, _rules) = (thinks, rules);
+            (_thinks, _model, _rules) = (settings.Think, Settings.ModelOf(settings.Model), rules);
             return Options();
         }
     }
 
     /// <summary>Changes one of them.</summary>
-    /// <returns>All of them as they stand after, or null when the session has no such setting.</returns>
-    public async Task<IReadOnlyList<ConfigOption>?> SetAsync(string configId, bool value, CancellationToken cancellationToken)
+    /// <returns>All of them as they stand after, or null when the session has no such setting, or it does not take the value.</returns>
+    public async Task<IReadOnlyList<ConfigOption>?> SetAsync(SetConfigParams set, CancellationToken cancellationToken)
     {
-        if (configId == Think)
+        if (set is { ConfigId: Settings.Think, Value.On: { } think })
         {
-            var thinks = await harness.ThinkAsync(id, value, cancellationToken);
+            var thinks = await harness.ThinkAsync(id, think, cancellationToken);
             lock (_gate)
                 _thinks = thinks;
         }
-        else if (configId.StartsWith(Allow, StringComparison.Ordinal) && _rules.Any(r => Allow + r.Permission == configId))
+        else if (set is { ConfigId: { } configId, Value.On: { } allowed } && _rules.FirstOrDefault(r => Allow + r.Permission == configId) is { } rule)
         {
-            var rules = await harness.AllowAsync(id, configId[Allow.Length..], value, cancellationToken);
+            var rules = await harness.AllowAsync(id, rule.Permission, allowed, cancellationToken);
             lock (_gate)
                 _rules = rules;
         }
-        else
+        // The model in use is the one there is: choosing it changes nothing.
+        else if (set.ConfigId != Settings.Model || set.Value?.Choice is not { } model || model != _model?.CurrentValue)
             return null;
 
         lock (_gate)
@@ -390,13 +391,13 @@ internal sealed class Session(
     }
 
     /// <summary>Changes one of them while the session is open, and tells of it as of a change made anywhere else.</summary>
-    /// <returns>All of them as they stand after, or null when the session has no such setting.</returns>
-    public async Task<IReadOnlyList<ConfigOption>?> ChangeAsync(string configId, bool value, CancellationToken cancellationToken)
+    /// <returns>All of them as they stand after, or null when the session has no such setting, or it does not take the value.</returns>
+    public async Task<IReadOnlyList<ConfigOption>?> ChangeAsync(SetConfigParams set, CancellationToken cancellationToken)
     {
         IReadOnlyList<ConfigOption> before;
         lock (_gate)
             before = Options();
-        var after = await SetAsync(configId, value, cancellationToken);
+        var after = await SetAsync(set, cancellationToken);
         if (after is not null && !after.SequenceEqual(before))
             Tell(new ConfigUpdate(after));
         return after;
@@ -404,8 +405,9 @@ internal sealed class Session(
 
     private List<ConfigOption> Options() =>
     [
-        new(Think, "Think before answering", _thinks, "thought_level"),
-        .. _rules.Select(r => new ConfigOption(
+        Settings.Thinking("Think before answering", _thinks),
+        .. _model is null ? [] : new ConfigOption[] { _model },
+        .. _rules.Select(r => new SwitchOption(
             Allow + r.Permission, r.Permission == ConversationRules.EveryAsk ? "Allow everything here" : $"Allow here: {r.Title}", r.Allowed, "_allow", r.Title)),
     ];
 

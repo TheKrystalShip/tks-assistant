@@ -110,6 +110,8 @@ internal sealed class SurfaceAgent(
             {
                 case "initialize": Initialize(message.Id, line); break;
                 case "session/resume": Run(message.Id, ResumeAsync(message.Id, Connection.Params(line, Json.IncomingSessionParams))); break;
+                case "session/options": Run(message.Id, TellSettingsAsync(message.Id, Connection.Params(line, Json.IncomingSessionParams).SessionId)); break;
+                case "session/set_config_option": Run(message.Id, SetAsync(message.Id, Connection.Params(line, Json.IncomingSetConfigParams))); break;
                 case "session/prompt": Run(message.Id, SendAsync(message.Id, Connection.Params(line, Json.IncomingPromptParams))); break;
                 case "session/cancel": Run(message.Id, StopAsync(Connection.Params(line, Json.IncomingSessionParams))); break;
                 case var other when message.Id.Kind != RequestIdKind.Absent:
@@ -132,7 +134,7 @@ internal sealed class SurfaceAgent(
             id,
             new InitializeResult(
                 AcpAgent.Version, new Implementation(Program.Name!, agent, Program.Version!.ToString(3)),
-                new AgentCapabilities(new SessionCapabilities(new PromptCapabilities(null, null)))),
+                new AgentCapabilities(new SessionCapabilities(new PromptCapabilities(null, null), Options: new Empty()))),
             Json.AnswerInitializeResult);
     }
 
@@ -144,8 +146,35 @@ internal sealed class SurfaceAgent(
             conversation.Show(named);
         foreach (var turn in (await harness.RunningAsync(stopping)).Where(t => t.ConversationId == resumed.SessionId))
             conversation.Show(turn.TurnId);
-        client.Answer(id, new ConfigResult([]), Json.AnswerConfigResult);
+        client.Answer(id, new ConfigResult(await SettingsAsync(resumed.SessionId!)), Json.AnswerConfigResult);
     }
+
+    // ---- settings -----------------------------------------------------------------------------
+
+    // What a conversation may do without asking is no setting here: a surface has the front's routes for it.
+    private async Task<IReadOnlyList<ConfigOption>> SettingsAsync(string conversationId)
+    {
+        var settings = await harness.SettingsAsync(conversationId, stopping);
+        return [Settings.Thinking("Thinking", settings.Think), Settings.ModelOf(settings.Model)];
+    }
+
+    // Asked for no conversation, they are those one begins with.
+    private async Task TellSettingsAsync(RequestId id, string? conversationId) =>
+        client.Answer(id, new OptionsResult(await SettingsAsync(conversationId ?? Guid.NewGuid().ToString("N"))), Json.AnswerOptionsResult);
+
+    // The person's events tell every surface of a change, this one included.
+    private async Task SetAsync(RequestId id, SetConfigParams set)
+    {
+        var conversationId = Named(set.SessionId);
+        if (set is { ConfigId: Settings.Think, Value.On: { } on })
+            await harness.ThinkAsync(conversationId, on, stopping);
+        // The model in use is the one there is: choosing it changes nothing.
+        else if (set.ConfigId != Settings.Model || set.Value?.Choice is not { } model || model != (await harness.SettingsAsync(conversationId, stopping)).Model.Id)
+            throw Settings.Refused(set);
+        client.Answer(id, new ConfigResult(await SettingsAsync(conversationId)), Json.AnswerConfigResult);
+    }
+
+    // ---- messages -----------------------------------------------------------------------------
 
     private async Task SendAsync(RequestId id, PromptParams prompt)
     {

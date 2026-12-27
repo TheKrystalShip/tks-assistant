@@ -33,6 +33,7 @@ using ItemKinds = TheKrystalShip.Embedding.ItemKinds;
 using FileSystemSource = TheKrystalShip.Embedding.FileSystemSource;
 using SqliteConnectionFactory = TheKrystalShip.Embedding.SqliteConnectionFactory;
 using TheKrystalShip.Llm.Models;
+using TheKrystalShip.Llm.Profiles;
 
 namespace TheKrystalShip.Harness;
 
@@ -198,6 +199,7 @@ public static class HarnessCoreServices
             sp.GetRequiredService<IOptions<Llm.Conversation.PersonOptions>>(),
             sp.GetRequiredService<IOptions<HarnessOptions>>(),
             sp.GetRequiredService<IOptions<LlmBackendOptions>>(),
+            sp.GetRequiredService<ModelProfileSource>(),
             sp.GetRequiredService<SubagentBook>(),
             sp.GetRequiredService<NoticeBook>(),
             sp.GetRequiredService<ILogger<LocalHarness>>(),

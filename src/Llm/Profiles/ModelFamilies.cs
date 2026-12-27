@@ -76,6 +76,7 @@ public static class ModelFamilies
             // with the projection against 246 of 306 without it.
             ["12b"] = new()
             {
+                Title = "Gemma 4 12B",
                 BasePrompt = "base.gemma4-12b.md",
                 LlamaCpp = new DialectSettings { SchemaProjection = Gemma4NativeSchemaProjection.ProjectionName },
             },
@@ -83,7 +84,7 @@ public static class ModelFamilies
             // It takes the likeliest token, as Google's own app has it do with tools (AI Edge Gallery, Agent Chat), and not the
             // family's top-k: measured over Pocket's 262 cases, 186 pass at 1 and 164 at 64, where replies to English also
             // came in other languages.
-            ["e2b"] = new() { BasePrompt = "base.gemma4-e2b.md", TopK = 1 },
+            ["e2b"] = new() { Title = "Gemma 4 E2B", BasePrompt = "base.gemma4-e2b.md", TopK = 1 },
         });
 
     /// <summary>
@@ -107,7 +108,7 @@ public static class ModelFamilies
         },
         new Dictionary<string, ModelProfileSettings>(StringComparer.OrdinalIgnoreCase)
         {
-            ["9b"] = new() { BasePrompt = "base.qwen3.5-9b.md" },
+            ["9b"] = new() { Title = "Qwen 3.5 9B", BasePrompt = "base.qwen3.5-9b.md" },
         });
 
     /// <summary>Every registered family.</summary>

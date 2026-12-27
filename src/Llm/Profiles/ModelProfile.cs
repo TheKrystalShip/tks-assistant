@@ -27,6 +27,9 @@ public sealed record ModelProfile(
     Dialect Ollama,
     Dialect LiteRtLm)
 {
+    /// <summary>What people call the model, such as <c>Gemma 4 12B</c>; null when its registration does not say.</summary>
+    public string? Title { get; init; }
+
     /// <summary>How <paramref name="provider"/> renders the family.</summary>
     public Dialect DialectFor(LlmProvider provider) => provider switch
     {
@@ -35,7 +38,7 @@ public sealed record ModelProfile(
         _ => LlamaCpp,
     };
 
-    /// <summary>The family and variant as a person reads them: <c>gemma4 12b</c>, or <c>generic</c>.</summary>
+    /// <summary>The family and variant as the log names them: <c>gemma4 12b</c>, or <c>generic</c>.</summary>
     public string Name => Variant is null ? Family : $"{Family} {Variant}";
 }
 

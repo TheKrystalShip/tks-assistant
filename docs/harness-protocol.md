@@ -151,6 +151,7 @@ The front acts on `error`; `message` and `problems` are for a log.
 | `GET /people/{subject}/monitors` | the person's standing monitors, then those ended in the last day (§5.8) |
 | `GET /people/{subject}/conversations/{id}/monitors` | a conversation's monitors (§5.8) |
 | `DELETE /people/{subject}/monitors/{monitorId}` | stop a monitor; `204` (§5.8) |
+| `GET /people/{subject}/conversations/{id}/settings` | how a conversation's next turn is answered: whether it reasons first, and the model (§9) |
 | `GET /people/{subject}/conversations/{id}/rules` | the rules a conversation offers and which it allows (§6.2) |
 | `POST /people/{subject}/conversations/{id}/rules` | allow one of a conversation's rules, or take it back (§6.2) |
 | `GET /review/people` | who has talked to the agent (§9.3) |
@@ -1605,6 +1606,10 @@ that agent and person.
 | `POST .../conversations/{id}/compact` | `{ profileHash }` → `{ compacted, messagesCompacted, summary }`. Writes the summary on that profile's slot; `profileHash` is one of `GET /agents`' `profileHash` values, and blank is the agent's current profile. `409 profile-unknown` for a hash the harness does not hold, `503` when the model fails (the history is untouched) |
 
 `GET .../conversations/{id}` answers `{ id, think, entries, branchedFrom?, branches, subagent?, subagents }` (§5.10).
+
+`GET .../conversations/{id}/settings` answers `{ think, model: { id, name } }`, how the conversation's next turn is answered unless the turn says otherwise: `think` as
+above, and the language model, by the id the harness names it with to its server and the name people call it (`Llm:Profile:Title`, or its registration's). An id with no history
+answers what a conversation begins with. Unlike a read of the history it is not opening the conversation, so what the person is owed there stays owed (§9.7).
 
 `ConversationInfo` is `{ id, title, createdAt, lastActivityAt, turnCount, think, branchedFrom?, hidden, subagent?, subagentsWorking, subagentAsking }` (the last three are §5.10's), where `hidden` is true only on the native listing that includes hidden conversations (the HTTP listing leaves them out, so it answers false): `id` is the front's
 own, `title` is the first prompt with words in it, shortened (`New chat` while there is none), and `think` is the switch the

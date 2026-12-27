@@ -87,9 +87,9 @@ internal sealed class PersonHarness(HarnessClient harness, string agent, string 
 
     // ---- settings and commands ----------------------------------------------------------------
 
-    /// <summary>Whether the assistant thinks before it answers in a conversation.</summary>
-    public async Task<bool> ThinksAsync(string conversationId, CancellationToken cancellationToken) =>
-        (await ReadAsync(HttpMethod.Get, HarnessRoutes.Conversation(subject, conversationId), Contracts.ConversationHistory, cancellationToken)).Think;
+    /// <summary>How the next turn of a conversation is answered; what one begins with, when there is no such conversation.</summary>
+    public Task<ConversationSettings> SettingsAsync(string conversationId, CancellationToken cancellationToken) =>
+        ReadAsync(HttpMethod.Get, HarnessRoutes.ConversationSettings(subject, conversationId), Contracts.ConversationSettings, cancellationToken);
 
     public async Task<bool> ThinkAsync(string conversationId, bool on, CancellationToken cancellationToken) =>
         (await CommandAsync("think", conversationId, on ? "on" : "off", cancellationToken)).State ?? on;

@@ -56,6 +56,10 @@ internal static class ConversationEndpoints
             .Produces<ConversationHistory>()
             .Produces<HarnessError>(StatusCodes.Status400BadRequest);
 
+        routes.MapGet("/people/{subject}/conversations/{id}/settings", SettingsAsync)
+            .WithName("conversationSettings").WithTags(Tag)
+            .Produces<ConversationSettings>();
+
         routes.MapGet("/people/{subject}/conversations/{id}/context", ContextAsync)
             .WithName("readConversationContext").WithTags(Tag)
             .Produces<ContextBreakdown>()
@@ -144,6 +148,11 @@ internal static class ConversationEndpoints
             ? HarnessEndpoints.Refusal(refusal)
             : Results.Json(list.Value!, AgentContractsJsonContext.Default.ConversationList);
     }
+
+    private static async Task<IResult> SettingsAsync(string subject, string id, HttpContext http, [FromServices] LocalHarness harness) =>
+        Results.Json(
+            await harness.ReadSettingsAsync(AgentScope.AgentOf(http), subject, id, http.RequestAborted),
+            AgentContractsJsonContext.Default.ConversationSettings);
 
     private static async Task<IResult> StartAsync(
         string subject,

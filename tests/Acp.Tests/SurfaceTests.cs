@@ -106,6 +106,26 @@ public class SurfaceTests
     }
 
     [Fact]
+    public async Task The_settings_of_a_conversation_are_thinking_and_the_model()
+    {
+        await using var client = await OpenAsync();
+        const string Model = """{"type":"select","configId":"model","name":"Model","currentValue":"gemma4:12b","options":[{"value":"gemma4:12b","name":"Gemma 4 12B"}],"category":"model"}""";
+        client.Request(2, "session/options", """{"cwd":"/"}""");
+        (await client.UntilAsync("\"id\":2"))[^1].Should().Contain(
+            "\"configOptions\":[" + """{"type":"boolean","configId":"think","name":"Thinking","currentValue":false,"category":"thought_level"},""" + Model + "]");
+
+        client.Request(3, "session/set_config_option", """{"sessionId":"c1","configId":"think","type":"boolean","value":true}""");
+        (await client.UntilAsync("\"id\":3"))[^1].Should().Contain("\"currentValue\":true").And.Contain(Model);
+        (await client.ChangeAsync()).Call.Should().Be("POST /commands/think");
+        client.Request(4, "session/set_config_option", """{"sessionId":"c1","configId":"model","type":"id","value":"gemma4:12b"}""");
+        (await client.UntilAsync("\"id\":4"))[^1].Should().Contain(Model);
+        client.Request(5, "session/set_config_option", """{"sessionId":"c1","configId":"model","type":"id","value":"other"}""");
+        (await client.UntilAsync("\"id\":5"))[^1].Should().Contain("-32602").And.Contain("There is no model other.");
+        client.Request(6, "session/resume", """{"sessionId":"c1","cwd":"/"}""");
+        (await client.UntilAsync("\"id\":6"))[^1].Should().Contain("\"currentValue\":true").And.Contain(Model);
+    }
+
+    [Fact]
     public async Task An_ask_is_answered_with_the_person_s_words_and_told_as_it_was_answered()
     {
         await using var client = await OpenAsync();

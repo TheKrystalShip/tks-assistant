@@ -237,12 +237,8 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
             case "session/set_config_option":
                 var set = Connection.Params(line, Json.IncomingSetConfigParams);
                 var configured = Opened(set.SessionId);
-                if (set is not { ConfigId: { } config, Value.On: { } value })
-                    throw RpcException.InvalidParams("A setting is named by configId and is true or false.");
                 Run(id, async () => client.Answer(
-                    id,
-                    new ConfigResult(await configured.ChangeAsync(config, value, stopping) ?? throw RpcException.InvalidParams($"There is no setting {config}.")),
-                    Json.AnswerConfigResult));
+                    id, new ConfigResult(await configured.ChangeAsync(set, stopping) ?? throw Settings.Refused(set)), Json.AnswerConfigResult));
                 break;
 
             case "session/set_title":
@@ -318,10 +314,7 @@ internal sealed class AcpAgent(PersonHarness harness, Connection client, string 
     {
         IReadOnlyList<ConfigOption>? options = null;
         foreach (var setting in settings)
-        {
-            if (setting is { ConfigId: { } config, Value.On: { } value })
-                options = await session.SetAsync(config, value, stopping) ?? options;
-        }
+            options = await session.SetAsync(setting, stopping) ?? options;
 
         return options;
     }

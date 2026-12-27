@@ -3,6 +3,16 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Front 4.10.0, tks-acp 0.5.0, Harness 22.4.0, Llm 42.4.0, Agent.Contracts 15.4.0: a conversation names its model
+
+- **The model is a setting of a conversation over the Agent Client Protocol** (`model`, type `select`, category `model`), for a site's page and for a client of `tks-acp`. The
+  list holds the model the harness runs. Choosing it succeeds, and any other value is refused.
+- **A site's page is told a conversation's settings:** thinking and the model, on `session/options` and `session/resume`, and changes them with
+  `session/set_config_option`. The conversation's rules stay with the front's routes.
+- **`GET /people/{subject}/conversations/{id}/settings`** on the harness answers `{ think, model: { id, name } }`. It opens nothing, so a notice the person is owed stays owed.
+- **A model has a name people call it** (`Title` in its registration, or `Llm:Profile:Title`): Gemma 4 12B, Gemma 4 E2B, Qwen 3.5 9B. A model without one goes by its id.
+- The harness is deployed before the front: the new front and `tks-acp` ask it for the settings.
+
 ## Front 4.9.0, tks-acp 0.4.1: a site's page is told everything of a turn
 
 - **The front's `/acp` has an agent of its own for our surfaces** (`SurfaceAgent`), which speaks the protocol's messages and says what the protocol has no word

@@ -10,6 +10,9 @@ public sealed class ModelProfileSettings
     /// <summary>The base prompt file, in the prompts directory, named for the exact model: <c>base.&lt;family&gt;-&lt;variant&gt;.md</c>.</summary>
     public string? BasePrompt { get; set; }
 
+    /// <summary>What people call the model, such as <c>Gemma 4 12B</c>.</summary>
+    public string? Title { get; set; }
+
     /// <summary>Sampling temperature.</summary>
     public double? Temperature { get; set; }
 

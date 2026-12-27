@@ -98,14 +98,22 @@ internal sealed record NewSessionResult(string SessionId, IReadOnlyList<ConfigOp
 /// <summary>The settings of a session as they stand: what a resumed session and a changed setting are answered with.</summary>
 internal sealed record ConfigResult(IReadOnlyList<ConfigOption> ConfigOptions);
 
-/// <summary>A setting of a session that is on or off.</summary>
-internal sealed record ConfigOption(string ConfigId, string Name, bool CurrentValue, string Category, string? Description = null)
-{
-    public string Type => "boolean";
-}
+/// <summary>A setting of a session.</summary>
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
+[JsonDerivedType(typeof(SwitchOption), "boolean")]
+[JsonDerivedType(typeof(ListOption), "select")]
+internal abstract record ConfigOption;
+
+/// <summary>A setting that is on or off.</summary>
+internal sealed record SwitchOption(string ConfigId, string Name, bool CurrentValue, string Category, string? Description = null) : ConfigOption;
+
+/// <summary>A setting that is one of a list, by its value's id.</summary>
+internal sealed record ListOption(string ConfigId, string Name, string CurrentValue, IReadOnlyList<ListValue> Options, string Category) : ConfigOption;
+
+internal sealed record ListValue(string Value, string Name);
 
 /// <summary>What a session would begin with.</summary>
-internal sealed record OptionsResult(IReadOnlyList<ConfigOption> ConfigOptions, IReadOnlyList<AvailableCommand> AvailableCommands);
+internal sealed record OptionsResult(IReadOnlyList<ConfigOption> ConfigOptions, IReadOnlyList<AvailableCommand>? AvailableCommands = null);
 
 /// <summary>A setting and its new value, in a session or for one that is opened.</summary>
 internal sealed record SetConfigParams(string? SessionId, string? ConfigId, string? Type, SettingValue? Value);

@@ -256,6 +256,10 @@ public static class HarnessRoutes
     public static string ConversationRules(string subject, string conversationId) =>
         $"{Conversation(subject, conversationId)}/rules";
 
+    /// <summary><c>GET</c>: how a conversation's next turn is answered (<see cref="ConversationSettings"/>).</summary>
+    public static string ConversationSettings(string subject, string conversationId) =>
+        $"{Conversation(subject, conversationId)}/settings";
+
     /// <summary><c>GET</c>: the commands that run in a conversation (<see cref="ShellCommandList"/>).</summary>
     public static string ConversationShell(string subject, string conversationId) =>
         $"{Conversation(subject, conversationId)}/shell";

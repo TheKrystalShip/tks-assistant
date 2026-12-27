@@ -135,6 +135,26 @@ public sealed record ConversationHistory
     public IReadOnlyList<SubagentInfo> Subagents { get; set; } = [];
 }
 
+/// <summary>How a conversation's next turn is answered, unless the turn says otherwise.</summary>
+public sealed record ConversationSettings
+{
+    /// <summary>Whether it reasons first.</summary>
+    public bool Think { get; set; }
+
+    /// <summary>The language model that answers it.</summary>
+    public ConversationModel Model { get; set; } = new();
+}
+
+/// <summary>A language model as a conversation names it.</summary>
+public sealed record ConversationModel
+{
+    /// <summary>The model's id, as the harness names it to its server.</summary>
+    public string Id { get; set; } = "";
+
+    /// <summary>What people call it, such as <c>Gemma 4 12B</c>; its id where the harness knows no other name.</summary>
+    public string Name { get; set; } = "";
+}
+
 /// <summary>The kinds of <see cref="HistoryEntry.Kind"/>.</summary>
 public static class HistoryEntryKinds
 {

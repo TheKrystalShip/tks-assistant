@@ -21,6 +21,7 @@ using TheKrystalShip.Llm.Backends;
 using TheKrystalShip.Llm.Context;
 using TheKrystalShip.Llm.Conversation;
 using TheKrystalShip.Llm.Interfaces;
+using TheKrystalShip.Llm.Profiles;
 using BranchOutcome = TheKrystalShip.Llm.Models.BranchOutcome;
 using ConversationTitle = TheKrystalShip.Llm.Models.ConversationTitle;
 using TurnFeedbackRating = TheKrystalShip.Llm.Models.TurnFeedbackRating;
@@ -72,6 +73,7 @@ public sealed partial class LocalHarness
     private readonly PersonOptions _personLimits;
     private readonly HarnessOptions _options;
     private readonly bool _thinkDefault;
+    private readonly ConversationModel _model;
     private readonly ILogger<LocalHarness> _logger;
     private readonly IAgentTools? _agents;
     private readonly ContextBreakdowns _breakdowns;
@@ -83,7 +85,7 @@ public sealed partial class LocalHarness
         IAttachmentStore attachments, IConversationStore conversations, PictureReading images, TokenCalibration calibration,
         IConversationCompactor compactor, PersonEvents events, IMemoryStore memories, IOptions<MemoryOptions> memoryLimits,
         IApprovalStore approvals, IPersonStore personStore, PersonKnowledge person, IOptions<PersonOptions> personLimits,
-        IOptions<HarnessOptions> options, IOptions<LlmBackendOptions> backend, SubagentBook subagents, NoticeBook notices, ILogger<LocalHarness> logger,
+        IOptions<HarnessOptions> options, IOptions<LlmBackendOptions> backend, ModelProfileSource profile, SubagentBook subagents, NoticeBook notices, ILogger<LocalHarness> logger,
         ContextBreakdowns breakdowns, ConversationWarmer conversationWarmer, MemoryReading reading, MemoryProposals proposals,
         Models.ModelJobCatalog models, Knowledge.KnowledgeRunner knowledgeRunner, IAgentTools? agents = null, Shell.ShellBook? shell = null,
         Holdings.HoldingsStore? holdings = null, Holdings.IHoldingRules? holdingRules = null, ImageService? drawings = null,
@@ -124,6 +126,7 @@ public sealed partial class LocalHarness
         _approvals = approvals;
         _options = options.Value;
         _thinkDefault = backend.Value.Think;
+        _model = new ConversationModel { Id = backend.Value.Model, Name = profile.Profile.Title ?? backend.Value.Model };
         _logger = logger;
         _signals = new HarnessSignals(turns, notices);
     }
@@ -646,6 +649,16 @@ public sealed partial class LocalHarness
                 }),
             ],
         });
+    }
+
+    /// <summary>
+    /// How the conversation's next turn is answered. An id with no history answers what a conversation begins with. Reading it
+    /// is not opening the conversation: what the person is owed there stays owed.
+    /// </summary>
+    public async Task<ConversationSettings> ReadSettingsAsync(string plugin, string subject, string id, CancellationToken cancellationToken)
+    {
+        var preferences = await _conversations.GetPreferencesAsync(plugin, ConversationKeys.Of(subject, id), cancellationToken);
+        return new ConversationSettings { Think = preferences.Think ?? _thinkDefault, Model = _model };
     }
 
     /// <summary>

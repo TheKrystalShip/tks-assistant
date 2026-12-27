@@ -56,7 +56,10 @@ public static class ModelProfileResolver
             TopK: chain.Select(s => s?.TopK).FirstOrDefault(v => v is not null),
             LlamaCpp: Dialect(chain, registered, s => s.LlamaCpp),
             Ollama: Dialect(chain, registered, s => s.Ollama),
-            LiteRtLm: Dialect(chain, registered, s => s.LiteRtLm));
+            LiteRtLm: Dialect(chain, registered, s => s.LiteRtLm))
+        {
+            Title = First(chain, s => s.Title),
+        };
 
         return new ModelProfileResolution(profile, declaredFamily, declaredVariant, problems);
     }
