@@ -24,6 +24,9 @@ public sealed record RegisteredProfile(
         Profile.Tools.FirstOrDefault(t => t.Name == tool)?.TimeoutSeconds;
 }
 
+/// <summary>A helper of an agent's (<see cref="ProfileHelper"/>) with the profile its turns run under.</summary>
+public sealed record RegisteredHelper(ProfileHelper Helper, RegisteredProfile Profile);
+
 /// <summary>What registering a profile came to.</summary>
 /// <param name="Problems">Each fault found; empty when the profile was accepted.</param>
 /// <param name="Profile">The profile, when accepted.</param>
@@ -49,6 +52,9 @@ public sealed class ProfileRegistry(
     private readonly Dictionary<string, IReadOnlyList<Permissions.ConversationMode>> _modes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ProfileKnowledge> _knowledge = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IReadOnlyList<string>> _floorNotes = new(StringComparer.Ordinal);
+
+    // The agents' helpers, each as it was defined last and as it was before, oldest first: a job goes on under the definition it began with.
+    private readonly Dictionary<string, List<RegisteredHelper>> _helpers = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Validates <paramref name="profile"/>, applies the agent's tool switches to it and keeps it. A profile with a hash
@@ -90,6 +96,7 @@ public sealed class ProfileRegistry(
         var given = profile;
         profile = WithoutMemoryTools(switches.Apply(plugin, profile));
         var hash = profile.ContentHash();
+        var helpers = (given.Helpers ?? []).Select(h => HelperOf(plugin, given, h)).OfType<RegisteredHelper>().ToList();
         var notes = knowledge is null || floors is null ? [] : floors.Notes(knowledge);
         lock (_gate)
         {
@@ -98,6 +105,7 @@ public sealed class ProfileRegistry(
             // agent's latest.
             _voice[plugin] = voice;
             _beside[plugin] = profile.Beside;
+            KeepHelpers(plugin, helpers);
             _modes[plugin] = modes;
             if (knowledge is null)
                 _knowledge.Remove(plugin);
@@ -136,7 +144,21 @@ public sealed class ProfileRegistry(
     public RegisteredProfile? Find(string plugin, string hash)
     {
         lock (_gate)
-            return Touch(plugin, hash);
+            return Touch(plugin, hash) ?? _helpers.GetValueOrDefault(plugin)?.FirstOrDefault(h => h.Profile.Hash == hash)?.Profile;
+    }
+
+    /// <summary>The agent's helper of that name, as its definition stands; null when it has none.</summary>
+    public RegisteredHelper? Helper(string plugin, string name)
+    {
+        lock (_gate)
+            return _helpers.GetValueOrDefault(plugin)?.LastOrDefault(h => h.Helper.Name == name);
+    }
+
+    /// <summary>The helper whose turns run under the profile <paramref name="hash"/>; null for a profile of the agent's own.</summary>
+    public RegisteredHelper? HelperUnder(string plugin, string hash)
+    {
+        lock (_gate)
+            return _helpers.GetValueOrDefault(plugin)?.LastOrDefault(h => h.Profile.Hash == hash);
     }
 
     /// <summary>
@@ -199,6 +221,58 @@ public sealed class ProfileRegistry(
     {
         lock (_gate)
             return [.. _byPlugin.OrderBy(p => p.Key, StringComparer.Ordinal).SelectMany(p => p.Value)];
+    }
+
+    /// <summary>
+    /// A helper as a profile: its instructions and tools in place of the agent's, under the agent's rules, with no memory and no
+    /// tool of the harness's it does not name. One with a fault is left out with a warning, and the agent is taken without it.
+    /// </summary>
+    private RegisteredHelper? HelperOf(string plugin, PluginProfile agent, ProfileHelper helper)
+    {
+        var profile = WithoutMemoryTools(switches.Apply(plugin, Normalize(new PluginProfile
+        {
+            Id = plugin,
+            Version = agent.Version,
+            PromptAppendix = helper.Instructions,
+            Tools = helper.Tools,
+            Memory = false,
+            Steps = helper.Steps,
+            Guards = agent.Guards,
+            Permissions =
+            [
+                .. agent.Permissions ?? [],
+                .. BaseTools.ReservedNames.Except(helper.BaseTools).Order(StringComparer.Ordinal).Select(tool => new PermissionRule
+                {
+                    Permission = tool, Pattern = "*", Action = PermissionActions.Deny,
+                }),
+            ],
+            Unattended = agent.Unattended,
+        })));
+
+        var problems = new List<string>(ProfileValidator.Validate(profile, BaseTools.ReservedNames));
+        if (string.IsNullOrWhiteSpace(helper.Name) || string.IsNullOrWhiteSpace(helper.Instructions))
+            problems.Add("a helper has a name and instructions");
+        problems.AddRange(helper.BaseTools.Where(t => !BaseTools.ReservedNames.Contains(t)).Select(t => $"'{t}' is no tool of the agent's or the harness's"));
+        if (helper.Until is { } until && (helper.Tools.All(t => t.Name != until) || string.IsNullOrWhiteSpace(helper.UntilNote)))
+            problems.Add($"until names '{until}', which has to be a tool of the helper's and to come with untilNote");
+        if (problems.Count > 0)
+        {
+            logger.LogWarning("The helper '{Helper}' of {Agent} is left out: {Problems}", helper.Name, plugin, string.Join("; ", problems));
+            return null;
+        }
+
+        var hash = profile.ContentHash();
+        return new RegisteredHelper(helper, new RegisteredProfile(plugin, hash, FamilyOf(plugin, hash), profile, composer.For(profile)));
+    }
+
+    // Called under the lock.
+    private void KeepHelpers(string plugin, IReadOnlyList<RegisteredHelper> helpers)
+    {
+        var kept = _helpers.GetValueOrDefault(plugin) ?? [];
+        // One defined as before keeps its profile, whose prompt is composed. One no longer defined is found under its hash, and by its name no more.
+        var named = helpers.Select(h => kept.FirstOrDefault(k => k.Profile.Hash == h.Profile.Hash) is { } same ? h with { Profile = same.Profile } : h).ToList();
+        var before = kept.Where(k => named.All(h => h.Profile.Hash != k.Profile.Hash)).Select(k => k with { Helper = k.Helper with { Name = "" } });
+        _helpers[plugin] = [.. before.TakeLast(Math.Max(1, options.Value.MaxProfilesPerAgent)), .. named];
     }
 
     // Finding a profile makes it the most recently used. Called under the lock.

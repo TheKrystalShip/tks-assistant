@@ -150,6 +150,22 @@ public sealed partial class ImportStandingTool : AgentTool<ImportStandingArgs>
     }
 }
 
+[AgentTool("plan_menu", ToolClass.Write, Title = "Plan a menu for {occasion}")]
+[Description("Has a menu for an occasion planned from the book. It goes on after the call.")]
+public sealed partial class PlanMenuTool : AgentTool<PlanMenuArgs>
+{
+    protected override ValueTask<ToolOutcome> RunAsync(PlanMenuArgs args, ToolContext context) =>
+        ValueTask.FromResult(ToolOutcome.Text($"A menu for {args.Occasion} is being planned.").WithHelper("menu-planner", "Plan the menu", $"Plan a menu for {args.Occasion}."));
+}
+
+[AgentTool("set_menu", ToolClass.Write, Hidden = true, FailureTolerant = true, Title = "Set the menu")]
+[Description("Writes the menu down. A menu has three dishes.")]
+public sealed partial class SetMenuTool : AgentTool<SetMenuArgs>
+{
+    protected override ValueTask<ToolOutcome> RunAsync(SetMenuArgs args, ToolContext context) =>
+        ValueTask.FromResult(args.Dishes.Length == 3 ? ToolOutcome.Text("The menu is set.") : ToolOutcome.Error($"A menu has three dishes, and this has {args.Dishes.Length}."));
+}
+
 [AgentTool("pick_cuisine", ToolClass.Read, Title = "Pick a cuisine")]
 [Description("Asks the person which cuisine they feel like and lists its recipes.")]
 public sealed partial class PickCuisineTool : AgentTool<PickCuisineArgs>

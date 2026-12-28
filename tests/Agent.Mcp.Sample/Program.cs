@@ -19,6 +19,19 @@ builder.Services.AddAgentMcp(o =>
         BudgetWarningRatio = 0.75,
         // Nothing is deleted for good in a run nobody started.
         Unattended = [new TheKrystalShip.Agent.Contracts.PermissionRule { Permission = "delete_recipe", Pattern = "*", Action = TheKrystalShip.Agent.Contracts.PermissionActions.Deny }],
+        Helpers =
+        [
+            new AgentHelper
+            {
+                Name = "menu-planner",
+                Instructions = "You plan one menu from the recipe book and set it with set_menu.",
+                Tools = ["list_recipes", "set_menu", "webfetch"],
+                Steps = 20,
+                Think = true,
+                Until = "set_menu",
+                UntilNote = "The menu is not set. Go on until set_menu has taken it.",
+            },
+        ],
         Knowledge = new TheKrystalShip.Agent.Contracts.ProfileKnowledge
         {
             Documents = 5,

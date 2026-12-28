@@ -169,6 +169,8 @@ internal sealed class AgentDefinitions(
         var tools = new List<ProfileTool>();
         var beside = settings?.Beside;
         var besideReads = false;
+        // A tool only a helper has is declared hidden, so the agent's own model is never offered it.
+        var hidden = new List<ProfileTool>();
         foreach (var listed in await client.ListToolsAsync(cancellationToken: cancellationToken))
         {
             var tool = listed.ProtocolTool;
@@ -176,12 +178,9 @@ internal sealed class AgentDefinitions(
                 ? JsonSerializer.Deserialize(meta, AgentMcpJsonContext.Default.ToolSettings)
                 : null;
             if (how is { Hidden: true })
-            {
                 besideReads |= tool.Name == beside && how.Class == ToolClasses.Read;
-                continue;
-            }
 
-            tools.Add(new ProfileTool
+            (how is { Hidden: true } ? hidden : tools).Add(new ProfileTool
             {
                 Name = tool.Name,
                 Description = tool.Description ?? "",
@@ -256,8 +255,22 @@ internal sealed class AgentDefinitions(
             Memory = settings?.Memory,
             Beside = beside,
             Modes = settings?.Modes,
+            Helpers = settings?.Helpers is { Length: > 0 } helpers ? [.. helpers.Select(h => HelperOf(h, [.. tools, .. hidden]))] : null,
         }, ttl);
     }
+
+    // A name that is no tool of the agent's is one of the harness's; the registry says so of one that is neither.
+    private static ProfileHelper HelperOf(AgentHelper helper, IReadOnlyList<ProfileTool> tools) => new()
+    {
+        Name = helper.Name,
+        Instructions = helper.Instructions,
+        Tools = [.. helper.Tools.Select(name => tools.FirstOrDefault(t => t.Name == name)).OfType<ProfileTool>().Select(t => t with { Deferred = false })],
+        BaseTools = [.. helper.Tools.Where(name => tools.All(t => t.Name != name))],
+        Steps = helper.Steps,
+        Think = helper.Think,
+        Until = helper.Until,
+        UntilNote = helper.UntilNote,
+    };
 
 #pragma warning disable MCPEXP005 // the skills extension is experimental
     private static async Task<ProfileSkill> SkillOfAsync(McpClient client, Skill skill, CancellationToken cancellationToken)

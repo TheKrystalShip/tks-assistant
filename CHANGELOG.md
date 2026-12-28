@@ -3,6 +3,14 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness 24.2.0, Harness.Native 18.2.0, Agent.Contracts 17.2.0, Agent.Mcp.Core 1.12.0, Agent.Mcp 3.12.0, Agent.Mcp.Testing 1.5.0, Llm 43.2.0: an agent's helpers
+
+- **An agent's definition may name helpers** (`AgentSettings.Helpers`): sub-agents for one job each, with instructions and tools of their own in place of the agent's, their own step limit and thinking. A tool's result starts one
+  (`ToolOutcome.WithHelper`), and its task is the job with what the person wrote under it, word for word. To the person it is a sub-agent like any other.
+- **`until` names the tool that decides when a helper is done:** it is sent on, twelve times at most, until a call of that tool has succeeded, and what it wrote before that is taken back (`UntilHook`).
+- A hook may count its send-backs alone (`ITurnHook.CountsAlone`), outside what all hooks of a turn have together.
+- **The box takes the order `run`:** one command, in a copy of the files a job's last trial downloaded, which its trials do not see. `tks-box run '<command>'`.
+
 ## Harness 24.1.0, Front 6.1.0, Harness.Native 18.1.0, Agent.Contracts 17.1.0, Llm 43.1.0, tks-acp 0.7.0, tks-model-server 1.8.0: a conversation picks its model
 
 - **`Llm:Choices` names models beside the one conversations begin with,** and the setting `model` of the Agent Client Protocol offers them. A pick is kept with the conversation and holds from its next

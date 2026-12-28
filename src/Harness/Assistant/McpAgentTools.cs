@@ -392,6 +392,9 @@ internal sealed class McpAgentTools(
                     News: !string.IsNullOrEmpty(work.News), Tell: !string.IsNullOrEmpty(work.News) && work.News != WorkNews.Step,
                     Over: work.Over == true, Next: work.NextSeconds is > 0 and var next ? TimeSpan.FromSeconds(next) : null)
                 : null,
+            Helper = meta?.Helper is { Name.Length: > 0, Prompt.Length: > 0 } helper && result.IsError != true
+                ? new AgentHelperStart(helper.Name, helper.Description, helper.Prompt)
+                : null,
             Knowledge = meta?.Knowledge is { Subject.Length: > 0 } knowledge && result.IsError != true
                 ? new AgentKnowledgeReference(knowledge.Subject, knowledge.About, knowledge.Replace, knowledge.Missing)
                 : null,

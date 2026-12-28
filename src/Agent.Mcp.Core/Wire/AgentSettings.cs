@@ -62,6 +62,45 @@ public sealed record AgentSettings
     /// person's starts. It has a second; a turn goes on without what is late, failed or empty. Absent: none.
     /// </summary>
     public string? Beside { get; init; }
+
+    /// <summary>
+    /// Sub-agents of a kind of their own, each for one job, which a tool's result starts (<see cref="ToolOutcome.WithHelper"/>). Absent: none.
+    /// </summary>
+    public AgentHelper[]? Helpers { get; init; }
+}
+
+/// <summary>
+/// A sub-agent with instructions and tools of its own. The person sees it, writes to it and stops it as any sub-agent; the
+/// agent's own model reads nothing of it but its report.
+/// </summary>
+public sealed record AgentHelper
+{
+    /// <summary>What a result names it by.</summary>
+    public string Name { get; init; } = "";
+
+    /// <summary>Its instructions, in place of the agent's.</summary>
+    public string Instructions { get; init; } = "";
+
+    /// <summary>
+    /// Every tool it is offered: the agent's own, which are declared hidden when the agent's model is not to have them, and the
+    /// harness's, such as <c>web_search</c>. It has no other.
+    /// </summary>
+    public string[] Tools { get; init; } = [];
+
+    /// <summary>The most model requests of one turn; absent: unlimited.</summary>
+    public int? Steps { get; init; }
+
+    /// <summary>Whether it reasons before it answers; absent: the harness's default.</summary>
+    public bool? Think { get; init; }
+
+    /// <summary>
+    /// The tool a call of which has to have succeeded before it may end its turn, so the tool decides when the job is over: it
+    /// answers without an error when it is done and when there is no use in going on. Absent: it ends when it stops.
+    /// </summary>
+    public string? Until { get; init; }
+
+    /// <summary>What it reads when it stops before that. Required with <see cref="Until"/>.</summary>
+    public string? UntilNote { get; init; }
 }
 
 /// <summary>Declares an agent's settings on the server that serves it, over any transport.</summary>

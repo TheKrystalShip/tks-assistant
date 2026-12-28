@@ -58,6 +58,11 @@ public static class SubagentTools
             "Work on non-overlapping tasks, or briefly tell the user what you launched and end your response.",
             "To send it follow-ups or change its instructions while it runs, call subagent again with this sessionID.");
 
+    /// <summary>What the model reads under a result that started a helper.</summary>
+    public const string HelperStarted =
+        "A helper works on it in the background, with everything the person wrote. You are woken with its report when it is done: do not wait for it, "
+        + "check on it or do its work. Tell the person in one sentence that it has begun, and end your response.";
+
     /// <summary>OpenCode's text for a sub-agent that went idle without writing a reply.</summary>
     public const string NoText = "Subagent completed without a text response.";
 

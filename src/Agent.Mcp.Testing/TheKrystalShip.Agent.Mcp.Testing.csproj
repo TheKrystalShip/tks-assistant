@@ -10,7 +10,7 @@
     <IsPackable>true</IsPackable>
 
     <PackageId>TheKrystalShip.Agent.Mcp.Testing</PackageId>
-    <Version>1.4.0</Version>
+    <Version>1.5.0</Version>
     <Authors>Heisenberg</Authors>
     <Description>What a product's MCP server tests itself with: a fake issuer, a harness-side client built on the MCP SDK's client, and the conformance suite of the assistant's MCP conventions run against the server started in-process, by deriving one class.</Description>
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>

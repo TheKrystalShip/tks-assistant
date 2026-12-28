@@ -221,8 +221,10 @@ public sealed partial class LocalHarness
         if (_turns.FindByMessage(plugin, request.Person.Subject, request.MessageId) is { } opened)
             return Answer<Admittance>.Of(new Admittance(opened));
 
-        // A turn that names no profile runs under the agent's current one.
-        if ((string.IsNullOrWhiteSpace(request.ProfileHash) ? _registry.Current(plugin) : _registry.Find(plugin, request.ProfileHash))
+        // A turn that names no profile runs under the agent's current one, and one in a helper's conversation under the helper's.
+        if ((string.IsNullOrWhiteSpace(request.ProfileHash)
+                ? await _subagents.HelperProfileAsync(plugin, ConversationKeys.Of(request.Person.Subject, request.ConversationId), cancellationToken) ?? _registry.Current(plugin)
+                : _registry.Find(plugin, request.ProfileHash))
             is not { } profile)
             return Answer<Admittance>.Refused(HarnessErrors.ProfileUnknown);
 

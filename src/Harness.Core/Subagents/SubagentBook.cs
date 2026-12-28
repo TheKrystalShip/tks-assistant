@@ -7,7 +7,9 @@ using Microsoft.Extensions.Logging;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Harness.Profiles;
+using TheKrystalShip.Harness.Tools;
 using TheKrystalShip.Harness.Turns;
+using TheKrystalShip.Llm.Files;
 using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 
@@ -142,31 +144,18 @@ internal sealed class SubagentBook
                     $"Could not ask a sub-agent: {SubagentTools.MaxRunning} are already running in this conversation. "
                     + "Wait for a report before starting another.");
 
-            var now = _clock.GetUtcNow();
             spec = link?.Spec!;
             if (spec is null)
-            {
-                childId = "sa_" + Guid.NewGuid().ToString("N");
-                var childKey = ConversationKeys.Of(scope.Subject, childId);
-                spec = new SubagentSpec(
-                    childKey, description, prompt, scope.Attended, scope.ProfileHash, scope.Subject, scope.DisplayName, scope.Zone, now);
-                await _store.CreateConversationAsync(scope.Plugin, childKey, cancellationToken);
-                // A sub-agent never holds more permission than its parent: it starts with the conversation's rules.
-                foreach (var rule in await _store.GetRulesAsync(scope.Plugin, parentKey, cancellationToken))
-                    await _store.SetRuleAsync(scope.Plugin, childKey, rule.Permission, rule.Title, rule.Allowed, now, cancellationToken);
-                await _store.AddSubagentAsync(scope.Plugin, parentKey, spec, cancellationToken);
-                _links[Cache(scope.Plugin, childKey)] = new SubagentLink(parentKey, spec);
-            }
+                (childId, spec) = await MakeAsync(scope, parentKey, description, prompt, scope.ProfileHash, cancellationToken);
             else
-            {
                 childId = followUp!;
-            }
 
             _turns.HoldInput(
                 scope.Plugin, spec.Subject, spec.DisplayName, spec.Zone, childId, "sub_" + Guid.NewGuid().ToString("N"),
                 first ? SubagentTools.TaskOpening + "\n" + prompt : prompt,
                 new InputSource { Kind = InputSources.Subagent, Id = scope.ConversationId, Title = spec.Description, Attended = spec.Attended, Text = prompt },
-                scope.ProfileHash, joinsRun: !first);
+                // A helper stays on its own profile; any other child follows its parent's.
+                _registry.HelperUnder(scope.Plugin, spec.ProfileHash) is null ? scope.ProfileHash : spec.ProfileHash, joinsRun: !first);
 
 
         }
@@ -181,6 +170,89 @@ internal sealed class SubagentBook
         await PublishAsync(scope.Plugin, spec.Subject, parentKey, cancellationToken);
         return ToolOutput.Card(SubagentTools.Started(childId), snapshot, SubagentJson.Default.SubagentInfo)
             with { Outcome = first ? "started" : "asked again" };
+    }
+
+    /// <summary>
+    /// Starts one of the agent's helpers (<see cref="ProfileHelper"/>) as a sub-agent of the turn's conversation. Its task is the job and,
+    /// under it, what the person wrote in the conversation, word for word: the last messages, the one that is answered included.
+    /// </summary>
+    /// <returns>What the model reads of it and the card, or why none was started.</returns>
+    internal async Task<(string? Line, JsonElement? Card, string? Problem)> StartHelperAsync(
+        AgentHelperStart start, SubagentScope scope, string? message, CancellationToken cancellationToken)
+    {
+        if (scope.IsSubagent)
+            return (null, null, RefusalInSubagent(SubagentTools.Name));
+        if (_registry.Helper(scope.Plugin, start.Name) is not { } helper)
+            return (null, null, $"There is no helper '{start.Name}', so nothing was started. Tell the person.");
+
+        var parentKey = ConversationKeys.Of(scope.Subject, scope.ConversationId);
+        var said = (await _store.GetHistoryAsync(scope.Plugin, parentKey, cancellationToken))
+            .Select(e => e.Turn).OfType<ConversationTurnRecord>().Where(t => t.Source is null)
+            .SelectMany(t => new[] { t.UserPrompt }.Concat((t.Steers ?? []).Select(s => s.Text)))
+            .Append(message ?? "").Select(t => t.Trim()).Where(t => t.Length > 0).ToList();
+        // The running turn's record may hold its message already.
+        if (said.Count > 1 && said[^1] == said[^2])
+            said.RemoveAt(said.Count - 1);
+        var prompt = said.Count == 0
+            ? start.Prompt
+            : $"{start.Prompt.TrimEnd()}\n\n{HelperSaid}\n{string.Join('\n', said.TakeLast(HelperMessages).Select(t => $"<message>{Enclosed.In("message", t)}</message>"))}";
+
+        await _spawn.WaitAsync(cancellationToken);
+        string childId;
+        SubagentSpec spec;
+        try
+        {
+            var running = (await InfosAsync(scope.Plugin, parentKey, cancellationToken)).Count(i => i.State is SubagentStates.Working or SubagentStates.Waiting);
+            if (running >= SubagentTools.MaxRunning)
+                return (null, null, $"{SubagentTools.MaxRunning} sub-agents are already running in this conversation, so nothing was started. Wait for a report first.");
+            (childId, spec) = await MakeAsync(scope, parentKey, start.Description, prompt, helper.Profile.Hash, cancellationToken);
+            _turns.HoldInput(
+                scope.Plugin, spec.Subject, spec.DisplayName, spec.Zone, childId, "sub_" + Guid.NewGuid().ToString("N"), prompt,
+                new InputSource { Kind = InputSources.Subagent, Id = scope.ConversationId, Title = spec.Description, Attended = spec.Attended, Text = prompt },
+                helper.Profile.Hash, joinsRun: false);
+        }
+        finally
+        {
+            _spawn.Release();
+        }
+
+        var snapshot = (await InfosAsync(scope.Plugin, parentKey, cancellationToken)).FirstOrDefault(i => i.Id == childId)
+            ?? InfoOf(new SubagentLink(parentKey, spec), null, null, null, null);
+        await PublishAsync(scope.Plugin, spec.Subject, parentKey, cancellationToken);
+        return (SubagentTools.HelperStarted, JsonSerializer.SerializeToElement(snapshot, SubagentJson.Default.SubagentInfo), null);
+    }
+
+    /// <summary>What stands over the person's own messages in a helper's task.</summary>
+    internal const string HelperSaid = "What the person wrote, word for word, oldest first:";
+
+    // The most messages of the person's a helper is given.
+    private const int HelperMessages = 6;
+
+    /// <summary>
+    /// The profile a message of the person's to this conversation runs under when it is a helper; null for any other, whose turns run under
+    /// the agent's own.
+    /// </summary>
+    internal async Task<RegisteredProfile?> HelperProfileAsync(string plugin, string conversationKey, CancellationToken cancellationToken) =>
+        await LinkAsync(plugin, conversationKey, cancellationToken) is { } link
+            ? (_registry.HelperUnder(plugin, link.Spec.ProfileHash))?.Profile
+            : null;
+
+    // A child of the conversation, with its rules, on the profile given.
+    private async Task<(string Id, SubagentSpec Spec)> MakeAsync(
+        SubagentScope scope, string parentKey, string description, string prompt, string profileHash, CancellationToken cancellationToken)
+    {
+        var now = _clock.GetUtcNow();
+        var childId = "sa_" + Guid.NewGuid().ToString("N");
+        var childKey = ConversationKeys.Of(scope.Subject, childId);
+        var spec = new SubagentSpec(
+            childKey, description, prompt, scope.Attended, profileHash, scope.Subject, scope.DisplayName, scope.Zone, now);
+        await _store.CreateConversationAsync(scope.Plugin, childKey, cancellationToken);
+        // A sub-agent never holds more permission than its parent: it starts with the conversation's rules.
+        foreach (var rule in await _store.GetRulesAsync(scope.Plugin, parentKey, cancellationToken))
+            await _store.SetRuleAsync(scope.Plugin, childKey, rule.Permission, rule.Title, rule.Allowed, now, cancellationToken);
+        await _store.AddSubagentAsync(scope.Plugin, parentKey, spec, cancellationToken);
+        _links[Cache(scope.Plugin, childKey)] = new SubagentLink(parentKey, spec);
+        return (childId, spec);
     }
 
     // ---- what a sub-agent is now ----------------------------------------------------------------
@@ -454,7 +526,9 @@ internal sealed class SubagentBook
                         Told = told.Count > 0 ? told : null,
                     },
                     spec.Attended),
-                spec.ProfileHash, joinsRun: false);
+                // The parent of a helper is no helper: its turn runs under the agent's definition as it stands.
+                _registry.HelperUnder(plugin, spec.ProfileHash) is null ? spec.ProfileHash : _registry.Current(plugin)?.Hash ?? spec.ProfileHash,
+                joinsRun: false);
         }
 
         await _store.RecordSubagentReportAsync(

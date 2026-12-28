@@ -21,7 +21,7 @@ internal sealed record EndOutcome(string? Amendment, EndVerdict? SendBack, HookR
 /// </summary>
 internal sealed class HookRunner(IReadOnlyList<ITurnHook> hooks, TimeProvider clock, ILogger logger)
 {
-    /// <summary>The most times one turn is sent back, by all of its hooks.</summary>
+    /// <summary>The most times one turn is sent back, by all of its hooks but those that count alone.</summary>
     internal const int MaxSendBacks = 4;
 
     private readonly ConcurrentDictionary<(ITurnHook Hook, string Tool), int> _heldIn = new();
@@ -107,10 +107,11 @@ internal sealed class HookRunner(IReadOnlyList<ITurnHook> hooks, TimeProvider cl
                 // Past the last send-back the reply stands as written: what the verdict carries is a notice of an attempt
                 // that will not come.
                 var spent = _sentBack.GetValueOrDefault(hook);
-                if (spent >= hook.MaxSendBacks || _sendBacks >= MaxSendBacks)
+                if (spent >= hook.MaxSendBacks || !hook.CountsAlone && _sendBacks >= MaxSendBacks)
                     continue;
                 _sentBack[hook] = spent + 1;
-                _sendBacks++;
+                if (!hook.CountsAlone)
+                    _sendBacks++;
                 var run = KeepEnd(hook, verdict, verdict.TakesBack ? HookAnswers.TakenBack : HookAnswers.Continued, reply, started);
                 return new EndOutcome(Join(amended, verdict.Amendment), verdict, run);
             }

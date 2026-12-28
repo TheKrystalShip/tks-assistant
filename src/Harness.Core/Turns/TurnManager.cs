@@ -1377,6 +1377,7 @@ internal sealed class TurnManager : IDisposable
                     },
                     _clock, _logger, token)
                 : Task.FromResult<string?>(null);
+        var helper = _profiles?.HelperUnder(turn.Plugin, registered.Hash)?.Helper;
         var composed = await _reminder.ComposeAsync(
             new ReminderRequest(
                 turn.Plugin, request, zone, knowledgeAbove, _profiles?.Knowledge(turn.Plugin), registered.Profile.Memory != false,
@@ -1535,7 +1536,8 @@ internal sealed class TurnManager : IDisposable
         var plugin = new AgentToolDispatcher(
             turn, baseTools, _options.DefaultToolTimeout, this, _agents, zone.Id, resume,
             new FileSpace(registered.Profile, turn.Plugin, conversation, attached, _store, _attachments, new KnowledgeMount(_person.Engine, _person.Knowledge, turn.Plugin)),
-            new WebAsks(
+            // A helper holds nothing of the person's but the words they asked with, and those are what it searches for.
+            helper is not null ? null : new WebAsks(
                 _store, turn.Plugin, conversation,
                 turn.Source is null ? AnswerText.Of(request.Prompt, request.Answers) : null, attached.Count > 0,
                 turn.Source is { Kind: not InputSources.Subagent }, registered.Profile.Mount?.Path,
@@ -1637,14 +1639,16 @@ internal sealed class TurnManager : IDisposable
             TodoGate = mode is not { ChangesNothing: true } && (_hooks?.IsOn(turn.Plugin, TurnGates.Todo) ?? true),
             // Not for a command in the background: a server left running would keep the list from ever holding a turn.
             ReportsToCome = Subagents is { } subagents ? cancel => subagents.WillReportAsync(turn.Plugin, conversation, cancel) : null,
-            Hooks = [new ReplyReviewHook(review, check => _hooks?.TitleOf(turn.Plugin, check) ?? check), .. _hooks?.WrittenFor(turn.Plugin, request.ConversationId) ?? []],
+            // A helper's job is over when its tool says so; what the person writes to it later is a message like any.
+            Hooks = [.. helper is { Until: { } until, UntilNote: { } untilNote } && turn.Source?.Kind == InputSources.Subagent
+                    ? (ITurnHook[])[new UntilHook(until, untilNote)] : [], new ReplyReviewHook(review, check => _hooks?.TitleOf(turn.Plugin, check) ?? check), .. _hooks?.WrittenFor(turn.Plugin, request.ConversationId) ?? []],
             // The dispatcher, which keeps what was changed, never sees a call a hook stopped.
             CallStopped = (tool, held) =>
             {
                 if (counted.Contains(tool))
                     MeasuredValues.NoteChange(made: false, turnedAway: held);
             },
-            Think = request.Switches.Think ?? preferences.Think ?? _backend.Think,
+            Think = request.Switches.Think ?? preferences.Think ?? helper?.Think ?? _backend.Think,
             PromptFamily = registered.Family,
             Reminder = reminder,
             MemoryUses = composed.MemoryUses,

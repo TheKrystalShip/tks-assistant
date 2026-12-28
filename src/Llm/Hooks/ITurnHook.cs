@@ -48,6 +48,11 @@ public interface ITurnHook
     /// </summary>
     int MaxSendBacks => 2;
 
+    /// <summary>
+    /// Whether its send-backs are held to its own limit alone, and use up nothing of what all hooks of a turn have together.
+    /// </summary>
+    bool CountsAlone => false;
+
     /// <summary>Whether the hook runs at <paramref name="point"/>, for a call of <paramref name="tool"/> where there is one.</summary>
     bool Sees(HookPoint point, string? tool);
 

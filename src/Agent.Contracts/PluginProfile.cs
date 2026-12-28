@@ -110,6 +110,12 @@ public sealed record PluginProfile
     public ProfileGuards Guards { get; set; } = new();
 
     /// <summary>
+    /// The sub-agents of a kind of their own a tool's result may start: each has its instructions and tools, and none of the agent's.
+    /// The agent's model reads nothing of them, so they are no part of <see cref="ContentHash"/>. Absent: none.
+    /// </summary>
+    public IReadOnlyList<ProfileHelper>? Helpers { get; set; }
+
+    /// <summary>
     /// The most model requests one turn makes, the last of them with tools disabled; absent leaves a turn
     /// unlimited, ended by the model or by the loop guard. An agent's <c>steps</c> in OpenCode.
     /// </summary>
@@ -154,7 +160,7 @@ public sealed record PluginProfile
     /// </summary>
     public string ContentHash()
     {
-        var element = JsonSerializer.SerializeToElement(this with { VoiceCommands = null, Knowledge = null, Beside = null, Modes = null }, AgentContractsJsonContext.Default.PluginProfile);
+        var element = JsonSerializer.SerializeToElement(this with { VoiceCommands = null, Knowledge = null, Beside = null, Modes = null, Helpers = null }, AgentContractsJsonContext.Default.PluginProfile);
         return Convert.ToHexStringLower(TheKrystalShip.Hashing.Sha256.HashData(Encoding.UTF8.GetBytes(CanonicalJson.Write(element))));
     }
 
@@ -165,6 +171,36 @@ public sealed record PluginProfile
     /// <exception cref="JsonException">The text is not JSON of the profile's shape.</exception>
     public static PluginProfile? FromJson(string json) =>
         JsonSerializer.Deserialize(json, AgentContractsJsonContext.Default.PluginProfile);
+}
+
+/// <summary>
+/// A sub-agent of a kind of its own (<see cref="PluginProfile.Helpers"/>): one job, with instructions and tools for that job alone.
+/// </summary>
+public sealed record ProfileHelper
+{
+    /// <summary>What a result names it by.</summary>
+    public string Name { get; set; } = "";
+
+    /// <summary>Its instructions, in the place the agent's have in the agent's own prompt.</summary>
+    public string Instructions { get; set; } = "";
+
+    /// <summary>The agent's tools it is offered.</summary>
+    public IReadOnlyList<ProfileTool> Tools { get; set; } = [];
+
+    /// <summary>The harness's own tools it is offered, by name.</summary>
+    public IReadOnlyList<string> BaseTools { get; set; } = [];
+
+    /// <summary>The most model requests of one turn; absent: unlimited.</summary>
+    public int? Steps { get; set; }
+
+    /// <summary>Whether it reasons before it answers; absent: the harness's default.</summary>
+    public bool? Think { get; set; }
+
+    /// <summary>The tool a call of which has to have succeeded before it may end its turn; absent: it ends when it stops.</summary>
+    public string? Until { get; set; }
+
+    /// <summary>What it reads when it stops before that.</summary>
+    public string? UntilNote { get; set; }
 }
 
 /// <summary>The values of a profile's <see cref="PluginProfile.ToolTimeout"/>.</summary>

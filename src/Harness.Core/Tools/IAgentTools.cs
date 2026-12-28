@@ -148,6 +148,9 @@ public sealed record AgentCallResult
     /// <summary>Work the call began that goes on after it; on the answer of that work's own read, how it stands.</summary>
     public AgentWork? Work { get; init; }
 
+    /// <summary>The helper of the agent's the result starts on a job; null for one that starts none.</summary>
+    public AgentHelperStart? Helper { get; init; }
+
     /// <summary>A question the tool put to the person in place of a result.</summary>
     public ToolAsk? Question { get; init; }
 
@@ -219,3 +222,9 @@ public interface IAgentAccess
     /// <summary>Whether the harness may act for the person at <paramref name="agent"/> now.</summary>
     Task<AgentAccess> AccessAsync(string agent, string subject, CancellationToken cancellationToken);
 }
+
+/// <summary>A job for one of the agent's helpers (<see cref="ProfileHelper"/>).</summary>
+/// <param name="Name">The helper's name.</param>
+/// <param name="Description">What a person reads of the job.</param>
+/// <param name="Prompt">The job.</param>
+public sealed record AgentHelperStart(string Name, string Description, string Prompt);

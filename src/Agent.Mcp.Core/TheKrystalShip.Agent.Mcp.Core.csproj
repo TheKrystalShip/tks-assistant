@@ -13,7 +13,7 @@
     <IsPackable>true</IsPackable>
 
     <PackageId>TheKrystalShip.Agent.Mcp.Core</PackageId>
-    <Version>1.11.0</Version>
+    <Version>1.12.0</Version>
     <Authors>Heisenberg</Authors>
     <Description>What an MCP server's tools are made of, with no web host and no person: the tool declarations and the source generator that turns them into server tools built with the product's own JSON context, the context a call carries (its caller, its provenance, asks and questions, changes with their undo), the wire records of the assistant's MCP conventions, and the caller a host supplies, which a stdio server answers with its local owner.</Description>
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>

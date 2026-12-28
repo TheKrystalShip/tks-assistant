@@ -119,6 +119,22 @@ public sealed record ResultMeta
     /// the work's own read, how it stands.
     /// </summary>
     public OngoingWork? Work { get; init; }
+
+    /// <summary>The helper the harness starts on a job.</summary>
+    public HelperStart? Helper { get; init; }
+}
+
+/// <summary>A job for one of the agent's helpers (<see cref="AgentHelper"/>), which the harness starts as a sub-agent of the conversation.</summary>
+public sealed record HelperStart
+{
+    /// <summary>The helper's name.</summary>
+    public string Name { get; init; } = "";
+
+    /// <summary>What a person reads of the job, three to five words.</summary>
+    public string Description { get; init; } = "";
+
+    /// <summary>The job. The harness puts what the person wrote in the conversation under it, word for word.</summary>
+    public string Prompt { get; init; } = "";
 }
 
 /// <summary>

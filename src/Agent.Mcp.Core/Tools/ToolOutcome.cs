@@ -91,6 +91,16 @@ public sealed record ToolOutcome
     /// </summary>
     public ToolOutcome WithWork(OngoingWork work) => this with { Work = work };
 
+    /// <summary>The helper the result starts.</summary>
+    public HelperStart? Helper { get; private init; }
+
+    /// <summary>
+    /// A result that starts the agent's helper <paramref name="name"/> on a job: it works on beside the conversation, which is woken
+    /// with its report. The harness adds to the text that it was started.
+    /// </summary>
+    public ToolOutcome WithHelper(string name, string description, string prompt) =>
+        this with { Helper = new HelperStart { Name = name, Description = description, Prompt = prompt } };
+
     /// <summary>A result after whose round the turn ends.</summary>
     public ToolOutcome Terminating() => this with { Terminate = true };
 
@@ -99,13 +109,14 @@ public sealed record ToolOutcome
     internal ToolOutcome WithChange(Change change) => this with { Change = change };
 
     internal ResultMeta? ToMeta() =>
-        Card is null && Outcome is null && !Terminate && Change is null && Knowledge is null && !Refused && OverWithin is null && Work is null
+        Card is null && Outcome is null && !Terminate && Change is null && Knowledge is null && !Refused && OverWithin is null && Work is null && Helper is null
             ? null
             : new ResultMeta
             {
                 Card = Card, Outcome = Outcome, Terminate = Terminate ? true : null, Change = Change, Knowledge = Knowledge,
                 Refused = Refused ? true : null, OverWithin = OverWithin is { } over ? (int)over.TotalSeconds : null,
                 Work = Work,
+                Helper = Helper,
             };
 }
 

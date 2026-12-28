@@ -456,10 +456,23 @@ internal sealed class AgentToolDispatcher(
                 cancellationToken), cancellationToken),
             cancellationToken);
 
+    // The helper a result starts, on the person's own words. One that cannot be started fails the call: its text says that the job was begun.
+    private async Task<AgentCallResult> StartedAsync(AgentCallResult result, AgentHelperStart start, CancellationToken cancellationToken)
+    {
+        if (turns.Subagents is not { } subagents || shellScope is null)
+            return new AgentCallResult { Text = "This assistant runs no helpers, so nothing was started.", IsError = true };
+        var (line, card, problem) = await subagents.StartHelperAsync(start, shellScope, turn.Source is null ? turn.Request.Prompt : null, cancellationToken);
+        return problem is not null
+            ? new AgentCallResult { Text = problem, IsError = true }
+            : result with { Text = result.Text.Length == 0 ? line! : result.Text.TrimEnd('\n') + "\n" + line, Card = result.Card ?? card, Outcome = result.Outcome ?? "started" };
+    }
+
     // Work the call began is followed before its result is read, so what the turn does next finds it followed.
     private async Task<AgentCallResult> FollowedAsync(Task<AgentCallResult> call, CancellationToken cancellationToken)
     {
         var result = await call;
+        if (result.Helper is { } start && !result.IsError)
+            result = await StartedAsync(result, start, cancellationToken);
         if (result.Work is not { } work || result.IsError || monitors is null || monitorScope is null
             || await monitors.FollowAsync(work, monitorScope, cancellationToken) is not { } line)
             return result;

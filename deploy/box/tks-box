@@ -2,6 +2,7 @@
 """Asks the box for a job, over its socket.
 
   tks-box try <blueprint file> [--job NAME] [--wait SECONDS]   prints the verdict as JSON; ends with 0 when it passed, 1 when not
+  tks-box run <command> [--job NAME] [--wait SECONDS]          runs it in a copy of the files the job's last trial downloaded
   tks-box reach <host:port>...                                 prints which of them a job can reach
   tks-box end                                                  empties the box's disk
 """
@@ -34,6 +35,10 @@ def main() -> int:
     attempt.add_argument("file")
     attempt.add_argument("--job", default="hand")
     attempt.add_argument("--wait", type=int, default=300)
+    command = verbs.add_parser("run")
+    command.add_argument("command")
+    command.add_argument("--job", default="hand")
+    command.add_argument("--wait", type=int, default=60)
     verbs.add_parser("reach").add_argument("places", nargs="+")
     verbs.add_parser("end")
     said = parser.parse_args()
@@ -43,6 +48,9 @@ def main() -> int:
             answer = ask(f"try {said.job} {said.wait}", file.read())
         print(answer, end="")
         return 0 if json.loads(answer).get("passed") else 1
+    if said.verb == "run":
+        print(ask(f"run {said.job} {said.wait}", said.command.encode()), end="")
+        return 0
     print(ask("end" if said.verb == "end" else " ".join(["reach", *said.places])), end="")
     return 0
 
