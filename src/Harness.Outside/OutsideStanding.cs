@@ -105,6 +105,11 @@ internal sealed class OutsideStanding(
             // One that does not say it when it is asked says it when a session is wanted.
             return status with { State = OutsideStates.SignedOut };
         }
+        catch (VendorException refused)
+        {
+            logger.LogWarning("{Vendor} opens no session: {Reason}", vendor.Name, refused.Message);
+            return status with { State = OutsideStates.Refused };
+        }
         catch (VendorGoneException)
         {
             return status with { State = OutsideStates.Down };
@@ -128,11 +133,6 @@ internal sealed class OutsideStanding(
             if (opened.SessionId is { } session)
                 await DeleteAsync(session);
             return (opened.ConfigOptions ?? [], said);
-        }
-        catch (VendorException refused) when (vendor.Read(refused.Code) != VendorTrouble.SignedOut)
-        {
-            logger.LogDebug("{Vendor} opened no session to be asked through: {Reason}", vendor.Name, refused.Message);
-            return ([], null);
         }
         finally
         {

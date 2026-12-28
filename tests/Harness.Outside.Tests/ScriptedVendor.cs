@@ -98,6 +98,9 @@ internal sealed class ScriptedProgram : IVendorStarter
 
     public bool SignedIn { get; set; } = true;
 
+    /// <summary>It opens no session.</summary>
+    public bool TooOld { get; set; }
+
     /// <summary>Whether its server is reached.</summary>
     public bool Reached { get; set; } = true;
 
@@ -163,6 +166,9 @@ internal sealed class ScriptedProgram : IVendorStarter
                 var change = JsonSerializer.Deserialize(message, VendorJson.Default.AcpCallOptionChange)!.Params;
                 Changed.Enqueue(change.ConfigId + "=" + change.Value);
                 Answer($$$"""{"configOptions":[{"id":"model","type":"select","category":"model","name":"Model","currentValue":"{{{change.Value}}}","options":[{"value":"large","name":"Large 2"},{"value":"small","name":"Small 1"}]}]}""");
+                break;
+            case "session/open" when TooOld:
+                Refuse(-32603, "It is too old.");
                 break;
             case "session/open" when _version == 1 && !SignedIn:
                 Refuse(-32000, "Authentication required");

@@ -14,7 +14,7 @@
     <IsPackable>true</IsPackable>
 
     <PackageId>TheKrystalShip.Agent.Contracts</PackageId>
-    <Version>18.0.0</Version>
+    <Version>18.1.0</Version>
     <Authors>Heisenberg</Authors>
     <Description>The wire contract between the assistant harness and its plugins: the profile a plugin registers (prompt appendix, tools with JSON Schemas, skills, the mount of its files, reply-guard data), the bodies of the hidden storage tools behind that mount, the turn request, what the Agent Client Protocol says of a turn and of a person beside its own messages, the tool result a plugin posts back and the completion request, with the source-generated camelCase JSON context both sides serialize them with.</Description>
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>

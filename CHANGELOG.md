@@ -3,6 +3,10 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness 25.2.0, Agent.Contracts 18.1.0: an outside agent that opens no conversation
+
+- **`GET /outside` says `refused`** of an agent whose program runs and opens no session, and the log has its reason. It was told as `ready` with nothing to set, which is what a Claude Code older than its adapter takes looks like.
+
 ## Harness 25.1.0: Codex and Antigravity may answer too
 
 - **`Harness:Outside:Vendor` takes `codex` and `antigravity`.** Codex runs through its adapter (`@agentclientprotocol/codex-acp`, which `Arguments` names and Node runs), Antigravity by its own program. Neither has a tool of its own that reaches a file, a command or the web: Codex runs with a catalogue of models without tools

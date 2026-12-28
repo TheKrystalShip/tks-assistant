@@ -343,6 +343,15 @@ public sealed class OutsideTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task One_that_opens_no_session_is_not_told_as_ready()
+    {
+        _program.TooOld = true;
+
+        (await _standing.ReadAsync(CancellationToken.None)).State.Should().Be(OutsideStates.Refused);
+        (await RunAsync(Turn()))[^1].ErrorMessage.Should().Be("Scripted could not answer: It is too old.");
+    }
+
+    [Fact]
     public async Task It_stands_spent_after_a_turn_found_nothing_left_until_there_is_something_again()
     {
         static string Meter(string status) => $$"""{"pools":[{"meters":[{"window":"PT5H","usedPercent":100,"resetsAt":"2099-01-01T10:00:00Z","status":"{{status}}"}]}]}""";

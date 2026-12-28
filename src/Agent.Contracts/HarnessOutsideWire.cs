@@ -48,6 +48,9 @@ public static class OutsideStates
 
     /// <summary>Its program does not run.</summary>
     public const string Down = "down";
+
+    /// <summary>It runs and opens no conversation: a part of it is too old for another, or it does not take what it is given. The log has its reason.</summary>
+    public const string Refused = "refused";
 }
 
 /// <summary>One thing that may be set.</summary>
