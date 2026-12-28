@@ -38,13 +38,22 @@ internal sealed record CapturedQuestion(string InputKey, ElicitRequestParams Req
 /// result (<see cref="QuestionEndsCallTransport"/>). It flows with the call's own asynchronous work and nowhere else, so
 /// concurrent calls of different people never see each other's.
 /// </remarks>
-internal sealed class CallScope(IReadOnlyDictionary<string, string> headers, IAgentCallSession? session = null, string? progressToken = null)
+internal sealed class CallScope(
+    IReadOnlyDictionary<string, string> headers, IAgentCallSession? session = null, string? progressToken = null,
+    Func<CancellationToken, Task<IReadOnlyDictionary<string, string>>>? later = null)
 {
+    private int _sent;
+
     /// <summary>The <c>progressToken</c> a call's progress notifications name.</summary>
     public static string ProgressTokenOf(string callId) => "progress-" + callId;
 
-    /// <summary>The headers the request is sent with, as the agent's configuration gave them. Never logged.</summary>
-    public IReadOnlyDictionary<string, string> Headers { get; } = headers;
+    /// <summary>
+    /// The headers of the scope's next request. Never logged. A call is more than one request when a person answers in it, and by then
+    /// what its first one carried can have stopped holding, so each after that asks for headers again.
+    /// </summary>
+    /// <exception cref="AgentRefusedException">The agent's header source refused, or could not be asked.</exception>
+    public Task<IReadOnlyDictionary<string, string>> HeadersAsync(CancellationToken cancellationToken) =>
+        Interlocked.Exchange(ref _sent, 1) == 0 || later is null ? Task.FromResult(headers) : later(cancellationToken);
 
     /// <summary>The call's session: it answers a permission ask and shows progress. Null for a call nobody watches.</summary>
     public IAgentCallSession? Session { get; } = session;
@@ -251,7 +260,7 @@ internal sealed class AgentLink : IAsyncDisposable
     /// </summary>
     private sealed class HeadersHandler(HttpClient inner) : HttpMessageHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             if (Ambient.Value is not { } scope)
                 throw new InvalidOperationException("A request to an agent's server is made inside a call's scope.");
@@ -265,12 +274,12 @@ internal sealed class AgentLink : IAsyncDisposable
             };
             foreach (var header in request.Headers)
                 forwarded.Headers.TryAddWithoutValidation(header.Key, header.Value);
-            foreach (var (name, value) in scope.Headers)
+            foreach (var (name, value) in await scope.HeadersAsync(cancellationToken))
             {
                 forwarded.Headers.Remove(name);
                 forwarded.Headers.TryAddWithoutValidation(name, value);
             }
-            return inner.SendAsync(forwarded, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            return await inner.SendAsync(forwarded, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         }
     }
 }

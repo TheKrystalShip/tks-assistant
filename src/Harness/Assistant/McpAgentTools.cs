@@ -130,11 +130,16 @@ internal sealed class McpAgentTools(
                 return AgentCallResult.Failure($"The {tool} tool could not be reached, so nothing was done: {ex.Message}");
             }
 
-            var scope = new CallScope(sent, session, progressToken: CallScope.ProgressTokenOf(meta.CallId));
+            var scope = new CallScope(
+                sent, session, CallScope.ProgressTokenOf(meta.CallId), ct => headers.ForPersonAsync(agent, subject, meta.Attended, ct));
             try
             {
                 var result = await link.RunAsync(scope, client => client.CallToolAsync(Request(tool, arguments, meta, state), cancellationToken).AsTask());
                 return await ReadAsync(result, agent, tool, cancellationToken);
+            }
+            catch (AgentRefusedException ex)
+            {
+                return ex.Refusal.Lasting ? AgentCallResult.AccessRefused(ex.Refusal) : AgentCallResult.Failure(ex.Refusal.Text);
             }
             catch (McpException) when (scope.Unsupported is { } unsupported)
             {

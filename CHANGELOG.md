@@ -3,6 +3,10 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness 24.2.1: an answer is sent with headers that hold
+
+- **A person's answer to an ask no longer fails with "sign in to continue"** when they took longer than their token lasts, or the tool worked long before it asked. Each request of a call after its first asks for headers again; the call kept the ones it began with.
+
 ## Harness 24.2.0, Harness.Native 18.2.0, Agent.Contracts 17.2.0, Agent.Mcp.Core 1.12.0, Agent.Mcp 3.12.0, Agent.Mcp.Testing 1.5.0, Llm 43.2.0: an agent's helpers
 
 - **An agent's definition may name helpers** (`AgentSettings.Helpers`): sub-agents for one job each, with instructions and tools of their own in place of the agent's, their own step limit and thinking. A tool's result starts one

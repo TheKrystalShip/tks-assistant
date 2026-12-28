@@ -87,6 +87,44 @@ public class McpAccessTests
     }
 
     [Fact]
+    public async Task An_answer_given_after_the_calls_headers_stopped_holding_is_sent_with_new_ones()
+    {
+        await using var world = new McpWorld();
+        var hash = await world.ReadyAsync();
+        world.Source.Until = world.Harness.Clock.GetUtcNow().AddMinutes(5);
+        world.Harness.Scheduler.Enqueue(Steps.Call(("delete_recipe", """{"id":"ramen"}""")), Steps.Say("Done."));
+
+        await using var stream = await world.OpenTurnAsync(hash);
+        var asked = await stream.AskedAsync();
+        var before = world.Source.Asked.Count(a => a.Subject == Una);
+        world.Harness.Clock.Advance(TimeSpan.FromMinutes(6));
+        world.Source.Until = world.Harness.Clock.GetUtcNow().AddMinutes(5);
+        await world.AnswerAskAsync(stream.Id, asked.Request.RequestId, "once");
+        await stream.EndedAsync();
+
+        world.Source.Asked.Count(a => a.Subject == Una).Should().Be(before + 1);
+        world.Recipes.Find("ramen").Should().BeNull();
+    }
+
+    [Fact]
+    public async Task A_person_whose_access_ended_while_they_were_asked_is_told_so()
+    {
+        await using var world = new McpWorld();
+        var hash = await world.ReadyAsync();
+        world.Source.Until = world.Harness.Clock.GetUtcNow().AddMinutes(5);
+        world.Harness.Scheduler.Enqueue(Steps.Call(("delete_recipe", """{"id":"ramen"}""")), Steps.Say("Done."));
+
+        await using var stream = await world.OpenTurnAsync(hash);
+        var asked = await stream.AskedAsync();
+        world.Harness.Clock.Advance(TimeSpan.FromMinutes(6));
+        world.Source.Refused[Una] = FakeHeaderSource.Ended;
+        await world.AnswerAskAsync(stream.Id, asked.Request.RequestId, "once");
+
+        (await stream.EndedAsync()).Failed().Single().Text.Should().Contain(FakeHeaderSource.Ended.Text);
+        world.Recipes.Find("ramen").Should().NotBeNull();
+    }
+
+    [Fact]
     public async Task One_question_per_person_is_open_at_a_time_and_another_persons_does_not_wait_on_it()
     {
         await using var world = new McpWorld();
