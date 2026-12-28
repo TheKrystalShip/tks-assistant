@@ -1,7 +1,7 @@
 # CLAUDE.md
 
-`tks-assistant` is the assistant harness (`src/Harness`, its core `src/Harness.Core`, and `src/Harness.Native` for an
-app's own process), its model library (`src/Llm`), the agent packages a product serves its agent with
+`tks-assistant` is the assistant harness (`src/Harness`, its core `src/Harness.Core`, `src/Harness.Outside` for another
+company's agent in place of the model, and `src/Harness.Native` for an app's own process), its model library (`src/Llm`), the agent packages a product serves its agent with
 (`src/Agent.Mcp.Core`, `src/Agent.Mcp`, `src/Agent.Contracts`), the front (`src/Front`), the program an ACP client starts (`src/Acp`), the behavioural suite's runner (`tools/suite`) and
 the model server's deploy (`deploy/model-server`). Canon: `../kgsm-docs/systems/assistant/` and the contracts it names.
 This repo's own docs: `README.md`, `docs/harness-protocol.md`, `docs/wire-contract.md`. The workspace rules in
@@ -56,7 +56,7 @@ A folder with rules of its own has a CLAUDE.md: read it before editing there, an
   several projects.
 - `src/Harness.Core`: what the core's folders share (words read back, a new base tool, erasing, wiring), with `Shell/`
   and `Acp/`. `src/Harness`: routes, MCP connections, sweeps and the base prompts. `src/Harness.Native`: the interface
-  to Pocket. `src/Front`: what fails only in a browser or behind nginx.
+  to Pocket. `src/Harness.Outside`: a vendor's agent, and what holds for all of them. `src/Front`: what fails only in a browser or behind nginx.
 - `src/Llm`: stored records and replay, with `Conversation/`, `Backends/` and `Profiles/`. `src/Agent`: memory words,
   reply checks. `src/Discord.Voice`: what its hosts owe it.
 - `deploy`, `tools`, `tests`, `tests/Harness.Tests`, `tests/Llm.Tests`.

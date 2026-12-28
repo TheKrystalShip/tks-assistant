@@ -62,7 +62,10 @@ public static class PictureScale
         return fitted;
     }
 
-    private static LlmImage Scale(LlmImage image, PictureBudget budget)
+    /// <summary><paramref name="image"/> made smaller to stay within <paramref name="budget"/>; as it is when it does, since a reader that takes any size gains nothing by a larger one.</summary>
+    public static LlmImage Shrink(LlmImage image, PictureBudget budget) => Scale(image, budget, enlarges: false);
+
+    private static LlmImage Scale(LlmImage image, PictureBudget budget, bool enlarges = true)
     {
         ImageResult read;
         try
@@ -75,7 +78,7 @@ public static class PictureScale
         }
 
         var (width, height) = budget.Size(read.Width, read.Height);
-        if ((width, height) == (read.Width, read.Height))
+        if ((width, height) == (read.Width, read.Height) || !enlarges && width >= read.Width)
             return image;
 
         var pixels = Resample(read.Data, read.Width, read.Height, width, height);

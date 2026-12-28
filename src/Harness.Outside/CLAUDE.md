@@ -1,0 +1,21 @@
+# CLAUDE.md
+
+Another company's agent answers a turn in place of the language model (`OutsideAgent`, an `ITurnRunner`), over version 2 of the Agent Client
+Protocol, on a host that sets `Harness:Outside:Vendor`. `src/Harness` alone references this project: an app that carries the harness starts no
+other program.
+
+- **A vendor is one file in `Vendors/` and a line in `OutsideServices.Vendors`.** Nothing else here names one. It may be added only when every
+  tool of its own can be switched off, and that is looked at in what its program says it has, not in its documentation: the person's stop and what
+  is off limits hold for the calls that come through the `Door`, and for no other.
+- **A call is told, guarded and recorded by the door's side** (`OutsideTurn.CallAsync`, through `CallRunner`). The vendor's own messages of a call are
+  only counted: one that ended well and never came by the door ends the turn.
+- **What the vendor's program writes for its session is a second copy of the conversation** on this computer. `ForgetAsync` has it deleted; a new
+  way to delete a conversation has to call it.
+- **What the harness asks of its model is answered by `NoLocalModel`.** A new service that asks the model something asks `IBackendPresence` first, or
+  it waits for a server that is not there. One whose answer is about the model that answers (its window, whether it reads pictures) gets a
+  `Replace` in `OutsideServices`: without it a vendor is told less than it can do, and nothing says so.
+- **Messages of the protocol are read with the fields that are used, and an unknown kind is passed over** (`VendorMessages.cs`). A vendor's `error.data` has
+  a shape of its own and is not read.
+- **`tests/Harness.Outside.Tests` holds what every vendor has to pass,** with a scripted one that comes in by the real door. What a real one does is not in
+  it: try a new vendor, or a new version of an adapter, on a real account with a picture, a stop in the middle of a call, a call of more than a
+  minute, a restart in between and nobody signed in.

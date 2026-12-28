@@ -825,6 +825,7 @@ public sealed partial class LocalHarness
         var going = (await _conversations.ListConversationsAsync(plugin, ConversationKeys.ScopeOf(subject), includeDeleted: true, cancellationToken: cancellationToken))
             .Select(c => ConversationKeys.IdOf(subject, c.ConversationId)).ToList();
         await StopAsync(plugin, subject, _ => true, going);
+        await _turns.ForgetAsync(plugin, [.. going.Select(id => ConversationKeys.Of(subject, id))], cancellationToken);
         holdings.ErasePerson(plugin, subject);
         foreach (var id in going)
             _events.Publish(plugin, subject, new ConversationDeletedEvent { ConversationId = id });
@@ -866,6 +867,7 @@ public sealed partial class LocalHarness
             await StopAsync(plugin, subject, ids.Contains, ids);
             // A turn that was stopped may have made one more.
             ids = [id, .. holdings.ChildrenOf(plugin, subject, id)];
+            await _turns.ForgetAsync(plugin, [.. ids.Select(one => ConversationKeys.Of(subject, one))], cancellationToken);
             holdings.EraseConversations(plugin, subject, ids);
             foreach (var gone in ids)
                 _events.Publish(plugin, subject, new ConversationDeletedEvent { ConversationId = gone });
@@ -876,6 +878,7 @@ public sealed partial class LocalHarness
         foreach (var one in its)
             _shell?.StopAll(plugin, subject, one);
         await StopTurnsAsync(plugin, subject, its.Contains);
+        await _turns.ForgetAsync(plugin, [.. its.Select(one => ConversationKeys.Of(subject, one))], cancellationToken);
         await _conversations.SoftDeleteAsync(plugin, ConversationKeys.Of(subject, id), cancellationToken);
         _events.Publish(plugin, subject, new ConversationDeletedEvent { ConversationId = id });
         return null;

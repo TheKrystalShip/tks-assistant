@@ -18,7 +18,7 @@
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
     <InvariantGlobalization>true</InvariantGlobalization>
 
-    <Version>24.5.1</Version>
+    <Version>24.6.0</Version>
     <!-- What Windows calls the program, in Task Manager among others. -->
     <AssemblyTitle>TKS Assistant – harness</AssemblyTitle>
     <Authors>Heisenberg</Authors>
@@ -47,6 +47,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Harness.Core\TheKrystalShip.Harness.Core.csproj" />
+    <ProjectReference Include="..\Harness.Outside\TheKrystalShip.Harness.Outside.csproj" />
     <ProjectReference Include="..\Agent\TheKrystalShip.Agent.csproj" />
     <ProjectReference Include="..\Agent.Contracts\TheKrystalShip.Agent.Contracts.csproj" />
     <ProjectReference Include="..\Llm\TheKrystalShip.Llm.csproj" />

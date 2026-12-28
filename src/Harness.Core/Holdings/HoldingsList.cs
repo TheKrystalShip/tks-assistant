@@ -33,6 +33,8 @@ internal static class HoldingsList
         // After the turns: what is not to be found is remembered as long as its turn is kept, for a fork of the conversation.
         new("past_out", $"plugin = $plugin AND conversation_id = $key AND {NoTurn}", "plugin = $plugin AND substr(conversation_id, 1, length($prefix)) = $prefix"),
         new("past_read", "plugin = $plugin AND conversation_id = $key", "plugin = $plugin AND (conversation_id = $scope OR substr(conversation_id, 1, length($prefix)) = $prefix)"),
+        new("outside_sessions", "plugin = $plugin AND conversation_id = $key", "plugin = $plugin AND substr(conversation_id, 1, length($prefix)) = $prefix",
+            "The session itself is the vendor's program's, which is told to delete it (ITurnRunner.ForgetAsync)"),
         new("past_owed", null, null, "The numbers of turns whose words are still to leave the index; each goes once they have"),
         new("past_off", null, null, "A person who wants their conversations not searched wants that still"),
 

@@ -177,8 +177,13 @@ public static class HarnessCoreServices
             sp.GetRequiredService<IOptions<Llm.Conversation.MemoryOptions>>(), sp.GetRequiredService<TurnZone>(),
             sp.GetService<TimeProvider>() ?? TimeProvider.System, sp.GetRequiredService<PageBook>(), sp.GetRequiredService<IOptions<HarnessOptions>>()));
         services.AddSingleton<MemoryProposals>();
-        services.AddSingleton(sp => new Holdings.HoldingsStore(
-            sp.GetRequiredService<HarnessState>(), sp.GetRequiredService<MemoryIndex>(), sp.GetRequiredService<Past.PastIndex>()));
+        services.AddSingleton<Conversations.OutsideSessions>();
+        services.AddSingleton(sp =>
+        {
+            // Its table has to be there for what erases it.
+            _ = sp.GetRequiredService<Conversations.OutsideSessions>();
+            return new Holdings.HoldingsStore(sp.GetRequiredService<HarnessState>(), sp.GetRequiredService<MemoryIndex>(), sp.GetRequiredService<Past.PastIndex>());
+        });
         services.AddSingleton(sp => new PageBook(
             sp.GetRequiredService<IMemoryStore>(), sp.GetRequiredService<NoticeBook>(), sp.GetRequiredService<Holdings.HoldingsStore>(),
             sp.GetRequiredService<IOptions<Llm.Conversation.MemoryOptions>>(), sp.GetService<TimeProvider>() ?? TimeProvider.System,

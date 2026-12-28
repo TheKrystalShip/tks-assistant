@@ -23,6 +23,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="tks-assistant" />
+    <InternalsVisibleTo Include="TheKrystalShip.Harness.Outside" />
+    <InternalsVisibleTo Include="TheKrystalShip.Harness.Outside.Tests" />
     <InternalsVisibleTo Include="TheKrystalShip.Harness.Tests" />
     <InternalsVisibleTo Include="tks-assistant-suite" />
     <InternalsVisibleTo Include="TheKrystalShip.Harness.Native.Tests" />

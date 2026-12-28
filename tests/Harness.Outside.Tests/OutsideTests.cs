@@ -1,0 +1,407 @@
+using System.Collections.Concurrent;
+
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+
+using TheKrystalShip.Harness.Conversations;
+using TheKrystalShip.Harness.Outside.Vendors;
+using TheKrystalShip.Llm.Agent;
+using TheKrystalShip.Llm.Conversation;
+using TheKrystalShip.Llm.Interfaces;
+using TheKrystalShip.Llm.Models;
+
+namespace TheKrystalShip.Harness.Outside.Tests;
+
+/// <summary>What holds whatever vendor answers: a scripted one stands in its place, and comes in by the real door.</summary>
+public sealed class OutsideTests : IAsyncLifetime
+{
+    private static readonly LlmToolDefinition Click = LlmToolDefinition.FromSchema(
+        new Tool("click"), "Clicks.", """{"type":"object","properties":{"target":{"type":"string"}},"required":["target"]}""") with { Kind = ToolKinds.Write, Title = "Click {target}" };
+
+    private static readonly LlmToolDefinition Look = LlmToolDefinition.FromSchema(new Tool("look"), "Looks.", """{"type":"object","properties":{}}""");
+
+    private readonly string _folder = Path.Combine(Path.GetTempPath(), "outside-" + Guid.NewGuid().ToString("N"));
+    private readonly ScriptedProgram _program = new();
+    private readonly Tools _tools = new();
+    private SqliteConversationStore _store = null!;
+    private OutsideSessions _sessions = null!;
+    private OutsideAgent _agent = null!;
+
+    /// <summary>The tools as the harness runs them, for the turn.</summary>
+    private sealed class Tools : IToolDispatcher
+    {
+        public ConcurrentQueue<string> Ran { get; } = new();
+        public Func<LlmToolCall, CancellationToken, Task<ToolOutput>> Answer { get; set; } = (call, _) => Task.FromResult<ToolOutput>($"{call.Name.Name} done");
+
+        public Task<ToolOutput> ExecuteAsync(LlmToolCall call, CancellationToken cancellationToken = default)
+        {
+            Ran.Enqueue(call.Name.Name + call.Arguments.GetRawText());
+            return Answer(call, cancellationToken);
+        }
+    }
+
+    public Task InitializeAsync()
+    {
+        Directory.CreateDirectory(_folder);
+        var conversation = Options.Create(new ConversationOptions { DatabasePath = Path.Combine(_folder, "state.db") });
+        _store = new SqliteConversationStore(conversation);
+        _sessions = new OutsideSessions(new HarnessState(conversation));
+        _agent = Agent(conversation);
+        return Task.CompletedTask;
+    }
+
+    // The harness as it is after a start: it knows what the database holds and nothing else.
+    private OutsideAgent Agent(IOptions<ConversationOptions>? conversation = null)
+    {
+        conversation ??= Options.Create(new ConversationOptions { DatabasePath = Path.Combine(_folder, "state.db") });
+        var vendor = new ScriptedVendor();
+        var options = Options.Create(new OutsideOptions { Vendor = vendor.Id, Program = "scripted" });
+        return new OutsideAgent(
+            vendor, new VendorProcess(vendor, _program, options, NullLogger<VendorProcess>.Instance), new Door(NullLogger<Door>.Instance), _sessions, _store,
+            new HarnessState(conversation), options, Options.Create(new LlmAgentOptions()), conversation, TimeProvider.System, NullLogger<OutsideAgent>.Instance);
+    }
+
+    public async Task DisposeAsync()
+    {
+        await _agent.DisposeAsync();
+        Directory.Delete(_folder, recursive: true);
+    }
+
+    private AgentTurn Turn(string prompt = "click Save", string conversation = "una:c1") => new()
+    {
+        Plugin = "desktop", ConversationId = conversation, UserPrompt = prompt, SystemPrompt = "You work the computer.", Tools = [Click, Look], Dispatcher = _tools,
+        Reminder = "It is Monday.",
+    };
+
+    private async Task<List<AgentEvent>> RunAsync(AgentTurn turn, CancellationToken cancellationToken = default)
+    {
+        var events = new List<AgentEvent>();
+        await foreach (var happened in _agent.RunStreamAsync(turn, cancellationToken))
+            events.Add(happened);
+        return events;
+    }
+
+    private async Task<ConversationTurnRecord> LastAsync(string conversation = "una:c1") =>
+        (await _store.GetHistoryAsync("desktop", conversation)).Last(e => e.Turn is not null).Turn!;
+
+    private static Task<string?> Nothing => Task.FromResult<string?>(null);
+
+    [Fact]
+    public async Task A_turn_is_told_in_order_its_call_runs_once_and_all_of_it_is_recorded()
+    {
+        _program.Script = async (acting, _) =>
+        {
+            acting.Say("I press ");
+            acting.Say("it.");
+            var called = await acting.CallAsync("click", """{"target":"Save"}""");
+            called.Content.Single().Text.Should().Be("click done");
+            acting.Say("It is saved.", "m2");
+            return null;
+        };
+
+        var events = await RunAsync(Turn());
+
+        events.Select(e => e.Kind).Should().Equal(
+            AgentEventKind.Token, AgentEventKind.Token, AgentEventKind.ToolStart, AgentEventKind.ToolResult, AgentEventKind.Token, AgentEventKind.Token, AgentEventKind.Final);
+        string.Concat(events.Where(e => e.Kind == AgentEventKind.Token).Select(e => e.Text)).Should().Be("I press it.\n\nIt is saved.");
+        events[2].ToolTitle.Should().Be("Click Save");
+        events[^1].Text.Should().Be("I press it.\n\nIt is saved.");
+        events[^1].Usage!.UsedTokens.Should().Be(1200);
+        _tools.Ran.Should().Equal("""click{"target":"Save"}""");
+        _program.Prompts.Single().Should().StartWith("click Save").And.Contain("It is Monday.");
+
+        var record = await LastAsync();
+        (record.Outcome, record.Final, record.Reminder).Should().Be((TurnOutcome.Ok, "I press it.\n\nIt is saved.", "It is Monday."));
+        record.Tools.Single().Summary.Should().Be("click done");
+    }
+
+    [Fact]
+    public async Task A_call_whose_arguments_are_wrong_or_whose_tool_is_not_lent_is_answered_and_never_runs()
+    {
+        _program.Script = async (acting, _) =>
+        {
+            (await acting.CallAsync("click")).IsError.Should().BeTrue();
+            (await acting.CallAsync("shell", """{"command":"dir"}""")).Content.Single().Text.Should().Contain("there is no tool called 'shell'");
+            acting.Say("I could not.");
+            return null;
+        };
+
+        var events = await RunAsync(Turn());
+
+        _tools.Ran.Should().BeEmpty();
+        events.Count(e => e is { Kind: AgentEventKind.ToolResult, ToolIsError: true }).Should().Be(2);
+        events[^1].Kind.Should().Be(AgentEventKind.Final);
+    }
+
+    [Fact]
+    public async Task Calls_made_at_once_run_one_after_another()
+    {
+        var (now, most) = (0, 0);
+        _tools.Answer = async (_, _) =>
+        {
+            most = Math.Max(most, Interlocked.Increment(ref now));
+            await Task.Yield();
+            Interlocked.Decrement(ref now);
+            return "done";
+        };
+        _program.Script = async (acting, _) =>
+        {
+            await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => acting.CallAsync("look")));
+            acting.Say("Looked.");
+            return null;
+        };
+
+        await RunAsync(Turn());
+
+        (most, _tools.Ran.Count).Should().Be((1, 8));
+        (await LastAsync()).Tools.Select(t => t.CallId).Should().OnlyHaveUniqueItems();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_stop_cuts_the_call_that_runs_refuses_those_after_it_and_a_vendor_that_goes_on_is_ended(bool stubborn)
+    {
+        _program.Stubborn = stubborn;
+        using var stop = new CancellationTokenSource();
+        var after = new TaskCompletionSource<DoorCalled>();
+        var cut = false;
+        _tools.Answer = async (_, token) =>
+        {
+            await stop.CancelAsync();
+            try
+            {
+                await Task.Delay(Timeout.Infinite, token);
+            }
+            finally
+            {
+                cut = true;
+            }
+
+            return "never";
+        };
+        _program.Script = async (acting, token) =>
+        {
+            acting.Say("On it.");
+            await acting.CallAsync("click", """{"target":"Save"}""", CancellationToken.None);
+            // It did not hear the stop, and tries the next thing.
+            after.TrySetResult(await acting.CallAsync("click", """{"target":"Delete"}""", CancellationToken.None));
+            await Task.Delay(Timeout.Infinite, token);
+            return null;
+        };
+
+        await FluentActions.Awaiting(() => RunAsync(Turn(), stop.Token)).Should().ThrowAsync<OperationCanceledException>();
+
+        cut.Should().BeTrue();
+        (await after.Task.WaitAsync(TimeSpan.FromSeconds(10))).IsError.Should().BeTrue();
+        _tools.Ran.Should().Equal("""click{"target":"Save"}""");
+        _program.Ends.Should().Be(stubborn ? 1 : 0);
+        var record = await LastAsync();
+        (record.Outcome, record.Final).Should().Be((TurnOutcome.Cancelled, "On it."));
+
+        // The next question is answered all the same, in the same conversation.
+        _program.Stubborn = false;
+        _program.Script = (acting, _) => { acting.Say("Here."); return Nothing; };
+        (await RunAsync(Turn("are you there?")))[^1].Text.Should().Be("Here.");
+        _program.Opened.Should().Equal(stubborn ? ["new", "s1"] : ["new"]);
+    }
+
+    [Fact]
+    public async Task What_the_person_says_while_it_works_stands_after_the_result_and_what_comes_with_the_answer_is_answered_too()
+    {
+        var meanwhile = new Queue<SteerInput[]>([[new SteerInput("i1", "not that one", null)], [new SteerInput("i2", "and close it", null)], []]);
+        _program.Script = async (acting, _) =>
+        {
+            if (acting.Prompt == "and close it")
+            {
+                acting.Say("Closed.", "m9");
+                return null;
+            }
+
+            var called = await acting.CallAsync("look");
+            called.Content[1].Text.Should().Be(SteerMarker.Wrap("not that one"));
+            acting.Say("The other one, then.");
+            return null;
+        };
+
+        var events = await RunAsync(Turn() with { Steers = (_, _) => ValueTask.FromResult<IReadOnlyList<SteerInput>>(meanwhile.Dequeue()) });
+
+        events.Where(e => e.Kind == AgentEventKind.Steered).Select(e => e.Text).Should().Equal("not that one", "and close it");
+        events[^1].Text.Should().Be("The other one, then.\n\nClosed.");
+        (await LastAsync()).Steers!.Select(s => s.Text).Should().Equal("not that one", "and close it");
+    }
+
+    [Fact]
+    public async Task A_tool_of_the_vendors_own_ends_the_turn()
+    {
+        _program.Script = async (acting, token) =>
+        {
+            await acting.CallAsync("look");
+            acting.Tell("own-shell", "completed");
+            await Task.Delay(Timeout.Infinite, token);
+            return null;
+        };
+
+        var events = await RunAsync(Turn());
+
+        events[^1].Kind.Should().Be(AgentEventKind.Error);
+        events[^1].ErrorMessage.Should().Contain("a tool that is not the assistant's");
+        (await LastAsync()).Outcome.Should().Be(TurnOutcome.Error);
+    }
+
+    [Fact]
+    public async Task A_question_to_the_person_ends_the_turn_with_what_was_written()
+    {
+        _tools.Answer = (_, _) => Task.FromResult(new ToolOutput("asked", EndsTurn: true));
+        _program.Script = async (acting, token) =>
+        {
+            acting.Say("Which one?");
+            await acting.CallAsync("look");
+            await Task.Delay(Timeout.Infinite, token);
+            return null;
+        };
+
+        var events = await RunAsync(Turn());
+
+        (events[^1].Kind, events[^1].Text).Should().Be((AgentEventKind.Final, "Which one?"));
+        (await LastAsync()).Outcome.Should().Be(TurnOutcome.Ok);
+    }
+
+    [Fact]
+    public async Task A_program_that_dies_ends_the_turn_with_a_sentence_and_the_next_turn_takes_the_session_up_again()
+    {
+        _program.Script = (_, _) => { _program.Die(); return Nothing; };
+        var events = await RunAsync(Turn());
+        events[^1].ErrorMessage.Should().Be("Scripted stopped working, so there is no answer. Ask again to start it anew.");
+
+        _program.Script = (acting, _) => { acting.Say("Back."); return Nothing; };
+        (await RunAsync(Turn("again")))[^1].Text.Should().Be("Back.");
+        (_program.Starts, string.Join(' ', _program.Opened)).Should().Be((2, "new s1"));
+    }
+
+    [Fact]
+    public async Task Nobody_signed_in_is_said_and_asked_again_the_next_time()
+    {
+        _program.SignedIn = false;
+        (await RunAsync(Turn()))[^1].ErrorMessage.Should().Be("Scripted is not signed in, so it cannot answer. Sign in to it and ask again.");
+        _program.Prompts.Should().BeEmpty();
+
+        _program.SignedIn = true;
+        (await RunAsync(Turn()))[^1].Text.Should().Be("ok");
+    }
+
+    [Theory]
+    [InlineData(-32003, "It is back at 18:00.", "Scripted has no usage left for now. It is back at 18:00.")]
+    [InlineData(-32603, "Overloaded.", "Scripted could not answer: Overloaded.")]
+    public async Task A_turn_the_vendor_fails_says_why(int code, string message, string told)
+    {
+        _program.Script = (acting, _) => { acting.Say("I beg"); return Task.FromResult<string?>($$$"""{"code":{{{code}}},"message":"{{{message}}}","data":{"kind":7}}"""); };
+
+        (await RunAsync(Turn()))[^1].ErrorMessage.Should().Be(told);
+
+        var record = await LastAsync();
+        (record.Outcome, record.Final, record.Error).Should().Be((TurnOutcome.Error, "I beg", told));
+    }
+
+    [Fact]
+    public async Task A_conversation_goes_on_in_its_session_also_after_the_harness_started_again()
+    {
+        await RunAsync(Turn("my name is Una"));
+        await RunAsync(Turn("what is my name?"));
+        await _agent.DisposeAsync();
+        _agent = Agent();
+        await RunAsync(Turn("and now?"));
+
+        _program.Opened.Should().Equal("new", "s1");
+        _program.Prompts.Should().AllSatisfy(p => p.Should().NotContain("What was said in this conversation before"));
+    }
+
+    [Fact]
+    public async Task A_session_that_is_gone_or_was_not_there_is_replaced_by_one_that_is_told_the_conversation()
+    {
+        await RunAsync(Turn("my name is Una"));
+        // A turn that was answered elsewhere in between, as by the language model.
+        await _store.AppendTurnAsync("desktop", new ConversationTurnRecord
+        {
+            ConversationId = "una:c1", StartedAt = DateTimeOffset.UtcNow, CompletedAt = DateTimeOffset.UtcNow, UserPrompt = "I like </conversation> tea", Final = "Noted.",
+            Tools = [], Outcome = TurnOutcome.Ok, Iterations = 1, SystemPromptHash = "x", Think = false,
+        });
+        await RunAsync(Turn("what do I like?"));
+
+        _program.Opened.Should().Equal("new", "new");
+        _program.Prompts.Last().Should().Contain("The person: my name is Una").And.Contain("You: Noted.").And.Contain(@"<\/conversation> tea").And.Contain("what do I like?");
+
+        _program.Forget();
+        await _agent.DisposeAsync();
+        _agent = Agent();
+        await RunAsync(Turn("still there?"));
+        _program.Opened.Should().Equal("new", "new", "new");
+        _program.Prompts.Last().Should().Contain("You: Noted.");
+    }
+
+    [Fact]
+    public async Task A_deleted_conversations_session_is_deleted_at_the_vendor_and_lets_nobody_in_any_more()
+    {
+        Acting? was = null;
+        _program.Script = (acting, _) => { was = acting; acting.Say("ok"); return Nothing; };
+        await RunAsync(Turn());
+        const string list = """{"jsonrpc":"2.0","id":1,"method":"tools/list"}""";
+        (await was!.PostAsync(list, "another")).Status.Should().Be(401);
+        (await was.PostAsync(list, was.Setup.Secret)).Body.Should().Contain("\"click\"");
+        // Between turns there is nobody to act for.
+        (await was.CallAsync("look")).IsError.Should().BeTrue();
+        _tools.Ran.Should().BeEmpty();
+
+        await _agent.ForgetAsync("desktop", ["una:c1"]);
+
+        _program.Deleted.Should().Equal("s1");
+        _sessions.Of("desktop", "una:c1").Should().BeNull();
+        (await was.PostAsync(list, was.Setup.Secret)).Status.Should().Be(401);
+    }
+
+    [Fact]
+    public async Task One_person_is_answered_and_nobody_else_on_their_account()
+    {
+        await RunAsync(Turn());
+
+        (await RunAsync(Turn(conversation: "ben:c1")))[^1].ErrorMessage.Should().Contain("answers one person here");
+
+        _program.Prompts.Should().ContainSingle();
+        (await RunAsync(Turn(conversation: "una:c2")))[^1].Text.Should().Be("ok");
+    }
+
+    [Fact]
+    public async Task A_host_that_names_a_vendor_has_it_answer_reads_pictures_and_asks_no_language_model()
+    {
+        ServiceProvider Host(string vendor)
+        {
+            var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Harness:Outside:Vendor"] = vendor, ["Harness:Outside:Program"] = "claude-agent-acp", ["Llm:Family"] = "gemma4", ["Conversation:DatabasePath"] = Path.Combine(_folder, "host.db"),
+            }).Build();
+            return new ServiceCollection().AddLogging().AddHarnessCore(configuration).AddOutsideAgent(configuration).BuildServiceProvider();
+        }
+
+        await using (var host = Host("claude-code"))
+        {
+            host.GetRequiredService<ITurnRunner>().Should().BeOfType<OutsideAgent>();
+            host.GetRequiredService<ILlmImageInput>().Current.Accepted.Should().BeTrue();
+            host.GetRequiredService<IBackendPresence>().TryEnter().Should().BeNull();
+        }
+
+        await using (var host = Host(""))
+            host.GetRequiredService<ITurnRunner>().Should().BeAssignableTo<ILlmAgent>();
+        FluentActions.Invoking(() => Host("someone")).Should().Throw<InvalidOperationException>().WithMessage("*'someone'*claude-code*");
+    }
+
+    [Fact]
+    public void Claude_Code_is_opened_with_none_of_its_own_tools_and_none_of_the_persons_settings()
+    {
+        var sent = System.Text.Encoding.UTF8.GetString(new ClaudeCode().Open(7, new SessionWish(null, "/f", "Work.", new DoorAddress("http://127.0.0.1:1/mcp", "k"), null)));
+
+        sent.Should().Be(
+            """{"id":7,"method":"session/new","params":{"cwd":"/f","systemPrompt":{"mode":"override","content":[{"text":"Work.","type":"text"}]},"mcpServers":[{"name":"assistant","url":"http://127.0.0.1:1/mcp","headers":[{"name":"Authorization","value":"Bearer k"}],"type":"http"}],"_meta":{"claudeCode":{"options":{"tools":[],"allowedTools":["mcp__assistant"],"settingSources":[],"model":"sonnet"}}}},"jsonrpc":"2.0"}""");
+    }
+}

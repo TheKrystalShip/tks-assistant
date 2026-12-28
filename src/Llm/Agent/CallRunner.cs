@@ -54,6 +54,25 @@ internal sealed class CallRunner(AgentTurn turn, HookRunner hooks, IToolDispatch
 
     private static string? TitleOf(PreparedCall prepared) => ToolTitle.Fill(prepared.Tool?.Title, prepared.Call.Arguments);
 
+    /// <summary>What the model is shown of the result: cut to the tool's limit, or to <paramref name="limit"/> where it has none.</summary>
+    public (string Read, int Limit) Shown(PreparedCall prepared, ToolExecution ran, int limit)
+    {
+        var most = prepared.Tool?.ResultLimit ?? limit;
+        return (ToolResultText.Truncate(ran.Output, most, prepared.Call.Id!, ToolResultText.Reads(turn.Tools)), most);
+    }
+
+    /// <summary>
+    /// <paramref name="read"/> with what the hooks note under it and the skill the call loaded, which come after every cut so that they are read
+    /// whole. A call a hook stopped has nothing for the hooks to look at.
+    /// </summary>
+    public async Task<string> NotedAsync(PreparedCall prepared, ToolExecution ran, string read, CancellationToken cancellationToken)
+    {
+        if (prepared.Refusal is null && !ran.Stopped && !ran.Interrupts && hooks.Fault is null
+            && await hooks.AfterCallAsync(new HookCall(prepared.Call, prepared.Tool), new HookResult(ran.Output, ran.IsError), cancellationToken) is { } noted)
+            read += "\n\n" + noted;
+        return ran.Skill is { } loaded ? read + "\n\n" + loaded.Text : read;
+    }
+
     /// <summary>Runs the calls beside each other; the answers stand in the order of the calls.</summary>
     public Task<ToolExecution[]> RunAsync(IReadOnlyList<PreparedCall> calls, int round, CancellationToken cancellationToken) =>
         Task.WhenAll(calls.Select(call => RunAsync(call, round, cancellationToken)));

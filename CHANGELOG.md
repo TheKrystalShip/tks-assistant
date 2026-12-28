@@ -3,6 +3,14 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness 24.6.0, Harness.Native 18.4.3, Llm 43.4.0: Claude Code may answer in place of the model
+
+- **`Harness:Outside:Vendor=claude-code` has Claude Code answer,** over the Agent Client Protocol, with the person's own account. It works with the harness's instructions and tools alone: its own are switched off, and nothing of what the person
+  set for it elsewhere is read. `Program` and `Arguments` start its adapter (`@agentclientprotocol/claude-agent-acp`), `Runtime` names Claude Code itself, `Model` one of its models (Sonnet without it). No language model is loaded then.
+- A call of its comes in by a door of the harness's (MCP on this computer alone, with a secret for each conversation), and is guarded, shown, recorded and stopped as the model's is. One that does not come by the door ends the turn.
+- It answers one person, says when nobody is signed in or nothing is left of the account's usage, takes a conversation up again after a restart, and forgets one that is deleted.
+- `ITurnRunner.ForgetAsync`, `PictureScale.Shrink`, and a table `outside_sessions` on every host.
+
 ## Harness 24.5.1, Harness.Native 18.4.2, Llm 43.3.0: a turn is answered through one interface
 
 - **`ITurnRunner` answers a turn,** and the harness asks it alone. The language model's `ILlmAgent` is one, and answers unless a host registers another.

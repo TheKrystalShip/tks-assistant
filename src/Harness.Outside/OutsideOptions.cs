@@ -1,0 +1,22 @@
+namespace TheKrystalShip.Harness.Outside;
+
+/// <summary>Another company's agent that answers in place of the language model.</summary>
+public sealed class OutsideOptions
+{
+    public const string Section = "Harness:Outside";
+
+    /// <summary>Whose it is, by the vendor's id (<c>claude-code</c>); empty for the language model.</summary>
+    public string Vendor { get; set; } = "";
+
+    /// <summary>The program that speaks the Agent Client Protocol for it.</summary>
+    public string Program { get; set; } = "";
+
+    /// <summary>What the program is started with, before the vendor's own arguments.</summary>
+    public string[] Arguments { get; set; } = [];
+
+    /// <summary>The vendor's own program behind it, where the two are apart; empty where the first finds it by itself.</summary>
+    public string Runtime { get; set; } = "";
+
+    /// <summary>Which of its models answers, by the vendor's name for it; empty for the one the vendor is tried with.</summary>
+    public string Model { get; set; } = "";
+}

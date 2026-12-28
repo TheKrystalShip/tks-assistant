@@ -432,10 +432,9 @@ public class LlmAgent : ILlmAgent
                         && iterationsRun - budgetStart >= Math.Ceiling(ratio * steps);
                     for (int i = 0; i < calls.Count; i++)
                     {
-                        var limit = prepared[i].Tool?.ResultLimit ?? _options.MaxToolOutputChars;
                         var id = calls[i].Id!;
                         var output = outputs[i].Output;
-                        var read = ToolResultText.Truncate(output, limit, id, ToolResultText.Reads(turn.Tools));
+                        var (read, limit) = runner.Shown(prepared[i], outputs[i], _options.MaxToolOutputChars);
                         held.Hold(id, calls[i].Name.Name, output);
                         if (calls[i].Name.Name == TodoWriteTool.Name && !outputs[i].IsError
                             && TodoWriteTool.Read(calls[i].Arguments) is { } written)
@@ -467,15 +466,7 @@ public class LlmAgent : ILlmAgent
                                 .Replace("{maximum}", turn.Steps!.Value.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
                         }
 
-                        // A call a hook stopped has nothing for the hooks to look at.
-                        if (prepared[i].Refusal is null && !outputs[i].Stopped && !outputs[i].Interrupts && hooks.Fault is null
-                            && await hooks.AfterCallAsync(new HookCall(calls[i], prepared[i].Tool), new HookResult(output, outputs[i].IsError), cancellationToken) is { } noted)
-                            read += "\n\n" + noted;
-
-                        // After every cut and note, so the instructions are read whole.
-                        if (outputs[i].Skill is { } loaded)
-                            read += "\n\n" + loaded.Text;
-
+                        read = await runner.NotedAsync(prepared[i], outputs[i], read, cancellationToken);
                         working.Add(LlmMessage.Tool(sent[i].Name, read, calls[i].Id).EndingWith(outputs[i].Skill, outputs[i].IsError));
                         await log.ResultAsync(CallRunner.Recorded(prepared[i], outputs[i], read, limit, iteration));
                         yield return CallRunner.Ended(prepared[i], outputs[i]);

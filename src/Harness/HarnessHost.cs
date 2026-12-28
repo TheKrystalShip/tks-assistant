@@ -15,6 +15,7 @@ using TheKrystalShip.Gpu;
 using TheKrystalShip.Harness.Images;
 using TheKrystalShip.Harness.Memory;
 using TheKrystalShip.Harness.Models;
+using TheKrystalShip.Harness.Outside;
 using TheKrystalShip.Harness.Speech;
 using TheKrystalShip.Harness.Status;
 using TheKrystalShip.Harness.Tools;
@@ -129,6 +130,9 @@ public static class HarnessHost
         }
 
         services.AddHarnessCore(builder.Configuration);
+
+        // Another company's agent answers in place of the language model, on a host that names one.
+        services.AddOutsideAgent(builder.Configuration);
 
         services.AddAssistant(builder.Configuration);
         services.AddSingleton<StatusReader>();

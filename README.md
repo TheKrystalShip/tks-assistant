@@ -520,6 +520,9 @@ in process, and maps each refusal's code to its status. The harness holds:
   profile's prompt family, warm-up on registration and after a backend restart (a timer asks the
   backend whether it restarted, `Harness:BackendCheckInterval`, and one that does not answer several times a
   second), the pre-flight context budget.
+- **Another company's agent in the model's place,** on a host that names one (`src/Harness.Outside`). `Harness:Outside:Vendor` is `claude-code`; `Program`
+  and `Arguments` start what speaks the Agent Client Protocol for it, `Runtime` names Claude Code itself, and `Model` one of its models. It answers one
+  person, on their own account, with the harness's instructions and tools and none of its own, and no language model is loaded.
 - **The agents.** `Assistant:Agents:<id>` names an agent's display name and how its MCP server is reached: at its address
   over Streamable HTTP (`Url`), with the headers its calls carry, or as a program the harness starts as its child and
   speaks to over stdio (`Command`, `Arguments`, `Environment`, `WorkingDirectory`), started again after it exits and

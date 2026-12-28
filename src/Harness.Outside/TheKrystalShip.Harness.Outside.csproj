@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>TheKrystalShip.Harness.Outside</RootNamespace>
+    <AssemblyName>TheKrystalShip.Harness.Outside</AssemblyName>
+
+    <!-- Another company's agent in place of the language model. The service alone references it: an app that carries the
+         harness in its own process starts no other program. -->
+    <IsAotCompatible>true</IsAotCompatible>
+    <EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
+    <IsPackable>false</IsPackable>
+    <Authors>Heisenberg</Authors>
+    <NeutralLanguage>en</NeutralLanguage>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="TheKrystalShip.Harness.Outside.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The door listens on an address of its own. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\AcpClient.cs" Link="Shared\AcpClient.cs" />
+    <Compile Include="..\Shared\AcpSocket.cs" Link="Shared\AcpSocket.cs" />
+    <Compile Include="..\Shared\WebSocketMessages.cs" Link="Shared\WebSocketMessages.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Harness.Core\TheKrystalShip.Harness.Core.csproj" />
+  </ItemGroup>
+
+</Project>

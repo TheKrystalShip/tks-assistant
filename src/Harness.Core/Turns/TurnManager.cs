@@ -1052,6 +1052,10 @@ internal sealed class TurnManager : IDisposable
         [.. (await _approvals.ListAsync(plugin, subject, cancellationToken))
             .Select(a => new PermissionRule { Permission = a.Permission, Pattern = a.Pattern, Action = PermissionActions.Allow })];
 
+    /// <summary>Has what answers the turns let go of what it keeps of deleted conversations, by their store keys.</summary>
+    internal Task ForgetAsync(string plugin, IReadOnlyList<string> conversations, CancellationToken cancellationToken) =>
+        _runner.ForgetAsync(plugin, conversations, cancellationToken);
+
     // ---- running ------------------------------------------------------------------------------
 
     private async Task RunAsync(HarnessTurn turn, Lane lane)

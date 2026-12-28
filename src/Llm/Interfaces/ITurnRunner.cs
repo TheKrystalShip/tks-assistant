@@ -18,4 +18,10 @@ public interface ITurnRunner
     /// conversation store, one that is stopped included.
     /// </summary>
     IAsyncEnumerable<AgentEvent> RunStreamAsync(AgentTurn turn, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The person deleted the conversations: what the runner keeps of them outside the conversation store goes too. It
+    /// throws nothing.
+    /// </summary>
+    Task ForgetAsync(string plugin, IReadOnlyList<string> conversationIds, CancellationToken cancellationToken = default) => Task.CompletedTask;
 }

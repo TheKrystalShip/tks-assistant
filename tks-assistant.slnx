@@ -10,6 +10,7 @@
   <Project Path="src/Front/TheKrystalShip.Assistant.Front.csproj" />
   <Project Path="src/Harness/TheKrystalShip.Harness.csproj" />
   <Project Path="src/Harness.Core/TheKrystalShip.Harness.Core.csproj" />
+  <Project Path="src/Harness.Outside/TheKrystalShip.Harness.Outside.csproj" />
   <Project Path="src/Harness.Native/TheKrystalShip.Harness.Native.csproj" />
   <Project Path="src/Llm/TheKrystalShip.Llm.csproj" />
   <Project Path="tests/Acp.Tests/Acp.Tests.csproj" />
@@ -22,6 +23,7 @@
   <Project Path="tests/Discord.Voice.Tests/Discord.Voice.Tests.csproj" />
   <Project Path="tests/Front.Tests/Front.Tests.csproj" />
   <Project Path="tests/Harness.Native.Tests/Harness.Native.Tests.csproj" />
+  <Project Path="tests/Harness.Outside.Tests/Harness.Outside.Tests.csproj" />
   <Project Path="tests/Harness.Tests/Harness.Tests.csproj" />
   <Project Path="tests/Llm.Tests/Llm.Tests.csproj" />
   <Project Path="tests/Suite.Tests/Suite.Tests.csproj" />
