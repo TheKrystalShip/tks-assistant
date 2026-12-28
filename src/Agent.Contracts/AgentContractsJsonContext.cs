@@ -122,6 +122,7 @@ namespace TheKrystalShip.Agent.Contracts;
 [JsonSerializable(typeof(CommandRequest))]
 [JsonSerializable(typeof(CommandResult))]
 [JsonSerializable(typeof(HarnessStatus))]
+[JsonSerializable(typeof(OutsideStatus))]
 [JsonSerializable(typeof(SpeechCapabilities))]
 [JsonSerializable(typeof(SpeechTranscript))]
 [JsonSerializable(typeof(SpeechScanResult))]

@@ -29,12 +29,15 @@ namespace TheKrystalShip.Harness.Outside;
 /// it answers is the only one until the harness starts again.
 /// </remarks>
 internal sealed class OutsideAgent(
-    IVendor vendor, VendorProcess process, Door door, OutsideSessions sessions, IConversationStore store, HarnessState state,
-    IOptions<OutsideOptions> outside, IOptions<LlmAgentOptions> loop, IOptions<ConversationOptions> conversation, TimeProvider clock,
+    IVendor vendor, VendorProcess process, OutsideStanding standing, Door door, OutsideSessions sessions, IConversationStore store,
+    IOptions<LlmAgentOptions> loop, IOptions<ConversationOptions> conversation, TimeProvider clock,
     ILogger<OutsideAgent> logger) : ITurnRunner, IAsyncDisposable
 {
     // How long the vendor has to come to rest once it was asked to stop.
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(2);
+
+    /// <summary>How long it may be silent before it is looked whether its server is reached.</summary>
+    internal TimeSpan Silence { get; init; } = TimeSpan.FromSeconds(4);
 
     // The most of an earlier conversation a new session is told, from its end.
     private const int MostPast = 24_000;
@@ -153,7 +156,7 @@ internal sealed class OutsideAgent(
                 while (true)
                 {
                     await process.AskAsync("session/prompt", new PromptSent(opened.Session, message), VendorJson.Default.AcpCallPromptSent, VendorJson.Default.AnswerOfAnyResult, stopped);
-                    var rest = await running.RestAsync().WaitAsync(stopped);
+                    var rest = await RestAsync(opened, running, stopped);
                     if (running.Over is { } over)
                     {
                         await StopAsync(opened, running);
@@ -173,6 +176,7 @@ internal sealed class OutsideAgent(
                 }
             }
 
+            standing.Answered();
             var (reply, outcome) = running.Text is { Length: > 0 } text ? (text, TurnOutcome.Ok) : (loop.Value.EmptyReplyReply, TurnOutcome.Empty);
             if (outcome == TurnOutcome.Empty)
                 told.TryWrite(AgentEvent.Token(reply));
@@ -191,6 +195,7 @@ internal sealed class OutsideAgent(
         catch (VendorException refused)
         {
             var trouble = vendor.Read(refused.Code);
+            standing.Failed(trouble);
             if (trouble == VendorTrouble.SignedOut)
                 process.SignedOut();
             await FailAsync(trouble switch
@@ -199,6 +204,11 @@ internal sealed class OutsideAgent(
                 VendorTrouble.OutOfUsage => $"{vendor.Name} has no usage left for now. {refused.Message}",
                 _ => $"{vendor.Name} could not answer: {refused.Message}",
             });
+        }
+        catch (VendorUnreachableException)
+        {
+            standing.Failed(VendorTrouble.Unreachable);
+            await FailAsync($"{vendor.Name} cannot be reached. Look at the connection of this computer and ask again.");
         }
         catch (VendorGoneException gone)
         {
@@ -246,6 +256,27 @@ internal sealed class OutsideAgent(
                 { Outcome: TurnOutcome.Interrupted } => AgentEvent.Interrupted(over.Why!),
                 _ => AgentEvent.Error(over.Why!),
             });
+        }
+    }
+
+    // Waits until it comes to rest. One that is silent may be working or may have no connection, and does not say which.
+    private async Task<RestUpdate> RestAsync(Opened opened, OutsideTurn running, CancellationToken stopped)
+    {
+        var rest = running.RestAsync();
+        while (true)
+        {
+            var before = running.Heard;
+            using var waiting = CancellationTokenSource.CreateLinkedTokenSource(stopped);
+            var ended = await Task.WhenAny(rest, Task.Delay(Silence, clock, waiting.Token)) == rest;
+            await waiting.CancelAsync();
+            stopped.ThrowIfCancellationRequested();
+            if (ended)
+                return await rest;
+            if (before < 0 || running.Heard != before || await process.ReachesAsync(stopped))
+                continue;
+            logger.LogWarning("{Vendor} is silent and its server is not reached", vendor.Name);
+            await StopAsync(opened, running);
+            throw new VendorUnreachableException();
         }
     }
 
@@ -300,10 +331,8 @@ internal sealed class OutsideAgent(
 
         var opened = new Opened(this, turn.Tools) { Setup = setup, Preamble = turn.Preamble };
         opened.Address = await door.OpenAsync(opened, cancellationToken);
-        var folder = Path.Combine(state.Directory, "outside", vendor.Id);
-        Directory.CreateDirectory(folder);
+        var folder = standing.Folder;
         var instructions = string.IsNullOrWhiteSpace(turn.Preamble) ? turn.SystemPrompt : turn.SystemPrompt + "\n\n" + turn.Preamble;
-        var model = outside.Value.Model is { Length: > 0 } chosen ? chosen : null;
         var isNew = !holds;
         try
         {
@@ -331,12 +360,13 @@ internal sealed class OutsideAgent(
         }
 
         opened.Run = process.Run;
+        standing.Opened();
         _open[key] = opened;
         sessions.Keep(turn.Plugin, turn.ConversationId, new OutsideSession(vendor.Id, opened.Session, last));
         return (opened, isNew);
 
         Task<SessionOpened> AskOpenAsync(string? session) => process.AskAsync(
-            id => vendor.Open(id, new SessionWish(session, folder, instructions, opened.Address, model)), VendorJson.Default.AnswerOfSessionOpened, cancellationToken);
+            id => vendor.Open(id, new SessionWish(session, folder, instructions, opened.Address, standing.Model)), VendorJson.Default.AnswerOfSessionOpened, cancellationToken);
     }
 
     // What a session is opened with. Another one opens it anew.

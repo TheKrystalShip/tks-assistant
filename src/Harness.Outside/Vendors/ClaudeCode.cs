@@ -12,11 +12,15 @@ namespace TheKrystalShip.Harness.Outside.Vendors;
 internal sealed class ClaudeCode : IVendor
 {
     /// <summary>The name its tools carry to the model, as <c>mcp__assistant__look</c>.</summary>
-    private const string Server = "assistant";
+    private const string Tools = "assistant";
 
     public string Id => "claude-code";
 
     public string Name => "Claude Code";
+
+    public string Model => "sonnet";
+
+    public string Server => "api.anthropic.com";
 
     /// <summary>About 1,940 x 1,090. Claude reads a picture in tiles of 28 pixels and takes more of them, but each step sends every picture of the conversation again.</summary>
     public PictureBudget Picture { get; } = new(28, 2700);
@@ -39,14 +43,14 @@ internal sealed class ClaudeCode : IVendor
         new ClaudeRequest(id, wish.Session is null ? "session/new" : "session/resume", new ClaudeSession(
             wish.Session, wish.Folder,
             new ClaudePrompt("override", [new ClaudeText(wish.Instructions)]),
-            [new ClaudeServer(Server, wish.Door.Url, [new ClaudeHeader("Authorization", "Bearer " + wish.Door.Secret)])],
+            [new ClaudeServer(Tools, wish.Door.Url, [new ClaudeHeader("Authorization", "Bearer " + wish.Door.Secret)])],
             new ClaudeMeta(new ClaudeOf(new ClaudeOptions(
                 // None of its own: no files, no commands, no web, no agents.
                 Tools: [],
-                AllowedTools: ["mcp__" + Server],
+                AllowedTools: ["mcp__" + Tools],
                 // Nothing of what the person set for Claude Code itself: no hooks, no rules, no CLAUDE.md.
                 SettingSources: [],
-                Model: wish.Model ?? "sonnet"))))),
+                Model: wish.Model))))),
         ClaudeJson.Default.ClaudeRequest);
 
     public VendorTrouble Read(int code) => code switch

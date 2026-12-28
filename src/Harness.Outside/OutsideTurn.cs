@@ -32,6 +32,7 @@ internal sealed class OutsideTurn(
     private TaskCompletionSource<RestUpdate> _rest = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly StringBuilder _thought = new();
     private int _came;
+    private long _heard;
     private int _rounds;
     private bool _thinks;
 
@@ -57,6 +58,9 @@ internal sealed class OutsideTurn(
     /// <summary>Completes when the vendor comes to rest, or when the turn is over without it.</summary>
     public Task<RestUpdate> RestAsync() => _rest.Task;
 
+    /// <summary>Goes up with everything it says and every call it makes; negative while a call runs, which is waited for.</summary>
+    public long Heard => _oneAtATime.CurrentCount == 0 ? -1 : Interlocked.Read(ref _heard);
+
     /// <summary>A further message goes to it: it comes to rest once more.</summary>
     public void GoesOn() => _rest = new TaskCompletionSource<RestUpdate>(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -71,6 +75,7 @@ internal sealed class OutsideTurn(
             return;
         }
 
+        Interlocked.Increment(ref _heard);
         switch (message.Params(VendorJson.Default.AcpCallUpdateHead).Update?.SessionUpdate)
         {
             case "agent_message_chunk" when message.Params(VendorJson.Default.AcpCallUpdateOfChunkUpdate).Update is { Content.Text: { Length: > 0 } text } chunk:
@@ -235,6 +240,7 @@ internal sealed class OutsideTurn(
         }
         finally
         {
+            Interlocked.Increment(ref _heard);
             _oneAtATime.Release();
         }
     }

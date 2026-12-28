@@ -59,6 +59,7 @@ internal static class HarnessEndpoints
         routes.MapPerson();
         routes.MapCommands();
         routes.MapStatus();
+        routes.MapOutside();
         routes.MapSpeech();
         routes.MapAttachments();
         routes.MapImages();

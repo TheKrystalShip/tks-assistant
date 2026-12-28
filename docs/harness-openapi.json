@@ -3807,6 +3807,39 @@
         }
       }
     },
+    "/outside": {
+      "get": {
+        "tags": [
+          "service"
+        ],
+        "operationId": "outside",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutsideStatus"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/tools/switches": {
       "get": {
         "tags": [
@@ -8371,6 +8404,91 @@
           }
         },
         "description": "The answer of \u0060GET /people/{subject}/notices\u0060: the person\u0027s notices that are due, oldest first."
+      },
+      "OutsideModel": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "description": "A model of the vendor\u0027s."
+      },
+      "OutsideStatus": {
+        "type": "object",
+        "properties": {
+          "vendor": {
+            "type": "string",
+            "description": "The vendor\u0027s id, as the host\u0027s settings name it."
+          },
+          "name": {
+            "type": "string",
+            "description": "What people call it."
+          },
+          "state": {
+            "type": "string",
+            "description": "One of OutsideStates."
+          },
+          "until": {
+            "type": "string",
+            "description": "With spent, when there is something to use again; absent when the vendor does not say.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "account": {
+            "type": "string",
+            "description": "The kind of account, in the vendor\u0027s words; absent when nobody is signed in or it does not say.",
+            "nullable": true
+          },
+          "email": {
+            "type": "string",
+            "description": "Whose account it is.",
+            "nullable": true
+          },
+          "model": {
+            "type": "string",
+            "description": "The model that answers, by its id."
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OutsideModel"
+            },
+            "description": "The models the account may use, in the vendor\u0027s order; empty when it does not say."
+          },
+          "used": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OutsideUse"
+            },
+            "description": "How much of the account\u0027s allowance is used, a window of time each; empty while the vendor does not say."
+          }
+        },
+        "description": "The answer to \u0060GET /outside\u0060: how another company\u0027s agent stands that answers in place of the language model, on the account the person has with it."
+      },
+      "OutsideUse": {
+        "type": "object",
+        "properties": {
+          "window": {
+            "type": "string",
+            "description": "The window of time the allowance is for, as ISO 8601 writes a duration: \u0060PT5H\u0060, \u0060P7D\u0060."
+          },
+          "percent": {
+            "type": "number",
+            "description": "How much of it is used, 0 to 100.",
+            "format": "double"
+          },
+          "until": {
+            "type": "string",
+            "description": "When it begins anew.",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "description": "How much of an allowance is used."
       },
       "PastConversations": {
         "type": "object",

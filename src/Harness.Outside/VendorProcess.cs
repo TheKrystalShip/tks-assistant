@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
@@ -21,6 +22,9 @@ internal sealed class VendorException(int code, string message) : Exception(mess
 /// <summary>The vendor's program ended, or could not be started.</summary>
 internal sealed class VendorGoneException(string message) : Exception(message);
 
+/// <summary>The vendor's server is not reached from this computer.</summary>
+internal sealed class VendorUnreachableException() : Exception("Its server is not reached.");
+
 /// <summary>What a running program is reached by: a line to it, its next line, and its end.</summary>
 internal interface IVendorLine : IAsyncDisposable
 {
@@ -30,10 +34,13 @@ internal interface IVendorLine : IAsyncDisposable
     Task<byte[]?> NextAsync(CancellationToken cancellationToken);
 }
 
-/// <summary>Starts the vendor's program.</summary>
+/// <summary>Starts the vendor's program, and looks whether its server is reached.</summary>
 internal interface IVendorStarter
 {
     IVendorLine Start(VendorProgram program);
+
+    /// <summary>Whether <paramref name="server"/> is reached from here. The program does not say: without a connection it tries again and again, silently.</summary>
+    Task<bool> ReachesAsync(string server, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -66,22 +73,27 @@ internal sealed class VendorProcess(IVendor vendor, IVendorStarter starter, IOpt
     public async Task ReadyAsync(CancellationToken cancellationToken)
     {
         var running = await RunningAsync(cancellationToken);
-        if (running.SignedIn)
-            return;
+        // Asked again each time while nobody is, since they may have signed in meanwhile. A session would be opened all the same.
+        if (!running.SignedIn && (await AccountAsync(cancellationToken)).State == "unauthenticated")
+            throw new VendorException(-32000, "Nobody is signed in.");
+        running.SignedIn = true;
+    }
+
+    /// <summary>Who is signed in. A vendor that does not say answers with nothing, and its first turn will say.</summary>
+    public async Task<AuthStatus> AccountAsync(CancellationToken cancellationToken)
+    {
         try
         {
-            var status = await AskAsync("auth/status", new AcpNothing(), VendorJson.Default.AcpCallAcpNothing, VendorJson.Default.AnswerOfAuthStatus, cancellationToken);
-            // Asked again each time while nobody is, since they may have signed in meanwhile. A session would be opened all the same.
-            if (status.State == "unauthenticated")
-                throw new VendorException(-32000, "Nobody is signed in.");
+            return await AskAsync("auth/status", new AcpNothing(), VendorJson.Default.AcpCallAcpNothing, VendorJson.Default.AnswerOfAuthStatus, cancellationToken);
         }
         catch (VendorException refused) when (refused.Code == -32601)
         {
-            // It does not say, and its first turn will.
+            return new AuthStatus(null);
         }
-
-        running.SignedIn = true;
     }
+
+    /// <summary>Whether the vendor's server is reached from here.</summary>
+    public Task<bool> ReachesAsync(CancellationToken cancellationToken) => starter.ReachesAsync(vendor.Server, cancellationToken);
 
     /// <summary>What the vendor is asked from now on, it is asked to say again who is signed in.</summary>
     public void SignedOut()
@@ -247,6 +259,25 @@ internal sealed class VendorProcess(IVendor vendor, IVendorStarter starter, IOpt
 /// <summary>A program of this computer, spoken to over its standard input and output.</summary>
 internal sealed class ProgramStarter(ILogger<ProgramStarter> logger) : IVendorStarter
 {
+    public async Task<bool> ReachesAsync(string server, CancellationToken cancellationToken)
+    {
+        // Behind a proxy nothing is reached directly, and the program goes by it.
+        if (Environment.GetEnvironmentVariable("HTTPS_PROXY") is { Length: > 0 })
+            return true;
+        using var patience = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        patience.CancelAfter(TimeSpan.FromSeconds(5));
+        using var client = new TcpClient();
+        try
+        {
+            await client.ConnectAsync(server, 443, patience.Token);
+            return true;
+        }
+        catch (Exception ex) when (ex is SocketException || ex is OperationCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            return false;
+        }
+    }
+
     public IVendorLine Start(VendorProgram program)
     {
         var utf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);

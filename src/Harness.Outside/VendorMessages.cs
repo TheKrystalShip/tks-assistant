@@ -13,9 +13,28 @@ internal sealed record AnswerOf<T>(T? Result, VendorError? Error);
 /// <param name="Code">The protocol's own code, by which a vendor is understood (<see cref="Vendors.IVendor.Read"/>).</param>
 internal sealed record VendorError(int Code, string? Message);
 
-internal sealed record AuthStatus(string? State);
+internal sealed record AuthStatus(string? State, IReadOnlyList<AuthAccount>? Accounts = null);
+
+internal sealed record AuthAccount(string? Label, string? Email, bool Active);
 
 internal sealed record SessionOpened(string? SessionId);
+
+internal sealed record InFolder(string Cwd);
+
+internal sealed record SessionChoices(IReadOnlyList<SessionChoice>? ConfigOptions);
+
+/// <summary>One thing a session may be set to. The models are the one of the category <c>model</c>.</summary>
+internal sealed record SessionChoice(string? Category, IReadOnlyList<ChoiceValue>? Options);
+
+internal sealed record ChoiceValue(string? Value, string? Name);
+
+/// <summary>What the account may use, the plan itself first.</summary>
+internal sealed record QuotaStatus(IReadOnlyList<QuotaPool>? Pools);
+
+internal sealed record QuotaPool(IReadOnlyList<QuotaMeter>? Meters);
+
+/// <param name="Status"><c>exceeded</c> once nothing is left.</param>
+internal sealed record QuotaMeter(double? UsedPercent, string? Window, DateTimeOffset? ResetsAt, string? Status);
 
 internal sealed record AnyResult;
 
@@ -58,6 +77,9 @@ internal sealed record OfSession(string SessionId);
 [JsonSerializable(typeof(AnswerOf<AuthStatus>))]
 [JsonSerializable(typeof(AnswerOf<SessionOpened>))]
 [JsonSerializable(typeof(AnswerOf<AnyResult>))]
+[JsonSerializable(typeof(AnswerOf<SessionChoices>))]
+[JsonSerializable(typeof(AnswerOf<QuotaStatus>))]
+[JsonSerializable(typeof(AcpCall<InFolder>))]
 [JsonSerializable(typeof(AcpCall<UpdateHead>))]
 [JsonSerializable(typeof(AcpCall<UpdateOf<ChunkUpdate>>))]
 [JsonSerializable(typeof(AcpCall<UpdateOf<WholeUpdate>>))]

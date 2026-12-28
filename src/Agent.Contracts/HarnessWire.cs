@@ -56,6 +56,9 @@ public static class HarnessRoutes
     /// <summary>The jobs the assistant's models do and what fills each.</summary>
     public const string Models = "/models";
 
+    /// <summary><c>GET</c>: how another company's agent stands that answers in place of the language model (<see cref="OutsideStatus"/>); <c>204</c> where none does.</summary>
+    public const string Outside = "/outside";
+
     /// <summary><c>GET</c>: what speech can do now, measured without loading the models.</summary>
     public const string Speech = "/speech";
 

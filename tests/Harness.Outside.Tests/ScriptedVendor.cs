@@ -29,6 +29,8 @@ internal sealed class ScriptedVendor : IVendor
 {
     public string Id => "scripted";
     public string Name => "Scripted";
+    public string Model => "large";
+    public string Server => "scripted.example";
     public PictureBudget Picture { get; } = new(28, 2700);
     public VendorProgram Start(OutsideOptions options) => new("scripted", [], new Dictionary<string, string>());
 
@@ -91,6 +93,14 @@ internal sealed class ScriptedProgram : IVendorStarter
 
     public bool SignedIn { get; set; } = true;
 
+    /// <summary>Whether its server is reached.</summary>
+    public bool Reached { get; set; } = true;
+
+    /// <summary>What it says of the allowance, once it has a session.</summary>
+    public string Allowance { get; set; } = """{"pools":[]}""";
+
+    public Task<bool> ReachesAsync(string server, CancellationToken cancellationToken) => Task.FromResult(Reached);
+
     /// <summary>It does not stop when it is asked to.</summary>
     public bool Stubborn { get; set; }
 
@@ -128,7 +138,7 @@ internal sealed class ScriptedProgram : IVendorStarter
                 Answer("""{"protocolVersion":2}""");
                 break;
             case "auth/status":
-                Answer(SignedIn ? """{"state":"authenticated"}""" : """{"state":"unauthenticated"}""");
+                Answer(SignedIn ? """{"state":"authenticated","accounts":[{"label":"Scripted Pro","email":"una@example.com","active":true}]}""" : """{"state":"unauthenticated"}""");
                 break;
             case "session/open":
                 var setup = JsonSerializer.Deserialize(message, ScriptedJson.Default.AcpCallScriptedOpen)!.Params;
@@ -142,6 +152,12 @@ internal sealed class ScriptedProgram : IVendorStarter
                 _sessions[id] = setup;
                 Opened.Enqueue(setup.Session ?? "new");
                 Answer($$"""{"sessionId":"{{id}}"}""");
+                break;
+            case "session/options":
+                Answer("""{"configOptions":[{"category":"mode","options":[]},{"category":"model","options":[{"value":"large","name":"Large 2"},{"value":"small","name":"Small 1"}]}]}""");
+                break;
+            case "quota/status":
+                Answer(_sessions.IsEmpty ? """{"pools":[]}""" : Allowance);
                 break;
             case "session/prompt":
                 var sent = JsonSerializer.Deserialize(message, VendorJson.Default.AcpCallPromptSent)!.Params;

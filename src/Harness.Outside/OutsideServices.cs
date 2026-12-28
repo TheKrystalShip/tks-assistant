@@ -36,6 +36,8 @@ public static class OutsideServices
         services.AddSingleton<IVendorStarter, ProgramStarter>();
         services.AddSingleton<VendorProcess>();
         services.AddSingleton<Door>();
+        services.AddSingleton<OutsideStanding>();
+        services.AddSingleton<IOutsideStanding>(s => s.GetRequiredService<OutsideStanding>());
         services.Replace(ServiceDescriptor.Singleton<ITurnRunner, OutsideAgent>());
         // What the harness asks of its model is answered for the one that answers, or says that none is here. The prompt is the one of no family.
         services.Replace(ServiceDescriptor.Singleton<IBackendPresence>(NoLocalModel.Instance));

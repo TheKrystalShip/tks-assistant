@@ -18,6 +18,12 @@ internal interface IVendor
     /// <summary>The most of a picture it is given: a larger one is made smaller at the door.</summary>
     PictureBudget Picture { get; }
 
+    /// <summary>Which of its models answers where the settings name none.</summary>
+    string Model { get; }
+
+    /// <summary>The server of its that every answer comes from, by which it is told whether it is reached from here.</summary>
+    string Server { get; }
+
     /// <summary>Its program, as it is started.</summary>
     VendorProgram Start(OutsideOptions options);
 
@@ -38,8 +44,7 @@ internal sealed record VendorProgram(string File, IReadOnlyList<string> Argument
 /// <summary>The session a conversation needs.</summary>
 /// <param name="Session">The one to take up; null for a new one.</param>
 /// <param name="Folder">The folder it stands in, which is empty.</param>
-/// <param name="Model">The model; null for the vendor's default here.</param>
-internal sealed record SessionWish(string? Session, string Folder, string Instructions, DoorAddress Door, string? Model);
+internal sealed record SessionWish(string? Session, string Folder, string Instructions, DoorAddress Door, string Model);
 
 /// <summary>Why the vendor did not answer.</summary>
 internal enum VendorTrouble
@@ -52,4 +57,7 @@ internal enum VendorTrouble
 
     /// <summary>The account has nothing left for now.</summary>
     OutOfUsage,
+
+    /// <summary>Its server is not reached.</summary>
+    Unreachable,
 }

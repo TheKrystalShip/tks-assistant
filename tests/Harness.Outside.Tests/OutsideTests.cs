@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
+using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Conversations;
 using TheKrystalShip.Harness.Outside.Vendors;
 using TheKrystalShip.Llm.Agent;
@@ -28,6 +29,7 @@ public sealed class OutsideTests : IAsyncLifetime
     private SqliteConversationStore _store = null!;
     private OutsideSessions _sessions = null!;
     private OutsideAgent _agent = null!;
+    private OutsideStanding _standing = null!;
 
     /// <summary>The tools as the harness runs them, for the turn.</summary>
     private sealed class Tools : IToolDispatcher
@@ -58,9 +60,12 @@ public sealed class OutsideTests : IAsyncLifetime
         conversation ??= Options.Create(new ConversationOptions { DatabasePath = Path.Combine(_folder, "state.db") });
         var vendor = new ScriptedVendor();
         var options = Options.Create(new OutsideOptions { Vendor = vendor.Id, Program = "scripted" });
+        var process = new VendorProcess(vendor, _program, options, NullLogger<VendorProcess>.Instance);
+        var door = new Door(NullLogger<Door>.Instance);
+        _standing = new OutsideStanding(vendor, process, door, options, new HarnessState(conversation), TimeProvider.System, NullLogger<OutsideStanding>.Instance);
         return new OutsideAgent(
-            vendor, new VendorProcess(vendor, _program, options, NullLogger<VendorProcess>.Instance), new Door(NullLogger<Door>.Instance), _sessions, _store,
-            new HarnessState(conversation), options, Options.Create(new LlmAgentOptions()), conversation, TimeProvider.System, NullLogger<OutsideAgent>.Instance);
+            vendor, process, _standing, door, _sessions, _store, Options.Create(new LlmAgentOptions()), conversation, TimeProvider.System, NullLogger<OutsideAgent>.Instance)
+        { Silence = TimeSpan.FromMilliseconds(20) };
     }
 
     public async Task DisposeAsync()
@@ -306,6 +311,52 @@ public sealed class OutsideTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task How_it_stands_is_told_before_anything_was_asked_and_leaves_no_session_behind()
+    {
+        _program.Allowance = """{"pools":[{"meters":[{"window":"PT5H","usedPercent":11.5,"resetsAt":"2030-01-01T10:00:00Z"},{"usedPercent":3}]},{"meters":[{"window":"P7D","usedPercent":0}]}]}""";
+
+        var status = await _standing.ReadAsync(CancellationToken.None);
+
+        (status.State, status.Name, status.Account, status.Email, status.Model).Should().Be((OutsideStates.Ready, "Scripted", "Scripted Pro", "una@example.com", "large"));
+        status.Models.Select(m => m.Id + "=" + m.Name).Should().Equal("large=Large 2", "small=Small 1");
+        status.Used.Should().ContainSingle().Which.Should().Be(new OutsideUse { Window = "PT5H", Percent = 11.5, Until = new DateTimeOffset(2030, 1, 1, 10, 0, 0, TimeSpan.Zero) });
+        _program.Deleted.Should().Equal("s1");
+
+        _program.SignedIn = false;
+        (await _standing.ReadAsync(CancellationToken.None)).State.Should().Be(OutsideStates.SignedOut);
+    }
+
+    [Fact]
+    public async Task It_stands_spent_after_a_turn_found_nothing_left_until_there_is_something_again()
+    {
+        static string Meter(string status) => $$"""{"pools":[{"meters":[{"window":"PT5H","usedPercent":100,"resetsAt":"2099-01-01T10:00:00Z","status":"{{status}}"}]}]}""";
+        _program.Allowance = Meter("exceeded");
+        _program.Script = (_, _) => Task.FromResult<string?>("""{"code":-32003,"message":"None left."}""");
+        await RunAsync(Turn());
+
+        var spent = await _standing.ReadAsync(CancellationToken.None);
+        (spent.State, spent.Until?.Year).Should().Be((OutsideStates.Spent, 2099));
+
+        _program.Allowance = Meter("ok");
+        (await _standing.ReadAsync(CancellationToken.None)).State.Should().Be(OutsideStates.Ready);
+    }
+
+    [Fact]
+    public async Task A_silent_turn_ends_when_its_server_is_not_reached_and_is_waited_for_when_it_is()
+    {
+        _program.Script = async (acting, stop) => { await Task.Delay(200, stop); acting.Say("Here."); return null; };
+        (await RunAsync(Turn()))[^1].Text.Should().Be("Here.");
+
+        _program.Reached = false;
+        _program.Script = async (_, stop) => { await Task.Delay(Timeout.Infinite, stop); return null; };
+        (await RunAsync(Turn()))[^1].ErrorMessage.Should().Be("Scripted cannot be reached. Look at the connection of this computer and ask again.");
+        (await _standing.ReadAsync(CancellationToken.None)).State.Should().Be(OutsideStates.Unreachable);
+
+        _program.Reached = true;
+        (await _standing.ReadAsync(CancellationToken.None)).State.Should().Be(OutsideStates.Ready);
+    }
+
+    [Fact]
     public async Task A_conversation_goes_on_in_its_session_also_after_the_harness_started_again()
     {
         await RunAsync(Turn("my name is Una"));
@@ -399,7 +450,7 @@ public sealed class OutsideTests : IAsyncLifetime
     [Fact]
     public void Claude_Code_is_opened_with_none_of_its_own_tools_and_none_of_the_persons_settings()
     {
-        var sent = System.Text.Encoding.UTF8.GetString(new ClaudeCode().Open(7, new SessionWish(null, "/f", "Work.", new DoorAddress("http://127.0.0.1:1/mcp", "k"), null)));
+        var sent = System.Text.Encoding.UTF8.GetString(new ClaudeCode().Open(7, new SessionWish(null, "/f", "Work.", new DoorAddress("http://127.0.0.1:1/mcp", "k"), "sonnet")));
 
         sent.Should().Be(
             """{"id":7,"method":"session/new","params":{"cwd":"/f","systemPrompt":{"mode":"override","content":[{"text":"Work.","type":"text"}]},"mcpServers":[{"name":"assistant","url":"http://127.0.0.1:1/mcp","headers":[{"name":"Authorization","value":"Bearer k"}],"type":"http"}],"_meta":{"claudeCode":{"options":{"tools":[],"allowedTools":["mcp__assistant"],"settingSources":[],"model":"sonnet"}}}},"jsonrpc":"2.0"}""");

@@ -3,6 +3,12 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness 24.7.0, Front 6.3.0, Agent.Contracts 17.3.0: how the agent that answers in place of the model stands
+
+- **`GET /outside` says how another company's agent stands:** whose account it is on, which of its models answers and which the account may use, how much of the allowance is used and until when, and why it cannot answer (nobody signed in, nothing
+  left, its server not reached, its program down). It is the operators' route, and `204` where the language model answers.
+- **A turn that hears nothing for some seconds looks whether the vendor's server is reached,** and ends with that when it is not. Claude Code without a connection tries again and again and says nothing.
+
 ## Harness 24.6.0, Harness.Native 18.4.3, Llm 43.4.0: Claude Code may answer in place of the model
 
 - **`Harness:Outside:Vendor=claude-code` has Claude Code answer,** over the Agent Client Protocol, with the person's own account. It works with the harness's instructions and tools alone: its own are switched off, and nothing of what the person

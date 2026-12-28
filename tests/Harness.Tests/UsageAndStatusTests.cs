@@ -176,4 +176,15 @@ public class UsageAndStatusTests
         (await anonymous.GetAsync(HarnessRoutes.Status)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await StatusAsync(fx, "movies")).Should().NotBeNull();
     }
+
+    [Fact]
+    public async Task How_an_outside_agent_stands_is_the_operators_and_nothing_where_the_language_model_answers()
+    {
+        await using var fx = new HarnessFixture();
+        using var plain = fx.Client();
+        using var operators = fx.OperatorClient();
+
+        (await plain.GetAsync(HarnessRoutes.Outside)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await operators.GetAsync(HarnessRoutes.Outside)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+    }
 }

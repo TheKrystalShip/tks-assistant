@@ -223,6 +223,7 @@ public class RelayTests
         var operators = fx.Client(fx.Auth.Site("rae", FrontFixture.GalleyAudience));
 
         (await plain.GetAsync("/hooks")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await plain.GetAsync("/outside")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await plain.PostAsync("/hooks", Json("{}"))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await plain.DeleteAsync("/hooks/own-1")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         fx.Harness.Calls.Should().NotContain(c => c.PathOnly.StartsWith("/hooks"));
