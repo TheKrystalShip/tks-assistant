@@ -157,6 +157,8 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton<ILlmImageReader, NoImageReader>();
         services.AddSingleton<PictureReading>();
         services.AddSingleton<ILlmAgent, LlmAgent>();
+        // The language model answers a turn unless the host has something else do it.
+        services.TryAddSingleton<ITurnRunner>(sp => sp.GetRequiredService<ILlmAgent>());
         services.AddSingleton<IConversationCompactor, ConversationCompactor>();
 
         return services;

@@ -18,6 +18,8 @@ public sealed class PictureDescriberTests
     {
         public List<AgentTurn> Turns { get; } = [];
 
+        public bool Ready => true;
+
         public Task<Result<AgentRunResult>> RunAsync(AgentTurn turn, CancellationToken cancellationToken = default)
         {
             Turns.Add(turn);

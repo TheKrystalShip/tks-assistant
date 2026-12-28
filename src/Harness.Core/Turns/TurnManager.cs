@@ -78,7 +78,7 @@ internal sealed class TurnManager : IDisposable
 {
     private readonly HarnessOptions _options;
     private readonly LlmAgentOptions _agentOptions;
-    private readonly ILlmAgent _agent;
+    private readonly ITurnRunner _runner;
     private readonly IConversationStore _store;
     private readonly TurnReminder _reminder;
     private readonly TurnZone _zone;
@@ -124,7 +124,7 @@ internal sealed class TurnManager : IDisposable
     public TurnManager(
         IOptions<HarnessOptions> options,
         IOptions<LlmAgentOptions> agentOptions,
-        ILlmAgent agent,
+        ITurnRunner runner,
         IConversationStore store,
         TurnReminder reminder,
         TurnZone zone,
@@ -180,7 +180,7 @@ internal sealed class TurnManager : IDisposable
         _events = events;
         _options = options.Value;
         _agentOptions = agentOptions.Value;
-        _agent = agent;
+        _runner = runner;
         _store = store;
         _reminder = reminder;
         _zone = zone;
@@ -518,10 +518,10 @@ internal sealed class TurnManager : IDisposable
         _inbox.Of(plugin, ConversationKeys.Of(subject, conversationId)).Any(r => r.Source?.Kind == InputSources.Work);
 
     /// <summary>
-    /// Whether an input waits for the model to come back: nobody started it, and the model has lent the graphics card. What a
+    /// Whether an input waits for the model to come back: nobody started it, and what answers is not ready, as a model that has lent the graphics card is not. What a
     /// person started brings the model back at once.
     /// </summary>
-    internal bool WaitsForModel(InboxRow row) => row.Source is { Attended: not true } && !_presence.Present;
+    internal bool WaitsForModel(InboxRow row) => row.Source is { Attended: not true } && !_runner.Ready;
 
     /// <summary>Removes every input a conversation's inbox holds, delivered to nobody.</summary>
     internal void ClearInbox(string plugin, string subject, string conversationId)
@@ -1688,7 +1688,7 @@ internal sealed class TurnManager : IDisposable
         // tears its turn down on.
         TurnReplied? ending = null;
 
-        await foreach (var agentEvent in _agent.RunStreamAsync(agentTurn, token))
+        await foreach (var agentEvent in _runner.RunStreamAsync(agentTurn, token))
         {
             var did = EventOf(agentEvent);
             switch (did)

@@ -12,8 +12,8 @@ last. Most mistakes here show in neither the build nor the turn at hand.
   stored turn throw as it is read. A renamed one reads as absent, and SQL names members as text (`'$.outcome'`,
   `'$.turnKey'`, `'$.usage.usedTokens'`), here, in `src/Harness.Core/Holdings/HoldingsStore.cs` and in
   `tools/record-web-search.sh`, so lists, figures and erasing go wrong with no error.
-- **A turn's record is built twice in `LlmAgent`:** `TurnLog.Head()` as its first step is written, and
-  `PersistTurnAsync` at its end. What is known at the start is set in both. In the end alone, it is missing from every
+- **A turn's record is built twice in `TurnRecorder`:** `Head()` as its first step is written, and
+  `EndAsync` at its end. What is known at the start is set in both. In the end alone, it is missing from every
   turn a crash or a restart cut off, and from its resume.
 - **A turn that did not fit is known by its error's exact words.** `ModelContextProjection.Unread` compares the
   recorded error with `ContextExceededException.UserMessage` and `MessageTooLong`, and replays only the start of such
@@ -41,8 +41,12 @@ last. Most mistakes here show in neither the build nor the turn at hand.
 
 ## The loop
 
-- **A field added to `ToolOutput` reaches nothing by itself.** `DispatchRoundAsync` copies it into the private
-  `ToolExecution`, and the loop from there into `RecordedToolCall` and the event. A field left out at either copy is
+- **`LlmAgent` is one `ITurnRunner`, and a host may register another.** What every runner owes a turn is in `TurnRecorder`
+  (what is stored) and `CallRunner` (how a call is guarded, told and recorded). What is there for a small local model (the
+  loop guard, the window, the reply checks, the todo gate) stays in `LlmAgent`. A rule about calls or records that is written
+  into the loop holds for the local model alone, and nothing says so.
+- **A field added to `ToolOutput` reaches nothing by itself.** `CallRunner.RunAsync` copies it into a
+  `ToolExecution`, and `Recorded` and `Ended` there into `RecordedToolCall` and the event. A field left out at either copy is
   dropped with no error.
 - **A short request of the harness's own sets `Think = false` and `WithoutThinking = true`.** LiteRT-LM reads the
   second alone. With the first alone, the phone reasons away the few tokens the request may write; llama.cpp and the

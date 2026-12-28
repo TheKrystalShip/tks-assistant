@@ -3,6 +3,11 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness 24.5.1, Harness.Native 18.4.2, Llm 43.3.0: a turn is answered through one interface
+
+- **`ITurnRunner` answers a turn,** and the harness asks it alone. The language model's `ILlmAgent` is one, and answers unless a host registers another.
+- What every runner owes a turn is outside the model's loop: `TurnRecorder` (what is stored of it) and `CallRunner` (how a call is guarded, told and recorded). What a turn does is unchanged.
+
 ## Harness 24.5.0, Front 6.2.0, Harness.Native 18.4.1: a look ahead at what is still being said
 
 - **`POST /speech/transcribe?ifIdle=true` reads a recording only while the recogniser has nothing else to read,** and answers `204` otherwise. A surface shows a person's words with it while they speak, and what they

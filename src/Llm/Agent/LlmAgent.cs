@@ -83,6 +83,7 @@ public class LlmAgent : ILlmAgent
     private readonly string _cutCallNote;
     private readonly ILogger<LlmAgent> _logger;
     private readonly TimeProvider _clock;
+    private readonly IBackendPresence _presence;
     private readonly ConcurrentDictionary<(string Plugin, string Conversation), AgentRequestView> _working = new();
 
     public LlmAgent(
@@ -97,8 +98,10 @@ public class LlmAgent : ILlmAgent
         IOptions<ConversationOptions> conversation,
         ILogger<LlmAgent> logger,
         PictureReading pictures,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        IBackendPresence? presence = null)
     {
+        _presence = presence ?? AlwaysPresent.Instance;
         _pictures = pictures;
         _clock = clock ?? TimeProvider.System;
         _scheduler = scheduler;
@@ -112,6 +115,9 @@ public class LlmAgent : ILlmAgent
         _cutCallNote = conversation.Value.CutCallNote;
         _logger = logger;
     }
+
+    /// <summary>Whether the model is loaded: one that has lent the graphics card is brought back for a person alone.</summary>
+    public bool Ready => _presence.Present;
 
     public async Task<Result<AgentRunResult>> RunAsync(AgentTurn turn, CancellationToken cancellationToken = default)
     {
@@ -136,12 +142,11 @@ public class LlmAgent : ILlmAgent
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         var startedAt = turn.Resume?.Entry.Turn?.StartedAt ?? _clock.GetUtcNow();
-        var trajectory = new List<RecordedToolCall>();
-        var log = new TurnLog(_conversationStore, turn, startedAt, turn.Resume?.TurnKey, _logger, _clock);
+        var log = new TurnRecorder(_conversationStore, turn, startedAt, turn.Resume?.TurnKey, _logger, _clock);
+        // The turn's calls, and its reasoning across every round. What the model reads of the reasoning is
+        // each tool round's own, on that round's message in the working request, for this turn only.
+        var (trajectory, thinking) = (log.Calls, log.Thinking);
         var iterationsRun = 0;
-        // The model's reasoning across the whole turn (every round), for the record. What the model reads of it is
-        // each tool round's own reasoning, on that round's message in the working request, for this turn only.
-        var thinking = new StringBuilder();
         // The reply text handed to the caller since the turn began or since its last text reset. A turn
         // that is stopped is recorded with THIS rather than with nothing: the text was generated, it was
         // shown, and a record that omits it makes the surfaces reading that record disagree with the one
@@ -153,9 +158,6 @@ public class LlmAgent : ILlmAgent
         var lengthStops = 0;
         // Set when the window filled while the model wrote: the next request has to be smaller, whatever the estimate says.
         var windowFull = false;
-        // A terminal record was emitted (Ok/Error/CapHit). The finally then captures only the case
-        // we can't reach in-body: cancellation / an exception unwinding the iterator before a finish.
-        var recorded = false;
         var emptyAsks = 0;
         var budgetWarned = false;
         var freeRounds = 0;
@@ -193,11 +195,11 @@ public class LlmAgent : ILlmAgent
         var (working, turnStart, sentReminder) = await OpeningAsync(turn, todos, cancellationToken);
         log.Reminder = sentReminder;
         // Every result of the turn, whole, in the order they came, for read to page through under /conversation/results.
-        var held = new OrderedDictionary<string, HeldResult>(StringComparer.Ordinal);
-        var results = ResultsMount(turn, held);
+        var held = new TurnResults(_conversationStore, turn);
+        var runner = new CallRunner(turn, hooks, turn.Dispatcher ?? _dispatcher, held.Mount(), _cutCallNote);
         if (turn.Resume is { } resumed)
         {
-            await ResumeAsync(turn, resumed, log, working, trajectory, held, cancellationToken);
+            await ResumeAsync(turn, resumed, log, working, held, cancellationToken);
             log.Resumes.Add(new TurnResume(trajectory.Count, _clock.GetUtcNow()));
         }
         // The replay leaves out what was cleared before, so the record alone does not say what the model still reads.
@@ -247,7 +249,7 @@ public class LlmAgent : ILlmAgent
                 iterationsRun = iteration + 1;
 
                 // What the person sent while the last round ran stands right after its results, before the next request.
-                var delivered = await TakeSteersAsync(turn, closing: false, log, working, trajectory, thinking, cancellationToken);
+                var delivered = await TakeSteersAsync(turn, closing: false, log, working, cancellationToken);
                 foreach (var steer in delivered)
                     yield return AgentEvent.Steered(steer);
                 if (delivered.Count > 0)
@@ -330,9 +332,7 @@ public class LlmAgent : ILlmAgent
                     var cutOff = (gated.ToString() + continued + content).Trim() + ending;
                     streamed.Append(ending);
                     yield return AgentEvent.Token(ending);
-                    var cutOffId = await PersistTurnAsync(
-                        turn, log, startedAt, trajectory, iterationsRun, TurnOutcome.CapHit, cutOff, usage, null, thinking.ToString());
-                    recorded = true;
+                    var cutOffId = await log.EndAsync(iterationsRun, TurnOutcome.CapHit, cutOff, usage);
                     yield return AgentEvent.Final(cutOff, usage, cutOffId, TurnOutcome.CapHit, steps: iterationsRun);
                     yield break;
                 }
@@ -343,8 +343,7 @@ public class LlmAgent : ILlmAgent
 
                 if (error is not null)
                 {
-                    await PersistTurnAsync(turn, log, startedAt, trajectory, iterationsRun, TurnOutcome.Error, null, null, error, thinking.ToString());
-                    recorded = true;
+                    await log.EndAsync(iterationsRun, TurnOutcome.Error, null, null, error);
                     yield return AgentEvent.Error(error);
                     yield break;
                 }
@@ -396,18 +395,14 @@ public class LlmAgent : ILlmAgent
                     {
                         Reasoning = step.Reasoning.Length == 0 ? null : step.Reasoning.ToString(),
                     });
-                    await log.StepAsync(sent, thinking);
-                    // What a surface shows of each call: its title, filled from the arguments, and its class.
-                    var titles = prepared.Select(p => ToolTitle.Fill(p.Tool?.Title, p.Call.Arguments)).ToList();
+                    await log.StepAsync(sent);
                     // A call the turn holds is announced and run once its hold is released; the round's other calls go meanwhile.
-                    var holds = prepared.Select(p => p.Refusal is null ? turn.Holds?.Invoke(p.Call.Name.Name) : null)
-                        .Select(h => h is { IsCompleted: false } ? h : null).ToList();
+                    var holds = prepared.Select(runner.HoldOf).ToList();
                     var now = Enumerable.Range(0, calls.Count).Where(i => holds[i] is null).ToList();
                     foreach (var i in now)
-                        yield return AgentEvent.ToolStart(calls[i].Name, calls[i].Arguments, calls[i].Id, titles[i], prepared[i].Tool?.Kind);
+                        yield return CallRunner.Started(prepared[i]);
 
-                    var dispatching = turn.Dispatcher ?? _dispatcher;
-                    var started = DispatchRoundAsync([.. now.Select(i => prepared[i])], turn, hooks, iteration, dispatching, results, cancellationToken);
+                    var started = runner.RunAsync([.. now.Select(i => prepared[i])], iteration, cancellationToken);
                     var outputs = new ToolExecution[calls.Count];
                     var released = new List<int>();
                     Task<ToolExecution[]>? afterwards = null;
@@ -415,11 +410,11 @@ public class LlmAgent : ILlmAgent
                     {
                         await holds[i]!.WaitAsync(cancellationToken);
                         released.Add(i);
-                        yield return AgentEvent.ToolStart(calls[i].Name, calls[i].Arguments, calls[i].Id, titles[i], prepared[i].Tool?.Kind);
+                        yield return CallRunner.Started(prepared[i]);
                     }
 
                     if (released.Count > 0)
-                        afterwards = DispatchRoundAsync([.. released.Select(i => prepared[i])], turn, hooks, iteration, dispatching, results, cancellationToken);
+                        afterwards = runner.RunAsync([.. released.Select(i => prepared[i])], iteration, cancellationToken);
 
                     var ranNow = await started;
                     for (var k = 0; k < now.Count; k++)
@@ -441,7 +436,7 @@ public class LlmAgent : ILlmAgent
                         var id = calls[i].Id!;
                         var output = outputs[i].Output;
                         var read = ToolResultText.Truncate(output, limit, id, ToolResultText.Reads(turn.Tools));
-                        held[id] = new HeldResult(output, calls[i].Name.Name);
+                        held.Hold(id, calls[i].Name.Name, output);
                         if (calls[i].Name.Name == TodoWriteTool.Name && !outputs[i].IsError
                             && TodoWriteTool.Read(calls[i].Arguments) is { } written)
                             todos = (written, id);
@@ -482,20 +477,8 @@ public class LlmAgent : ILlmAgent
                             read += "\n\n" + loaded.Text;
 
                         working.Add(LlmMessage.Tool(sent[i].Name, read, calls[i].Id).EndingWith(outputs[i].Skill, outputs[i].IsError));
-                        // The model only sees the string Output (above); the structured Data card is NOT
-                        // replayed to the model, but IS persisted in the trajectory so a surface can
-                        // re-scaffold the §5·a tool.result (summary + card) from history.
-                        trajectory.Add(new RecordedToolCall(
-                            calls[i].Name, calls[i].Arguments, outputs[i].Output, outputs[i].DurationMs, outputs[i].Data,
-                            outputs[i].IsError, outputs[i].Pending, titles[i], prepared[i].Tool?.Kind, outputs[i].Outcome,
-                            outputs[i].Question, id, read == output ? null : read, limit, outputs[i].Permission, iteration,
-                            prepared[i].Sent?.Arguments) { Skill = outputs[i].Skill, Refused = outputs[i].Refused });
-                        await log.ResultAsync(trajectory[^1]);
-                        // Data also rides the live event untouched to the streaming surface.
-                        yield return AgentEvent.ToolResult(
-                            calls[i].Name, outputs[i].Output, calls[i].Id, outputs[i].Data, outputs[i].IsError,
-                            outputs[i].DurationMs, outputs[i].Pending, outputs[i].Outcome, calls[i].Arguments,
-                            outputs[i].Permission?.Reply == ToolPermission.Here) with { StoppedBy = outputs[i].StoppedBy, ToolRefused = outputs[i].Refused };
+                        await log.ResultAsync(CallRunner.Recorded(prepared[i], outputs[i], read, limit, iteration));
+                        yield return CallRunner.Ended(prepared[i], outputs[i]);
                     }
 
                     // A call that got no answer on a profile that interrupts (ToolOutput.Interrupts) ends the turn: the model
@@ -503,10 +486,8 @@ public class LlmAgent : ILlmAgent
                     if (outputs.Any(o => o.Interrupts))
                     {
                         var stopped = streamed.ToString().Trim();
-                        await PersistTurnAsync(
-                            turn, log, startedAt, trajectory, iterationsRun, TurnOutcome.Interrupted,
-                            stopped.Length == 0 ? null : stopped, usage, null, thinking.ToString());
-                        recorded = true;
+                        await log.EndAsync(iterationsRun, TurnOutcome.Interrupted,
+                            stopped.Length == 0 ? null : stopped, usage);
                         yield return AgentEvent.Interrupted("A tool did not answer, so the turn was interrupted.");
                         yield break;
                     }
@@ -516,10 +497,8 @@ public class LlmAgent : ILlmAgent
                     if (hooks.Fault is { } broken)
                     {
                         var stopped = streamed.ToString().Trim();
-                        await PersistTurnAsync(
-                            turn, log, startedAt, trajectory, iterationsRun, TurnOutcome.Interrupted,
-                            stopped.Length == 0 ? null : stopped, usage, HookText.Broken(broken), thinking.ToString());
-                        recorded = true;
+                        await log.EndAsync(iterationsRun, TurnOutcome.Interrupted,
+                            stopped.Length == 0 ? null : stopped, usage, HookText.Broken(broken));
                         yield return AgentEvent.HookBroke(broken);
                         yield break;
                     }
@@ -546,10 +525,8 @@ public class LlmAgent : ILlmAgent
                     if (outputs.All(o => o.Terminate) || outputs.Any(o => o.EndsTurn))
                     {
                         var closed = streamed.ToString().Trim();
-                        var closedTurnId = await PersistTurnAsync(
-                            turn, log, startedAt, trajectory, iterationsRun, TurnOutcome.Ok,
-                            closed.Length == 0 ? null : closed, usage, null, thinking.ToString());
-                        recorded = true;
+                        var closedTurnId = await log.EndAsync(iterationsRun, TurnOutcome.Ok,
+                            closed.Length == 0 ? null : closed, usage);
                         yield return AgentEvent.Final(closed, usage, closedTurnId);
                         yield break;
                     }
@@ -563,9 +540,7 @@ public class LlmAgent : ILlmAgent
                         var haltReply = ToolLoopGuard.HaltReply(halt);
                         streamed.Append(haltReply);
                         yield return AgentEvent.Token(haltReply);
-                        var haltTurnId = await PersistTurnAsync(
-                            turn, log, startedAt, trajectory, iterationsRun, TurnOutcome.CapHit, haltReply, usage, null, thinking.ToString());
-                        recorded = true;
+                        var haltTurnId = await log.EndAsync(iterationsRun, TurnOutcome.CapHit, haltReply, usage);
                         yield return AgentEvent.Final(haltReply, usage, haltTurnId, TurnOutcome.CapHit, TurnLimits.LoopGuard);
                         yield break;
                     }
@@ -582,9 +557,8 @@ public class LlmAgent : ILlmAgent
                     if (lengthStops > _options.OutputLimitContinuations)
                     {
                         var truncated = $"Response still truncated after {_options.OutputLimitContinuations} output token limit continuations";
-                        await PersistTurnAsync(turn, log, startedAt, trajectory, iterationsRun, TurnOutcome.Error,
-                            streamed.Length == 0 ? null : streamed.ToString(), usage, truncated, thinking.ToString());
-                        recorded = true;
+                        await log.EndAsync(iterationsRun, TurnOutcome.Error,
+                            streamed.Length == 0 ? null : streamed.ToString(), usage, truncated);
                         yield return AgentEvent.Error(truncated);
                         yield break;
                     }
@@ -638,9 +612,8 @@ public class LlmAgent : ILlmAgent
 
                 if (hooks.Fault is { } endFault)
                 {
-                    await PersistTurnAsync(turn, log, startedAt, trajectory, iterationsRun, TurnOutcome.Interrupted,
-                        text.Length == 0 ? null : text, usage, HookText.Broken(endFault), thinking.ToString());
-                    recorded = true;
+                    await log.EndAsync(iterationsRun, TurnOutcome.Interrupted,
+                        text.Length == 0 ? null : text, usage, HookText.Broken(endFault));
                     yield return AgentEvent.HookBroke(endFault);
                     yield break;
                 }
@@ -695,8 +668,7 @@ public class LlmAgent : ILlmAgent
                     var emptyReply = !trajectory.Any(MadeChange) ? _options.EmptyReplyReply
                         : DoneIn(trajectory) is { } done ? _options.EmptyAfterToldChangeReply.Replace("{done}", done, StringComparison.Ordinal)
                         : _options.EmptyAfterChangeReply;
-                    var emptyTurnId = await PersistTurnAsync(turn, log, startedAt, trajectory, iterationsRun, TurnOutcome.Empty, emptyReply, usage, null, thinking.ToString());
-                    recorded = true;
+                    var emptyTurnId = await log.EndAsync(iterationsRun, TurnOutcome.Empty, emptyReply, usage);
                     yield return AgentEvent.Token(emptyReply);
                     yield return AgentEvent.Final(emptyReply, usage, emptyTurnId, TurnOutcome.Empty, metLimit);
                     yield break;
@@ -705,7 +677,7 @@ public class LlmAgent : ILlmAgent
                 // A message the person sent while the reply was written goes on in the same turn, as OpenCode's loop takes
                 // the next input: the reply stands as the start of the turn's reply, as a stop gate's does, and the model
                 // answers the message after it. With nothing pending the turn closes to input and ends.
-                var late = await TakeSteersAsync(turn, closing: true, log, working, trajectory, thinking, cancellationToken,
+                var late = await TakeSteersAsync(turn, closing: true, log, working, cancellationToken,
                     before: LlmMessage.Assistant(content.ToString().Trim()), replyAt: text.Length);
                 if (late.Count > 0)
                 {
@@ -722,8 +694,7 @@ public class LlmAgent : ILlmAgent
                 }
 
                 // Usage of the producing (final) call — the turn's context occupancy.
-                var turnId = await PersistTurnAsync(turn, log, startedAt, trajectory, iterationsRun, TurnOutcome.Ok, text, usage, null, thinking.ToString());
-                recorded = true;
+                var turnId = await log.EndAsync(iterationsRun, TurnOutcome.Ok, text, usage);
                 // A conversation near its budget has its next summary written while it is idle.
                 if (!turn.Ephemeral)
                     _ = _fitter.PrepareAheadAsync(turn.Plugin, turn.ConversationId, turn.PromptFamily ?? IBackendScheduler.DefaultFamily, usage);
@@ -735,8 +706,7 @@ public class LlmAgent : ILlmAgent
             // as Hermes keeps it, rather than another request.
             if (gated.ToString().Trim() is { Length: > 0 } kept)
             {
-                var keptTurnId = await PersistTurnAsync(turn, log, startedAt, trajectory, iterationsRun, TurnOutcome.CapHit, kept, null, null, thinking.ToString());
-                recorded = true;
+                var keptTurnId = await log.EndAsync(iterationsRun, TurnOutcome.CapHit, kept, null);
                 yield return AgentEvent.Final(kept, null, keptTurnId, TurnOutcome.CapHit, TurnLimits.Steps, iterationsRun);
                 yield break;
             }
@@ -779,9 +749,8 @@ public class LlmAgent : ILlmAgent
 
                 if (hooks.Fault is { } closingFault)
                 {
-                    await PersistTurnAsync(turn, log, startedAt, trajectory, iterationsRun, TurnOutcome.Interrupted,
-                        cappedText, closing.Usage, HookText.Broken(closingFault), thinking.ToString());
-                    recorded = true;
+                    await log.EndAsync(iterationsRun, TurnOutcome.Interrupted,
+                        cappedText, closing.Usage, HookText.Broken(closingFault));
                     yield return AgentEvent.HookBroke(closingFault);
                     yield break;
                 }
@@ -794,14 +763,13 @@ public class LlmAgent : ILlmAgent
                 yield return AgentEvent.Token(cappedText);
             }
 
-            var cappedTurnId = await PersistTurnAsync(turn, log, startedAt, trajectory, iterationsRun, TurnOutcome.CapHit, cappedText, closing.Usage, null, thinking.ToString());
-            recorded = true;
+            var cappedTurnId = await log.EndAsync(iterationsRun, TurnOutcome.CapHit, cappedText, closing.Usage);
             yield return AgentEvent.Final(cappedText, closing.Usage, cappedTurnId, TurnOutcome.CapHit, TurnLimits.Steps, iterationsRun);
         }
         finally
         {
             Withdraw(turn);
-            // Reached on normal completion (recorded already true → skip) AND on any exception
+            // Reached on normal completion (already ended → skip) AND on any exception
             // unwinding the iterator before a terminal record — including a consumer that stops
             // enumerating after Ctrl-C (disposal runs this finally). A genuine cancellation has the
             // token requested by now → Cancelled; an unexpected throw (e.g. a dispatcher that doesn't
@@ -810,7 +778,7 @@ public class LlmAgent : ILlmAgent
             // The record carries whatever reply text was streamed before it ended. A surface that
             // watched the turn and one that reads it back afterwards must describe it the same way,
             // and a stopped turn holding nothing would make them describe two different things.
-            if (!recorded && log.Opened && cancellationToken.IsCancellationRequested && turn.Abandoned?.Invoke() == true)
+            if (!log.Ended && log.Opened && cancellationToken.IsCancellationRequested && turn.Abandoned?.Invoke() == true)
             {
                 // The host is stopping and the turn wrote steps: it stays unfinished, so the conversation
                 // can go on from them wherever it is continued.
@@ -818,11 +786,11 @@ public class LlmAgent : ILlmAgent
                     "Conversation {Conversation} abandoned its turn after {Rounds} step(s); the turn stays unfinished",
                     turn.ConversationId, iterationsRun);
             }
-            else if (!recorded)
+            else if (!log.Ended)
             {
-                await PersistTurnAsync(turn, log, startedAt, trajectory, iterationsRun,
+                await log.EndAsync(iterationsRun,
                     cancellationToken.IsCancellationRequested ? TurnOutcome.Cancelled : TurnOutcome.Error,
-                    streamed.Length == 0 ? null : streamed.ToString(), null, null, thinking.ToString());
+                    streamed.Length == 0 ? null : streamed.ToString(), null);
             }
         }
     }
@@ -863,39 +831,6 @@ public class LlmAgent : ILlmAgent
         && int.TryParse(id.AsSpan(3), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : -1;
 
     /// <summary>
-    /// The mount of the conversation's tool results, whole, by call id: the running turn's from <paramref name="held"/>,
-    /// then the recorded ones, newest first, the newest of two under one id standing.
-    /// </summary>
-    private TextMount ResultsMount(AgentTurn turn, OrderedDictionary<string, HeldResult> held) =>
-        new(FileTools.ResultsPath, FileTools.ResultsAbout, async cancellationToken =>
-        {
-            var files = new List<TextFile>();
-            var seen = new HashSet<string>(StringComparer.Ordinal);
-            void Add(string id, string tool, string text)
-            {
-                if (seen.Add(id))
-                    files.Add(new TextFile(id, text, Encoding.UTF8.GetByteCount(text), tool));
-            }
-
-            for (var i = held.Count - 1; i >= 0; i--)
-            {
-                var (id, result) = held.GetAt(i);
-                Add(id, result.Tool, result.Text);
-            }
-
-            var history = await _conversationStore.GetHistoryAsync(turn.Plugin, turn.ConversationId, cancellationToken);
-            for (var i = history.Count - 1; i >= 0; i--)
-            {
-                var calls = history[i].Turn?.Tools ?? [];
-                for (var j = calls.Count - 1; j >= 0; j--)
-                    if (calls[j].CallId is { } id)
-                        Add(id, calls[j].Name.Name, calls[j].Summary);
-            }
-
-            return files;
-        });
-
-    /// <summary>
     /// The next unused call id of the form <c>tc_N</c>, the name of every call the model makes in the turn.
     /// </summary>
     private static string MintCallId(ref int sequence, HashSet<string> used)
@@ -933,7 +868,7 @@ public class LlmAgent : ILlmAgent
     /// <paramref name="working"/> is rewritten in place.
     /// </summary>
     private async IAsyncEnumerable<AgentEvent> FitAsync(
-        AgentTurn turn, TurnLog log, List<LlmMessage> working, IReadOnlyList<LlmToolDefinition> tools, int turnStart,
+        AgentTurn turn, TurnRecorder log, List<LlmMessage> working, IReadOnlyList<LlmToolDefinition> tools, int turnStart,
         bool overflowed, bool allowSummary, FitResult result, ToolLoopGuard guard,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
@@ -990,7 +925,7 @@ public class LlmAgent : ILlmAgent
 
     // Once a turn: a request that nothing left to do brings under its budget, and how much of it is the turn's own, which is
     // never folded.
-    private void SayOverBudget(AgentTurn turn, TurnLog log, List<LlmMessage> working, ContextFit fit)
+    private void SayOverBudget(AgentTurn turn, TurnRecorder log, List<LlmMessage> working, ContextFit fit)
     {
         if (fit.Fits || log.OverBudget || turn.Ephemeral)
             return;
@@ -1159,54 +1094,6 @@ public class LlmAgent : ILlmAgent
     }
 
     /// <summary>
-    /// Dispatch one tool round concurrently and return one timed output per call, in input order. A call
-    /// that repair refused yields its refusal string instead of executing.
-    /// </summary>
-    private async Task<ToolExecution[]> DispatchRoundAsync(
-        IReadOnlyList<PreparedCall> toolCalls,
-        AgentTurn turn,
-        HookRunner hooks,
-        int round,
-        IToolDispatcher dispatcher,
-        IFileMount results,
-        CancellationToken cancellationToken)
-    {
-        var files = turn.Files;
-        return await Task.WhenAll(toolCalls.Select(async prepared =>
-        {
-            var call = prepared.Call;
-            if (prepared.Refusal is not null)
-                return new ToolExecution(prepared.Refusal, 0, IsError: true);
-
-            if (await hooks.BeforeCallAsync(new HookCall(call, prepared.Tool), round, cancellationToken) is { } stopped)
-            {
-                turn.CallStopped?.Invoke(call.Name.Name, stopped.Held);
-                return new ToolExecution(ToolOutput.Failure(stopped.Text).Summary, 0, IsError: true, Refused: true, Stopped: true, StoppedBy: stopped.Run);
-            }
-
-            // The loop keeps the todo list, so it answers todowrite itself.
-            if (call.Name.Name == TodoWriteTool.Name)
-            {
-                var answer = TodoWriteTool.Write(call, out _);
-                return new ToolExecution(answer.Summary, 0, answer.Data, answer.IsError, Outcome: answer.Outcome);
-            }
-
-            var started = Stopwatch.GetTimestamp();
-            // The loop holds the turn's results whole, so it answers their mount; a host's own mounts stand beside it.
-            var output = !FileTools.Handles(call.Name.Name) ? await dispatcher.ExecuteAsync(call, cancellationToken)
-                : files is null ? await FileTools.ExecuteAsync(call, [results], cancellationToken)
-                : await files.ExecuteAsync(call, results, cancellationToken);
-            return new ToolExecution(
-                output.Interrupts ? _cutCallNote : output.Summary,
-                output.DurationMs ?? (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds,
-                output.Data, output.IsError, output.Terminate, Pending: output.Pending, EndsTurn: output.EndsTurn,
-                Outcome: output.Outcome, Question: output.Question, Images: output.Images, Permission: output.Permission,
-                Repeat: output.Repeat, Interrupts: output.Interrupts, Closes: output.Closes, Refused: output.Refused,
-                Skill: output.Skill);
-        }));
-    }
-
-    /// <summary>
     /// The messages a turn opens with: the system prompt, the preamble, the replayed history, and
     /// the prompt with its attachments. The prompt is not yet in the store — it is persisted with the whole turn at
     /// completion.
@@ -1277,8 +1164,8 @@ public class LlmAgent : ILlmAgent
     /// not asked about again by a turn that is cut off once more. Nothing runs again.
     /// </summary>
     private async Task ResumeAsync(
-        AgentTurn turn, UnfinishedTurn resumed, TurnLog log, List<LlmMessage> working, List<RecordedToolCall> trajectory,
-        OrderedDictionary<string, HeldResult> held, CancellationToken cancellationToken)
+        AgentTurn turn, UnfinishedTurn resumed, TurnRecorder log, List<LlmMessage> working,
+        TurnResults held, CancellationToken cancellationToken)
     {
         var index = 0;
         foreach (var round in resumed.Rounds)
@@ -1299,10 +1186,13 @@ public class LlmAgent : ILlmAgent
                     result = new RecordedToolCall(call.Name, call.Arguments, _cutCallNote, 0, IsError: true, CallId: call.Id, Round: index);
                     await log.ResultAsync(result);
                 }
+                else
+                {
+                    log.Calls.Add(result);
+                }
 
-                trajectory.Add(result);
                 if (call.Id is { } id)
-                    held[id] = new HeldResult(result.Summary, call.Name.Name);
+                    held.Hold(id, call.Name.Name, result.Summary);
                 working.Add(LlmMessage.Tool(call.Name, result.Read ?? result.Summary, call.Id).EndingWith(result.Skill, result.IsError));
             }
 
@@ -1319,8 +1209,7 @@ public class LlmAgent : ILlmAgent
     // reply stood when the steers were taken while it was written; the last of them carries the note that the reply is
     // already shown, so the model goes on from it.
     private async Task<IReadOnlyList<SteerInput>> TakeSteersAsync(
-        AgentTurn turn, bool closing, TurnLog log, List<LlmMessage> working, List<RecordedToolCall> trajectory,
-        StringBuilder thinking, CancellationToken cancellationToken, LlmMessage? before = null, int? replyAt = null)
+        AgentTurn turn, bool closing, TurnRecorder log, List<LlmMessage> working, CancellationToken cancellationToken, LlmMessage? before = null, int? replyAt = null)
     {
         if (turn.Steers is not { } source)
             return [];
@@ -1334,236 +1223,16 @@ public class LlmAgent : ILlmAgent
         for (var i = 0; i < taken.Count; i++)
         {
             var input = taken[i];
-            var steer = new TurnSteer(input.Text, input.MessageId, _clock.GetUtcNow(), trajectory.Count, replyAt);
+            var steer = new TurnSteer(input.Text, input.MessageId, _clock.GetUtcNow(), log.Calls.Count, replyAt);
             var read = SteerMarker.Wrap(input.Text);
             if (replyAt is not null && i == taken.Count - 1)
                 read += "\n\n" + _options.LateSteerNote;
             working.Add(LlmMessage.User(read));
-            await log.SteerAsync(steer, thinking);
+            await log.SteerAsync(steer);
         }
 
         _logger.LogInformation("Conversation {Conversation} took {Count} steered message(s)", turn.ConversationId, taken.Count);
         return taken;
-    }
-
-    /// <summary>
-    /// The steps one turn writes as it runs (<see cref="TurnStep"/>, <see cref="TurnResult"/>), failure-isolated like
-    /// the turn's record: a write that fails is logged and the turn's end then carries its whole trajectory, so
-    /// nothing a reader needs is missing from the end.
-    /// </summary>
-    private sealed class TurnLog(
-        IConversationStore store, AgentTurn turn, DateTimeOffset startedAt, string? resumedKey, ILogger logger, TimeProvider clock)
-    {
-        private int _thinkingWritten;
-
-        /// <summary>The key every step of the turn carries.</summary>
-        public string Key { get; } = resumedKey ?? "u_" + Guid.NewGuid().ToString("N");
-
-        /// <summary>Whether the turn's head is written: the turn has steps, or continues a turn that has.</summary>
-        public bool Opened { get; private set; } = resumedKey is not null;
-
-        /// <summary>What followed the prompt in the message the model was sent, recorded with the turn.</summary>
-        public string? Reminder { get; set; }
-
-        /// <summary>Whether every step the turn took is written, so that its end need carry none of them.</summary>
-        public bool Covers => Opened && _failed == 0;
-
-        private int _failed;
-
-        /// <summary>Whether the turn was said to be over its budget.</summary>
-        public bool OverBudget { get; set; }
-
-        /// <summary>Ends the conversation's unfinished turns other than the one this turn continues.</summary>
-        public async Task EndOthersAsync()
-        {
-            if (turn.Ephemeral)
-                return;
-
-            try
-            {
-                await store.InterruptUnfinishedAsync(turn.Plugin, turn.ConversationId, resumedKey, CancellationToken.None);
-            }
-            catch (Exception ex)
-            {
-                logger.LogWarning(ex, "Could not end the unfinished turns of conversation {Conversation}", turn.ConversationId);
-            }
-        }
-
-        public async Task StepAsync(IReadOnlyList<LlmToolCall> calls, StringBuilder thinking)
-        {
-            if (turn.Ephemeral)
-                return;
-
-            try
-            {
-                if (!Opened)
-                {
-                    await store.AppendTurnStartAsync(turn.Plugin, Head(), CancellationToken.None);
-                    Opened = true;
-                }
-
-                var written = thinking.ToString(_thinkingWritten, thinking.Length - _thinkingWritten);
-                await store.AppendTurnStepAsync(
-                    turn.Plugin,
-                    new TurnStep(Key, turn.ConversationId, clock.GetUtcNow(), [.. calls], written.Length == 0 ? null : written),
-                    CancellationToken.None);
-                _thinkingWritten = thinking.Length;
-            }
-            catch (Exception ex)
-            {
-                _failed++;
-                logger.LogWarning(ex, "Failed to write a step of conversation {Conversation}", turn.ConversationId);
-            }
-        }
-
-        /// <summary>The steers the turn took, in the order delivered.</summary>
-        public List<TurnSteer> Steers { get; } = [];
-
-        /// <summary>The times a stop gate sent the reply back.</summary>
-        public List<TurnGate> Gates { get; } = [];
-
-        /// <summary>The turn's hooks, whose answers are recorded with it.</summary>
-        public HookRunner? Hooks { get; set; }
-
-        /// <summary>When the turn picked up after a restart.</summary>
-        public List<TurnResume> Resumes { get; } = [];
-
-        public async Task SteerAsync(TurnSteer steer, StringBuilder thinking)
-        {
-            Steers.Add(steer);
-            if (turn.Ephemeral)
-                return;
-
-            try
-            {
-                if (!Opened)
-                {
-                    await store.AppendTurnStartAsync(turn.Plugin, Head(), CancellationToken.None);
-                    Opened = true;
-                }
-
-                var written = thinking.ToString(_thinkingWritten, thinking.Length - _thinkingWritten);
-                await store.AppendTurnStepAsync(
-                    turn.Plugin,
-                    new TurnStep(Key, turn.ConversationId, steer.At, [], written.Length == 0 ? null : written, steer),
-                    CancellationToken.None);
-                _thinkingWritten = thinking.Length;
-            }
-            catch (Exception ex)
-            {
-                _failed++;
-                logger.LogWarning(ex, "Failed to write a steered message of conversation {Conversation}", turn.ConversationId);
-            }
-        }
-
-        public async Task ResultAsync(RecordedToolCall call)
-        {
-            if (turn.Ephemeral)
-                return;
-
-            if (!Opened)
-            {
-                _failed++;
-                return;
-            }
-
-            try
-            {
-                await store.AppendTurnResultAsync(
-                    turn.Plugin, new TurnResult(Key, turn.ConversationId, clock.GetUtcNow(), call), CancellationToken.None);
-            }
-            catch (Exception ex)
-            {
-                _failed++;
-                logger.LogWarning(ex, "Failed to write a result of conversation {Conversation}", turn.ConversationId);
-            }
-        }
-
-        /// <summary>The reasoning the steps did not take with them: all of it when the end carries the trajectory.</summary>
-        public string Unwritten(string thinking) => Covers && _thinkingWritten <= thinking.Length ? thinking[_thinkingWritten..] : thinking;
-
-        private ConversationTurnRecord Head() => new()
-        {
-            ConversationId = turn.ConversationId,
-            UserDisplay = turn.UserDisplay,
-            StartedAt = startedAt,
-            CompletedAt = startedAt,
-            UserPrompt = turn.UserPrompt,
-            Reminder = Reminder,
-            Memories = turn.MemoryUses is { Count: > 0 } heldUses ? heldUses : null,
-            PastFound = turn.PastFound is { Count: > 0 } heldPast ? heldPast : null,
-            Attachments = turn.Attachments.Count > 0 ? turn.Attachments.Select(a => a.Attachment).ToList() : null,
-            SystemPromptHash = turn.SystemPromptHash ?? PromptHash.Short(turn.SystemPrompt),
-            Tools = [],
-            Iterations = 0,
-            Outcome = TurnOutcome.Unfinished,
-            Think = turn.Think,
-            TurnKey = Key,
-            Continues = turn.ContinuesKey,
-            Unattended = turn.Unattended ? true : null,
-            Source = turn.Source,
-            MessageId = turn.MessageId,
-        };
-    }
-
-    /// <summary>
-    /// Appends one completed turn to the canonical conversation store, failure-isolated: a store write
-    /// error is logged, never propagated — a turn must not fail over its own bookkeeping. Returns the id
-    /// the turn was stored under, or 0 when the write failed and the turn has no durable handle. The
-    /// write is not tied to the caller's token: a turn that was cancelled is recorded as cancelled.
-    /// </summary>
-    private async Task<long> PersistTurnAsync(
-        AgentTurn turn, TurnLog log, DateTimeOffset startedAt, IReadOnlyList<RecordedToolCall> trajectory,
-        int iterations, TurnOutcome outcome, string? final, LlmUsage? usage, string? error, string? thinking)
-    {
-        if (turn.Ephemeral)
-            return 0;
-
-        try
-        {
-            return await _conversationStore.AppendTurnAsync(turn.Plugin, new ConversationTurnRecord
-            {
-                ConversationId = turn.ConversationId,
-                UserDisplay = turn.UserDisplay,
-                StartedAt = startedAt,
-                CompletedAt = _clock.GetUtcNow(),
-                UserPrompt = turn.UserPrompt,
-                Reminder = log.Reminder,
-                Memories = turn.MemoryUses is { Count: > 0 } uses ? uses : null,
-                PastFound = turn.PastFound is { Count: > 0 } found ? found : null,
-                Past = final is { Length: > 0 } && turn.PastDrawnOn?.Invoke(final) is { Count: > 0 } drawnOn ? drawnOn : null,
-                Attachments = turn.Attachments.Count > 0 ? turn.Attachments.Select(a => a.Attachment).ToList() : null,
-                // Prefer the host's template fingerprint (tracks prompt EDITS, not injected lists);
-                // fall back to hashing the whole assembled prompt for hosts that don't supply one.
-                SystemPromptHash = turn.SystemPromptHash ?? PromptHash.Short(turn.SystemPrompt),
-                // A turn whose steps are all written ends with none of them: the store reads them back by the key.
-                Tools = log.Covers ? [] : trajectory,
-                Steers = log.Covers || log.Steers.Count == 0 ? null : [.. log.Steers],
-                Gates = log.Gates.Count == 0 ? null : [.. log.Gates],
-                Hooks = log.Hooks?.Runs is { Count: > 0 } ran ? ran : null,
-                Resumes = log.Resumes.Count == 0 ? null : [.. log.Resumes],
-                Iterations = iterations,
-                Outcome = outcome,
-                Think = turn.Think,
-                Thinking = log.Unwritten(thinking ?? "") is { Length: > 0 } unwritten ? unwritten : null,
-                TurnKey = log.Opened ? log.Key : null,
-                Continues = turn.ContinuesKey,
-                Unattended = turn.Unattended ? true : null,
-                Source = turn.Source,
-                MessageId = turn.MessageId,
-                Final = final,
-                Usage = usage,
-                Error = error,
-            }, CancellationToken.None);
-        }
-        catch (Exception ex)
-        {
-            // Defence in depth: never fail a turn over persisting its record. The turn is unaddressable
-            // after this — 0 says so, and a surface that can't name the turn simply offers nothing to act
-            // on rather than pointing at whatever id happens to be nearby.
-            _logger.LogWarning(ex, "Failed to persist conversation turn for {Conversation}", turn.ConversationId);
-            return 0;
-        }
     }
 
     /// <summary>
@@ -1584,18 +1253,6 @@ public class LlmAgent : ILlmAgent
 
     /// <summary>The words that open the message carrying the pictures a tool handed the model.</summary>
     internal const string ToolImagesNote = "[The tool attached the pictures it described. They are shown to you here, for this turn only.]";
-
-    /// <summary>One tool call's raw output and how long the dispatch took.</summary>
-    // Stopped = a hook kept the call from running.
-    // Output = the model-facing summary; Data = the dispatcher's optional surface card
-    // (ToolOutput.Data) and Outcome its line for a surface, index-aligned to its call by Task.WhenAll's
-    // input-order guarantee.
-    private readonly record struct ToolExecution(
-        string Output, long DurationMs, JsonElement? Data = null, bool IsError = false, bool Terminate = false,
-        PendingConfirmation? Pending = null, bool EndsTurn = false, string? Outcome = null,
-        ToolQuestion? Question = null, IReadOnlyList<LlmImage>? Images = null, ToolPermission? Permission = null,
-        bool Repeat = false, bool Interrupts = false, bool Closes = false, bool Refused = false, LoadedSkill? Skill = null,
-        bool Stopped = false, HookRun? StoppedBy = null);
 
     /// <summary>The most rounds of nothing but repeats (<see cref="ToolOutput.Repeat"/>) a turn does not count against its step limit.</summary>
     private const int MaxFreeRounds = 2;
@@ -1618,6 +1275,3 @@ public class LlmAgent : ILlmAgent
         return lines.TrueForAll(line => line.Length is > 0 and <= MaxDoneLine && line[0] is not ('{' or '[' or '<')) ? string.Join("\n", lines) : null;
     }
 }
-
-/// <summary>A result of the running turn, whole, and the tool that answered it.</summary>
-internal readonly record struct HeldResult(string Text, string Tool);
