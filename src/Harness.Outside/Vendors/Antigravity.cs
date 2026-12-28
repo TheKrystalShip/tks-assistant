@@ -92,7 +92,7 @@ internal sealed class Antigravity : IVendor
         SessionRequest<AntigravityMeta>.Of(id, wish, Tools, null, new AntigravityMeta(new AntigravityOf([Tools], new AntigravityPrompt(wish.Instructions))), options: false),
         VendorsJson.Default.SessionRequestAntigravityMeta);
 
-    public VendorTrouble Read(int code) => code == -32000 ? VendorTrouble.SignedOut : VendorTrouble.Other;
+    public VendorTrouble Read(VendorError error) => error.Code == -32000 ? VendorTrouble.SignedOut : VendorTrouble.Other;
 }
 
 internal sealed record AntigravityMeta([property: JsonPropertyName("antigravity")] AntigravityOf Antigravity);

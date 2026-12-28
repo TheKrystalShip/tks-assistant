@@ -367,6 +367,20 @@ public sealed class OutsideTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task It_stands_spent_as_long_as_the_error_says_where_the_vendor_tells_no_allowance()
+    {
+        _program.Allowance = """{"pools":[]}""";
+        _program.Script = (_, _) => Task.FromResult<string?>("""{"code":-32003,"message":"None left.","data":{"service":"session","status":429,"retryAfterMs":3600000}}""");
+        await RunAsync(Turn());
+        var spent = await _standing.ReadAsync(CancellationToken.None);
+        (spent.State, spent.Until > DateTimeOffset.UtcNow.AddMinutes(50)).Should().Be((OutsideStates.Spent, true));
+
+        _program.Script = (_, _) => Task.FromResult<string?>("""{"code":-32003,"message":"None left.","data":{"retryAfterMs":0}}""");
+        await RunAsync(Turn());
+        (await _standing.ReadAsync(CancellationToken.None)).State.Should().Be(OutsideStates.Ready);
+    }
+
+    [Fact]
     public async Task A_silent_turn_ends_when_its_server_is_not_reached_and_is_waited_for_when_it_is()
     {
         _program.Script = async (acting, stop) => { await Task.Delay(200, stop); acting.Say("Here."); return null; };
@@ -579,6 +593,25 @@ public sealed class OutsideTests : IAsyncLifetime
             """{"trustedWorkspaces":["/f"],"agentMode":"","permissions":{"allow":["mcp(*)"],"deny":["command(*)","write_file(*)","read_file(*)","read_url(*)","execute_url(*)","download_url(*)"]}}""");
         System.Text.Encoding.UTF8.GetString(vendor.Open(7, Wish(OptionSet.Of("model", "x")))).Should().Be(
             """{"id":7,"method":"session/new","params":{"cwd":"/f","mcpServers":[{"name":"assistant","url":"http://127.0.0.1:1/mcp","headers":[{"name":"Authorization","value":"Bearer k"}],"type":"http"}],"_meta":{"antigravity":{"eagerMcpServers":["assistant"],"systemPrompt":{"append":"Work."}}}},"jsonrpc":"2.0"}""");
+    }
+
+    [Fact]
+    public void OpenCode_runs_an_agent_of_ours_that_may_call_our_tools_alone_and_reads_our_instructions_from_a_file()
+    {
+        var vendor = new OpenCode();
+        vendor.Prepare(_folder, "/f");
+        vendor.Instruct(_folder, "Work.");
+        var program = vendor.Start(new OutsideOptions { Program = "opencode" }, _folder);
+
+        program.Arguments.Should().Equal("acp");
+        (program.Environment["USERPROFILE"], program.Environment["XDG_CONFIG_HOME"], program.Environment["OPENCODE_DISABLE_PROJECT_CONFIG"]).Should().Be((_folder, Path.Combine(_folder, ".config"), "1"));
+        const string rules = "\"permissions\":[{\"action\":\"*\",\"resource\":\"*\",\"effect\":\"deny\"},{\"action\":\"assistant_*\",\"resource\":\"*\",\"effect\":\"allow\"}]";
+        File.ReadAllText(Path.Combine(_folder, ".config", "opencode", "opencode.json")).Should().StartWith($$"""{"share":"disabled","snapshots":false,"default_agent":"assistant",{{rules}},"agents":{"assistant":{"mode":"primary","system":"Do what the instructions say.",{{rules}}}""")
+            .And.Contain("\"title\":{\"disabled\":true}");
+        File.ReadAllText(Path.Combine(_folder, ".config", "opencode", "AGENTS.md")).Should().Be("Work.");
+        System.Text.Encoding.UTF8.GetString(vendor.Open(7, Wish(OptionSet.Of("model", "x")))).Should().Be(
+            """{"id":7,"method":"session/new","params":{"cwd":"/f","mcpServers":[{"name":"assistant","url":"http://127.0.0.1:1/mcp","headers":[{"name":"Authorization","value":"Bearer k"}],"type":"http"}]},"jsonrpc":"2.0"}""");
+        vendor.Read(new VendorError(-32603, "Free usage limit reached.", new VendorErrorData("provider.free-limit", 1))).Should().Be(VendorTrouble.OutOfUsage);
     }
 
     [Fact]

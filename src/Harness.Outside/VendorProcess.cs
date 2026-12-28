@@ -14,9 +14,15 @@ using TheKrystalShip.Hosting;
 namespace TheKrystalShip.Harness.Outside;
 
 /// <summary>The vendor refused a request, or a turn of its failed.</summary>
-internal sealed class VendorException(int code, string message) : Exception(message)
+internal sealed class VendorException(VendorError error) : Exception(error.Message ?? "It gave no reason.")
 {
-    public int Code { get; } = code;
+    public VendorException(int code, string message) : this(new VendorError(code, message))
+    {
+    }
+
+    public VendorError Error { get; } = error;
+
+    public int Code => Error.Code;
 }
 
 /// <summary>The vendor's program ended, or could not be started.</summary>
@@ -113,6 +119,9 @@ internal sealed class VendorProcess(IVendor vendor, IVendorStarter starter, IOpt
     /// <summary>Opens a session, or takes one up, with what is set in it.</summary>
     public async Task<SessionOpened> OpenAsync(SessionWish wish, CancellationToken cancellationToken)
     {
+        // They stand in one place for all its sessions, where those of a conversation have to stay.
+        if (!wish.Aside)
+            Instruct(wish.Instructions);
         var opened = await AskAsync(id => vendor.Open(id, wish), VendorJson.Default.AnswerOfSessionOpened, cancellationToken);
         if (vendor.Protocol > 1 || (wish.Session ?? opened.SessionId) is not { } session)
             return opened;
@@ -134,6 +143,20 @@ internal sealed class VendorProcess(IVendor vendor, IVendorStarter starter, IOpt
         }
 
         return opened;
+    }
+
+    /// <summary>A message goes to a session that is open: another one may have had other instructions meanwhile.</summary>
+    public void Instruct(string instructions)
+    {
+        try
+        {
+            vendor.Instruct(Home, instructions);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(ex, "{Vendor} was not given its instructions", vendor.Name);
+            throw new VendorException(0, "Its instructions could not be written.");
+        }
     }
 
     /// <summary>Has it delete its copy of a session.</summary>
@@ -182,7 +205,7 @@ internal sealed class VendorProcess(IVendor vendor, IVendorStarter starter, IOpt
         }
 
         var read = JsonSerializer.Deserialize(said, answer)!;
-        return read.Error is { } error ? throw new VendorException(error.Code, error.Message ?? "It gave no reason.") : read.Result!;
+        return read.Error is { } error ? throw new VendorException(error) : read.Result!;
     }
 
     /// <summary>Tells the program something it does not answer. One that has ended is told nothing.</summary>

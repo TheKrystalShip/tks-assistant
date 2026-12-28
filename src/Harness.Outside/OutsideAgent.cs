@@ -52,6 +52,7 @@ internal sealed class OutsideAgent(
     private sealed class Opened(OutsideAgent agent, IReadOnlyList<LlmToolDefinition> tools) : IBehindTheDoor
     {
         public required string Setup { get; init; }
+        public required string Instructions { get; init; }
         public string? Preamble { get; set; }
         public int Run { get; set; }
         public string Session { get; set; } = "";
@@ -168,7 +169,7 @@ internal sealed class OutsideAgent(
                     }
 
                     if (rest.Error is { } error)
-                        throw new VendorException(error.Code, error.Message ?? "It gave no reason.");
+                        throw new VendorException(error);
 
                     // What the person sent while it wrote its answer is answered in the same turn.
                     var late = await running.SaidMeanwhileAsync(closing: true, stopped);
@@ -197,8 +198,8 @@ internal sealed class OutsideAgent(
         }
         catch (VendorException refused)
         {
-            var trouble = vendor.Read(refused.Code);
-            standing.Failed(trouble);
+            var trouble = vendor.Read(refused.Error);
+            standing.Failed(trouble, refused.Error.Data?.RetryAfterMs is { } after ? clock.GetUtcNow().AddMilliseconds(after) : null);
             if (trouble == VendorTrouble.SignedOut)
                 process.SignedOut();
             await FailAsync(trouble switch
@@ -290,7 +291,7 @@ internal sealed class OutsideAgent(
             }
             catch (VendorException refused)
             {
-                running.Answered(null, new VendorError(refused.Code, refused.Message));
+                running.Answered(null, refused.Error);
             }
             catch (VendorGoneException)
             {
@@ -378,16 +379,20 @@ internal sealed class OutsideAgent(
         if (_open.TryGetValue(key, out var there))
         {
             if (holds && there.Session == held!.Session && there.Run == process.Run && there.Setup == setup)
+            {
+                process.Instruct(there.Instructions);
                 return (there, false);
+            }
+
             _open.TryRemove(key, out _);
             if (there.Address is { } old)
                 door.Close(old);
         }
 
-        var opened = new Opened(this, turn.Tools) { Setup = setup, Preamble = turn.Preamble };
+        var instructions = string.IsNullOrWhiteSpace(turn.Preamble) ? turn.SystemPrompt : turn.SystemPrompt + "\n\n" + turn.Preamble;
+        var opened = new Opened(this, turn.Tools) { Setup = setup, Instructions = instructions, Preamble = turn.Preamble };
         opened.Address = await door.OpenAsync(opened, cancellationToken);
         var folder = process.Folder;
-        var instructions = string.IsNullOrWhiteSpace(turn.Preamble) ? turn.SystemPrompt : turn.SystemPrompt + "\n\n" + turn.Preamble;
         var isNew = !holds;
         try
         {
@@ -398,7 +403,7 @@ internal sealed class OutsideAgent(
                     standing.Opened(await AskOpenAsync(held!.Session));
                     opened.Session = held.Session;
                 }
-                catch (VendorException refused) when (vendor.Read(refused.Code) == VendorTrouble.Other)
+                catch (VendorException refused) when (vendor.Read(refused.Error) == VendorTrouble.Other)
                 {
                     logger.LogWarning("{Vendor} did not take a session up again, and a new one is told the conversation: {Reason}", vendor.Name, refused.Message);
                     isNew = true;

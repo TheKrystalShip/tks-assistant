@@ -82,7 +82,7 @@ internal sealed class Codex : IVendor
     public byte[] Open(long id, SessionWish wish) => JsonSerializer.SerializeToUtf8Bytes(
         SessionRequest<NoMeta>.Of(id, wish, Tools, SystemPrompt.Of("append", wish.Instructions), null), VendorsJson.Default.SessionRequestNoMeta);
 
-    public VendorTrouble Read(int code) => code switch
+    public VendorTrouble Read(VendorError error) => error.Code switch
     {
         -32000 => VendorTrouble.SignedOut,
         -32003 => VendorTrouble.OutOfUsage,

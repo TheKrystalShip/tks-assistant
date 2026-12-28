@@ -50,7 +50,7 @@ internal sealed class ClaudeCode : IVendor
             SettingSources: [])))),
         VendorsJson.Default.SessionRequestClaudeMeta);
 
-    public VendorTrouble Read(int code) => code switch
+    public VendorTrouble Read(VendorError error) => error.Code switch
     {
         -32000 => VendorTrouble.SignedOut,
         -32003 => VendorTrouble.OutOfUsage,

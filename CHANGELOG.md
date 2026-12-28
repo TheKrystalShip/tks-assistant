@@ -3,6 +3,11 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness 25.3.0: OpenCode may answer too
+
+- **`Harness:Outside:Vendor` takes `opencode`,** from version 2.4.4, by its own program. It runs an agent of ours with rules that deny every action but our tools, and reads our instructions from a file. Its free models answer with nobody signed in.
+- **`GET /outside` says `spent` with the time of the vendor's error** where the vendor tells no allowance, and stops saying it once that time has passed.
+
 ## Harness 25.2.0, Agent.Contracts 18.1.0: an outside agent that opens no conversation
 
 - **`GET /outside` says `refused`** of an agent whose program runs and opens no session, and the log has its reason. It was told as `ready` with nothing to set, which is what a Claude Code older than its adapter takes looks like.

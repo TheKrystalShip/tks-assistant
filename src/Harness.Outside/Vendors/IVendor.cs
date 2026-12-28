@@ -65,8 +65,13 @@ internal interface IVendor
     /// </summary>
     byte[] Open(long id, SessionWish wish);
 
+    /// <summary>Hands over our instructions where <see cref="Open"/> cannot, before a session is opened and before each message to one.</summary>
+    void Instruct(string home, string instructions)
+    {
+    }
+
     /// <summary>What an error of its means to the person.</summary>
-    VendorTrouble Read(int code);
+    VendorTrouble Read(VendorError error);
 }
 
 /// <summary>A program to start.</summary>
@@ -77,7 +82,8 @@ internal sealed record VendorProgram(string File, IReadOnlyList<string> Argument
 /// <param name="Session">The one to take up; null for a new one.</param>
 /// <param name="Folder">The folder it stands in, which is empty.</param>
 /// <param name="Options">What is set of the vendor's own, the model first.</param>
-internal sealed record SessionWish(string? Session, string Folder, string Instructions, DoorAddress Door, IReadOnlyList<OptionSet> Options);
+/// <param name="Aside">Nobody speaks in it: it is opened to be asked what may be set.</param>
+internal sealed record SessionWish(string? Session, string Folder, string Instructions, DoorAddress Door, IReadOnlyList<OptionSet> Options, bool Aside = false);
 
 /// <summary>Why the vendor did not answer.</summary>
 internal enum VendorTrouble

@@ -42,7 +42,7 @@ internal sealed class ScriptedVendor(int protocol = 2) : IVendor
     public byte[] Open(long id, SessionWish wish) => JsonSerializer.SerializeToUtf8Bytes(
         new ScriptedRequest(id, "session/open", new ScriptedOpen(wish.Session, wish.Door.Url, wish.Door.Secret, wish.Instructions, wish.Options)), ScriptedJson.Default.ScriptedRequest);
 
-    public VendorTrouble Read(int code) => code switch { -32000 => VendorTrouble.SignedOut, -32003 => VendorTrouble.OutOfUsage, _ => VendorTrouble.Other };
+    public VendorTrouble Read(VendorError error) => error.Code switch { -32000 => VendorTrouble.SignedOut, -32003 => VendorTrouble.OutOfUsage, _ => VendorTrouble.Other };
 }
 
 /// <summary>What a script does in a turn: it writes, and calls the tools it was lent by the door it was given.</summary>

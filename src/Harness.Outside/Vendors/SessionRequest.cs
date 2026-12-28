@@ -47,4 +47,5 @@ internal sealed record NoMeta;
 [JsonSerializable(typeof(SessionRequest<AntigravityMeta>))]
 [JsonSerializable(typeof(CodexConfig))]
 [JsonSerializable(typeof(AntigravitySettings))]
+[JsonSerializable(typeof(OpenCodeConfig))]
 internal sealed partial class VendorsJson : JsonSerializerContext;

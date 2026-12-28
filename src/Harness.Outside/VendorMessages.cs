@@ -12,7 +12,42 @@ namespace TheKrystalShip.Harness.Outside;
 internal sealed record AnswerOf<T>(T? Result, VendorError? Error);
 
 /// <param name="Code">The protocol's own code, by which a vendor is understood (<see cref="Vendors.IVendor.Read"/>).</param>
-internal sealed record VendorError(int Code, string? Message);
+internal sealed record VendorError(int Code, string? Message, [property: JsonConverter(typeof(ErrorDetail))] VendorErrorData? Data = null);
+
+/// <summary>What a vendor adds to an error where the code alone does not say enough.</summary>
+/// <param name="RetryAfterMs">How long until it is worth asking again.</param>
+internal sealed record VendorErrorData(string? ErrorName, double? RetryAfterMs);
+
+/// <summary>The protocol leaves open what stands there: anything but an object is passed over.</summary>
+internal sealed class ErrorDetail : JsonConverter<VendorErrorData>
+{
+    public override VendorErrorData? Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
+    {
+        if (reader.TokenType != JsonTokenType.StartObject)
+        {
+            reader.Skip();
+            return null;
+        }
+
+        string? name = null;
+        double? after = null;
+        while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+        {
+            var property = reader.GetString();
+            reader.Read();
+            if (property == "errorName" && reader.TokenType == JsonTokenType.String)
+                name = reader.GetString();
+            else if (property == "retryAfterMs" && reader.TokenType == JsonTokenType.Number)
+                after = reader.GetDouble();
+            else
+                reader.Skip();
+        }
+
+        return new VendorErrorData(name, after);
+    }
+
+    public override void Write(Utf8JsonWriter writer, VendorErrorData value, JsonSerializerOptions options) => throw new NotSupportedException();
+}
 
 internal sealed record AuthStatus(string? State, IReadOnlyList<AuthAccount>? Accounts = null);
 
