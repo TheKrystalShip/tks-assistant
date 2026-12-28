@@ -60,6 +60,9 @@ public static class OutsideStates
 
     /// <summary>Whoever runs the model that was chosen turns it away for now. Another model may answer.</summary>
     public const string Busy = "busy";
+
+    /// <summary>The account has no model that can answer here: it has no plan and no credits.</summary>
+    public const string NoModels = "no-models";
 }
 
 /// <summary>What of an account can be used up by itself.</summary>

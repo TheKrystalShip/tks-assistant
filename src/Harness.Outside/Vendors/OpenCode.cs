@@ -78,8 +78,9 @@ internal sealed class OpenCode : IVendor
 
     public VendorTrouble Read(VendorError error) => error switch
     {
-        // With no account it has no model, and that is how it says so.
-        { Code: -32000 } or { Data.ErrorName: "CatalogNotReady" or "provider.auth" } => VendorTrouble.SignedOut,
+        { Code: -32000 } or { Data.ErrorName: "provider.auth" } => VendorTrouble.SignedOut,
+        // It says so of an account without a plan as of none at all. Whoever has it answer finds out first whether somebody is signed in.
+        { Data.ErrorName: "CatalogNotReady" } => VendorTrouble.NoModels,
         { Data.ErrorName: "provider.go-limit" or "provider.quota" or "provider.budget-limit" or "provider.model-budget-limit" or "provider.free-limit" } => VendorTrouble.OutOfUsage,
         _ => VendorTrouble.Other,
     };

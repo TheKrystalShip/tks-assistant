@@ -3,6 +3,10 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness 25.5.0, Agent.Contracts 18.3.0: an account without a model
+
+- **`GET /outside` says `no-models`** of an OpenCode account without a plan or credits. It was told as `signed-out`, however often the person signed in.
+
 ## Harness 25.4.0, Agent.Contracts 18.2.0: a model of OpenRouter in the place of the language model
 
 - **`Harness:Outside:Vendor` takes `openrouter`,** with the person's key in `Harness:Outside:Key`. It is no agent: the harness's own loop asks one of its models, with the harness's instructions and tools, any that the account may use and that sees pictures and calls tools. Without a choice a free one answers. Nothing is asked of it to warm it or

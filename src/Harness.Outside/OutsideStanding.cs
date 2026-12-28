@@ -106,6 +106,10 @@ internal sealed class OutsideStanding(
             // One that does not say it when it is asked says it when a session is wanted.
             return status with { State = OutsideStates.SignedOut };
         }
+        catch (VendorException refused) when (vendor.Read(refused.Error) == VendorTrouble.NoModels)
+        {
+            return status with { State = OutsideStates.NoModels };
+        }
         catch (VendorException refused)
         {
             logger.LogWarning("{Vendor} opens no session: {Reason}", vendor.Name, refused.Message);

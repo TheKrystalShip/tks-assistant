@@ -97,6 +97,9 @@ internal enum VendorTrouble
     /// <summary>The account has nothing left for now.</summary>
     OutOfUsage,
 
+    /// <summary>The account has no model that can answer here.</summary>
+    NoModels,
+
     /// <summary>Its server is not reached.</summary>
     Unreachable,
 }

@@ -613,7 +613,8 @@ public sealed class OutsideTests : IAsyncLifetime
         System.Text.Encoding.UTF8.GetString(vendor.Open(7, Wish(OptionSet.Of("model", "x")))).Should().Be(
             """{"id":7,"method":"session/new","params":{"cwd":"/f","mcpServers":[{"name":"assistant","url":"http://127.0.0.1:1/mcp","headers":[{"name":"Authorization","value":"Bearer k"}],"type":"http"}]},"jsonrpc":"2.0"}""");
         program.Environment["OPENCODE_DISABLE_FREE_MODELS"].Should().Be("1");
-        vendor.Read(new VendorError(-32603, "No models are available", new VendorErrorData("CatalogNotReady", null))).Should().Be(VendorTrouble.SignedOut);
+        vendor.Read(new VendorError(-32603, "No models are available", new VendorErrorData("CatalogNotReady", null))).Should().Be(VendorTrouble.NoModels);
+        vendor.Read(new VendorError(-32000, "Authentication required")).Should().Be(VendorTrouble.SignedOut);
         vendor.Read(new VendorError(-32603, "None left.", new VendorErrorData("provider.go-limit", 1))).Should().Be(VendorTrouble.OutOfUsage);
     }
 

@@ -205,6 +205,7 @@ internal sealed class OutsideAgent(
             await FailAsync(trouble switch
             {
                 VendorTrouble.SignedOut => $"{vendor.Name} is not signed in, so it cannot answer. Sign in to it and ask again.",
+                VendorTrouble.NoModels => $"{vendor.Name} has no model for this account that can answer here. It needs a plan or credits.",
                 VendorTrouble.OutOfUsage => $"{vendor.Name} has no usage left for now. {refused.Message}",
                 _ => $"{vendor.Name} could not answer: {refused.Message}",
             });
