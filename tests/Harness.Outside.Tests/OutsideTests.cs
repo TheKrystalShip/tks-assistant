@@ -611,7 +611,9 @@ public sealed class OutsideTests : IAsyncLifetime
         File.ReadAllText(Path.Combine(_folder, ".config", "opencode", "AGENTS.md")).Should().Be("Work.");
         System.Text.Encoding.UTF8.GetString(vendor.Open(7, Wish(OptionSet.Of("model", "x")))).Should().Be(
             """{"id":7,"method":"session/new","params":{"cwd":"/f","mcpServers":[{"name":"assistant","url":"http://127.0.0.1:1/mcp","headers":[{"name":"Authorization","value":"Bearer k"}],"type":"http"}]},"jsonrpc":"2.0"}""");
-        vendor.Read(new VendorError(-32603, "Free usage limit reached.", new VendorErrorData("provider.free-limit", 1))).Should().Be(VendorTrouble.OutOfUsage);
+        program.Environment["OPENCODE_DISABLE_FREE_MODELS"].Should().Be("1");
+        vendor.Read(new VendorError(-32603, "No models are available", new VendorErrorData("CatalogNotReady", null))).Should().Be(VendorTrouble.SignedOut);
+        vendor.Read(new VendorError(-32603, "None left.", new VendorErrorData("provider.go-limit", 1))).Should().Be(VendorTrouble.OutOfUsage);
     }
 
     [Fact]

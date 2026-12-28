@@ -5,7 +5,7 @@ a heading names the package it belongs to.
 
 ## Harness 25.3.0: OpenCode may answer too
 
-- **`Harness:Outside:Vendor` takes `opencode`,** from version 2.4.4, by its own program. It runs an agent of ours with rules that deny every action but our tools, and reads our instructions from a file. Its free models answer with nobody signed in.
+- **`Harness:Outside:Vendor` takes `opencode`,** from version 2.4.4, by its own program. It runs an agent of ours with rules that deny every action but our tools, and reads our instructions from a file. It needs an account that pays: its free models are kept for OpenCode as it comes, and are left out.
 - **`GET /outside` says `spent` with the time of the vendor's error** where the vendor tells no allowance, and stops saying it once that time has passed.
 
 ## Harness 25.2.0, Agent.Contracts 18.1.0: an outside agent that opens no conversation

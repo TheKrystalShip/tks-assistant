@@ -6,10 +6,11 @@ using TheKrystalShip.Llm.Models;
 
 namespace TheKrystalShip.Harness.Outside.Vendors;
 
-/// <summary>OpenCode, whose own program speaks version 1 of the protocol. It answers with models of many makers, some of them with nobody signed in.</summary>
+/// <summary>OpenCode, whose own program speaks version 1 of the protocol. It answers with models of many makers, on what the person pays OpenCode for.</summary>
 /// <remarks>
 /// It runs an agent of ours in place of its own, and its rules deny every action but the tools of the <see cref="Door"/>: a tool that is denied is not told to its model, and does nothing when it is
 /// called all the same. A tool a later version brings is denied with the rest.
+/// Its free models are left out: its maker keeps them for OpenCode as it comes, and they refuse one that is set up like this.
 /// </remarks>
 internal sealed class OpenCode : IVendor
 {
@@ -22,8 +23,8 @@ internal sealed class OpenCode : IVendor
 
     public int Protocol => 1;
 
-    /// <summary>One that costs nothing, sees pictures, and is said to keep nothing of what it is sent.</summary>
-    public IReadOnlyDictionary<string, string> Defaults { get; } = new Dictionary<string, string> { ["model"] = "opencode/deepseek-v4.1-flash-free" };
+    /// <summary>Which models there are is a matter of what the person pays for, so OpenCode's own choice holds.</summary>
+    public IReadOnlyDictionary<string, string> Defaults { get; } = FrozenDictionary<string, string>.Empty;
 
     /// <summary>Which of its agents runs: there is ours alone.</summary>
     public IReadOnlySet<string> Idle { get; } = FrozenSet.Create("mode");
@@ -71,6 +72,7 @@ internal sealed class OpenCode : IVendor
         // Instructions and settings that stand above the folder are the person's, for other work.
         ["OPENCODE_DISABLE_PROJECT_CONFIG"] = "1",
         ["OPENCODE_DISABLE_CLAUDE_CODE"] = "1",
+        ["OPENCODE_DISABLE_FREE_MODELS"] = "1",
     });
 
     public byte[] Open(long id, SessionWish wish) => JsonSerializer.SerializeToUtf8Bytes(
@@ -78,8 +80,9 @@ internal sealed class OpenCode : IVendor
 
     public VendorTrouble Read(VendorError error) => error switch
     {
-        { Code: -32000 } => VendorTrouble.SignedOut,
-        { Data.ErrorName: "provider.free-limit" } => VendorTrouble.OutOfUsage,
+        // With no account it has no model, and that is how it says so.
+        { Code: -32000 } or { Data.ErrorName: "CatalogNotReady" or "provider.auth" } => VendorTrouble.SignedOut,
+        { Data.ErrorName: "provider.go-limit" or "provider.quota" or "provider.budget-limit" or "provider.model-budget-limit" or "provider.free-limit" } => VendorTrouble.OutOfUsage,
         _ => VendorTrouble.Other,
     };
 }
