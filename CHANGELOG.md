@@ -3,6 +3,10 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness 24.3.1: a long page for an agent that cannot read on
+
+- `webfetch` gives an agent that is not offered `read` three times as much of a page, and does not promise a way to the rest of it.
+
 ## Harness 24.3.0, Harness.Native 18.3.0, Llm 43.2.1: helpers read rules of their own, and whole answers
 
 - **A helper has general rules of its own** (`prompts/helper.md`) in place of the model's base prompt, which speaks of a person to answer and ask, of the memory and of skills. A helper has none of them.

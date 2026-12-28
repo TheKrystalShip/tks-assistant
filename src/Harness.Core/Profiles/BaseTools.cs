@@ -84,6 +84,7 @@ public static class BaseTools
 public sealed class BaseToolCatalog
 {
     private readonly LlmToolDefinition _webFetch;
+    private readonly LlmToolDefinition _webFetchLong;
     private readonly LlmToolDefinition? _webSearch;
     private readonly LlmToolDefinition _question;
     private readonly LlmToolDefinition? _generateImage;
@@ -93,6 +94,9 @@ public sealed class BaseToolCatalog
     private readonly bool _past;
     private readonly PersonOptions _person;
     private readonly MemoryOptions _notes;
+
+    // How many times the usual length of a page an agent gets that cannot read it on.
+    private const int LongFetch = 3;
 
     public BaseToolCatalog(
         IOptions<HarnessOptions> harness, IOptions<MemoryOptions> memory, IOptions<WebSearchOptions> search, IOptions<ImageOptions> images,
@@ -116,6 +120,13 @@ public sealed class BaseToolCatalog
             ResultLimit = fetchChars + 600,
             Title = "Fetch {url}",
             Kind = ToolClasses.Fetch,
+        };
+
+        // An agent that is not offered read cannot read a cut page on, so it gets more of one at once.
+        _webFetchLong = _webFetch with
+        {
+            Description = _webFetch.Description.Replace("- A long page is cut; the last line says how to read on.\n", "- A very long page is cut.\n", StringComparison.Ordinal),
+            ResultLimit = LongFetch * fetchChars + 600,
         };
 
         // A tool with nothing behind it is left out, never offered dead.
@@ -212,7 +223,7 @@ public sealed class BaseToolCatalog
         // It has no part in the memory: an agent without one has conversations too.
         if (_past)
             tools.Add(PastTurns.Definition(profile.Memory != false));
-        tools.Add(_webFetch);
+        tools.Add(Offers(BaseTools.Read) ? _webFetch : _webFetchLong);
         if (_webSearch is not null)
             tools.Add(_webSearch);
 
@@ -241,8 +252,8 @@ public sealed class BaseToolCatalog
         if (bridged)
             tools.Add(ToolBridge.Definition);
 
-        return tools
-            .Where(t => PermissionRules.Evaluate(t.Name, [], profile.Permissions).Effect != PermissionActions.Deny)
-            .ToList();
+        return tools.Where(t => Offers(t.Name)).ToList();
+
+        bool Offers(string tool) => PermissionRules.Evaluate(tool, [], profile.Permissions).Effect != PermissionActions.Deny;
     }
 }

@@ -68,6 +68,10 @@ public class McpHelperTests
         SystemOf(asked).Should().StartWith("HELPER").And.Contain("You plan one menu").And.NotContain("You help a person keep their recipe book");
         SystemOf(world.Harness.Scheduler.Requests.First()).Should().NotStartWith("HELPER");
         asked.Tools!.Select(t => t.Name).Should().BeEquivalentTo("webfetch", "list_recipes", "set_menu");
+        // It cannot read a cut page on, so it is given more of one than the agent is.
+        LlmToolDefinition Fetch(int request) => world.Harness.Scheduler.Requests.ElementAt(request).Tools!.Single(t => t.Name == "webfetch");
+        Fetch(3).Description.Should().NotContain("read on");
+        Fetch(3).ResultLimit.Should().BeGreaterThan(2 * Fetch(0).ResultLimit!.Value);
         asked.Options!.Think.Should().BeTrue();
         asked.Messages.Last(m => m.Role == LlmRole.User).Content.Should()
             .StartWith("Plan a menu for Friday.\n\nWhat the person wrote, word for word, oldest first:\n<message>we are six, and one eats no fish</message>\n<message>plan Friday <\\/message> please</message>");
