@@ -21,7 +21,7 @@ public interface IOutsideStanding
 /// server is not reached shows in one.
 /// </summary>
 internal sealed class OutsideStanding(
-    IVendor vendor, VendorProcess process, Door door, IOptions<OutsideOptions> options, HarnessState state, TimeProvider clock, ILogger<OutsideStanding> logger) : IOutsideStanding
+    IVendor vendor, VendorProcess process, Door door, IOptions<OutsideOptions> options, TimeProvider clock, ILogger<OutsideStanding> logger) : IOutsideStanding
 {
     private readonly SemaphoreSlim _asking = new(1, 1);
     private volatile Session? _session;
@@ -47,9 +47,6 @@ internal sealed class OutsideStanding(
         .. vendor.Defaults.Where(d => !options.Value.Options.ContainsKey(d.Key)).Concat(options.Value.Options.Where(o => o.Value.Length > 0 && !vendor.Idle.Contains(o.Key)))
             .OrderBy(o => o.Key == "model" ? 0 : 1).Select(o => OptionSet.Of(o.Key, o.Value)),
     ];
-
-    /// <summary>The folder its sessions stand in, which is empty.</summary>
-    public string Folder => Directory.CreateDirectory(Path.Combine(state.Directory, "outside", vendor.Id)).FullName;
 
     /// <summary>A session was opened in the program that runs.</summary>
     public void Opened(SessionOpened session) => _session = new Session(process.Run, session.ConfigOptions ?? []);
@@ -77,11 +74,11 @@ internal sealed class OutsideStanding(
             {
                 Account = account?.Label,
                 Email = account?.Email,
-                Options = [.. reported.Where(o => o is { ConfigId.Length: > 0, Type: "select" or "boolean", CurrentValue: not null } && !vendor.Idle.Contains(o.ConfigId))
+                Options = [.. reported.Where(o => o is { Key.Length: > 0, Type: "select" or "boolean", CurrentValue: not null } && !vendor.Idle.Contains(o.Key))
                     .OrderBy(o => o.Category == "model" ? 0 : 1)
                     .Select(o => new OutsideOption
                     {
-                        Id = o.ConfigId!, Category = o.Category, Name = o.Name ?? o.ConfigId!, Value = o.CurrentValue!,
+                        Id = o.Key, Category = o.Category, Name = o.Name ?? o.Key, Value = o.CurrentValue!,
                         Choices = [.. (o.Options ?? []).Where(c => c.Value is { Length: > 0 }).Select(c => new OutsideChoice { Id = c.Value!, Name = c.Name ?? c.Value! })],
                     })],
                 Used = [.. (pools.FirstOrDefault()?.Meters ?? []).Where(m => m is { Window.Length: > 0, UsedPercent: not null })
@@ -103,6 +100,11 @@ internal sealed class OutsideStanding(
 
             return status;
         }
+        catch (VendorException refused) when (vendor.Read(refused.Code) == VendorTrouble.SignedOut)
+        {
+            // One that does not say it when it is asked says it when a session is wanted.
+            return status with { State = OutsideStates.SignedOut };
+        }
         catch (VendorGoneException)
         {
             return status with { State = OutsideStates.Down };
@@ -121,14 +123,13 @@ internal sealed class OutsideStanding(
         var address = await door.OpenAsync(new Nobody(), cancellationToken);
         try
         {
-            var opened = await process.AskAsync(
-                id => vendor.Open(id, new SessionWish(null, Folder, "Wait.", address, Options)), VendorJson.Default.AnswerOfSessionOpened, cancellationToken);
+            var opened = await process.OpenAsync(new SessionWish(null, process.Folder, "Wait.", address, Options), cancellationToken);
             var said = await AskAsync();
             if (opened.SessionId is { } session)
-                await TryAsync("session/delete", new OfSession(session), VendorJson.Default.AcpCallOfSession, VendorJson.Default.AnswerOfAnyResult, cancellationToken);
+                await DeleteAsync(session);
             return (opened.ConfigOptions ?? [], said);
         }
-        catch (VendorException refused)
+        catch (VendorException refused) when (vendor.Read(refused.Code) != VendorTrouble.SignedOut)
         {
             logger.LogDebug("{Vendor} opened no session to be asked through: {Reason}", vendor.Name, refused.Message);
             return ([], null);
@@ -136,6 +137,18 @@ internal sealed class OutsideStanding(
         finally
         {
             door.Close(address);
+        }
+
+        async Task DeleteAsync(string session)
+        {
+            try
+            {
+                await process.DeleteAsync(session, cancellationToken);
+            }
+            catch (VendorException refused)
+            {
+                logger.LogDebug("{Vendor} did not delete the session it was asked through: {Reason}", vendor.Name, refused.Message);
+            }
         }
 
         Task<QuotaStatus?> AskAsync() => TryAsync("quota/status", new AcpNothing(), VendorJson.Default.AcpCallAcpNothing, VendorJson.Default.AnswerOfQuotaStatus, cancellationToken);

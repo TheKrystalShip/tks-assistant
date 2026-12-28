@@ -16,6 +16,11 @@ other program.
   `Replace` in `OutsideServices`: without it a vendor is told less than it can do, and nothing says so.
 - **How a vendor stands is asked of it each time** (`OutsideStanding`, `GET /outside`), and is no memory of ours but for why the last turn failed. A vendor without one of those requests has that part left out.
 - **What may be set of a vendor is what its session says** (`configOptions`), and is handed over as a session is opened, by the same ids. No option is named here but those of `IVendor.Idle`: what is about tools of its own does nothing, and is not shown.
+- **What a vendor's model is offered is read in what its program sends,** for each new release before it is offered: put a server of one's own in the place of its maker's, let it record the tools and the instructions, and have it ask for a tool of the
+  vendor's own, which has to come to nothing. Codex takes one in `model_providers` of its `config.toml`, Antigravity in `GOOGLE_GEMINI_BASE_URL` with any `GEMINI_API_KEY` and `"modelProvider": "gemini"` in its settings. Neither needs an account.
+- **`Vendors/codex-models.json` belongs to one release of Codex** and is written by `tools/codex-models/write.sh`. A model that is not in it cannot be picked, and with Codex's own catalogue its file editor is back.
+- **`IVendor.Harmless` is no list of what is allowed,** but of what can do nothing. A tool in it runs without a word to the person and past the stop.
+- **Version 1 and 2 of the protocol differ in when a turn is over,** and `OutsideAgent` and `OutsideTurn` ask `IVendor.Protocol` for that alone. In version 1 a message that comes while it works answers the one before, so the turn is over when none is unanswered.
 - **A silent turn is looked after by `OutsideAgent.RestAsync`:** a vendor without a connection may say nothing at all, and `IVendor.Server` is what is tried then.
 - **Messages of the protocol are read with the fields that are used, and an unknown kind is passed over** (`VendorMessages.cs`). A vendor's `error.data` has
   a shape of its own and is not read.

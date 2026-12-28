@@ -1,3 +1,5 @@
+using System.Collections.Frozen;
+
 using TheKrystalShip.Llm.Models;
 
 namespace TheKrystalShip.Harness.Outside.Vendors;
@@ -18,6 +20,18 @@ internal interface IVendor
     /// <summary>The most of a picture it is given: a larger one is made smaller at the door.</summary>
     PictureBudget Picture { get; }
 
+    /// <summary>The version of the Agent Client Protocol its program speaks: 1 or 2.</summary>
+    int Protocol => 2;
+
+    /// <summary>Whether its model sees a picture that stands in a tool's result. One that does not is given it as a message beside the result.</summary>
+    bool SeesResults => true;
+
+    /// <summary>
+    /// The tools of its own that cannot be taken from it and can do nothing: they read what the <see cref="Door"/> has beside its tools, which is nothing, or look
+    /// after its own calls. By the name or the title its messages give them.
+    /// </summary>
+    IReadOnlySet<string> Harmless => FrozenSet<string>.Empty;
+
     /// <summary>What is set where the settings do not: which of its models answers.</summary>
     IReadOnlyDictionary<string, string> Defaults { get; }
 
@@ -27,8 +41,23 @@ internal interface IVendor
     /// <summary>The server of its that every answer comes from, by which it is told whether it is reached from here.</summary>
     string Server { get; }
 
+    /// <summary>Writes the files its program reads in <paramref name="home"/>, before each start of it.</summary>
+    /// <param name="folder">The folder its sessions stand in.</param>
+    void Prepare(string home, string folder)
+    {
+    }
+
     /// <summary>Its program, as it is started.</summary>
-    VendorProgram Start(OutsideOptions options);
+    /// <param name="home">A folder of its own, for what it keeps and is set to: nothing of what the person set for it elsewhere is read.</param>
+    VendorProgram Start(OutsideOptions options, string home);
+
+    /// <summary>What <see cref="Start"/>'s program is started with to delete a session; null when the protocol has a request for it.</summary>
+    IReadOnlyList<string>? Forget(string session) => null;
+
+    /// <summary>Deletes what is left of a session in <paramref name="home"/> once the program has deleted it.</summary>
+    void Forgotten(string home, string session)
+    {
+    }
 
     /// <summary>
     /// The whole request <paramref name="id"/> that opens a session, or takes up <see cref="SessionWish.Session"/>: our instructions in place of its

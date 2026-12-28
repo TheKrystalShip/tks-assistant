@@ -13,7 +13,7 @@ namespace TheKrystalShip.Harness.Outside;
 /// <summary>Has another company's agent answer, on a host that names one.</summary>
 public static class OutsideServices
 {
-    private static readonly IVendor[] Vendors = [new ClaudeCode()];
+    private static readonly IVendor[] Vendors = [new ClaudeCode(), new Codex(), new Antigravity()];
 
     /// <summary>
     /// Puts the agent <see cref="OutsideOptions.Vendor"/> names in place of the language model, in the harness's services as they are registered. No

@@ -23,10 +23,31 @@ internal sealed class AcpRefusedException(int? status, string code, string messa
 /// <summary>A message the harness sent that is no answer: a notification, or a request of its own.</summary>
 /// <param name="Id">What a request is answered by; null for a notification.</param>
 /// <param name="Line">The whole message, to be read as what the method says it is.</param>
-internal sealed record AcpMessage(string Method, long? Id, byte[] Line)
+internal sealed record AcpMessage(string Method, AcpId? Id, byte[] Line)
 {
     /// <summary>Its parameters.</summary>
     public T Params<T>(JsonTypeInfo<AcpCall<T>> type) => JsonSerializer.Deserialize(Line, type)!.Params;
+}
+
+/// <summary>What a request is answered by: a number, as this client gives them, or a text, as another program may.</summary>
+[JsonConverter(typeof(AcpIdConverter))]
+internal readonly record struct AcpId(long Number, string? Text = null)
+{
+    public static implicit operator AcpId(long number) => new(number);
+}
+
+internal sealed class AcpIdConverter : JsonConverter<AcpId>
+{
+    public override AcpId Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options) =>
+        reader.TokenType == JsonTokenType.String ? new AcpId(0, reader.GetString()) : new AcpId(reader.GetInt64());
+
+    public override void Write(Utf8JsonWriter writer, AcpId value, JsonSerializerOptions options)
+    {
+        if (value.Text is { } text)
+            writer.WriteStringValue(text);
+        else
+            writer.WriteNumberValue(value.Number);
+    }
 }
 
 internal sealed record AcpCall<T>(string Method, T Params)
@@ -37,7 +58,7 @@ internal sealed record AcpCall<T>(string Method, T Params)
     public long? Id { get; init; }
 }
 
-internal sealed record AcpAnswer<T>(long? Id, T? Result, AcpError? Error = null)
+internal sealed record AcpAnswer<T>(AcpId? Id, T? Result, AcpError? Error = null)
 {
     public string Jsonrpc => "2.0";
 }
@@ -47,7 +68,7 @@ internal sealed record AcpError(int Code, string Message, AcpErrorData? Data = n
 internal sealed record AcpErrorData(int? Status = null, string? Code = null);
 
 /// <summary>What every message is read as first.</summary>
-internal sealed record AcpHead(long? Id, string? Method);
+internal sealed record AcpHead(AcpId? Id, string? Method);
 
 internal sealed record AcpHello(int ProtocolVersion, AcpProgram Info, AcpNothing Capabilities);
 
@@ -121,7 +142,7 @@ internal sealed class AcpClient(Func<byte[], CancellationToken, Task> send, Func
         send(JsonSerializer.SerializeToUtf8Bytes(new AcpCall<TParams>(method, parameters), call), cancellationToken);
 
     /// <summary>Answers a request of the harness's.</summary>
-    public Task AnswerAsync<TResult>(long id, TResult result, JsonTypeInfo<AcpAnswer<TResult>> type, CancellationToken cancellationToken) =>
+    public Task AnswerAsync<TResult>(AcpId id, TResult result, JsonTypeInfo<AcpAnswer<TResult>> type, CancellationToken cancellationToken) =>
         send(JsonSerializer.SerializeToUtf8Bytes(new AcpAnswer<TResult>(id, result), type), cancellationToken);
 
     /// <summary>Reads the connection to its end, giving <paramref name="told"/> every message that is no answer, one after another.</summary>
@@ -134,7 +155,7 @@ internal sealed class AcpClient(Func<byte[], CancellationToken, Task> send, Func
                 var head = JsonSerializer.Deserialize(line, AcpClientJsonContext.Default.AcpHead)!;
                 if (head.Method is { } method)
                     await told(new AcpMessage(method, head.Id, line));
-                else if (head.Id is { } id && _asked.TryRemove(id, out var waiting))
+                else if (head.Id is { Text: null } id && _asked.TryRemove(id.Number, out var waiting))
                     waiting.TrySetResult(line);
             }
         }

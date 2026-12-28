@@ -39,6 +39,9 @@ internal interface IVendorStarter
 {
     IVendorLine Start(VendorProgram program);
 
+    /// <summary>Runs it to its end, and gives its exit code.</summary>
+    Task<int> RunAsync(VendorProgram program, CancellationToken cancellationToken);
+
     /// <summary>Whether <paramref name="server"/> is reached from here. The program does not say: without a connection it tries again and again, silently.</summary>
     Task<bool> ReachesAsync(string server, CancellationToken cancellationToken);
 }
@@ -47,7 +50,7 @@ internal interface IVendorStarter
 /// The vendor's program: started when it is first needed, kept from then on for every conversation, and started again when it has
 /// ended. What it tells of a session goes to who asked for it (<see cref="Follow"/>).
 /// </summary>
-internal sealed class VendorProcess(IVendor vendor, IVendorStarter starter, IOptions<OutsideOptions> options, ILogger<VendorProcess> logger) : IAsyncDisposable
+internal sealed class VendorProcess(IVendor vendor, IVendorStarter starter, IOptions<OutsideOptions> options, HarnessState state, ILogger<VendorProcess> logger) : IAsyncDisposable
 {
     private readonly SemaphoreSlim _starting = new(1, 1);
     private readonly ConcurrentDictionary<string, Action<AcpMessage?>> _followers = new(StringComparer.Ordinal);
@@ -63,6 +66,11 @@ internal sealed class VendorProcess(IVendor vendor, IVendorStarter starter, IOpt
     }
 
     private int _runs;
+
+    /// <summary>The folder its sessions stand in, which is empty.</summary>
+    public string Folder => Directory.CreateDirectory(Path.Combine(state.Directory, "outside", vendor.Id)).FullName;
+
+    private string Home => Directory.CreateDirectory(options.Value.Home is { Length: > 0 } named ? named : Path.Combine(state.Directory, "outside", vendor.Id + ".home")).FullName;
 
     /// <summary>Which run of the program it is: a session opened in an earlier one has to be taken up again. 0 before the first.</summary>
     public int Run => _running is { Gone.IsCancellationRequested: false } running ? running.Number : 0;
@@ -100,6 +108,55 @@ internal sealed class VendorProcess(IVendor vendor, IVendorStarter starter, IOpt
     {
         if (_running is { } running)
             running.SignedIn = false;
+    }
+
+    /// <summary>Opens a session, or takes one up, with what is set in it.</summary>
+    public async Task<SessionOpened> OpenAsync(SessionWish wish, CancellationToken cancellationToken)
+    {
+        var opened = await AskAsync(id => vendor.Open(id, wish), VendorJson.Default.AnswerOfSessionOpened, cancellationToken);
+        if (vendor.Protocol > 1 || (wish.Session ?? opened.SessionId) is not { } session)
+            return opened;
+        // Version 1 takes no settings along. One it does not have now, with the model that answers, is passed over as in version 2.
+        foreach (var set in wish.Options)
+        {
+            if (opened.ConfigOptions?.FirstOrDefault(o => o.Key == set.ConfigId) is not { } there || there.CurrentValue == set.Value || there.Options?.Any(c => c.Value == set.Value) == false)
+                continue;
+            try
+            {
+                var changed = await AskAsync(
+                    "session/set_config_option", new OptionChange(session, set.ConfigId, set.Value), VendorJson.Default.AcpCallOptionChange, VendorJson.Default.AnswerOfSessionOpened, cancellationToken);
+                opened = opened with { ConfigOptions = changed.ConfigOptions ?? opened.ConfigOptions };
+            }
+            catch (VendorException refused)
+            {
+                logger.LogWarning("{Vendor} did not take {Option}={Value}: {Reason}", vendor.Name, set.ConfigId, set.Value, refused.Message);
+            }
+        }
+
+        return opened;
+    }
+
+    /// <summary>Has it delete its copy of a session.</summary>
+    /// <exception cref="VendorException">It did not.</exception>
+    public async Task DeleteAsync(string session, CancellationToken cancellationToken)
+    {
+        if (vendor.Forget(session) is not { } arguments)
+        {
+            await AskAsync("session/delete", new OfSession(session), VendorJson.Default.AcpCallOfSession, VendorJson.Default.AnswerOfAnyResult, cancellationToken);
+            return;
+        }
+
+        var program = vendor.Start(options.Value, Home);
+        try
+        {
+            if (await starter.RunAsync(program with { Arguments = [.. options.Value.Arguments, .. arguments] }, cancellationToken) is not 0 and var code)
+                throw new VendorException(0, $"It ended with code {code}.");
+            vendor.Forgotten(Home, session);
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            throw new VendorException(0, ex.Message);
+        }
     }
 
     /// <summary>Asks the program, and waits for its answer.</summary>
@@ -175,9 +232,10 @@ internal sealed class VendorProcess(IVendor vendor, IVendorStarter starter, IOpt
             IVendorLine line;
             try
             {
-                line = starter.Start(vendor.Start(options.Value));
+                vendor.Prepare(Home, Folder);
+                line = starter.Start(vendor.Start(options.Value, Home));
             }
-            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException or InvalidOperationException)
             {
                 logger.LogWarning(ex, "{Vendor} does not start", vendor.Name);
                 throw new VendorGoneException("Its program does not start.");
@@ -190,7 +248,15 @@ internal sealed class VendorProcess(IVendor vendor, IVendorStarter starter, IOpt
             {
                 using var patience = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, running.Gone.Token);
                 patience.CancelAfter(TimeSpan.FromSeconds(30));
-                await client.HelloAsync("tks-assistant", patience.Token);
+                if (vendor.Protocol > 1)
+                {
+                    await client.HelloAsync("tks-assistant", patience.Token);
+                }
+                else
+                {
+                    var hello = new AcpCall<HelloOne>("initialize", new HelloOne(1, new AcpProgram("tks-assistant", "1"), new AcpNothing())) { Id = 1 };
+                    await client.AskRawAsync(JsonSerializer.SerializeToUtf8Bytes(hello, VendorJson.Default.AcpCallHelloOne), 1, patience.Token);
+                }
             }
             catch (Exception ex) when (ex is IOException or AcpRefusedException or JsonException || ex is OperationCanceledException && !cancellationToken.IsCancellationRequested)
             {
@@ -276,6 +342,32 @@ internal sealed class ProgramStarter(ILogger<ProgramStarter> logger) : IVendorSt
         {
             return false;
         }
+    }
+
+    public async Task<int> RunAsync(VendorProgram program, CancellationToken cancellationToken)
+    {
+        var start = new ProcessStartInfo(program.File, program.Arguments)
+        {
+            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true, UseShellExecute = false,
+        };
+        foreach (var (name, value) in program.Environment)
+            start.Environment[name] = value;
+        using var process = Process.Start(start)!;
+        process.StandardInput.Close();
+        // Read so that it is never held up by what it writes.
+        var said = Task.WhenAll(process.StandardOutput.ReadToEndAsync(cancellationToken), process.StandardError.ReadToEndAsync(cancellationToken));
+        try
+        {
+            await process.WaitForExitAsync(cancellationToken);
+            await said;
+        }
+        catch (OperationCanceledException)
+        {
+            process.Kill(entireProcessTree: true);
+            throw;
+        }
+
+        return process.ExitCode;
     }
 
     public IVendorLine Start(VendorProgram program)

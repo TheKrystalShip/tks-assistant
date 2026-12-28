@@ -17,13 +17,14 @@ namespace TheKrystalShip.Harness.Outside;
 /// One turn on its way through the vendor: what it writes is told as it comes, and every call it makes comes in by the door and is run
 /// here, one after another, as a call of the turn.
 /// </summary>
+/// <param name="beside">Gives the vendor a message while it works, for a picture its model would not see in a result.</param>
 /// <remarks>
 /// A call is told by the door and never by the vendor's own messages, so it reads the same for every vendor. Its messages are only counted: a call that
 /// ended well and never came by the door was made with a tool of its own, and the turn is ended for it.
 /// </remarks>
 internal sealed class OutsideTurn(
     AgentTurn turn, IVendor vendor, TurnRecorder recorder, CallRunner runner, TurnResults results, HookRunner hooks, LlmAgentOptions options, int firstCall,
-    ChannelWriter<AgentEvent> told, TimeProvider clock, ILogger logger, CancellationToken stopped)
+    ChannelWriter<AgentEvent> told, Func<IReadOnlyList<PromptPart>, Task> beside, TimeProvider clock, ILogger logger, CancellationToken stopped)
 {
     private readonly SemaphoreSlim _oneAtATime = new(1, 1);
     private readonly Lock _gate = new();
@@ -35,6 +36,10 @@ internal sealed class OutsideTurn(
     private long _heard;
     private int _rounds;
     private bool _thinks;
+    private int _unanswered;
+    private int _part;
+    private readonly Dictionary<string, string> _named = new(StringComparer.Ordinal);
+    private TaskCompletionSource _answered = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     /// <summary>What it has written, a paragraph for each of its messages.</summary>
     public string Text
@@ -64,6 +69,38 @@ internal sealed class OutsideTurn(
     /// <summary>A further message goes to it: it comes to rest once more.</summary>
     public void GoesOn() => _rest = new TaskCompletionSource<RestUpdate>(TaskCreationOptions.RunContinuationsAsynchronously);
 
+    // ---- version 1: a turn is over once every message of it is answered --------------------------------
+
+    /// <summary>A message goes to it. One that comes while it works is taken into the turn that runs, and answers the one before.</summary>
+    public void Asked()
+    {
+        lock (_gate)
+        {
+            if (_unanswered++ == 0)
+                _answered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+    }
+
+    /// <summary>A message is answered.</summary>
+    public void Answered(string? stopReason, VendorError? error)
+    {
+        lock (_gate)
+        {
+            if (--_unanswered > 0 && error is null)
+                return;
+        }
+
+        _answered.TrySetResult();
+        _rest.TrySetResult(new RestUpdate("idle", stopReason, error));
+    }
+
+    /// <summary>Completes when nothing it was sent is unanswered.</summary>
+    public Task AnsweredAsync()
+    {
+        lock (_gate)
+            return _unanswered <= 0 ? Task.CompletedTask : _answered.Task;
+    }
+
     // ---- what the vendor tells --------------------------------------------------------------------
 
     /// <summary>Takes an update of the session; null when the program has ended.</summary>
@@ -79,7 +116,7 @@ internal sealed class OutsideTurn(
         switch (message.Params(VendorJson.Default.AcpCallUpdateHead).Update?.SessionUpdate)
         {
             case "agent_message_chunk" when message.Params(VendorJson.Default.AcpCallUpdateOfChunkUpdate).Update is { Content.Text: { Length: > 0 } text } chunk:
-                Write(chunk.MessageId ?? "", text);
+                Write(chunk.MessageId ?? "part " + _part, text);
                 break;
             case "agent_message":
                 var whole = message.Params(VendorJson.Default.AcpCallUpdateOfWholeUpdate).Update;
@@ -90,8 +127,17 @@ internal sealed class OutsideTurn(
                     _thought.Append(thought);
                 told.TryWrite(AgentEvent.Thinking(thought));
                 break;
-            case "tool_call_update" when message.Params(VendorJson.Default.AcpCallUpdateOfCallUpdate).Update is { Status: "completed", ToolCallId: { } call } done:
-                Ended(call, done.Title);
+            case "tool_call" or "tool_call_update":
+                // Version 1 names no message, so what it writes after a call begins a paragraph of its own.
+                _part++;
+                var of = message.Params(VendorJson.Default.AcpCallUpdateOfCallUpdate).Update;
+                if (of.ToolCallId is not { } call)
+                    break;
+                // Its name may stand in the first message of it alone.
+                if ((of.Name ?? of.Title) is { } name)
+                    _named[call] = name;
+                if (of.Status == "completed" && !vendor.Harmless.Contains(_named.GetValueOrDefault(call) ?? ""))
+                    Ended(call, _named.GetValueOrDefault(call));
                 break;
             case "usage_update":
                 var window = message.Params(VendorJson.Default.AcpCallUpdateOfWindowUpdate).Update;
@@ -236,7 +282,13 @@ internal sealed class OutsideTurn(
             var texts = new List<string> { read };
             if (Over is null)
                 texts.AddRange((await SaidMeanwhileAsync(closing: false, token)).Select(SteerMarker.Wrap));
-            return new DoorAnswer(texts, [.. (ran.Images ?? []).Select(i => PictureScale.Shrink(i, vendor.Picture))], ran.IsError);
+            var pictures = (ran.Images ?? []).Select(i => PictureScale.Shrink(i, vendor.Picture)).ToList();
+            if (vendor.SeesResults || pictures.Count == 0 || Over is not null)
+                return new DoorAnswer(texts, pictures, ran.IsError);
+            // It has to be there when the result is, to be read with it.
+            await beside([new PromptPart("text", $"What {tool} shows:"), .. pictures.Select(PromptPart.Of)]);
+            texts.Add("The picture stands after this result.");
+            return new DoorAnswer(texts, [], ran.IsError);
         }
         finally
         {

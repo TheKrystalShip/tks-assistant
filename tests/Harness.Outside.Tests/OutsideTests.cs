@@ -55,14 +55,14 @@ public sealed class OutsideTests : IAsyncLifetime
     }
 
     // The harness as it is after a start: it knows what the database holds and nothing else.
-    private OutsideAgent Agent(IOptions<ConversationOptions>? conversation = null, Dictionary<string, string>? set = null)
+    private OutsideAgent Agent(IOptions<ConversationOptions>? conversation = null, Dictionary<string, string>? set = null, int protocol = 2)
     {
         conversation ??= Options.Create(new ConversationOptions { DatabasePath = Path.Combine(_folder, "state.db") });
-        var vendor = new ScriptedVendor();
+        var vendor = new ScriptedVendor(protocol);
         var options = Options.Create(new OutsideOptions { Vendor = vendor.Id, Program = "scripted", Options = set ?? [] });
-        var process = new VendorProcess(vendor, _program, options, NullLogger<VendorProcess>.Instance);
+        var process = new VendorProcess(vendor, _program, options, new HarnessState(conversation), NullLogger<VendorProcess>.Instance);
         var door = new Door(NullLogger<Door>.Instance);
-        _standing = new OutsideStanding(vendor, process, door, options, new HarnessState(conversation), TimeProvider.System, NullLogger<OutsideStanding>.Instance);
+        _standing = new OutsideStanding(vendor, process, door, options, TimeProvider.System, NullLogger<OutsideStanding>.Instance);
         return new OutsideAgent(
             vendor, process, _standing, door, _sessions, _store, Options.Create(new LlmAgentOptions()), conversation, TimeProvider.System, NullLogger<OutsideAgent>.Instance)
         { Silence = TimeSpan.FromMilliseconds(20) };
@@ -460,7 +460,116 @@ public sealed class OutsideTests : IAsyncLifetime
 
         await using (var host = Host(""))
             host.GetRequiredService<ITurnRunner>().Should().BeAssignableTo<ILlmAgent>();
-        FluentActions.Invoking(() => Host("someone")).Should().Throw<InvalidOperationException>().WithMessage("*'someone'*claude-code*");
+        FluentActions.Invoking(() => Host("someone")).Should().Throw<InvalidOperationException>().WithMessage("*'someone'*claude-code, codex, antigravity*");
+    }
+
+    // ---- version 1 of the protocol --------------------------------------------------------------------
+
+    private async Task SpeakVersion1Async(Dictionary<string, string>? set = null)
+    {
+        await _agent.DisposeAsync();
+        _agent = Agent(set: set, protocol: 1);
+    }
+
+    [Fact]
+    public async Task A_vendor_of_version_1_is_told_a_picture_beside_the_result_and_its_turn_ends_with_its_answer()
+    {
+        await SpeakVersion1Async(new() { ["model"] = "small" });
+        _tools.Answer = (_, _) => Task.FromResult(new ToolOutput("The screen.") { Images = [new LlmImage("image/png", () => Pixel)] });
+        DoorCalled? called = null;
+        _program.Script = async (acting, _) =>
+        {
+            acting.Say("I look.");
+            called = await acting.CallAsync("look");
+            acting.Tell("look_around", "completed");
+            acting.Say("I see it.");
+            return null;
+        };
+
+        var events = await RunAsync(Turn("what is there"));
+
+        events[^1].Kind.Should().Be(AgentEventKind.Final);
+        called!.Content.Select(c => c.Type).Should().Equal("text", "text");
+        _program.Prompts.Should().HaveCount(2).And.HaveElementAt(1, "What look shows:[image/png]");
+        _program.Changed.Should().Equal("model=small");
+        (await _standing.ReadAsync(CancellationToken.None)).Options.Single().Value.Should().Be("small");
+
+        await _agent.ForgetAsync("desktop", ["una:c1"]);
+        _program.Deleted.Should().Equal("forget s1");
+    }
+
+    private static readonly byte[] Pixel = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_stop_ends_a_turn_of_version_1_or_its_program(bool stubborn)
+    {
+        await SpeakVersion1Async();
+        _program.Stubborn = stubborn;
+        using var stop = new CancellationTokenSource();
+        _program.Script = async (acting, stopped) => { stop.Cancel(); await Task.Delay(Timeout.Infinite, stubborn ? CancellationToken.None : stopped); return null; };
+
+        await FluentActions.Awaiting(() => RunAsync(Turn(), stop.Token)).Should().ThrowAsync<OperationCanceledException>();
+
+        _program.Ends.Should().Be(stubborn ? 1 : 0);
+        (await LastAsync()).Outcome.Should().Be(TurnOutcome.Cancelled);
+    }
+
+    [Fact]
+    public async Task A_vendor_of_version_1_says_that_nobody_is_signed_in_when_a_session_is_wanted()
+    {
+        await SpeakVersion1Async();
+        _program.SignedIn = false;
+
+        (await _standing.ReadAsync(CancellationToken.None)).State.Should().Be(OutsideStates.SignedOut);
+        (await RunAsync(Turn()))[^1].ErrorMessage.Should().Contain("is not signed in");
+        _program.SignedIn = true;
+        _program.Script = (_, _) => Task.FromResult<string?>("""{"code":-32603,"message":"Overloaded."}""");
+        (await RunAsync(Turn()))[^1].ErrorMessage.Should().Be("Scripted could not answer: Overloaded.");
+    }
+
+    // ---- what each is started and opened with ---------------------------------------------------------
+
+    private static SessionWish Wish(params OptionSet[] options) => new(null, "/f", "Work.", new DoorAddress("http://127.0.0.1:1/mcp", "k"), options);
+
+    [Fact]
+    public void Codex_is_started_with_every_tool_of_its_own_off_and_a_catalogue_of_models_without_any()
+    {
+        var vendor = new Codex();
+        vendor.Prepare(_folder, "/f");
+        var program = vendor.Start(new OutsideOptions { Program = "node", Arguments = ["adapter.js"], Runtime = "codex.exe" }, _folder);
+
+        (program.Environment["CODEX_HOME"], program.Environment["CODEX_PATH"], program.Environment["INITIAL_AGENT_MODE"]).Should().Be((_folder, "codex.exe", "read-only"));
+        program.Environment["CODEX_CONFIG"].Should().Contain("\"shell_tool\":false").And.Contain("\"unified_exec\":false").And.Contain("\"approval_policy\":\"never\"").And.Contain("\"web_search\":\"disabled\"")
+            .And.Contain("\"mcp_servers\":{\"assistant\":{\"default_tools_approval_mode\":\"approve\"");
+        var models = File.ReadAllText(Path.Combine(_folder, "codex-models.json"));
+        models.Should().Contain("\"slug\":\"gpt-6.1-terra\"").And.NotContain("freeform").And.NotContain("code_mode_only").And.NotContain("\"unified_exec\"");
+        System.Text.Encoding.UTF8.GetString(vendor.Open(7, Wish(OptionSet.Of("model", "gpt-6.1-terra")))).Should().Be(
+            """{"id":7,"method":"session/new","params":{"cwd":"/f","systemPrompt":{"mode":"append","content":[{"text":"Work.","type":"text"}]},"mcpServers":[{"name":"assistant","url":"http://127.0.0.1:1/mcp","headers":[{"name":"Authorization","value":"Bearer k"}],"type":"http"}],"configOptions":[{"configId":"model","type":"id","value":"gpt-6.1-terra"}]},"jsonrpc":"2.0"}""");
+    }
+
+    [Fact]
+    public void Antigravity_runs_an_agent_of_ours_without_its_own_tools_and_may_call_ours_alone()
+    {
+        var vendor = new Antigravity();
+        vendor.Prepare(_folder, "/f");
+        var program = vendor.Start(new OutsideOptions { Program = "antigravity" }, _folder);
+
+        program.Arguments.Should().Equal("acp", "--disable-telemetry", "--agent", "assistant");
+        program.Environment["USERPROFILE"].Should().Be(_folder);
+        File.ReadAllText(Path.Combine(_folder, ".gemini", "config", "agents", "assistant.md")).Should().Contain("excludeDefaultComponents: true").And.Contain("tools: []");
+        var settings = Path.Combine(_folder, ".gemini", "antigravity-cli", "settings.json");
+        var ours = File.ReadAllText(settings);
+        File.WriteAllText(settings, ours.Replace("{\"trusted", "{\"theirs\":[1],\"trusted"));
+        vendor.Prepare(_folder, "/f");
+        File.ReadAllText(settings).Should().StartWith("{\"theirs\":[1]", "what it keeps there stays");
+        File.WriteAllText(settings, ours.Replace("\"deny\":[\"command(*)\"", "\"deny\":[\"command(x)\""));
+        vendor.Prepare(_folder, "/f");
+        File.ReadAllText(settings).Should().Be(
+            """{"trustedWorkspaces":["/f"],"agentMode":"","permissions":{"allow":["mcp(*)"],"deny":["command(*)","write_file(*)","read_file(*)","read_url(*)","execute_url(*)","download_url(*)"]}}""");
+        System.Text.Encoding.UTF8.GetString(vendor.Open(7, Wish(OptionSet.Of("model", "x")))).Should().Be(
+            """{"id":7,"method":"session/new","params":{"cwd":"/f","mcpServers":[{"name":"assistant","url":"http://127.0.0.1:1/mcp","headers":[{"name":"Authorization","value":"Bearer k"}],"type":"http"}],"_meta":{"antigravity":{"eagerMcpServers":["assistant"],"systemPrompt":{"append":"Work."}}}},"jsonrpc":"2.0"}""");
     }
 
     [Fact]

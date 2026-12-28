@@ -39,6 +39,9 @@ internal sealed class OutsideAgent(
     /// <summary>How long it may be silent before it is looked whether its server is reached.</summary>
     internal TimeSpan Silence { get; init; } = TimeSpan.FromSeconds(4);
 
+    // How long a message that goes beside a result has to be taken in before the result is given.
+    private static readonly TimeSpan Beside = TimeSpan.FromMilliseconds(200);
+
     // The most of an earlier conversation a new session is told, from its end.
     private const int MostPast = 24_000;
 
@@ -105,7 +108,7 @@ internal sealed class OutsideAgent(
             {
                 using var patience = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 patience.CancelAfter(TimeSpan.FromSeconds(10));
-                await process.AskAsync("session/delete", new OfSession(held.Session), VendorJson.Default.AcpCallOfSession, VendorJson.Default.AnswerOfAnyResult, patience.Token);
+                await process.DeleteAsync(held.Session, patience.Token);
             }
             catch (Exception ex) when (ex is VendorException or VendorGoneException or OperationCanceledException)
             {
@@ -138,7 +141,7 @@ internal sealed class OutsideAgent(
             foreach (var done in turn.Resume?.Rounds.SelectMany(r => r.Results) ?? [])
                 recorder.Calls.Add(done);
             running = new OutsideTurn(
-                turn, vendor, recorder, calls, results, hooks, loop.Value, history.Sum(e => e.Turn?.Tools.Count ?? 0) + recorder.Calls.Count, told, clock, logger, stopped);
+                turn, vendor, recorder, calls, results, hooks, loop.Value, history.Sum(e => e.Turn?.Tools.Count ?? 0) + recorder.Calls.Count, told, BesideAsync, clock, logger, stopped);
 
             if (!Answers(turn))
             {
@@ -155,7 +158,7 @@ internal sealed class OutsideAgent(
                 var message = await FirstMessageAsync(turn, opened, isNew, stopped);
                 while (true)
                 {
-                    await process.AskAsync("session/prompt", new PromptSent(opened.Session, message), VendorJson.Default.AcpCallPromptSent, VendorJson.Default.AnswerOfAnyResult, stopped);
+                    await SendAsync(opened, running, message, stopped);
                     var rest = await RestAsync(opened, running, stopped);
                     if (running.Over is { } over)
                     {
@@ -227,6 +230,13 @@ internal sealed class OutsideAgent(
             told.TryComplete();
         }
 
+        async Task BesideAsync(IReadOnlyList<PromptPart> message)
+        {
+            await SendAsync(opened!, running!, message, stopped);
+            // It answers nothing when it has taken it, and what its other input brings may overtake it.
+            await Task.Delay(Beside, clock, stopped);
+        }
+
         // Records the turn's end, and that the session holds the conversation up to it.
         async Task<long> EndAsync(TurnOutcome outcome, string? text, string? error = null)
         {
@@ -256,6 +266,36 @@ internal sealed class OutsideAgent(
                 { Outcome: TurnOutcome.Interrupted } => AgentEvent.Interrupted(over.Why!),
                 _ => AgentEvent.Error(over.Why!),
             });
+        }
+    }
+
+    // Gives it a message of the turn. Version 2 takes it and says by itself when it rests; version 1 answers it once the turn is over.
+    private async Task SendAsync(Opened opened, OutsideTurn running, IReadOnlyList<PromptPart> message, CancellationToken stopped)
+    {
+        var sent = new PromptSent(opened.Session, message);
+        if (vendor.Protocol > 1)
+        {
+            await process.AskAsync("session/prompt", sent, VendorJson.Default.AcpCallPromptSent, VendorJson.Default.AnswerOfAnyResult, stopped);
+            return;
+        }
+
+        running.Asked();
+        _ = AnsweredAsync(process.AskAsync("session/prompt", sent, VendorJson.Default.AcpCallPromptSent, VendorJson.Default.AnswerOfPromptDone, CancellationToken.None));
+
+        async Task AnsweredAsync(Task<PromptDone> answer)
+        {
+            try
+            {
+                running.Answered((await answer).StopReason, null);
+            }
+            catch (VendorException refused)
+            {
+                running.Answered(null, new VendorError(refused.Code, refused.Message));
+            }
+            catch (VendorGoneException)
+            {
+                // Whoever follows the session is told so.
+            }
         }
     }
 
@@ -293,6 +333,16 @@ internal sealed class OutsideAgent(
         opened.Turn = null;
         if (running.RestAsync() is { IsCompletedSuccessfully: true } && running.Over is null)
             return;
+        if (vendor.Protocol == 1)
+        {
+            await process.TellAsync("session/cancel", new OfSession(opened.Session), VendorJson.Default.AcpCallOfSession);
+            var answered = running.AnsweredAsync();
+            if (await Task.WhenAny(answered, Task.Delay(Patience, clock)) == answered)
+                return;
+            await KillAsync();
+            return;
+        }
+
         var rested = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using (process.Follow(opened.Session, message =>
         {
@@ -306,8 +356,13 @@ internal sealed class OutsideAgent(
                 return;
         }
 
-        logger.LogWarning("{Vendor} did not stop when it was asked to, and was ended", vendor.Name);
-        await process.EndAsync();
+        await KillAsync();
+
+        async Task KillAsync()
+        {
+            logger.LogWarning("{Vendor} did not stop when it was asked to, and was ended", vendor.Name);
+            await process.EndAsync();
+        }
     }
 
     // ---- its session ------------------------------------------------------------------------------
@@ -331,7 +386,7 @@ internal sealed class OutsideAgent(
 
         var opened = new Opened(this, turn.Tools) { Setup = setup, Preamble = turn.Preamble };
         opened.Address = await door.OpenAsync(opened, cancellationToken);
-        var folder = standing.Folder;
+        var folder = process.Folder;
         var instructions = string.IsNullOrWhiteSpace(turn.Preamble) ? turn.SystemPrompt : turn.SystemPrompt + "\n\n" + turn.Preamble;
         var isNew = !holds;
         try
@@ -368,8 +423,7 @@ internal sealed class OutsideAgent(
         sessions.Keep(turn.Plugin, turn.ConversationId, new OutsideSession(vendor.Id, opened.Session, last));
         return (opened, isNew);
 
-        Task<SessionOpened> AskOpenAsync(string? session) => process.AskAsync(
-            id => vendor.Open(id, new SessionWish(session, folder, instructions, opened.Address, standing.Options)), VendorJson.Default.AnswerOfSessionOpened, cancellationToken);
+        Task<SessionOpened> AskOpenAsync(string? session) => process.OpenAsync(new SessionWish(session, folder, instructions, opened.Address, standing.Options), cancellationToken);
     }
 
     // What a session is opened with. Another one opens it anew.
@@ -400,7 +454,7 @@ internal sealed class OutsideAgent(
         return
         [
             new PromptPart("text", message.Content),
-            .. (message.Images ?? []).Select(i => PictureScale.Shrink(i, vendor.Picture)).Select(i => new PromptPart("image", MimeType: i.MimeType, Data: Convert.ToBase64String(i.Bytes))),
+            .. (message.Images ?? []).Select(i => PromptPart.Of(PictureScale.Shrink(i, vendor.Picture))),
         ];
     }
 

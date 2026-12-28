@@ -591,7 +591,7 @@ internal sealed class AcpSurface : IAsyncDisposable
                 break;
             case "session/request_permission":
                 var asking = message.Params(Json.AcpCallAcpAsking);
-                var ask = new AcpToldAsk(asking.Beside.Ask!.Request, message.Id!.Value);
+                var ask = new AcpToldAsk(asking.Beside.Ask!.Request, message.Id!.Value.Number);
                 AcpToldTurn of;
                 lock (_gate)
                     of = At(asking.Beside.TurnId!, asking.SessionId);

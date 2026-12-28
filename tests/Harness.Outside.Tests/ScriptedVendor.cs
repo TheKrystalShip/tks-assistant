@@ -25,15 +25,19 @@ internal sealed record ScriptedRequest(long Id, string Method, ScriptedOpen Para
 internal sealed partial class ScriptedJson : JsonSerializerContext;
 
 /// <summary>A vendor of the tests' own.</summary>
-internal sealed class ScriptedVendor : IVendor
+internal sealed class ScriptedVendor(int protocol = 2) : IVendor
 {
+    public int Protocol => protocol;
+    public bool SeesResults => protocol > 1;
+    public IReadOnlySet<string> Harmless { get; } = new HashSet<string> { "look_around" };
+    public IReadOnlyList<string>? Forget(string session) => protocol > 1 ? null : ["forget", session];
     public string Id => "scripted";
     public string Name => "Scripted";
     public IReadOnlyDictionary<string, string> Defaults { get; } = new Dictionary<string, string> { ["model"] = "large" };
     public IReadOnlySet<string> Idle { get; } = new HashSet<string> { "mode" };
     public string Server => "scripted.example";
     public PictureBudget Picture { get; } = new(28, 2700);
-    public VendorProgram Start(OutsideOptions options) => new("scripted", [], new Dictionary<string, string>());
+    public VendorProgram Start(OutsideOptions options, string home) => new("scripted", [], new Dictionary<string, string>());
 
     public byte[] Open(long id, SessionWish wish) => JsonSerializer.SerializeToUtf8Bytes(
         new ScriptedRequest(id, "session/open", new ScriptedOpen(wish.Session, wish.Door.Url, wish.Door.Secret, wish.Instructions, wish.Options)), ScriptedJson.Default.ScriptedRequest);
@@ -100,6 +104,19 @@ internal sealed class ScriptedProgram : IVendorStarter
     /// <summary>What it says of the allowance, once it has a session.</summary>
     public string Allowance { get; set; } = """{"pools":[]}""";
 
+    /// <summary>What was set in open sessions, as version 1 has it.</summary>
+    public ConcurrentQueue<string> Changed { get; } = new();
+
+    /// <summary>The program run beside the one that speaks: it deletes a session.</summary>
+    public Task<int> RunAsync(VendorProgram program, CancellationToken cancellationToken)
+    {
+        Deleted.Enqueue(string.Join(' ', program.Arguments));
+        return Task.FromResult(0);
+    }
+
+    private readonly ConcurrentDictionary<string, long> _unanswered = new();
+    private int _version;
+
     public Task<bool> ReachesAsync(string server, CancellationToken cancellationToken) => Task.FromResult(Reached);
 
     /// <summary>It does not stop when it is asked to.</summary>
@@ -131,12 +148,24 @@ internal sealed class ScriptedProgram : IVendorStarter
     private void Take(byte[] message)
     {
         var head = JsonSerializer.Deserialize(message, AcpClientJsonContext.Default.AcpHead)!;
-        void Answer(string result) => _line!.Out($$"""{"jsonrpc":"2.0","id":{{head.Id}},"result":{{result}}}""");
-        void Refuse(int code, string why) => _line!.Out($$$"""{"jsonrpc":"2.0","id":{{{head.Id}}},"error":{"code":{{{code}}},"message":"{{{why}}}"}}""");
+        void Answer(string result) => _line!.Out($$"""{"jsonrpc":"2.0","id":{{head.Id!.Value.Number}},"result":{{result}}}""");
+        void Refuse(int code, string why) => _line!.Out($$$"""{"jsonrpc":"2.0","id":{{{head.Id!.Value.Number}}},"error":{"code":{{{code}}},"message":"{{{why}}}"}}""");
         switch (head.Method)
         {
             case "initialize":
-                Answer("""{"protocolVersion":2}""");
+                _version = Encoding.UTF8.GetString(message).Contains("\"protocolVersion\":1", StringComparison.Ordinal) ? 1 : 2;
+                Answer($$"""{"protocolVersion":{{_version}}}""");
+                break;
+            case "auth/status" when _version == 1:
+                Refuse(-32601, "Method not found");
+                break;
+            case "session/set_config_option":
+                var change = JsonSerializer.Deserialize(message, VendorJson.Default.AcpCallOptionChange)!.Params;
+                Changed.Enqueue(change.ConfigId + "=" + change.Value);
+                Answer($$$"""{"configOptions":[{"id":"model","type":"select","category":"model","name":"Model","currentValue":"{{{change.Value}}}","options":[{"value":"large","name":"Large 2"},{"value":"small","name":"Small 1"}]}]}""");
+                break;
+            case "session/open" when _version == 1 && !SignedIn:
+                Refuse(-32000, "Authentication required");
                 break;
             case "auth/status":
                 Answer(SignedIn ? """{"state":"authenticated","accounts":[{"label":"Scripted Pro","email":"una@example.com","active":true}]}""" : """{"state":"unauthenticated"}""");
@@ -152,6 +181,12 @@ internal sealed class ScriptedProgram : IVendorStarter
                 var id = setup.Session ?? "s" + ++_made;
                 _sessions[id] = setup;
                 Opened.Enqueue(setup.Session ?? "new");
+                if (_version == 1)
+                {
+                    Answer($$$"""{"sessionId":"{{{id}}}","configOptions":[{"id":"model","type":"select","category":"model","name":"Model","currentValue":"large","options":[{"value":"large","name":"Large 2"},{"value":"small","name":"Small 1"}]}]}""");
+                    break;
+                }
+
                 var model = setup.Options.First(o => o.ConfigId == "model").Value;
                 Answer($$$"""{"sessionId":"{{{id}}}","configOptions":[{"configId":"mode","type":"select","category":"mode","name":"Mode","currentValue":"ask","options":[]},{"configId":"quick","type":"boolean","category":"speed","name":"Quick","currentValue":false},{"configId":"model","type":"select","category":"model","name":"Model","currentValue":"{{{model}}}","options":[{"value":"large","name":"Large 2"},{"value":"small","name":"Small 1"}]},{"configId":"odd","type":"colour","currentValue":[1]}]}""");
                 break;
@@ -160,7 +195,19 @@ internal sealed class ScriptedProgram : IVendorStarter
                 break;
             case "session/prompt":
                 var sent = JsonSerializer.Deserialize(message, VendorJson.Default.AcpCallPromptSent)!.Params;
-                Prompts.Enqueue(sent.Prompt[0].Text!);
+                Prompts.Enqueue(string.Concat(sent.Prompt.Select(p => p.Text ?? $"[{p.MimeType}]")));
+                if (_version == 1)
+                {
+                    // A message that comes while it works is taken in, and the one before is answered.
+                    var works = _unanswered.TryGetValue(sent.SessionId, out var before);
+                    _unanswered[sent.SessionId] = head.Id!.Value.Number;
+                    if (works)
+                        _line!.Out($$$"""{"jsonrpc":"2.0","id":{{{before}}},"result":{"stopReason":"end_turn"}}""");
+                    else
+                        _ = WorkAsync(sent.SessionId, sent.Prompt[0].Text!);
+                    break;
+                }
+
                 Answer("""{"messageId":"u"}""");
                 _ = WorkAsync(sent.SessionId, sent.Prompt[0].Text!);
                 break;
@@ -180,7 +227,8 @@ internal sealed class ScriptedProgram : IVendorStarter
     private async Task WorkAsync(string session, string prompt)
     {
         using var stop = _working[session] = new CancellationTokenSource();
-        Update(session, """{"sessionUpdate":"state_update","state":"running"}""");
+        if (_version > 1)
+            Update(session, """{"sessionUpdate":"state_update","state":"running"}""");
         string? error = null;
         var why = "end_turn";
         try
@@ -194,6 +242,13 @@ internal sealed class ScriptedProgram : IVendorStarter
 
         Update(session, """{"sessionUpdate":"something_new","of":[1,2]}""");
         Update(session, """{"sessionUpdate":"usage_update","used":1200,"size":200000}""");
+        if (_version == 1)
+        {
+            _unanswered.TryRemove(session, out var last);
+            _line!.Out(error is null ? $$$"""{"jsonrpc":"2.0","id":{{{last}}},"result":{"stopReason":"{{{why}}}"}}""" : $$"""{"jsonrpc":"2.0","id":{{last}},"error":{{error}}}""");
+            return;
+        }
+
         Update(session, $$"""{"sessionUpdate":"state_update","state":"idle","stopReason":"{{(error is null ? why : "error")}}"{{(error is null ? "" : ",\"error\":" + error)}}}""");
     }
 

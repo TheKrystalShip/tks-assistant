@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.Json.Serialization;
 
 using TheKrystalShip.Llm.Models;
 
@@ -28,7 +27,7 @@ internal sealed class ClaudeCode : IVendor
     /// <summary>About 1,940 x 1,090. Claude reads a picture in tiles of 28 pixels and takes more of them, but each step sends every picture of the conversation again.</summary>
     public PictureBudget Picture { get; } = new(28, 2700);
 
-    public VendorProgram Start(OutsideOptions options)
+    public VendorProgram Start(OutsideOptions options, string home)
     {
         var environment = new Dictionary<string, string>
         {
@@ -43,18 +42,13 @@ internal sealed class ClaudeCode : IVendor
     }
 
     public byte[] Open(long id, SessionWish wish) => JsonSerializer.SerializeToUtf8Bytes(
-        new ClaudeRequest(id, wish.Session is null ? "session/new" : "session/resume", new ClaudeSession(
-            wish.Session, wish.Folder,
-            new ClaudePrompt("override", [new ClaudeText(wish.Instructions)]),
-            [new ClaudeServer(Tools, wish.Door.Url, [new ClaudeHeader("Authorization", "Bearer " + wish.Door.Secret)])],
-            wish.Options,
-            new ClaudeMeta(new ClaudeOf(new ClaudeOptions(
-                // None of its own: no files, no commands, no web, no agents.
-                Tools: [],
-                AllowedTools: ["mcp__" + Tools],
-                // Nothing of what the person set for Claude Code itself: no hooks, no rules, no CLAUDE.md.
-                SettingSources: []))))),
-        ClaudeJson.Default.ClaudeRequest);
+        SessionRequest<ClaudeMeta>.Of(id, wish, Tools, SystemPrompt.Of("override", wish.Instructions), new ClaudeMeta(new ClaudeOf(new ClaudeOptions(
+            // None of its own: no files, no commands, no web, no agents.
+            Tools: [],
+            AllowedTools: ["mcp__" + Tools],
+            // Nothing of what the person set for Claude Code itself: no hooks, no rules, no CLAUDE.md.
+            SettingSources: [])))),
+        VendorsJson.Default.SessionRequestClaudeMeta);
 
     public VendorTrouble Read(int code) => code switch
     {
@@ -64,36 +58,9 @@ internal sealed class ClaudeCode : IVendor
     };
 }
 
-internal sealed record ClaudeRequest(long Id, string Method, ClaudeSession Params)
-{
-    public string Jsonrpc => "2.0";
-}
-
-internal sealed record ClaudeSession(
-    string? SessionId, string Cwd, ClaudePrompt SystemPrompt, IReadOnlyList<ClaudeServer> McpServers, IReadOnlyList<OptionSet> ConfigOptions,
-    [property: JsonPropertyName("_meta")] ClaudeMeta Meta);
-
-internal sealed record ClaudePrompt(string Mode, IReadOnlyList<ClaudeText> Content);
-
-internal sealed record ClaudeText(string Text)
-{
-    public string Type => "text";
-}
-
-internal sealed record ClaudeServer(string Name, string Url, IReadOnlyList<ClaudeHeader> Headers)
-{
-    public string Type => "http";
-}
-
-internal sealed record ClaudeHeader(string Name, string Value);
-
 internal sealed record ClaudeMeta(ClaudeOf ClaudeCode);
 
 internal sealed record ClaudeOf(ClaudeOptions Options);
 
 internal sealed record ClaudeOptions(
     IReadOnlyList<string> Tools, IReadOnlyList<string> AllowedTools, IReadOnlyList<string> SettingSources);
-
-[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
-[JsonSerializable(typeof(ClaudeRequest))]
-internal sealed partial class ClaudeJson : JsonSerializerContext;

@@ -137,10 +137,10 @@ internal sealed class HarnessConnections
                     case AcpExtensions.AskReply:
                         lock (_gate)
                             _answers.Add((connection.Agent, connection.Opening!.Subject, JsonSerializer.Deserialize(message.Bytes, AcpClientJsonContext.Default.AcpCallAskAnswer)!.Params));
-                        await connection.SendAsync(Answer(asked.Id, RefusesAnswers));
+                        await connection.SendAsync(Answer(asked.Id?.Number, RefusesAnswers));
                         break;
                     default:
-                        await connection.SendAsync(Answer(asked.Id, null));
+                        await connection.SendAsync(Answer(asked.Id?.Number, null));
                         break;
                 }
             }

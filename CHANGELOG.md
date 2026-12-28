@@ -3,6 +3,15 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness 25.1.0: Codex and Antigravity may answer too
+
+- **`Harness:Outside:Vendor` takes `codex` and `antigravity`.** Codex runs through its adapter (`@agentclientprotocol/codex-acp`, which `Arguments` names and Node runs), Antigravity by its own program. Neither has a tool of its own that reaches a file, a command or the web: Codex runs with a catalogue of models without tools
+  (`tools/codex-models`) and in a sandbox that reads alone, Antigravity as an agent of ours without its own parts and with rules that deny the rest.
+- **The runner speaks version 1 of the Agent Client Protocol as well,** which is Antigravity's: a turn is over with the answer to its message, settings are set in an open session, and its own command deletes a conversation.
+- **A model that is not shown the picture in a tool's result is given it beside the result,** as a message that is taken into the turn that runs.
+- `Harness:Outside:Home` names the folder where such a program keeps its sign-in and its settings, apart from what the person has of it elsewhere.
+- A request of another program may have a text for its id.
+
 ## Harness 25.0.0, Agent.Contracts 18.0.0: what an outside agent lets be set
 
 - **`GET /outside` has `options`, whatever the agent itself says may be set:** which of its models answers, and with that one an effort, a speed or what else there is, each a choice or a switch with what holds now. They take the place of `model` and `models`. What would do nothing here, since it is about tools
