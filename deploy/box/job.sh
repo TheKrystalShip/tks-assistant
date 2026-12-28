@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One job of the box. Its order comes on standard input, a line and then, for a trial, the blueprint to the end of the stream:
-#   try <job> <seconds>   answers what `kgsm blueprint try --json` found, or its error report
+#   try <job> <seconds>   answers what `kgsm blueprint try --json` found, or its error report; all its server printed is in last_test.log
 #   run <job> <seconds>   runs the command that follows, to the end of the stream, in a copy of the game's files that the job's trials
 #                         do not see, and answers what it printed; its last line is "exit <code>", and "exit late" for one ended by the time
 #   reach <host:port>...  answers which of them a job can reach
@@ -61,7 +61,7 @@ case "${order[0]:-}" in
         head -c "$LARGEST" > "$DISK/draft.bp.yaml"
         # shellcheck disable=SC2016
         inside bash -c '
-            mkdir -p events && kgsm blueprint try draft.bp.yaml --keep /work/kept --wait "$1" --json 2>.said >.answer
+            mkdir -p events && kgsm blueprint try draft.bp.yaml --keep /work/kept --log /work/last_test.log --wait "$1" --json 2>.said >.answer
             ended=$?
             if [[ -s .answer ]]; then cat .answer; else cat .said; fi
             exit "$ended"' try "$seconds"
@@ -71,14 +71,17 @@ case "${order[0]:-}" in
         [[ "$job" =~ ^[a-zA-Z0-9_-]{1,64}$ && "$seconds" =~ ^[1-9][0-9]{0,3}$ ]] || { echo "run <job> <seconds>" >&2; exit 2; }
         belongs "$job"
         head -c "$LARGEST" > "$DISK/.command"
-        # The files of the trial before, newest first, and what commands changed in them laid over: each game's files have a layer of their own.
-        kept=("$DISK"/kept/*/)
+        # The files of the trial before, newest first, what its server wrote beside them laid over, and what commands changed over that: each
+        # game's files have a layer of their own.
+        kept=("$DISK"/kept/*[!n]/)
         if (( ${#kept[@]} > 0 )); then
             files="$(ls -1dt "${kept[@]}" | sed -n 1p)"
             layer="$DISK/by-hand/$(basename "$files")"
             mkdir -p "$layer/changed" "$layer/.at"
             chmod -R u+rwX "$layer/.at"
-            mounts=(--overlay-src "$files" --overlay "$layer/changed" "$layer/.at" /game)
+            mounts=(--overlay-src "$files")
+            [[ -d "${files%/}.written" ]] && mounts+=(--overlay-src "${files%/}.written")
+            mounts+=(--overlay "$layer/changed" "$layer/.at" /game)
         else
             mkdir -p "$DISK/by-hand/none"
             echo "[No server's files are here: they have to be downloaded first.]"

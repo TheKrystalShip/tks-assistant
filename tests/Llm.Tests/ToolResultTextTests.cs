@@ -1,3 +1,4 @@
+using TheKrystalShip.Llm.Models;
 using FluentAssertions;
 
 using TheKrystalShip.Llm.Agent;
@@ -31,4 +32,23 @@ public class ToolResultTextTests
     [Fact]
     public void AFinalLineBreak_AddsNoLine() =>
         ToolResultText.Truncate("a\nb\nc\n", 3, "c1").Should().EndWith("lines 1-2 of 3; read on with read, path \"/conversation/results/c1\", offset 3]");
+
+    [Fact]
+    public void AnAgentWithoutRead_IsToldThatTheRestIsCutOff_AndNamedNoToolItLacks()
+    {
+        var cut = ToolResultText.Truncate("alpha\nbravo\ncharlie\ndelta", 14, "c1", reads: false);
+
+        cut.Should().Be("alpha\nbravo\n[showing lines 1-2 of 4; the rest is cut off]");
+        ToolResultText.Shorten(cut, 5, "c1", reads: false).Should().Be("alpha\n[showing lines 1-1 of 4; the rest is cut off]");
+    }
+
+    [Fact]
+    public void AnAgentReadsAResultOn_WhenItIsOfferedReadOrItsToolsAreNotKnown()
+    {
+        LlmToolDefinition bash = new(new Tool("bash"), "", []), read = new(new Tool("read"), "", []);
+
+        ToolResultText.Reads(null).Should().BeTrue();
+        ToolResultText.Reads([bash, read]).Should().BeTrue();
+        ToolResultText.Reads([bash]).Should().BeFalse();
+    }
 }

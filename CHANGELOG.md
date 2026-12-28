@@ -3,6 +3,12 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness 24.3.0, Harness.Native 18.3.0, Llm 43.2.1: helpers read rules of their own, and whole answers
+
+- **A helper has general rules of its own** (`prompts/helper.md`) in place of the model's base prompt, which speaks of a person to answer and ask, of the memory and of skills. A helper has none of them.
+- **A result that is cut for the model names `read` only to an agent that has it;** another is told that the rest is cut off. A small model looked for a tool it was not offered.
+- **In the box, a command sees what the last trial's server wrote** beside the download, and `/work/last_test.log` holds everything it printed. It needs kgsm 6.11.0.
+
 ## Harness 24.2.1: an answer is sent with headers that hold
 
 - **A person's answer to an ask no longer fails with "sign in to continue"** when they took longer than their token lasts, or the tool worked long before it asked. Each request of a call after its first asks for headers again; the call kept the ones it began with.

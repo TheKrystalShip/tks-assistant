@@ -341,6 +341,8 @@ public class LlmAgentToolCallTests
 
     // ── truncation ──────────────────────────────────────────────────────────────────────────────
 
+    private static readonly LlmToolDefinition Read = new(new Tool("read"), "Reads a file.", []);
+
     [Fact]
     public async Task AResultOverTheDefaultLimit_IsCutAtALineAndEndsWithTheMarker_WhileTheRecordKeepsAllOfIt()
     {
@@ -349,7 +351,7 @@ public class LlmAgentToolCallTests
         var agent = CreateAgent(client, maxToolOutputChars: 50);
         _dispatcher.ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>()).Returns(new ToolOutput(output));
 
-        var events = await DrainAsync(agent.RunStreamAsync(Turn()));
+        var events = await DrainAsync(agent.RunStreamAsync(Turn(Listing, Read)));
 
         var shown = ToolMessages(client.Sent[1]).Single().Content;
         // "line 01" to "line 06" with their breaks is 47 characters; a seventh line would be 55.
@@ -374,7 +376,7 @@ public class LlmAgentToolCallTests
         var agent = CreateAgent(client, maxToolOutputChars: 30);
         _dispatcher.ExecuteAsync(Arg.Any<LlmToolCall>(), Arg.Any<CancellationToken>()).Returns(new ToolOutput(output));
 
-        await DrainAsync(agent.RunStreamAsync(Turn(roomy, tight)));
+        await DrainAsync(agent.RunStreamAsync(Turn(roomy, tight, Read)));
 
         ToolMessages(client.Sent[1]).Single().Content.Should().Be(output);
         var cut = ToolMessages(client.Sent[2]).Last().Content;

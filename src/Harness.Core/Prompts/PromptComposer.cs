@@ -46,7 +46,7 @@ public sealed record PromptParts(int Base, int Product, int Skills);
 /// </summary>
 /// <remarks>
 /// <para>
-/// The system prompt is the model profile's base prompt, then the environment of an agent with a shell, then the plugin's appendix wrapped in
+/// The system prompt is the model profile's base prompt, or the prompt of helpers for one (<see cref="ForHelper"/>), then the environment of an agent with a shell, then the plugin's appendix wrapped in
 /// <c>&lt;plugin name="..."&gt;</c>, then the skills catalog of the profile's skills and the harness's, separated by
 /// blank lines. Nothing that varies
 /// by turn is in it: the clock, a voice style and a plugin's live blocks travel on the user message
@@ -99,6 +99,15 @@ public sealed class PromptComposer
     /// <summary>The prefix of <paramref name="profile"/>, composed for each window it is asked for.</summary>
     public ProfilePrompt For(PluginProfile profile) => new(this, profile, DeferredTokens(profile), _window);
 
+    /// <summary>
+    /// The prefix of a helper's <paramref name="profile"/>: on the prompt of helpers in place of the model's base prompt, whose rules speak
+    /// of a person to answer and ask, of the memory and of skills, none of which a helper has.
+    /// </summary>
+    public ProfilePrompt ForHelper(PluginProfile profile) => new(this, profile, DeferredTokens(profile), _window, HelperPrompt);
+
+    /// <summary>The file with the prompt of helpers.</summary>
+    public const string HelperPrompt = "helper.md";
+
     /// <summary>The prefix of <paramref name="profile"/> on the window the model has now.</summary>
     /// <exception cref="AssistantTextUnavailableException">The base prompt file is missing or blank.</exception>
     public ComposedPrompt Compose(PluginProfile profile) =>
@@ -134,7 +143,7 @@ public sealed class PromptComposer
         // The base prompt's wording about the memory stands for an agent with memory and is dropped for one without.
         var memory = profile.Memory != false;
         var basePrompt = MemoryMarks.Apply(_prompts.Require(file), memory, out var spans);
-        if (!memory && spans == 0)
+        if (!memory && spans == 0 && file != HelperPrompt)
             _logger.LogWarning("The base prompt {File} marks no wording about the memory, so {Agent} without memory reads all of it", file, profile.Id);
         var prompt = new StringBuilder(basePrompt).Append("\n\n").Append(SteerMarker.Note);
         // An agent with a shell is told where its commands run, as the open harnesses tell theirs.
@@ -188,8 +197,11 @@ public sealed class ProfilePrompt
     private readonly PluginProfile _profile;
     private readonly ConcurrentDictionary<(string BasePrompt, bool Declared), Lazy<ComposedPrompt>> _composed = new();
 
-    internal ProfilePrompt(PromptComposer composer, PluginProfile profile, int deferredTokens, ILlmContextWindow window)
+    private readonly string? _file;
+
+    internal ProfilePrompt(PromptComposer composer, PluginProfile profile, int deferredTokens, ILlmContextWindow window, string? file = null)
     {
+        _file = file;
         _composer = composer;
         _deferredTokens = deferredTokens;
         _window = window;
@@ -206,6 +218,6 @@ public sealed class ProfilePrompt
     /// <summary>The prefix on a window of <paramref name="window"/> tokens.</summary>
     public ComposedPrompt On(int window) =>
         _composed.GetOrAdd(
-            (_composer.BasePrompt, _composer.DeclaresDeferred(_deferredTokens, window)),
+            (_file ?? _composer.BasePrompt, _composer.DeclaresDeferred(_deferredTokens, window)),
             key => new Lazy<ComposedPrompt>(() => _composer.Compose(_profile, key.Declared, key.BasePrompt))).Value;
 }

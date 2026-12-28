@@ -267,7 +267,7 @@ public sealed class ContextFitter
 
             var tokens = size.Counted ? Proportion(size.Text, chars) : Calibrated(request.Family);
             var clearedNow = ClearOutputs(
-                messages, 0, messages.Count - _options.ProtectLastMessages, tokens, ref chars, target, Images(messages, perImage));
+                messages, 0, messages.Count - _options.ProtectLastMessages, tokens, ref chars, target, Images(messages, perImage), Agent.ToolResultText.Reads(request.Tools));
             var hiddenNow = HideImages(messages, request.TurnStart, tokens, perImage, target, ref chars);
             // The running turn's own pictures give way only when the request does not fit with them.
             if (tokens(chars) + Images(messages, perImage) > limit)
@@ -349,7 +349,7 @@ public sealed class ContextFitter
         }
 
         Task ResultsAsync(int from, int until) => GiveWayAsync(
-            tokens => ClearOutputs(messages, from, until, tokens, ref chars, target, Images(messages, perImage)),
+            tokens => ClearOutputs(messages, from, until, tokens, ref chars, target, Images(messages, perImage), Agent.ToolResultText.Reads(request.Tools)),
             () => !request.Overflowed && size.Tokens <= most);
 
         // What a call read is a result like any other once the skill loaded with it is gone.
@@ -380,7 +380,7 @@ public sealed class ContextFitter
         for (var round = 0; own && round < MaxClearingRounds && size.Tokens > most; round++)
         {
             var tokens = Math.Max(1, size.Tokens - Images(messages, perImage));
-            var cutNow = CutNewest(messages, newest, (int)Math.Ceiling((size.Tokens - most) * (double)chars / tokens), ref chars);
+            var cutNow = CutNewest(messages, newest, (int)Math.Ceiling((size.Tokens - most) * (double)chars / tokens), ref chars, Agent.ToolResultText.Reads(request.Tools));
             if (cutNow == 0)
                 break;
             changed += cutNow;
@@ -417,7 +417,7 @@ public sealed class ContextFitter
     /// Cuts the results of the round at <paramref name="newest"/> by <paramref name="excess"/> characters, the longest first and
     /// down to one length, so that the short ones stay whole. How many it cut.
     /// </summary>
-    private static int CutNewest(List<LlmMessage> messages, int newest, int excess, ref int chars)
+    private static int CutNewest(List<LlmMessage> messages, int newest, int excess, ref int chars, bool reads)
     {
         var results = Enumerable.Range(newest, messages.Count - newest)
             .Where(i => messages[i] is { Role: LlmRole.Tool, ToolCallId: not null } m && !Kept(m) && m.Content.Length > LeastResultChars)
@@ -435,7 +435,7 @@ public sealed class ContextFitter
             var cut = 0;
             foreach (var i in results.Take(k))
             {
-                var shorter = Agent.ToolResultText.Shorten(messages[i].Content, length, messages[i].ToolCallId!);
+                var shorter = Agent.ToolResultText.Shorten(messages[i].Content, length, messages[i].ToolCallId!, reads);
                 if (shorter.Length >= messages[i].Content.Length)
                     continue;
                 chars -= messages[i].Content.Length - shorter.Length;
@@ -663,7 +663,7 @@ public sealed class ContextFitter
     /// up to the newest <see cref="ContextOptions.ProtectLastMessages"/> messages.
     /// </summary>
     private static int ClearOutputs(
-        List<LlmMessage> messages, int from, int until, Func<int, int> tokens, ref int chars, int targetTokens, int imageTokens)
+        List<LlmMessage> messages, int from, int until, Func<int, int> tokens, ref int chars, int targetTokens, int imageTokens, bool reads)
     {
         var cleared = 0;
         for (var i = from; i < until; i++)
@@ -676,7 +676,7 @@ public sealed class ContextFitter
                 || message.Content == ModelContextProjection.ReplayedToolResult || IsAccount(message.Content))
                 continue;
 
-            var account = Account(messages, i);
+            var account = Account(messages, i, reads);
             if (account.Length >= message.Content.Length)
                 continue;
 
@@ -808,7 +808,7 @@ public sealed class ContextFitter
     /// Hermes Agent's one-line account of a cleared result, <c>[tool] k=v k=v (N chars result)</c> with its first
     /// two arguments, and the way back to it: <c>read</c> of the result's path.
     /// </summary>
-    private static string Account(List<LlmMessage> messages, int index)
+    private static string Account(List<LlmMessage> messages, int index, bool reads)
     {
         var message = messages[index];
         var tool = message.ToolName?.Name ?? "tool";
@@ -821,7 +821,7 @@ public sealed class ContextFitter
                      || message.Content.StartsWith("Error:", StringComparison.Ordinal)
             ? " [error]"
             : "";
-        var back = message.ToolCallId is { } callId ? $"; read it again with read, path \"{Files.FileTools.ResultPath(callId)}\"" : "";
+        var back = reads && message.ToolCallId is { } callId ? $"; read it again with read, path \"{Files.FileTools.ResultPath(callId)}\"" : "";
         return $"[{tool}]{arguments} ({message.Content.Length.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)}"
                + $"{AccountWords}{back}){failed}";
     }

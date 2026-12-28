@@ -440,7 +440,7 @@ public class LlmAgent : ILlmAgent
                         var limit = prepared[i].Tool?.ResultLimit ?? _options.MaxToolOutputChars;
                         var id = calls[i].Id!;
                         var output = outputs[i].Output;
-                        var read = ToolResultText.Truncate(output, limit, id);
+                        var read = ToolResultText.Truncate(output, limit, id, ToolResultText.Reads(turn.Tools));
                         held[id] = new HeldResult(output, calls[i].Name.Name);
                         if (calls[i].Name.Name == TodoWriteTool.Name && !outputs[i].IsError
                             && TodoWriteTool.Read(calls[i].Arguments) is { } written)

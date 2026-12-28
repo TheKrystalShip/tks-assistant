@@ -65,7 +65,8 @@ public class McpHelperTests
         await WorkAsync(world, Sets("\"a\",\"b\",\"c\""), Steps.Say("Set."));
 
         var asked = world.Harness.Scheduler.Requests.ElementAt(3);
-        SystemOf(asked).Should().Contain("You plan one menu").And.NotContain("You help a person keep their recipe book");
+        SystemOf(asked).Should().StartWith("HELPER").And.Contain("You plan one menu").And.NotContain("You help a person keep their recipe book");
+        SystemOf(world.Harness.Scheduler.Requests.First()).Should().NotStartWith("HELPER");
         asked.Tools!.Select(t => t.Name).Should().BeEquivalentTo("webfetch", "list_recipes", "set_menu");
         asked.Options!.Think.Should().BeTrue();
         asked.Messages.Last(m => m.Role == LlmRole.User).Content.Should()

@@ -1,5 +1,7 @@
 using System.Text.RegularExpressions;
 
+using TheKrystalShip.Llm.Models;
+
 namespace TheKrystalShip.Llm.Agent;
 
 /// <summary>
@@ -8,7 +10,8 @@ namespace TheKrystalShip.Llm.Agent;
 /// <remarks>
 /// A cut result ends with OpenCode's marker, naming the lines shown and the lines there are, and where the rest
 /// is: the result's path under <see cref="Files.FileTools.ResultsPath"/> and the line to read on from with <c>read</c>, the
-/// cut line itself when one was cut.
+/// cut line itself when one was cut. An agent that is not offered <c>read</c> is told that the rest is cut off: named a tool
+/// it does not have, a small model looks for it.
 /// </remarks>
 internal static partial class ToolResultText
 {
@@ -17,7 +20,7 @@ internal static partial class ToolResultText
     /// followed by the marker naming the result of <paramref name="callId"/>. A first line longer than the limit is cut
     /// inside the line, since nothing else could be shown. Text within the limit is returned as it is.
     /// </summary>
-    public static string Truncate(string text, int limit, string callId)
+    public static string Truncate(string text, int limit, string callId, bool reads = true)
     {
         if (limit < 1 || text.Length <= limit)
             return text;
@@ -51,23 +54,26 @@ internal static partial class ToolResultText
 
         return shown
             + $"\n[showing lines 1-{taken} of {all.Count}{(lastLineCut ? " (last line cut)" : "")}; "
-            + $"read on with {Files.FileTools.Read}, path \"{Files.FileTools.ResultPath(callId)}\", offset {(lastLineCut ? taken : taken + 1)}]";
+            + (!reads ? "the rest is cut off]" : $"read on with {Files.FileTools.Read}, path \"{Files.FileTools.ResultPath(callId)}\", offset {(lastLineCut ? taken : taken + 1)}]");
     }
 
     /// <summary>
     /// <see cref="Truncate"/> for a result as the model was shown it: one that was cut before is cut again before its marker,
     /// and the new marker still names all the lines there are.
     /// </summary>
-    public static string Shorten(string shown, int limit, string callId)
+    public static string Shorten(string shown, int limit, string callId, bool reads = true)
     {
         if (Marker().Match(shown) is not { Success: true } marker)
-            return Truncate(shown, limit, callId);
+            return Truncate(shown, limit, callId, reads);
         if (marker.Index <= limit)
             return shown;
 
-        var cut = Truncate(shown[..marker.Index], limit, callId);
+        var cut = Truncate(shown[..marker.Index], limit, callId, reads);
         return Marker().Replace(cut, m => m.Value.Replace($" of {m.Groups["all"].Value}", $" of {marker.Groups["all"].Value}", StringComparison.Ordinal));
     }
+
+    /// <summary>Whether an agent offered <paramref name="tools"/> can read a result on; one whose tools are not known is taken to.</summary>
+    public static bool Reads(IReadOnlyList<LlmToolDefinition>? tools) => tools is null || tools.Any(t => t.Tool.Name == Files.FileTools.Read);
 
     [GeneratedRegex(@"\n\[showing lines 1-\d+ of (?<all>\d+)", RegexOptions.CultureInvariant)]
     private static partial Regex Marker();

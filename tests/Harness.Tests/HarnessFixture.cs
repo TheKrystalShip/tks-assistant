@@ -135,6 +135,7 @@ internal sealed class HarnessFixture : IAsyncDisposable
         Directory.CreateDirectory(PromptsDirectory);
         File.WriteAllText(Path.Combine(PromptsDirectory, "base.generic.md"), "BASE-DEFAULT");
         File.WriteAllText(Path.Combine(PromptsDirectory, "base.gemma4-12b.md"), "BASE-GEMMA");
+        File.WriteAllText(Path.Combine(PromptsDirectory, "helper.md"), "HELPER");
 
         var configuration = new Dictionary<string, string?>
         {

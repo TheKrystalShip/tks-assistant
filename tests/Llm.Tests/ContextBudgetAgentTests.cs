@@ -205,7 +205,7 @@ public sealed class ContextBudgetAgentTests
         var agent = Agent(window: 4000, out _);
         ScriptStreams(index => index == 0 ? Refused() : Reply(LlmResponse.Text("0117 496 0144.")));
 
-        var events = await DrainAsync(agent, Turn("and the phone number?"));
+        var events = await DrainAsync(agent, Turn("and the phone number?") with { Tools = [.. TestTools.Permissive, new(new Tool("read"), "Reads a file.", [])] });
 
         events[^1].Kind.Should().Be(AgentEventKind.Final);
         events[^1].Text.Should().Be("0117 496 0144.");

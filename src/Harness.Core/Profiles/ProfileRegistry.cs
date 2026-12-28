@@ -262,7 +262,7 @@ public sealed class ProfileRegistry(
         }
 
         var hash = profile.ContentHash();
-        return new RegisteredHelper(helper, new RegisteredProfile(plugin, hash, FamilyOf(plugin, hash), profile, composer.For(profile)));
+        return new RegisteredHelper(helper, new RegisteredProfile(plugin, hash, FamilyOf(plugin, hash), profile, composer.ForHelper(profile)));
     }
 
     // Called under the lock.
