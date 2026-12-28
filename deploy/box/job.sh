@@ -44,6 +44,14 @@ belongs() {
     echo "$job" > "$DISK/.job"
 }
 
+# Whoever asked may go away before the job is done. The job is then ended, and with it everything it started, which the unit does.
+python3 -c '
+import os, select, sys
+asker = select.poll()
+asker.register(1, 0)
+asker.poll()
+os.kill(int(sys.argv[1]), 9)' "$$" 2>/dev/null &
+
 read -r -t 10 -a order || { echo "no order came" >&2; exit 2; }
 case "${order[0]:-}" in
     try)
@@ -73,6 +81,7 @@ case "${order[0]:-}" in
             mounts=(--overlay-src "$files" --overlay "$layer/changed" "$layer/.at" /game)
         else
             mkdir -p "$DISK/by-hand/none"
+            echo "[No server's files are here: they have to be downloaded first.]"
             mounts=(--bind "$DISK/by-hand/none" /game)
         fi
         # What it leaves running ends with it, since its processes are its own.
