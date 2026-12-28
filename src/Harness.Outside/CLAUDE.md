@@ -7,6 +7,8 @@ other program.
 - **A vendor is one file in `Vendors/` and a line in `OutsideServices.Vendors`.** Nothing else here names one. It may be added only when every
   tool of its own can be switched off, and that is looked at in what its program says it has, not in its documentation: the person's stop and what
   is off limits hold for the calls that come through the `Door`, and for no other.
+- **`Router/` is no vendor:** OpenRouter has models and no agent, so `LlmAgent` asks it through an `ILlmClient` of its own, and what the harness asks of its model is answered by `RouterCatalogue` and `OnRequest`. A service that asks the model by itself gets nothing there on purpose: a free account has fifty requests a day.
+- **A refusal of OpenRouter is read by whose it is.** With a `provider_name` it is of whoever runs the model, and another model may answer; without one it is about the account (`RouterException.Of`).
 - **A call is told, guarded and recorded by the door's side** (`OutsideTurn.CallAsync`, through `CallRunner`). The vendor's own messages of a call are
   only counted: one that ended well and never came by the door ends the turn.
 - **What the vendor's program writes for its session is a second copy of the conversation** on this computer. `ForgetAsync` has it deleted; a new

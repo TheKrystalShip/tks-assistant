@@ -6,7 +6,7 @@ using TheKrystalShip.Llm.Models;
 
 namespace TheKrystalShip.Harness.Outside.Vendors;
 
-/// <summary>OpenCode, whose own program speaks version 1 of the protocol. It answers with models of many makers, on what the person pays OpenCode for.</summary>
+/// <summary>OpenCode, whose own program speaks version 1 of the protocol. It answers with models of many makers, on what the person has connected to it.</summary>
 /// <remarks>
 /// It runs an agent of ours in place of its own, and its rules deny every action but the tools of the <see cref="Door"/>: a tool that is denied is not told to its model, and does nothing when it is
 /// called all the same. A tool a later version brings is denied with the rest.
@@ -23,7 +23,7 @@ internal sealed class OpenCode : IVendor
 
     public int Protocol => 1;
 
-    /// <summary>Which models there are is a matter of what the person pays for, so OpenCode's own choice holds.</summary>
+    /// <summary>Which models there are is a matter of what the person connected, so OpenCode's own choice holds.</summary>
     public IReadOnlyDictionary<string, string> Defaults { get; } = FrozenDictionary<string, string>.Empty;
 
     /// <summary>Which of its agents runs: there is ours alone.</summary>
@@ -63,10 +63,8 @@ internal sealed class OpenCode : IVendor
 
     public VendorProgram Start(OutsideOptions options, string home) => new(options.Program, [.. options.Arguments, "acp"], new Dictionary<string, string>
     {
-        ["HOME"] = home,
-        ["USERPROFILE"] = home,
+        // Its settings are ours. What the person connected stands with its sessions in its data, which stays where it is.
         ["XDG_CONFIG_HOME"] = Path.Combine(home, ".config"),
-        ["XDG_DATA_HOME"] = Path.Combine(home, ".local", "share"),
         ["XDG_STATE_HOME"] = Path.Combine(home, ".local", "state"),
         ["XDG_CACHE_HOME"] = Path.Combine(home, ".cache"),
         // Instructions and settings that stand above the folder are the person's, for other work.

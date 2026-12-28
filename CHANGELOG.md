@@ -3,6 +3,15 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness 25.4.0, Agent.Contracts 18.2.0: a model of OpenRouter in the place of the language model
+
+- **`Harness:Outside:Vendor` takes `openrouter`,** with the person's key in `Harness:Outside:Key`. It is no agent: the harness's own loop asks one of its models, with the harness's instructions and tools, any that the account may use and that sees pictures and calls tools. Without a choice a free one answers. Nothing is asked of it to warm it or
+  for work that can wait, since each request is counted or paid for.
+- What a model thought before a call goes back to it with that call, which some of them refuse to go on without.
+- A request that whoever runs the model turned away is sent once more, and then told as `busy`.
+- **`GET /outside` says more:** `lacks` with `spent` (`free-requests`, `credits`), `credits`, how many of an allowance are used (`what`, `count`, `most`), and of a choice what it costs (`priceIn`, `priceOut`) and why it cannot be made (`unfit`).
+- **OpenCode answers with what the person connected to it themselves.** Its settings here stay apart from theirs.
+
 ## Harness 25.3.0: OpenCode may answer too
 
 - **`Harness:Outside:Vendor` takes `opencode`,** from version 2.4.4, by its own program. It runs an agent of ours with rules that deny every action but our tools, and reads our instructions from a file. It needs an account that pays: its free models are kept for OpenCode as it comes, and are left out.

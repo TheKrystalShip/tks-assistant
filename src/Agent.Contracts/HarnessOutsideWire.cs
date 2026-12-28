@@ -18,6 +18,12 @@ public sealed record OutsideStatus
     /// <summary>With <see cref="OutsideStates.Spent"/>, when there is something to use again; absent when the vendor does not say.</summary>
     public DateTimeOffset? Until { get; set; }
 
+    /// <summary>With <see cref="OutsideStates.Spent"/>, what of it is used up, one of <see cref="OutsideLacks"/>; absent where there is one allowance for all.</summary>
+    public string? Lacks { get; set; }
+
+    /// <summary>What is left to spend, in dollars; absent for an account that is not paid by what it uses.</summary>
+    public double? Credits { get; set; }
+
     /// <summary>The kind of account, in the vendor's words; absent when nobody is signed in or it does not say.</summary>
     public string? Account { get; set; }
 
@@ -51,6 +57,35 @@ public static class OutsideStates
 
     /// <summary>It runs and opens no conversation: a part of it is too old for another, or it does not take what it is given. The log has its reason.</summary>
     public const string Refused = "refused";
+
+    /// <summary>Whoever runs the model that was chosen turns it away for now. Another model may answer.</summary>
+    public const string Busy = "busy";
+}
+
+/// <summary>What of an account can be used up by itself.</summary>
+public static class OutsideLacks
+{
+    /// <summary>The requests to models that cost nothing.</summary>
+    public const string FreeRequests = "free-requests";
+
+    /// <summary>The money.</summary>
+    public const string Credits = "credits";
+}
+
+/// <summary>Why a choice cannot be made.</summary>
+public static class OutsideUnfit
+{
+    /// <summary>The model sees no pictures.</summary>
+    public const string Blind = "blind";
+
+    /// <summary>It calls no tools.</summary>
+    public const string NoTools = "no-tools";
+
+    /// <summary>It does not answer in words.</summary>
+    public const string Mute = "mute";
+
+    /// <summary>It answers hours later.</summary>
+    public const string Later = "later";
 }
 
 /// <summary>One thing that may be set.</summary>
@@ -77,6 +112,15 @@ public sealed record OutsideChoice
 {
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
+
+    /// <summary>What a million tokens read cost, in dollars: 0 for what costs nothing, absent where that is not known or not asked for.</summary>
+    public double? PriceIn { get; set; }
+
+    /// <summary>The same for a million tokens written.</summary>
+    public double? PriceOut { get; set; }
+
+    /// <summary>Why it cannot be chosen, one of <see cref="OutsideUnfit"/>; absent when it can.</summary>
+    public string? Unfit { get; set; }
 }
 
 /// <summary>How much of an allowance is used.</summary>
@@ -87,6 +131,15 @@ public sealed record OutsideUse
 
     /// <summary>How much of it is used, 0 to 100.</summary>
     public double Percent { get; set; }
+
+    /// <summary>What is counted, one of <see cref="OutsideLacks"/>; absent for all that is used.</summary>
+    public string? What { get; set; }
+
+    /// <summary>How many of them are used, where they are counted.</summary>
+    public int? Count { get; set; }
+
+    /// <summary>Of how many.</summary>
+    public int? Most { get; set; }
 
     /// <summary>When it begins anew.</summary>
     public DateTimeOffset? Until { get; set; }

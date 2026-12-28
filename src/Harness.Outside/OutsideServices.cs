@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 
+using TheKrystalShip.Harness.Outside.Router;
 using TheKrystalShip.Harness.Outside.Vendors;
 using TheKrystalShip.Llm.Backends;
 using TheKrystalShip.Llm.Interfaces;
@@ -26,8 +27,10 @@ public static class OutsideServices
         var options = section.Get<OutsideOptions>() ?? new OutsideOptions();
         if (options.Vendor.Length == 0)
             return services;
+        if (options.Vendor == RouterServices.Id)
+            return services.AddRouter(section);
         var vendor = Vendors.FirstOrDefault(v => v.Id == options.Vendor)
-            ?? throw new InvalidOperationException($"{OutsideOptions.Section}:Vendor is '{options.Vendor}', and known are: {string.Join(", ", Vendors.Select(v => v.Id))}.");
+            ?? throw new InvalidOperationException($"{OutsideOptions.Section}:Vendor is '{options.Vendor}', and known are: {string.Join(", ", Vendors.Select(v => v.Id).Append(RouterServices.Id))}.");
         if (options.Program.Length == 0)
             throw new InvalidOperationException($"{OutsideOptions.Section}:Program has to name the program that speaks for {vendor.Name}.");
 

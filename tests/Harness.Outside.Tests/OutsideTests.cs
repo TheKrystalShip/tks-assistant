@@ -604,7 +604,8 @@ public sealed class OutsideTests : IAsyncLifetime
         var program = vendor.Start(new OutsideOptions { Program = "opencode" }, _folder);
 
         program.Arguments.Should().Equal("acp");
-        (program.Environment["USERPROFILE"], program.Environment["XDG_CONFIG_HOME"], program.Environment["OPENCODE_DISABLE_PROJECT_CONFIG"]).Should().Be((_folder, Path.Combine(_folder, ".config"), "1"));
+        (program.Environment["XDG_CONFIG_HOME"], program.Environment["OPENCODE_DISABLE_PROJECT_CONFIG"]).Should().Be((Path.Combine(_folder, ".config"), "1"));
+        program.Environment.Should().NotContainKey("XDG_DATA_HOME", "what the person connected is there");
         const string rules = "\"permissions\":[{\"action\":\"*\",\"resource\":\"*\",\"effect\":\"deny\"},{\"action\":\"assistant_*\",\"resource\":\"*\",\"effect\":\"allow\"}]";
         File.ReadAllText(Path.Combine(_folder, ".config", "opencode", "opencode.json")).Should().StartWith($$"""{"share":"disabled","snapshots":false,"default_agent":"assistant",{{rules}},"agents":{"assistant":{"mode":"primary","system":"Do what the instructions say.",{{rules}}}""")
             .And.Contain("\"title\":{\"disabled\":true}");
