@@ -284,7 +284,7 @@ internal sealed class FrontRelay(
     // knowledge, their name) is set here from the same, over whatever the page sent.
     private Task SpeechTranscribeAsync(HttpContext http, Caller caller) =>
         SpeechBodyAsync(
-            http, caller, "/speech/transcribe", SpeechLimits.MaxTranscribeBytes,
+            http, caller, http.Request.Query["ifIdle"] == "true" ? "/speech/transcribe?ifIdle=true" : "/speech/transcribe", SpeechLimits.MaxTranscribeBytes,
             $"That recording is too long: keep it under {SpeechLimits.MaxTranscribeSeconds / 60} minutes.", "application/octet-stream");
 
     private Task SpeechScanAsync(HttpContext http, Caller caller) =>

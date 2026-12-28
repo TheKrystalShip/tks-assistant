@@ -1879,6 +1879,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "ifIdle",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
           }
         ],
         "requestBody": {
@@ -1902,6 +1910,9 @@
                 }
               }
             }
+          },
+          "204": {
+            "description": "No Content"
           },
           "400": {
             "description": "Bad Request",

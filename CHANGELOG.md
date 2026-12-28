@@ -3,6 +3,12 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness 24.5.0, Front 6.2.0, Harness.Native 18.4.1: a look ahead at what is still being said
+
+- **`POST /speech/transcribe?ifIdle=true` reads a recording only while the recogniser has nothing else to read,** and answers `204` otherwise. A surface shows a person's words with it while they speak, and what they
+  have said is never kept waiting by it.
+- A status asked for as a turn ends counts that turn.
+
 ## Harness 24.4.0, Harness.Native 18.4.0: a spoken sentence says its words
 
 - **A part of an answer read aloud carries the words that are said in it** (`thekrystalship.com/sentence` in its `_meta`), so that a surface with no transcript can show what is heard as it is heard.

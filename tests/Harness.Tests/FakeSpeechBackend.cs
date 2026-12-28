@@ -98,7 +98,7 @@ internal sealed class FakeSpeechBackend : ISpeechBackend
     public void WakeToSpeak() => WakesToSpeak++;
 
     public Task<(SpeechProtocol.Outcome Outcome, string Text)> TranscribeAsync(
-        byte[] pcm16k, string priming, CancellationToken cancellationToken)
+        byte[] pcm16k, string priming, bool ifIdle, CancellationToken cancellationToken)
     {
         lock (_heard)
             _heard.Add((pcm16k, priming));

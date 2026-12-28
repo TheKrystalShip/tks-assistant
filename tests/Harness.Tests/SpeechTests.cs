@@ -536,6 +536,15 @@ public class SpeechTests
     }
 
     [Fact]
+    public async Task A_look_ahead_that_finds_the_recogniser_busy_is_no_transcript_and_no_failure()
+    {
+        await using var fx = new HarnessFixture(speech: new FakeSpeechBackend { Hearing = (SpeechProtocol.Outcome.Busy, "") });
+        using var client = fx.Client("kgsm");
+
+        (await client.PostAsync(HarnessRoutes.SpeechTranscribe + "?ifIdle=true", Body(Audio(32_000)))).StatusCode.Should().Be(HttpStatusCode.NoContent);
+    }
+
+    [Fact]
     public async Task A_recording_the_daemon_failed_on_is_a_bad_gateway_and_not_an_empty_transcript()
     {
         await using var fx = new HarnessFixture(speech: new FakeSpeechBackend { Hearing = (SpeechProtocol.Outcome.Failed, "") });

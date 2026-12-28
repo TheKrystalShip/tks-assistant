@@ -12,8 +12,11 @@ internal enum TranscriptionKind
     /// <summary>The recording was read; the text is what was heard, empty when nothing recognisable was said.</summary>
     Heard,
 
-    /// <summary>There is no daemon, model or card, or the recogniser is busy.</summary>
+    /// <summary>There is no daemon, model or card.</summary>
     Unavailable,
+
+    /// <summary>The recogniser is reading something else.</summary>
+    Busy,
 
     /// <summary>The daemon was asked and could not read the recording.</summary>
     Failed,
@@ -125,16 +128,17 @@ internal sealed class SpeechService
 
     /// <summary>
     /// Reads a recording. The priming text is composed from the live terms; a transcript that is only that text
-    /// coming back is an empty one.
+    /// coming back is an empty one. With <paramref name="ifIdle"/> it does not wait for a recogniser that is reading something else: a look
+    /// ahead at what is still being said must not delay what was said.
     /// </summary>
     public async Task<Transcription> TranscribeAsync(
-        byte[] pcm16k, IEnumerable<string> liveTerms, CancellationToken cancellationToken)
+        byte[] pcm16k, IEnumerable<string> liveTerms, bool ifIdle, CancellationToken cancellationToken)
     {
         if (!Available)
             return new Transcription(TranscriptionKind.Unavailable, "");
 
         var priming = SpokenVocabulary.Compose([.. liveTerms], [], []);
-        var (outcome, text) = await _backend.TranscribeAsync(pcm16k, priming, cancellationToken);
+        var (outcome, text) = await _backend.TranscribeAsync(pcm16k, priming, ifIdle, cancellationToken);
         return Read(outcome, text, priming);
     }
 
@@ -178,8 +182,9 @@ internal sealed class SpeechService
 
                 return new Transcription(TranscriptionKind.Heard, transcript);
             case SpeechProtocol.Outcome.Unavailable:
-            case SpeechProtocol.Outcome.Busy:
                 return new Transcription(TranscriptionKind.Unavailable, "");
+            case SpeechProtocol.Outcome.Busy:
+                return new Transcription(TranscriptionKind.Busy, "");
             default:
                 return new Transcription(TranscriptionKind.Failed, "");
         }

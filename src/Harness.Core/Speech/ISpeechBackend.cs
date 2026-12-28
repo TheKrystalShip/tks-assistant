@@ -22,9 +22,12 @@ internal interface ISpeechBackend
     /// </summary>
     void WakeToSpeak();
 
-    /// <summary>Reads a 16 kHz mono 16-bit recording, primed with <paramref name="priming"/>.</summary>
+    /// <summary>
+    /// Reads a 16 kHz mono 16-bit recording, primed with <paramref name="priming"/>. With <paramref name="ifIdle"/> it is busy at once when
+    /// the recogniser is, and never waits in front of another recording.
+    /// </summary>
     Task<(SpeechProtocol.Outcome Outcome, string Text)> TranscribeAsync(
-        byte[] pcm16k, string priming, CancellationToken cancellationToken);
+        byte[] pcm16k, string priming, bool ifIdle, CancellationToken cancellationToken);
 
     /// <summary>
     /// Reads a recording as <see cref="TranscribeAsync"/> does and asks whether it is a finished turn: the probability, 0 to 1,
@@ -61,7 +64,7 @@ internal sealed class NoSpeechBackend : ISpeechBackend
     }
 
     public Task<(SpeechProtocol.Outcome Outcome, string Text)> TranscribeAsync(
-        byte[] pcm16k, string priming, CancellationToken cancellationToken) =>
+        byte[] pcm16k, string priming, bool ifIdle, CancellationToken cancellationToken) =>
         Task.FromResult((SpeechProtocol.Outcome.Unavailable, string.Empty));
 
     public Task<(SpeechProtocol.Outcome Outcome, string Text, double? EndOfTurn)> TranscribeJudgedAsync(

@@ -34,6 +34,7 @@ internal static class SpeechEndpoints
             .WithName("speechTranscribe").WithTags("speech")
             .Accepts<byte[]>(Audio)
             .Produces<SpeechTranscript>()
+            .Produces(StatusCodes.Status204NoContent)
             .Produces<HarnessError>(StatusCodes.Status400BadRequest)
             .Produces<HarnessError>(StatusCodes.Status502BadGateway)
             .Produces<HarnessError>(StatusCodes.Status503ServiceUnavailable);
@@ -64,7 +65,8 @@ internal static class SpeechEndpoints
     private static async Task<IResult> TranscribeAsync(
         HttpContext http,
         [FromServices] SpeechService speech,
-        [FromHeader(Name = HarnessRoutes.SpeechVocabularyHeader)] string? vocabulary)
+        [FromHeader(Name = HarnessRoutes.SpeechVocabularyHeader)] string? vocabulary,
+        [FromQuery] bool ifIdle = false)
     {
         if (!speech.Available)
             return Unavailable("This host has no speech engine, so it cannot transcribe anything.");
@@ -86,7 +88,7 @@ internal static class SpeechEndpoints
         if (pcm.Length % 2 != 0)
             return HarnessEndpoints.Refusal(StatusCodes.Status400BadRequest, HarnessErrors.BadRequest, "The audio is not 16-bit samples.");
 
-        var transcription = await speech.TranscribeAsync(pcm, live, http.RequestAborted);
+        var transcription = await speech.TranscribeAsync(pcm, live, ifIdle, http.RequestAborted);
 
         // Three outcomes that are not the same thing: words, an empty transcript (a pass that heard
         // nothing), and a pass that did not happen. Flattening the last two tells somebody they said
@@ -95,7 +97,9 @@ internal static class SpeechEndpoints
         {
             TranscriptionKind.Heard => Results.Json(
                 new SpeechTranscript { Text = transcription.Text }, AgentContractsJsonContext.Default.SpeechTranscript),
-            TranscriptionKind.Unavailable => Unavailable("The speech engine is not available to transcribe."),
+            // It was asked not to wait, and was not read: no transcript, and nothing that went wrong.
+            TranscriptionKind.Busy when ifIdle => Results.NoContent(),
+            TranscriptionKind.Unavailable or TranscriptionKind.Busy => Unavailable("The speech engine is not available to transcribe."),
             _ => HarnessEndpoints.Refusal(
                 StatusCodes.Status502BadGateway, HarnessErrors.SpeechFailed, "The speech engine could not read that recording."),
         };

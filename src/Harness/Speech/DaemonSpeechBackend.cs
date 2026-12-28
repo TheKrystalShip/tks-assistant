@@ -19,11 +19,11 @@ internal sealed class DaemonSpeechBackend(string socketPath, ILogger logger) : I
     public void WakeToSpeak() => _client.WakeToSpeak();
 
     public async Task<(SpeechProtocol.Outcome Outcome, string Text)> TranscribeAsync(
-        byte[] pcm16k, string priming, CancellationToken cancellationToken)
+        byte[] pcm16k, string priming, bool ifIdle, CancellationToken cancellationToken)
     {
         try
         {
-            return await _client.TranscribeAsync(pcm16k, priming, ifIdle: false, cancellationToken);
+            return await _client.TranscribeAsync(pcm16k, priming, ifIdle, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

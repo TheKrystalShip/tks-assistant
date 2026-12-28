@@ -1105,6 +1105,8 @@ internal sealed class TurnManager : IDisposable
             // What the turn showed of followed work is told, before anything behind it reads what is news.
             if (Monitors is { } following)
                 await SettleWorkAsync(turn, following);
+            // Counted before the end is told, so a status asked for at the end has the turn.
+            _usage.TurnEnded(turn.Plugin);
             // The end is told before the turn behind this one is let in, so a follower reads them in order.
             var (silent, notifyAfter) = await ReachOfAsync(turn);
             var ended = turn.Outcome ?? TurnEndOutcomes.Error;
@@ -1122,7 +1124,6 @@ internal sealed class TurnManager : IDisposable
                 Track(agents.TurnEndedAsync(turn.Plugin, turn.Request.ConversationId, turn.Id));
             if (holdsLane)
                 lane.Gate.Release();
-            _usage.TurnEnded(turn.Plugin);
             // Registered before the turn is finished, so whoever waits on the turn's end finds the review.
             var reviewed = turn.ReviewBasis is { } asked && _review is { } review ? review.Start(turn, asked) : Task.CompletedTask;
             Subagents?.Ending(turn);

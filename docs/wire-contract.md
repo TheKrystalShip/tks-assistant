@@ -949,7 +949,7 @@ here as one that neither hears nor speaks, and a client that wants speech asks `
 |---|---|---|
 | `GET /speech` | | `{ hear, speak, scan, loaded?, voice? }`: what can be done now, answered without loading anything. All three are false, with no `loaded` and no `voice`, when there is nothing to speak or hear with |
 | `POST /speech/wake` | | `204`. Says speech is about to be wanted (a microphone opening, a voice channel joined), so the models are loaded ahead of need |
-| `POST /speech/transcribe` | the recording: 16 kHz mono signed 16-bit little-endian PCM, at most three minutes, whole samples | `{ text }` |
+| `POST /speech/transcribe` | the recording: 16 kHz mono signed 16-bit little-endian PCM, at most three minutes, whole samples | `{ text }`; with `?ifIdle=true`, `204` when the recogniser is reading something else: a look ahead at what is still being said, which never waits in front of what was said |
 | `POST /speech/scan` | a window of a voice channel in the same format, at most ten seconds | `{ outcome, text, tokens }` |
 | `POST /speech/say` | `{ text, format }`; `format` is `wav` (the default) or `pcm`; the text is at most 4,000 characters | the audio, with the format's media type (`audio/wav`, `audio/pcm;rate=24000;channels=1`) |
 

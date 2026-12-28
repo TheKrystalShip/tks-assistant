@@ -169,7 +169,7 @@ The front acts on `error`; `message` and `problems` are for a log.
 | `POST /commands/{name}` | run a command |
 | `GET /speech` | what speech can do now: hear, speak, scan (§12) |
 | `POST /speech/wake` | speech is about to be wanted; `204` |
-| `POST /speech/transcribe` | a recording in, the words out |
+| `POST /speech/transcribe` | a recording in, the words out; `?ifIdle=true` answers `204` in place of waiting for the recogniser |
 | `POST /speech/scan` | a few seconds of a voice channel in, timed tokens out |
 | `POST /speech/say` | a line of text in, audio out |
 

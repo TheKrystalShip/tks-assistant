@@ -629,13 +629,13 @@ public sealed class VoiceDesk
         }
         else
         {
-            transcription = await _speech.TranscribeAsync(pcm, vocabulary, cancellationToken);
+            transcription = await _speech.TranscribeAsync(pcm, vocabulary, ifIdle: false, cancellationToken);
         }
 
         return transcription.Kind switch
         {
             TranscriptionKind.Heard => new ReadAnswer(new Read(transcription.Text, verdict), null),
-            TranscriptionKind.Unavailable => new ReadAnswer(default, LocalHarness.Error(HarnessErrors.SpeechUnavailable, "The speech engine is not available to transcribe.")),
+            TranscriptionKind.Unavailable or TranscriptionKind.Busy => new ReadAnswer(default, LocalHarness.Error(HarnessErrors.SpeechUnavailable, "The speech engine is not available to transcribe.")),
             _ => new ReadAnswer(default, LocalHarness.Error(HarnessErrors.SpeechFailed, "The speech engine could not read that recording.")),
         };
     }
