@@ -39,7 +39,7 @@ internal sealed class SpokenTurn : IAsyncDisposable
         SpeechProtocol.Format format,
         string mime,
         string? voice,
-        Action<string, byte[]> emit,
+        Action<string, byte[], string> emit,
         ILogger logger,
         CancellationToken turnToken)
     {
@@ -55,7 +55,7 @@ internal sealed class SpokenTurn : IAsyncDisposable
                     {
                         var audio = await backend.SynthesizeAsync(sentence, format, voice, cancellationToken);
                         if (audio is { Length: > 0 })
-                            emit(mime, audio);
+                            emit(mime, audio, sentence);
                     }
                     catch (Exception ex) when (ex is not OperationCanceledException)
                     {

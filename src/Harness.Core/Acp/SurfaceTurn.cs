@@ -64,7 +64,7 @@ internal sealed class SurfaceTurn(IPersonHarness harness, Connection client, str
                 Tell(new AgentMessage(Reply, [], reset.Hook is null ? null : new Meta { Hook = reset.Hook }));
                 break;
             case SentenceSpoken audio:
-                Tell(new AgentMessageChunk(Reply, new AudioBlock(audio.Data, audio.Mime)));
+                Tell(new AgentMessageChunk(Reply, new AudioBlock(audio.Data, audio.Mime), new Meta { Sentence = audio.Sentence }));
                 break;
             case ThoughtWritten { Text.Length: > 0 } thinking:
                 Tell(new AgentThoughtChunk(Thought, new TextBlock(thinking.Text)));

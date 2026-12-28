@@ -3,6 +3,10 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness 24.4.0, Harness.Native 18.4.0: a spoken sentence says its words
+
+- **A part of an answer read aloud carries the words that are said in it** (`thekrystalship.com/sentence` in its `_meta`), so that a surface with no transcript can show what is heard as it is heard.
+
 ## Harness 24.3.1: a long page for an agent that cannot read on
 
 - `webfetch` gives an agent that is not offered `read` three times as much of a page, and does not promise a way to the rest of it.

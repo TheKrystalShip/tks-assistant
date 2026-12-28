@@ -44,7 +44,8 @@ internal sealed record ThoughtWritten(string Text) : TurnEvent;
 /// <summary>One spoken sentence of a turn that is read aloud, in the order they were written; the last comes before the turn's end.</summary>
 /// <param name="Mime">One of <see cref="SpeechMimeTypes"/>.</param>
 /// <param name="Data">The audio, base64.</param>
-internal sealed record SentenceSpoken(string Mime, string Data) : TurnEvent;
+/// <param name="Sentence">The words that are said.</param>
+internal sealed record SentenceSpoken(string Mime, string Data, string Sentence) : TurnEvent;
 
 // ---- what it works from ---------------------------------------------------------------------------
 

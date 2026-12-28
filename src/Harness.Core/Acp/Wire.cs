@@ -221,7 +221,8 @@ internal sealed record UserMessage(
 internal sealed record AgentMessage(
     string MessageId, IReadOnlyList<ContentBlock> Content, [property: JsonPropertyName("_meta")] Meta? Meta = null) : SessionUpdate;
 
-internal sealed record AgentMessageChunk(string MessageId, ContentBlock Content) : SessionUpdate;
+internal sealed record AgentMessageChunk(
+    string MessageId, ContentBlock Content, [property: JsonPropertyName("_meta")] Meta? Meta = null) : SessionUpdate;
 
 internal sealed record AgentThought(string MessageId, IReadOnlyList<ContentBlock> Content) : SessionUpdate;
 

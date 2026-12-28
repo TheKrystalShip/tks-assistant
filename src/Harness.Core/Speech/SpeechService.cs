@@ -220,7 +220,7 @@ internal sealed class SpeechService
     /// cannot speak, which leaves the turn unspoken.
     /// </summary>
     public SpokenTurn? Begin(
-        string format, Action<string, byte[]> emit, CancellationToken cancellationToken)
+        string format, Action<string, byte[], string> emit, CancellationToken cancellationToken)
     {
         if (!Available)
             return null;

@@ -1678,7 +1678,7 @@ internal sealed class TurnManager : IDisposable
         await using var spoken = request.Speak
             ? _speech.Begin(
                 request.SpeechFormat,
-                (mime, audio) => turn.Publish(new SentenceSpoken(mime, Convert.ToBase64String(audio))),
+                (mime, audio, sentence) => turn.Publish(new SentenceSpoken(mime, Convert.ToBase64String(audio), sentence)),
                 token)
             : null;
 

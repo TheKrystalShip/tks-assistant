@@ -49,6 +49,10 @@ internal sealed record Meta
     /// <summary>What is done to make room in the context.</summary>
     [JsonPropertyName("thekrystalship.com/stage")]
     public string? Stage { get; init; }
+
+    /// <summary>On a part of the answer read aloud: the words that are said in it.</summary>
+    [JsonPropertyName("thekrystalship.com/sentence")]
+    public string? Sentence { get; init; }
 }
 
 /// <summary>A message's terms, as <see cref="TurnRequest"/> has them.</summary>

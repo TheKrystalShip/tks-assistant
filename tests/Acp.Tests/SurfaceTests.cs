@@ -69,7 +69,7 @@ public class SurfaceTests
             (new ThoughtWritten("Hm"), "agent_thought_chunk"),
             (new TextWritten("First"), "\"content\":{\"type\":\"text\",\"text\":\"First\"}"),
             (new TextTakenBack(new HistoryHook { Title = "Check" }), "\"content\":[],\"_meta\":{\"thekrystalship.com/hook\":{"),
-            (new SentenceSpoken("audio/wav", "AAA="), "\"type\":\"audio\",\"data\":\"AAA=\",\"mimeType\":\"audio/wav\""),
+            (new SentenceSpoken("audio/wav", "AAA=", "First."), "\"type\":\"audio\",\"data\":\"AAA=\",\"mimeType\":\"audio/wav\"},\"_meta\":{\"thekrystalship.com/sentence\":\"First.\"}"),
             (new InputDelivered("i2", "And this", "m2"), "\"thekrystalship.com/inputId\":\"i2\""),
             (new MakingRoom("summarizing"), "\"thekrystalship.com/stage\":\"summarizing\""),
             (new TurnGated("todo", ["one"]), "\"gate\":{\"gate\":\"todo\",\"open\":[\"one\"]}"),
