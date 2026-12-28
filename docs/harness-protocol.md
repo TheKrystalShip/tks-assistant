@@ -111,7 +111,7 @@ The front acts on `error`; `message` and `problems` are for a log.
 | `GET /agents` | the agents the harness serves and where each one's definition stands (§3) |
 | `POST /people/{subject}/resume` | the agent's header source says the person's access is back, so the work held for them goes on (§3.3) |
 | `GET /status` | the backend, the scheduler, the registered profiles, per-agent usage and the speech daemon (§14) |
-| `GET /outside` | how another company's agent stands that answers in place of the language model: `{ vendor, name, state, until?, account?, email?, model, models: [{ id, name }], used: [{ window, percent, until? }] }`; `204` where none does. The host's operators' |
+| `GET /outside` | how another company's agent stands that answers in place of the language model: `{ vendor, name, state, until?, account?, email?, options: [{ id, category?, name, value, choices: [{ id, name }] }], used: [{ window, percent, until? }] }`; `204` where none does. The host's operators' |
 | `GET /models` | the jobs the assistant's models do and what fills each (§14.1) |
 | `GET /acp` | a websocket: the harness as an agent of the Agent Client Protocol (§5.12). Messages, turns, asks, decisions on changes, what happens to a person and the voice session go over it |
 | `POST /halt` | stops everything the agent does, for whomever: its running and waiting turns are cancelled and what its conversations' inboxes hold is dropped |

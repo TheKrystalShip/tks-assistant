@@ -8405,7 +8405,7 @@
         },
         "description": "The answer of \u0060GET /people/{subject}/notices\u0060: the person\u0027s notices that are due, oldest first."
       },
-      "OutsideModel": {
+      "OutsideChoice": {
         "type": "object",
         "properties": {
           "id": {
@@ -8415,7 +8415,37 @@
             "type": "string"
           }
         },
-        "description": "A model of the vendor\u0027s."
+        "description": "A choice of an OutsideOption."
+      },
+      "OutsideOption": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "What \u0060Harness:Outside:Options\u0060 names it by."
+          },
+          "category": {
+            "type": "string",
+            "description": "The kind of thing it is, by the Agent Client Protocol: \u0060model\u0060, \u0060thought_level\u0060 or another word.",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "description": "What the vendor calls it."
+          },
+          "value": {
+            "type": "string",
+            "description": "What holds: the id of a choice, or \u0060true\u0060 or \u0060false\u0060 for a switch."
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OutsideChoice"
+            },
+            "description": "What there is to choose from; empty for a switch."
+          }
+        },
+        "description": "One thing that may be set."
       },
       "OutsideStatus": {
         "type": "object",
@@ -8448,16 +8478,12 @@
             "description": "Whose account it is.",
             "nullable": true
           },
-          "model": {
-            "type": "string",
-            "description": "The model that answers, by its id."
-          },
-          "models": {
+          "options": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/OutsideModel"
+              "$ref": "#/components/schemas/OutsideOption"
             },
-            "description": "The models the account may use, in the vendor\u0027s order; empty when it does not say."
+            "description": "What it lets be set, as it says itself and with what holds now: which of its models answers, and what else there is with that one."
           },
           "used": {
             "type": "array",

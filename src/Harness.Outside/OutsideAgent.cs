@@ -340,7 +340,7 @@ internal sealed class OutsideAgent(
             {
                 try
                 {
-                    await AskOpenAsync(held!.Session);
+                    standing.Opened(await AskOpenAsync(held!.Session));
                     opened.Session = held.Session;
                 }
                 catch (VendorException refused) when (vendor.Read(refused.Code) == VendorTrouble.Other)
@@ -351,7 +351,11 @@ internal sealed class OutsideAgent(
             }
 
             if (isNew)
-                opened.Session = (await AskOpenAsync(null)).SessionId ?? throw new VendorException(0, "It opened no session.");
+            {
+                var made = await AskOpenAsync(null);
+                opened.Session = made.SessionId ?? throw new VendorException(0, "It opened no session.");
+                standing.Opened(made);
+            }
         }
         catch
         {
@@ -360,13 +364,12 @@ internal sealed class OutsideAgent(
         }
 
         opened.Run = process.Run;
-        standing.Opened();
         _open[key] = opened;
         sessions.Keep(turn.Plugin, turn.ConversationId, new OutsideSession(vendor.Id, opened.Session, last));
         return (opened, isNew);
 
         Task<SessionOpened> AskOpenAsync(string? session) => process.AskAsync(
-            id => vendor.Open(id, new SessionWish(session, folder, instructions, opened.Address, standing.Model)), VendorJson.Default.AnswerOfSessionOpened, cancellationToken);
+            id => vendor.Open(id, new SessionWish(session, folder, instructions, opened.Address, standing.Options)), VendorJson.Default.AnswerOfSessionOpened, cancellationToken);
     }
 
     // What a session is opened with. Another one opens it anew.

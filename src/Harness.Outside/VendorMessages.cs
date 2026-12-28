@@ -17,16 +17,45 @@ internal sealed record AuthStatus(string? State, IReadOnlyList<AuthAccount>? Acc
 
 internal sealed record AuthAccount(string? Label, string? Email, bool Active);
 
-internal sealed record SessionOpened(string? SessionId);
+/// <summary>A session, with what it lets be set and what holds in it.</summary>
+internal sealed record SessionOpened(string? SessionId, IReadOnlyList<SessionOption>? ConfigOptions = null);
 
-internal sealed record InFolder(string Cwd);
-
-internal sealed record SessionChoices(IReadOnlyList<SessionChoice>? ConfigOptions);
-
-/// <summary>One thing a session may be set to. The models are the one of the category <c>model</c>.</summary>
-internal sealed record SessionChoice(string? Category, IReadOnlyList<ChoiceValue>? Options);
+/// <param name="Type"><c>select</c> or <c>boolean</c>. One of another type is left out.</param>
+/// <param name="CurrentValue">The id of what is chosen, or a truth value.</param>
+internal sealed record SessionOption(string? ConfigId, string? Type, string? Category, string? Name, [property: JsonConverter(typeof(OptionValue))] string? CurrentValue, IReadOnlyList<ChoiceValue>? Options);
 
 internal sealed record ChoiceValue(string? Value, string? Name);
+
+/// <summary>A setting a session is opened with.</summary>
+internal sealed record OptionSet(string ConfigId, string Type, [property: JsonConverter(typeof(OptionValue))] string Value)
+{
+    public static OptionSet Of(string id, string value) => new(id, value is "true" or "false" ? "boolean" : "id", value);
+}
+
+/// <summary>The protocol writes a switch's value as a truth value and a choice's as a text; here both are a text.</summary>
+internal sealed class OptionValue : JsonConverter<string>
+{
+    public override string? Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
+    {
+        switch (reader.TokenType)
+        {
+            case JsonTokenType.String: return reader.GetString();
+            case JsonTokenType.True: return "true";
+            case JsonTokenType.False: return "false";
+            default:
+                reader.Skip();
+                return null;
+        }
+    }
+
+    public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options)
+    {
+        if (value is "true" or "false")
+            writer.WriteBooleanValue(value == "true");
+        else
+            writer.WriteStringValue(value);
+    }
+}
 
 /// <summary>What the account may use, the plan itself first.</summary>
 internal sealed record QuotaStatus(IReadOnlyList<QuotaPool>? Pools);
@@ -77,9 +106,7 @@ internal sealed record OfSession(string SessionId);
 [JsonSerializable(typeof(AnswerOf<AuthStatus>))]
 [JsonSerializable(typeof(AnswerOf<SessionOpened>))]
 [JsonSerializable(typeof(AnswerOf<AnyResult>))]
-[JsonSerializable(typeof(AnswerOf<SessionChoices>))]
 [JsonSerializable(typeof(AnswerOf<QuotaStatus>))]
-[JsonSerializable(typeof(AcpCall<InFolder>))]
 [JsonSerializable(typeof(AcpCall<UpdateHead>))]
 [JsonSerializable(typeof(AcpCall<UpdateOf<ChunkUpdate>>))]
 [JsonSerializable(typeof(AcpCall<UpdateOf<WholeUpdate>>))]

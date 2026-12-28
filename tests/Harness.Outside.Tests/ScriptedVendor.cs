@@ -12,7 +12,7 @@ using TheKrystalShip.Llm.Models;
 namespace TheKrystalShip.Harness.Outside.Tests;
 
 /// <summary>What the scripted vendor's program is asked to open a session with.</summary>
-internal sealed record ScriptedOpen(string? Session, string Url, string Secret, string Instructions);
+internal sealed record ScriptedOpen(string? Session, string Url, string Secret, string Instructions, IReadOnlyList<OptionSet> Options);
 
 internal sealed record ScriptedRequest(long Id, string Method, ScriptedOpen Params)
 {
@@ -29,13 +29,14 @@ internal sealed class ScriptedVendor : IVendor
 {
     public string Id => "scripted";
     public string Name => "Scripted";
-    public string Model => "large";
+    public IReadOnlyDictionary<string, string> Defaults { get; } = new Dictionary<string, string> { ["model"] = "large" };
+    public IReadOnlySet<string> Idle { get; } = new HashSet<string> { "mode" };
     public string Server => "scripted.example";
     public PictureBudget Picture { get; } = new(28, 2700);
     public VendorProgram Start(OutsideOptions options) => new("scripted", [], new Dictionary<string, string>());
 
     public byte[] Open(long id, SessionWish wish) => JsonSerializer.SerializeToUtf8Bytes(
-        new ScriptedRequest(id, "session/open", new ScriptedOpen(wish.Session, wish.Door.Url, wish.Door.Secret, wish.Instructions)), ScriptedJson.Default.ScriptedRequest);
+        new ScriptedRequest(id, "session/open", new ScriptedOpen(wish.Session, wish.Door.Url, wish.Door.Secret, wish.Instructions, wish.Options)), ScriptedJson.Default.ScriptedRequest);
 
     public VendorTrouble Read(int code) => code switch { -32000 => VendorTrouble.SignedOut, -32003 => VendorTrouble.OutOfUsage, _ => VendorTrouble.Other };
 }
@@ -151,10 +152,8 @@ internal sealed class ScriptedProgram : IVendorStarter
                 var id = setup.Session ?? "s" + ++_made;
                 _sessions[id] = setup;
                 Opened.Enqueue(setup.Session ?? "new");
-                Answer($$"""{"sessionId":"{{id}}"}""");
-                break;
-            case "session/options":
-                Answer("""{"configOptions":[{"category":"mode","options":[]},{"category":"model","options":[{"value":"large","name":"Large 2"},{"value":"small","name":"Small 1"}]}]}""");
+                var model = setup.Options.First(o => o.ConfigId == "model").Value;
+                Answer($$$"""{"sessionId":"{{{id}}}","configOptions":[{"configId":"mode","type":"select","category":"mode","name":"Mode","currentValue":"ask","options":[]},{"configId":"quick","type":"boolean","category":"speed","name":"Quick","currentValue":false},{"configId":"model","type":"select","category":"model","name":"Model","currentValue":"{{{model}}}","options":[{"value":"large","name":"Large 2"},{"value":"small","name":"Small 1"}]},{"configId":"odd","type":"colour","currentValue":[1]}]}""");
                 break;
             case "quota/status":
                 Answer(_sessions.IsEmpty ? """{"pools":[]}""" : Allowance);

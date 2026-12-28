@@ -18,8 +18,11 @@ internal interface IVendor
     /// <summary>The most of a picture it is given: a larger one is made smaller at the door.</summary>
     PictureBudget Picture { get; }
 
-    /// <summary>Which of its models answers where the settings name none.</summary>
-    string Model { get; }
+    /// <summary>What is set where the settings do not: which of its models answers.</summary>
+    IReadOnlyDictionary<string, string> Defaults { get; }
+
+    /// <summary>What it lets be set and does nothing here, by the ids: what is about the tools of its own, which are off.</summary>
+    IReadOnlySet<string> Idle { get; }
 
     /// <summary>The server of its that every answer comes from, by which it is told whether it is reached from here.</summary>
     string Server { get; }
@@ -44,7 +47,8 @@ internal sealed record VendorProgram(string File, IReadOnlyList<string> Argument
 /// <summary>The session a conversation needs.</summary>
 /// <param name="Session">The one to take up; null for a new one.</param>
 /// <param name="Folder">The folder it stands in, which is empty.</param>
-internal sealed record SessionWish(string? Session, string Folder, string Instructions, DoorAddress Door, string Model);
+/// <param name="Options">What is set of the vendor's own, the model first.</param>
+internal sealed record SessionWish(string? Session, string Folder, string Instructions, DoorAddress Door, IReadOnlyList<OptionSet> Options);
 
 /// <summary>Why the vendor did not answer.</summary>
 internal enum VendorTrouble

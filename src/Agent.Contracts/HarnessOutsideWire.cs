@@ -24,11 +24,8 @@ public sealed record OutsideStatus
     /// <summary>Whose account it is.</summary>
     public string? Email { get; set; }
 
-    /// <summary>The model that answers, by its id.</summary>
-    public string Model { get; set; } = "";
-
-    /// <summary>The models the account may use, in the vendor's order; empty when it does not say.</summary>
-    public IReadOnlyList<OutsideModel> Models { get; set; } = [];
+    /// <summary>What it lets be set, as it says itself and with what holds now: which of its models answers, and what else there is with that one.</summary>
+    public IReadOnlyList<OutsideOption> Options { get; set; } = [];
 
     /// <summary>How much of the account's allowance is used, a window of time each; empty while the vendor does not say.</summary>
     public IReadOnlyList<OutsideUse> Used { get; set; } = [];
@@ -53,8 +50,27 @@ public static class OutsideStates
     public const string Down = "down";
 }
 
-/// <summary>A model of the vendor's.</summary>
-public sealed record OutsideModel
+/// <summary>One thing that may be set.</summary>
+public sealed record OutsideOption
+{
+    /// <summary>What <c>Harness:Outside:Options</c> names it by.</summary>
+    public string Id { get; set; } = "";
+
+    /// <summary>The kind of thing it is, by the Agent Client Protocol: <c>model</c>, <c>thought_level</c> or another word.</summary>
+    public string? Category { get; set; }
+
+    /// <summary>What the vendor calls it.</summary>
+    public string Name { get; set; } = "";
+
+    /// <summary>What holds: the id of a choice, or <c>true</c> or <c>false</c> for a switch.</summary>
+    public string Value { get; set; } = "";
+
+    /// <summary>What there is to choose from; empty for a switch.</summary>
+    public IReadOnlyList<OutsideChoice> Choices { get; set; } = [];
+}
+
+/// <summary>A choice of an <see cref="OutsideOption"/>.</summary>
+public sealed record OutsideChoice
 {
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";

@@ -15,6 +15,7 @@ other program.
   it waits for a server that is not there. One whose answer is about the model that answers (its window, whether it reads pictures) gets a
   `Replace` in `OutsideServices`: without it a vendor is told less than it can do, and nothing says so.
 - **How a vendor stands is asked of it each time** (`OutsideStanding`, `GET /outside`), and is no memory of ours but for why the last turn failed. A vendor without one of those requests has that part left out.
+- **What may be set of a vendor is what its session says** (`configOptions`), and is handed over as a session is opened, by the same ids. No option is named here but those of `IVendor.Idle`: what is about tools of its own does nothing, and is not shown.
 - **A silent turn is looked after by `OutsideAgent.RestAsync`:** a vendor without a connection may say nothing at all, and `IVendor.Server` is what is tried then.
 - **Messages of the protocol are read with the fields that are used, and an unknown kind is passed over** (`VendorMessages.cs`). A vendor's `error.data` has
   a shape of its own and is not read.

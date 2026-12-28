@@ -18,7 +18,10 @@ internal sealed class ClaudeCode : IVendor
 
     public string Name => "Claude Code";
 
-    public string Model => "sonnet";
+    public IReadOnlyDictionary<string, string> Defaults { get; } = new Dictionary<string, string> { ["model"] = "sonnet" };
+
+    /// <summary>Whom it asks before it acts, and the helpers it starts: both are about its own tools.</summary>
+    public IReadOnlySet<string> Idle { get; } = new HashSet<string> { "mode", "ultracode" };
 
     public string Server => "api.anthropic.com";
 
@@ -44,13 +47,13 @@ internal sealed class ClaudeCode : IVendor
             wish.Session, wish.Folder,
             new ClaudePrompt("override", [new ClaudeText(wish.Instructions)]),
             [new ClaudeServer(Tools, wish.Door.Url, [new ClaudeHeader("Authorization", "Bearer " + wish.Door.Secret)])],
+            wish.Options,
             new ClaudeMeta(new ClaudeOf(new ClaudeOptions(
                 // None of its own: no files, no commands, no web, no agents.
                 Tools: [],
                 AllowedTools: ["mcp__" + Tools],
                 // Nothing of what the person set for Claude Code itself: no hooks, no rules, no CLAUDE.md.
-                SettingSources: [],
-                Model: wish.Model))))),
+                SettingSources: []))))),
         ClaudeJson.Default.ClaudeRequest);
 
     public VendorTrouble Read(int code) => code switch
@@ -67,7 +70,8 @@ internal sealed record ClaudeRequest(long Id, string Method, ClaudeSession Param
 }
 
 internal sealed record ClaudeSession(
-    string? SessionId, string Cwd, ClaudePrompt SystemPrompt, IReadOnlyList<ClaudeServer> McpServers, [property: JsonPropertyName("_meta")] ClaudeMeta Meta);
+    string? SessionId, string Cwd, ClaudePrompt SystemPrompt, IReadOnlyList<ClaudeServer> McpServers, IReadOnlyList<OptionSet> ConfigOptions,
+    [property: JsonPropertyName("_meta")] ClaudeMeta Meta);
 
 internal sealed record ClaudePrompt(string Mode, IReadOnlyList<ClaudeText> Content);
 
@@ -88,7 +92,7 @@ internal sealed record ClaudeMeta(ClaudeOf ClaudeCode);
 internal sealed record ClaudeOf(ClaudeOptions Options);
 
 internal sealed record ClaudeOptions(
-    IReadOnlyList<string> Tools, IReadOnlyList<string> AllowedTools, IReadOnlyList<string> SettingSources, string Model);
+    IReadOnlyList<string> Tools, IReadOnlyList<string> AllowedTools, IReadOnlyList<string> SettingSources);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(ClaudeRequest))]

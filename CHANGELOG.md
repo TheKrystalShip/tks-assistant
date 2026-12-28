@@ -3,6 +3,12 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness 25.0.0, Agent.Contracts 18.0.0: what an outside agent lets be set
+
+- **`GET /outside` has `options`, whatever the agent itself says may be set:** which of its models answers, and with that one an effort, a speed or what else there is, each a choice or a switch with what holds now. They take the place of `model` and `models`. What would do nothing here, since it is about tools
+  of its own that are off, is left out.
+- **`Harness:Outside:Options:<id>` sets one,** in place of `Harness:Outside:Model`. What the agent does not know, or has not for the model that answers, it passes over.
+
 ## Harness 24.7.0, Front 6.3.0, Agent.Contracts 17.3.0: how the agent that answers in place of the model stands
 
 - **`GET /outside` says how another company's agent stands:** whose account it is on, which of its models answers and which the account may use, how much of the allowance is used and until when, and why it cannot answer (nobody signed in, nothing

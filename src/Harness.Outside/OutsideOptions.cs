@@ -17,6 +17,6 @@ public sealed class OutsideOptions
     /// <summary>The vendor's own program behind it, where the two are apart; empty where the first finds it by itself.</summary>
     public string Runtime { get; set; } = "";
 
-    /// <summary>Which of its models answers, by the vendor's name for it; empty for the one the vendor is tried with.</summary>
-    public string Model { get; set; } = "";
+    /// <summary>What is set of the vendor's own, by the ids it gives them: <c>model</c>, <c>effort</c>. What it does not know, or has not for the model that answers, it leaves out.</summary>
+    public Dictionary<string, string> Options { get; set; } = [];
 }

@@ -55,11 +55,11 @@ public sealed class OutsideTests : IAsyncLifetime
     }
 
     // The harness as it is after a start: it knows what the database holds and nothing else.
-    private OutsideAgent Agent(IOptions<ConversationOptions>? conversation = null)
+    private OutsideAgent Agent(IOptions<ConversationOptions>? conversation = null, Dictionary<string, string>? set = null)
     {
         conversation ??= Options.Create(new ConversationOptions { DatabasePath = Path.Combine(_folder, "state.db") });
         var vendor = new ScriptedVendor();
-        var options = Options.Create(new OutsideOptions { Vendor = vendor.Id, Program = "scripted" });
+        var options = Options.Create(new OutsideOptions { Vendor = vendor.Id, Program = "scripted", Options = set ?? [] });
         var process = new VendorProcess(vendor, _program, options, NullLogger<VendorProcess>.Instance);
         var door = new Door(NullLogger<Door>.Instance);
         _standing = new OutsideStanding(vendor, process, door, options, new HarnessState(conversation), TimeProvider.System, NullLogger<OutsideStanding>.Instance);
@@ -317,13 +317,29 @@ public sealed class OutsideTests : IAsyncLifetime
 
         var status = await _standing.ReadAsync(CancellationToken.None);
 
-        (status.State, status.Name, status.Account, status.Email, status.Model).Should().Be((OutsideStates.Ready, "Scripted", "Scripted Pro", "una@example.com", "large"));
-        status.Models.Select(m => m.Id + "=" + m.Name).Should().Equal("large=Large 2", "small=Small 1");
+        (status.State, status.Name, status.Account, status.Email).Should().Be((OutsideStates.Ready, "Scripted", "Scripted Pro", "una@example.com"));
+        status.Options.Select(o => $"{o.Id} {o.Category} {o.Name}={o.Value} of {string.Join(',', o.Choices.Select(c => c.Name))}").Should().Equal(
+            "model model Model=large of Large 2,Small 1", "quick speed Quick=false of ");
         status.Used.Should().ContainSingle().Which.Should().Be(new OutsideUse { Window = "PT5H", Percent = 11.5, Until = new DateTimeOffset(2030, 1, 1, 10, 0, 0, TimeSpan.Zero) });
         _program.Deleted.Should().Equal("s1");
 
         _program.SignedIn = false;
         (await _standing.ReadAsync(CancellationToken.None)).State.Should().Be(OutsideStates.SignedOut);
+    }
+
+    [Fact]
+    public async Task A_conversation_is_held_with_what_is_set_and_how_it_stands_says_what_holds_in_it()
+    {
+        await _agent.DisposeAsync();
+        _agent = Agent(set: new() { ["quick"] = "true", ["model"] = "small", ["mode"] = "free" });
+        ScriptedOpen? opened = null;
+        _program.Script = (acting, _) => { opened = acting.Setup; acting.Say("ok"); return Nothing; };
+
+        await RunAsync(Turn());
+
+        opened!.Options.Should().Equal(OptionSet.Of("model", "small"), OptionSet.Of("quick", "true"));
+        (await _standing.ReadAsync(CancellationToken.None)).Options[0].Value.Should().Be("small");
+        _program.Opened.Should().ContainSingle("the conversation's session is asked, and none is opened for it");
     }
 
     [Fact]
@@ -450,9 +466,9 @@ public sealed class OutsideTests : IAsyncLifetime
     [Fact]
     public void Claude_Code_is_opened_with_none_of_its_own_tools_and_none_of_the_persons_settings()
     {
-        var sent = System.Text.Encoding.UTF8.GetString(new ClaudeCode().Open(7, new SessionWish(null, "/f", "Work.", new DoorAddress("http://127.0.0.1:1/mcp", "k"), "sonnet")));
+        var sent = System.Text.Encoding.UTF8.GetString(new ClaudeCode().Open(7, new SessionWish(null, "/f", "Work.", new DoorAddress("http://127.0.0.1:1/mcp", "k"), [OptionSet.Of("model", "sonnet"), OptionSet.Of("quick", "true")])));
 
         sent.Should().Be(
-            """{"id":7,"method":"session/new","params":{"cwd":"/f","systemPrompt":{"mode":"override","content":[{"text":"Work.","type":"text"}]},"mcpServers":[{"name":"assistant","url":"http://127.0.0.1:1/mcp","headers":[{"name":"Authorization","value":"Bearer k"}],"type":"http"}],"_meta":{"claudeCode":{"options":{"tools":[],"allowedTools":["mcp__assistant"],"settingSources":[],"model":"sonnet"}}}},"jsonrpc":"2.0"}""");
+            """{"id":7,"method":"session/new","params":{"cwd":"/f","systemPrompt":{"mode":"override","content":[{"text":"Work.","type":"text"}]},"mcpServers":[{"name":"assistant","url":"http://127.0.0.1:1/mcp","headers":[{"name":"Authorization","value":"Bearer k"}],"type":"http"}],"configOptions":[{"configId":"model","type":"id","value":"sonnet"},{"configId":"quick","type":"boolean","value":true}],"_meta":{"claudeCode":{"options":{"tools":[],"allowedTools":["mcp__assistant"],"settingSources":[]}}}},"jsonrpc":"2.0"}""");
     }
 }

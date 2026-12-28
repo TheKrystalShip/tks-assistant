@@ -24,10 +24,13 @@ internal sealed class OutsideStanding(
     IVendor vendor, VendorProcess process, Door door, IOptions<OutsideOptions> options, HarnessState state, TimeProvider clock, ILogger<OutsideStanding> logger) : IOutsideStanding
 {
     private readonly SemaphoreSlim _asking = new(1, 1);
-    private volatile int _sessionIn;
+    private volatile Session? _session;
     private volatile Trouble? _last;
 
     private sealed record Trouble(VendorTrouble What);
+
+    // What the last session of a run of the program was opened with. It stays so: another setting is another start of the harness.
+    private sealed record Session(int Run, IReadOnlyList<SessionOption> Options);
 
     /// <summary>A session that only the allowance is read through: it is lent nothing.</summary>
     private sealed class Nobody : IBehindTheDoor
@@ -38,14 +41,18 @@ internal sealed class OutsideStanding(
             Task.FromResult(new DoorAnswer(["There is nothing to call."], [], true));
     }
 
-    /// <summary>The model that answers.</summary>
-    public string Model => options.Value.Model is { Length: > 0 } chosen ? chosen : vendor.Model;
+    /// <summary>What a session is opened with: what is set, and what holds where nothing is. The model comes first, since the rest is about it.</summary>
+    public IReadOnlyList<OptionSet> Options =>
+    [
+        .. vendor.Defaults.Where(d => !options.Value.Options.ContainsKey(d.Key)).Concat(options.Value.Options.Where(o => o.Value.Length > 0 && !vendor.Idle.Contains(o.Key)))
+            .OrderBy(o => o.Key == "model" ? 0 : 1).Select(o => OptionSet.Of(o.Key, o.Value)),
+    ];
 
     /// <summary>The folder its sessions stand in, which is empty.</summary>
     public string Folder => Directory.CreateDirectory(Path.Combine(state.Directory, "outside", vendor.Id)).FullName;
 
     /// <summary>A session was opened in the program that runs.</summary>
-    public void Opened() => _sessionIn = process.Run;
+    public void Opened(SessionOpened session) => _session = new Session(process.Run, session.ConfigOptions ?? []);
 
     /// <summary>A turn was answered.</summary>
     public void Answered() => _last = null;
@@ -55,7 +62,7 @@ internal sealed class OutsideStanding(
 
     public async Task<OutsideStatus> ReadAsync(CancellationToken cancellationToken)
     {
-        var status = new OutsideStatus { Vendor = vendor.Id, Name = vendor.Name, Model = Model };
+        var status = new OutsideStatus { Vendor = vendor.Id, Name = vendor.Name };
         await _asking.WaitAsync(cancellationToken);
         try
         {
@@ -63,15 +70,20 @@ internal sealed class OutsideStanding(
             if (signed.State == "unauthenticated")
                 return status with { State = OutsideStates.SignedOut };
             var account = signed.Accounts?.FirstOrDefault(a => a.Active) ?? signed.Accounts?.FirstOrDefault();
-            var choices = await TryAsync("session/options", new InFolder(Folder), VendorJson.Default.AcpCallInFolder, VendorJson.Default.AnswerOfSessionChoices, cancellationToken);
-            var pools = (await QuotaAsync(cancellationToken))?.Pools ?? [];
+            var (reported, quota) = await AskSessionAsync(cancellationToken);
+            var pools = quota?.Pools ?? [];
             var now = clock.GetUtcNow();
             status = status with
             {
                 Account = account?.Label,
                 Email = account?.Email,
-                Models = [.. (choices?.ConfigOptions?.FirstOrDefault(o => o.Category == "model")?.Options ?? []).Where(o => o.Value is { Length: > 0 })
-                    .Select(o => new OutsideModel { Id = o.Value!, Name = o.Name ?? o.Value! })],
+                Options = [.. reported.Where(o => o is { ConfigId.Length: > 0, Type: "select" or "boolean", CurrentValue: not null } && !vendor.Idle.Contains(o.ConfigId))
+                    .OrderBy(o => o.Category == "model" ? 0 : 1)
+                    .Select(o => new OutsideOption
+                    {
+                        Id = o.ConfigId!, Category = o.Category, Name = o.Name ?? o.ConfigId!, Value = o.CurrentValue!,
+                        Choices = [.. (o.Options ?? []).Where(c => c.Value is { Length: > 0 }).Select(c => new OutsideChoice { Id = c.Value!, Name = c.Name ?? c.Value! })],
+                    })],
                 Used = [.. (pools.FirstOrDefault()?.Meters ?? []).Where(m => m is { Window.Length: > 0, UsedPercent: not null })
                     .Select(m => new OutsideUse { Window = m.Window!, Percent = m.UsedPercent!.Value, Until = m.ResetsAt })],
             };
@@ -101,25 +113,25 @@ internal sealed class OutsideStanding(
         }
     }
 
-    // The allowance is read through a session of the program's, and it says nothing before there is one.
-    private async Task<QuotaStatus?> QuotaAsync(CancellationToken cancellationToken)
+    // Both are a session's to say, and there may be none yet: then one is opened for it, and deleted.
+    private async Task<(IReadOnlyList<SessionOption> Options, QuotaStatus? Quota)> AskSessionAsync(CancellationToken cancellationToken)
     {
-        if (process.Run != 0 && _sessionIn == process.Run)
-            return await AskAsync();
+        if (_session is { } there && process.Run != 0 && there.Run == process.Run)
+            return (there.Options, await AskAsync());
         var address = await door.OpenAsync(new Nobody(), cancellationToken);
         try
         {
             var opened = await process.AskAsync(
-                id => vendor.Open(id, new SessionWish(null, Folder, "Wait.", address, Model)), VendorJson.Default.AnswerOfSessionOpened, cancellationToken);
+                id => vendor.Open(id, new SessionWish(null, Folder, "Wait.", address, Options)), VendorJson.Default.AnswerOfSessionOpened, cancellationToken);
             var said = await AskAsync();
             if (opened.SessionId is { } session)
                 await TryAsync("session/delete", new OfSession(session), VendorJson.Default.AcpCallOfSession, VendorJson.Default.AnswerOfAnyResult, cancellationToken);
-            return said;
+            return (opened.ConfigOptions ?? [], said);
         }
         catch (VendorException refused)
         {
-            logger.LogDebug("{Vendor} opened no session to read its allowance through: {Reason}", vendor.Name, refused.Message);
-            return null;
+            logger.LogDebug("{Vendor} opened no session to be asked through: {Reason}", vendor.Name, refused.Message);
+            return ([], null);
         }
         finally
         {
