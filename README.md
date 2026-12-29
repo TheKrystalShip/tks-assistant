@@ -207,6 +207,7 @@ passes the profile hash), and `BackendScheduler` does the bookkeeping:
   A full queue fails the request at once with a busy message, which the loop turns into an error
   event. Cancelling a queued request removes it. Ollama has no slots: it admits
   `Llm:Scheduler:Concurrency` requests and ignores families.
+- **A server another harness uses too.** `Llm:Scheduler:LastSlotAlone` keeps this one to the last slot.
 - **Warm-up.** `WarmAsync(family, systemPrompt, tools)` has the family's slot compute its prefix with a
   one-token generation. The payload is remembered, and when the topology reports a restart (the server
   answers again after a failed look, or answers with another window or slot count) every remembered

@@ -140,6 +140,21 @@ public class BackendSchedulerTests
     }
 
     [Fact]
+    public async Task AServerSharedWithAnotherHarness_IsUsedInItsLastSlotAlone()
+    {
+        using var scheduler = Scheduler(new SchedulerOptions { LastSlotAlone = true });
+
+        await scheduler.ChatAsync("a", Prompt("1"));
+        await scheduler.ChatAsync("b", Prompt("2"));
+        _topology.Slots = 4;
+        _topology.Restart();
+        await scheduler.ChatAsync("a", Prompt("3"));
+
+        _client.Snapshot().Select(c => c.Slot).Should().Equal(1, 1, 3);
+        scheduler.State.Slots.Should().ContainSingle();
+    }
+
+    [Fact]
     public async Task AStreamedRequest_RunsOnTheFamilysSlot_AndHoldsItUntilTheStreamEnds()
     {
         _client.Hold = true;

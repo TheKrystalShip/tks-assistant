@@ -543,17 +543,20 @@ public sealed class BackendScheduler : IBackendScheduler, IDisposable
     private Lane[] BuildLanes(Lane[] current, int slots, out bool slotted)
     {
         slotted = slots > 0;
-        var count = slotted ? slots : 1;
+        var count = LaneCount(slots);
+        var first = slotted ? slots - count : 0;
         var lanes = new Lane[count];
         for (var i = 0; i < count; i++)
         {
             lanes[i] = i < current.Length ? current[i] : new Lane(null);
-            lanes[i].Slot = slotted ? i : null;
+            lanes[i].Slot = slotted ? first + i : null;
             lanes[i].Capacity = slotted ? 1 : Math.Max(1, _options.Concurrency);
         }
 
         return lanes;
     }
+
+    private int LaneCount(int slots) => slots > 0 && !_options.LastSlotAlone ? slots : 1;
 
     /// <summary>
     /// Brings the lanes in line with the topology's slot count. A lane that disappears hands its
@@ -563,8 +566,7 @@ public sealed class BackendScheduler : IBackendScheduler, IDisposable
     private void SyncLayout()
     {
         var slots = _topology.Slots;
-        var wanted = slots > 0 ? slots : 1;
-        if (wanted == _lanes.Length && (slots > 0) == _slotted)
+        if (LaneCount(slots) == _lanes.Length && (slots > 0) == _slotted && (slots == 0 || _lanes[^1].Slot == slots - 1))
             return;
 
         var old = _lanes;

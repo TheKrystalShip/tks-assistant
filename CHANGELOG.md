@@ -3,6 +3,10 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness 25.9.0, Llm 43.6.0
+
+- **`Llm:Scheduler:LastSlotAlone` keeps the harness to the model server's last slot,** for a server that another harness uses too. Both filled the slots from the first on, and pushed each other's conversation out of it.
+
 ## Harness 25.8.2
 
 - **A way that worked is remembered without the numbers of things in a list.** The model wrote the number an entry of the desktop's clipboard had, which is another thing's place the next time.

@@ -30,4 +30,10 @@ public class SchedulerOptions
     /// started writing) and after each turn. Off, only a profile's prefix is warmed.
     /// </summary>
     public bool WarmConversations { get; set; }
+
+    /// <summary>
+    /// Whether the harness keeps to the server's last slot alone. For a server that another harness talks to as well: each
+    /// fills the slots from the first on, and two that both sat in the first would read their prompts anew at every turn.
+    /// </summary>
+    public bool LastSlotAlone { get; set; }
 }
