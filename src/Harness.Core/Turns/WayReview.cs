@@ -163,7 +163,7 @@ internal sealed class WayReview(
         + "- Write the way you would go now, without the detours and what turned out not to be needed. An address, a path, a program's name or a "
         + "keyboard shortcut that leads straight there is better than the clicks on the way.\n"
         + "- Put the name of anything you pressed or chose in double quotes, exactly as you used it.\n"
-        + "- Never write positions, coordinates or which tab or window something was in: they change.\n"
+        + "- Never write positions, coordinates, the number something had in a list, or which tab or window something was in: they change. Write what the thing is.\n"
         + "- What was meant for this once (a name, a text, a search) is written as what it is, in angle brackets, and never as it was.\n"
         + "- If memory holds a line for this already and it is right, save nothing. If it led wrong, forget it and save the right one.\n"
         + "- If it is nothing a person asks for twice, or it did not work, save nothing.\n\n"

@@ -3,6 +3,10 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness 25.8.2
+
+- **A way that worked is remembered without the numbers of things in a list.** The model wrote the number an entry of the desktop's clipboard had, which is another thing's place the next time.
+
 ## Harness 25.8.1
 
 - **An agent's knowledge is read as soon as its profile is registered.** After a restart it waited for the next pass, up to `Harness:KnowledgeReadInterval`, and a person's folders were not watched until then.
