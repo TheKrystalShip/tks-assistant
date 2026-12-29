@@ -64,10 +64,11 @@ the server (deploy.sh does, when the file changed). The harness's key is one of 
 `Llm:LlamaCpp:ApiKey`; any other local client presents its own. With a key in the file every caller
 presents one, loopback included; `/health` alone answers without.
 
-**Beyond loopback** is an administrator's choice for a host that wants it, and the design uses none.
+**Beyond loopback** is an administrator's choice: for machines of the organization's own networks, such as a laptop with
+the desktop app (`kgsm-docs/decisions/0242-the-model-server-answers-keyed-programs-of-the-organizations-own-networks.md`).
 With `LLAMA_ARG_HOST` set to a non-loopback address, deploy.sh refuses to start the server while the
-key file holds no key, and `TKS_MODEL_SERVER_ALLOW_FROM` names the machines setup.sh admits through
-ufw. A machine dropped from the list keeps its rule until `ufw delete` removes it.
+key file holds no key, and `TKS_MODEL_SERVER_ALLOW_FROM` names the machines or networks setup.sh admits through
+ufw, with spaces between them and no quotes. A machine dropped from the list keeps its rule until `ufw delete` removes it.
 
 ## Slots, families and the context window
 
