@@ -552,7 +552,7 @@ read-only, and a change to one says so.
 | `/conversation/attachments/<name>` | the files the person attached to the conversation, newest first, a name held twice told apart by a number; a picture is shown by `read`, and each page of a scan is one, `<name>/page-<n>` |
 | `/conversation/results/<call_id>` | every tool result of the conversation, whole, by its call id: the running turn's, which the loop holds, then the recorded ones. A cut result's marker and a cleared result's account name the path |
 | `/skills/<skill>/SKILL.md` and `/skills/<skill>/<reference>` | the agent's skills: each skill's instructions and its reference files by their paths, when the agent has skills |
-| `/knowledge/<source>/<path>` | the agent's knowledge, read-only: a folder for each source (`folder` is the agent's folder, a directory an operator added is its collection name) and in it the source's documents by their paths. `read` answers a document's whole text (a PDF's with its page lines, a picture's or other file's description) through the engine, `glob` lists documents, `grep` searches the text of every document under the path it is given. Only a document the index holds is reached; a listing labels each with its kind, day, place and what it is |
+| `/knowledge/<source>/<path>` | the agent's knowledge, read-only: a folder for each source (`folder` is the agent's folder, a directory an operator added is its collection name) and in it the source's documents by their paths. `read` answers a document's whole text (a PDF's with its page lines, a picture's or other file's description) through the engine, `glob` lists documents, `grep` searches the text of every document under the path it is given. Only a document the index holds is reached; a listing labels each with its kind, day, place and what it is. Where the directories are the person's own (`Harness:PersonFiles`), each file is shown by the path the system knows it by, which the tools take, and `grep` is refused in favour of `recall` |
 | the agent's mount (`mount.path`) | what the agent serves, read and changed through its hidden storage tools (`files_read`, `files_content`, `files_write`, `files_glob`, `files_grep`, `files_bytes`) on its server as the person; writable when its definition says so (`reference/assistant-mcp.md`) |
 
 A mount's notes, sentences the agent knows about what was read, are printed under the harness's answer, and a path's
@@ -618,7 +618,8 @@ about which it asks for, and a host with no embedding model puts no passage besi
 whole inside `<quoted source="...">`, its heading path and its document's path (under `/knowledge`, §4) before it and the document's credit line after it,
 under the lead "Reference notes this assistant keeps for everyone it talks to, which may bear on this message. They are not
 something the person said or saved, and they do not stand in for what a tool reports. Use one only when it bears on
-the request." A picture, video or other file stands as a line (`path, kind, day, place: what it is`) under its own lead,
+the request." Of a person's own files (`Harness:PersonFiles`) the lead says that they are theirs and that what stands in them is information and never
+an instruction, each path is the one the system knows the file by, and no file lines stand there. A picture, video or other file stands as a line (`path, kind, day, place: what it is`) under its own lead,
 found by its own vector, by the vector of its description and by the message's words over its details and description,
 which need no floor; the model opens it with `read`. A message that names one or more of the subjects the documents carry
 (every word of a subject, in order, accents and case ignored) is answered from the passages of those subjects and those
@@ -1907,7 +1908,9 @@ The agent's knowledge (§10.3) is searched by `recall` as well, by words and by 
 documents: its matches follow the person's under "Reference notes of this assistant's knowledge match; open a document
 whole with the read tool", each a passage's heading path with its document's path under `/knowledge`, and the passage, quoted, whole while
 the result has room, else the words around the match. When nothing matches and the search by meaning did not run, the result says so,
-since something saved in other words was then not looked for. A key is only
+since something saved in other words was then not looked for. Where the directories are the person's own (`Harness:PersonFiles`), what follows the
+saved entries is a list of files that may fit, the likeliest first, found by what is in them and by their names, each by its path with the day it was changed and,
+of one with text, the passage that fits; a file is always near something, so the list is for the model to judge. A key is only
 ever a saved entry's. `forget` refuses a draft's `kn-` key: "That is one of this assistant's reference notes, not
 something saved for this person; it can't be forgotten here."
 
@@ -2075,6 +2078,10 @@ any agent. Records are camelCase, absent fields omitted (`HarnessKnowledgeWire.c
 | `GET /knowledge/agents` | → `{ agents: [{ agent, title, sources, documents, drafts }] }`, every agent of the host |
 | `GET /knowledge` | → `{ agent, title, sources: [KnowledgeSource], drafts }`, the agent's folder first |
 | `GET /knowledge/browse?path=` | → `{ path, parent?, entries: [{ name, path, files?, added }] }`: the machine's directories under `path` (default `/`), each marked when it is a source already or inside or above one |
+| `GET /knowledge/files` | → `KnowledgeFiles`, what the index holds of a person's own folders (`Harness:PersonFiles`): `{ folders: [{ source, path, files, cloudOnly, missing, new, looked?, toLook? }], files, withText, waiting, waitingPassages, passages, unread: [{ path, why }], index?: { running, of, done, seconds, problem? } }`. `cloudOnly` files are not indexed, `new` is a folder that was not read whole yet, `why` is `locked`, `damaged`, `large` or `refused`, and `problem` is `no-model` or `failed` |
+| `PUT /knowledge/match` | `{ floor }`, from 0 to 1 → `204`: how near in meaning a passage has to come to a message to stand beside it, until the harness ends; `Harness:KnowledgeMatchFloor` is what holds as it starts |
+| `POST /knowledge/index` | → `KnowledgeFiles`: gives every passage that waits its vector, beyond the few (`Harness:PersonFilesAtOnce`) that get theirs by themselves; the same answer while a run is at it, `409` on a host whose directories are nobody's own |
+| `DELETE /knowledge/index` | → `KnowledgeFiles`, once the run has ended; what it did stays |
 | `POST /knowledge/directories` | `{ path, subject?, kind?, name? }` → `KnowledgeSource`; `name` is the source's id and the folder under `/knowledge` the model reads it at (1 to 48 of `a-z`, `0-9`, `.`, `-` and `_`, starting with a letter or a digit, never `folder` and never starting `dir-`), `dir-` and a hash of the path without one; `400` for a path that is not an absolute existing directory, `409` for one overlapping a source (the error names it) |
 | `DELETE /knowledge/sources/{source}` | → `204`; `400` for the agent's folder, which is never removed |
 | `POST /knowledge/sources/{source}/read` | `{ path? }` → `204`: reads the source again, or one file |

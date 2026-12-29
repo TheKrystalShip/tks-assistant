@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
+using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Embedding;
 using TheKrystalShip.Harness.Profiles;
 using TheKrystalShip.Llm.Agent;
@@ -45,20 +46,63 @@ internal sealed class KnowledgeRunner(
             foreach (var each in agent is null ? Agents : [agent])
             {
                 await knowledge.ReconcileAsync(each, null, cancellationToken);
-                embedded += (await engine.EmbedAsync(cancellationToken)).Embedded;
-                if (describe && pictures - described > 0 && await reading.ReadsAsync(cancellationToken))
+                embedded += await EmbedAsync(cancellationToken);
+                if (describe && !options.Value.PersonFiles && pictures - described > 0 && await reading.ReadsAsync(cancellationToken))
                     described += await DescribeAsync(each, pictures - described, mayDescribe, cancellationToken);
                 waiting += engine.PicturesToDescribe(each, null, 1000).Count;
             }
 
             if (embedded > 0 || described > 0)
-                embedded += (await engine.EmbedAsync(cancellationToken)).Embedded;
+                embedded += await EmbedAsync(cancellationToken);
             if (embedded > 0 || described > 0)
                 logger.LogInformation("Read the knowledge: embedded {Embedded} passages, described {Described} pictures", embedded, described);
             return new KnowledgePass(embedded, described, waiting);
         }
         finally
         {
+            _one.Release();
+        }
+    }
+
+    // A person's own files get their vectors here while they are few, on the processor; more of them wait for the person's word.
+    private async Task<int> EmbedAsync(CancellationToken cancellationToken) =>
+        options.Value.PersonFiles && engine.WaitingForVector > options.Value.PersonFilesAtOnce ? 0 : (await engine.EmbedAsync(cancellationToken)).Embedded;
+
+    // The card takes more texts at a time than the processor, and nobody searches beside it for long. The model may still be loading as it begins.
+    private const int IndexBatch = 16;
+    private static readonly TimeSpan LoadsWithin = TimeSpan.FromMinutes(2), AsksAgainAfter = TimeSpan.FromSeconds(1);
+
+    /// <summary>
+    /// Gives every passage that waits its vector, however many: the run a person asks for. No pass runs beside it. Answers why it ended
+    /// before nothing waited, one of <see cref="KnowledgeIndexProblems"/>; null when it got to the end.
+    /// </summary>
+    public async Task<string?> IndexAsync(CancellationToken cancellationToken)
+    {
+        await _one.WaitAsync(cancellationToken);
+        var before = engine.Options;
+        try
+        {
+            engine.Options = before with { EmbedBatchSize = IndexBatch, PauseBetweenBatches = TimeSpan.Zero };
+            var last = clock.GetTimestamp();
+            while (engine.WaitingForVector > 0)
+            {
+                var pass = await engine.EmbedAsync(cancellationToken);
+                if (pass.Stopped is null)
+                    // What still waits was looked at and has no vector: a run that went on would ask for it for ever.
+                    return null;
+                if (pass.Embedded > 0)
+                    last = clock.GetTimestamp();
+                else if (clock.GetElapsedTime(last) > LoadsWithin)
+                    return KnowledgeIndexProblems.NoModel;
+                await Task.Delay(AsksAgainAfter, clock, cancellationToken);
+            }
+
+            return null;
+        }
+        finally
+        {
+            // What a person set meanwhile stays.
+            engine.Options = engine.Options with { EmbedBatchSize = before.EmbedBatchSize, PauseBetweenBatches = before.PauseBetweenBatches };
             _one.Release();
         }
     }

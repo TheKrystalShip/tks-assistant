@@ -513,7 +513,7 @@ public static class FileTools
 
     // ---- the file space -----------------------------------------------------------------------
 
-    private static string Shown(IFileMount mount, string inside) => inside.Length == 0 ? mount.Path : $"{mount.Path}/{inside}";
+    private static string Shown(IFileMount mount, string inside) => mount.Shown(inside);
 
     private static string Entries(int count) => count switch
     {
@@ -573,6 +573,12 @@ public static class FileTools
                     .OrderByDescending(m => m.Path.Length).FirstOrDefault();
             if (mount is not null)
                 return new InMount(mount, path.Length == mount.Path.Length ? "" : path[(mount.Path.Length + 1)..]);
+
+            foreach (var known in Mounts)
+            {
+                if (known.InsideOf(path) is { } inside)
+                    return new InMount(known, inside);
+            }
 
             var below = Mounts.Where(m => m.Path.StartsWith(path + "/", StringComparison.OrdinalIgnoreCase)).ToList();
             return below.Count > 0 ? new Above(path, below) : new Outside();

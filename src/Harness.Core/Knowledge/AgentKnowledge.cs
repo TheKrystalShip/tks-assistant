@@ -19,10 +19,13 @@ namespace TheKrystalShip.Harness.Knowledge;
 /// </summary>
 public sealed class AgentKnowledge(
     EmbeddingEngine engine, HarnessState state, KnowledgeMarks marks, TimeProvider clock, ILogger<AgentKnowledge> logger,
-    IKnowledgeSources? hosted = null)
+    IKnowledgeSources? hosted = null, bool personFiles = false)
 {
     private const string FolderId = KnowledgeSourceKinds.FolderId;
     private const int Page = 5000;
+
+    /// <summary>Whether the directories added are the person's own (<see cref="HarnessOptions.PersonFiles"/>).</summary>
+    public bool PersonFiles => personFiles;
 
     /// <summary>
     /// Held while the model's drafts are written, so the calls of one turn that run at once join one write-up rather than
@@ -90,10 +93,11 @@ public sealed class AgentKnowledge(
         if (_folders.TryGetValue(agent, out var known))
             return known;
         var folder = AgentFolder.Open(state.Directory, agent);
+        var root = PathForm.Held(folder.Root);
         var current = engine.GetCollection(FolderId, agent);
-        if (current is null || !string.Equals(current.Spec.Root, folder.Root, StringComparison.Ordinal))
+        if (current is null || !string.Equals(current.Spec.Root, root, StringComparison.Ordinal))
             await engine.PutCollectionAsync(
-                new CollectionSpec(FolderId, folder.Root, [], current?.Spec.Exclude ?? []) { Owner = agent }, cancellationToken);
+                new CollectionSpec(FolderId, root, [], current?.Spec.Exclude ?? []) { Owner = agent }, cancellationToken);
         _agents[agent] = true;
         return _folders.GetOrAdd(agent, folder);
     }
@@ -192,11 +196,11 @@ public sealed class AgentKnowledge(
         var path = add.Path?.Trim() ?? "";
         if (path.Length == 0 || !Path.IsPathRooted(path))
             return Answer<KnowledgeSource>.Refused(HarnessErrors.BadRequest, "A directory is added by its absolute path.");
-        path = path == "/" ? path : path.TrimEnd('/');
+        path = PathForm.Held(path);
         if (hosted is not null ? !hosted.IsDirectory(path) : !Directory.Exists(path))
             return Answer<KnowledgeSource>.Refused(HarnessErrors.BadRequest, $"\"{path}\" is not a directory.");
         if (hosted is null)
-            path = Path.GetFullPath(path).TrimEnd('/') is { Length: > 0 } full ? full : "/";
+            path = PathForm.Held(Path.GetFullPath(path));
 
         if (engine.ListCollections(agent).FirstOrDefault(c => string.Equals(c.Spec.Root, path, StringComparison.Ordinal)) is { } same)
             return Answer<KnowledgeSource>.Refused(HarnessErrors.Conflict, $"\"{path}\" is a source already ({SourceName(same.Spec)}).");
@@ -795,7 +799,7 @@ public sealed class AgentKnowledge(
             return await own.ReadAsync(path, cancellationToken);
         var root = found.Spec.Root.TrimEnd('/') + "/";
         // The engine names a file under the root; a path that leaves it is no file of the source.
-        if (!Path.GetFullPath(path).StartsWith(root, StringComparison.Ordinal))
+        if (!PathForm.Held(Path.GetFullPath(path)).StartsWith(root, StringComparison.Ordinal))
             return null;
         try
         {
@@ -808,12 +812,35 @@ public sealed class AgentKnowledge(
     }
 
     /// <summary>
-    /// The path of a file of one of the agent's sources in the file space the model reads: <c>/knowledge/&lt;source&gt;/&lt;path&gt;</c>.
+    /// The path of a file of one of the agent's sources in the file space the model reads: <c>/knowledge/&lt;source&gt;/&lt;path&gt;</c>, and
+    /// for a file of the person's own the path the system knows it by, which the file space takes as well.
     /// </summary>
     public string DisplayPath(string agent, string source, string absolute) =>
         engine.GetCollection(source, agent) is { } found
-            ? $"{MountPath}/{source}/{Relative(found.Spec.Root, absolute)}"
+            ? personFiles && source != FolderId ? PathForm.Shown(absolute) : $"{MountPath}/{source}/{Relative(found.Spec.Root, absolute)}"
             : absolute;
+
+    /// <summary>
+    /// Where a person's file stands in the mount, by the path the system knows it by (<c>/C:/Users/…</c>, as a path begins in the file
+    /// space); null when it is in none of the folders added.
+    /// </summary>
+    public string? InsideOf(string agent, string path)
+    {
+        if (!personFiles)
+            return null;
+        var windows = OperatingSystem.IsWindows();
+        path = windows ? path.TrimStart('/') : path;
+        var same = windows ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        foreach (var spec in engine.ListCollections(agent).Select(c => c.Spec).Where(s => s.Name != FolderId))
+        {
+            if (path.Equals(spec.Root.TrimEnd('/'), same))
+                return spec.Name;
+            if (path.StartsWith(spec.Root.TrimEnd('/') + "/", same))
+                return $"{spec.Name}/{path[(spec.Root.TrimEnd('/').Length + 1)..]}";
+        }
+
+        return null;
+    }
 
     /// <summary>The path of the agent's knowledge in the file space of a turn.</summary>
     public const string MountPath = "/knowledge";

@@ -3033,6 +3033,107 @@
         }
       }
     },
+    "/knowledge/files": {
+      "get": {
+        "tags": [
+          "knowledge"
+        ],
+        "operationId": "readKnowledgeFiles",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeFiles"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/knowledge/match": {
+      "put": {
+        "tags": [
+          "knowledge"
+        ],
+        "operationId": "setKnowledgeMatch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KnowledgeMatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/knowledge/index": {
+      "post": {
+        "tags": [
+          "knowledge"
+        ],
+        "operationId": "startKnowledgeIndex",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeFiles"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "knowledge"
+        ],
+        "operationId": "stopKnowledgeIndex",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeFiles"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/knowledge/browse": {
       "get": {
         "tags": [
@@ -7192,6 +7293,116 @@
         },
         "description": "The answer to listing a folder of a source: its folders, documents and what was removed there, a page at a time."
       },
+      "KnowledgeFiles": {
+        "type": "object",
+        "properties": {
+          "folders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeFilesFolder"
+            },
+            "description": "The folders, by path."
+          },
+          "files": {
+            "type": "integer",
+            "description": "The files of them the index knows.",
+            "format": "int32"
+          },
+          "withText": {
+            "type": "integer",
+            "description": "Those whose text is in the index; the others are found by their names.",
+            "format": "int32"
+          },
+          "waiting": {
+            "type": "integer",
+            "description": "Those of them that wait to be found by their meaning.",
+            "format": "int32"
+          },
+          "waitingPassages": {
+            "type": "integer",
+            "description": "The passages that wait, which is what a run\u0027s time is counted in.",
+            "format": "int32"
+          },
+          "passages": {
+            "type": "integer",
+            "description": "All the passages of the files.",
+            "format": "int32"
+          },
+          "unread": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeFilesUnread"
+            },
+            "description": "Files that should have text and could not be read, by path; the first of them when there are many."
+          },
+          "index": {
+            "type": "object",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/KnowledgeIndexRun"
+              }
+            ],
+            "nullable": true
+          }
+        },
+        "description": "What the index holds of the folders a person gave an agent on their own computer, and the run that indexes them."
+      },
+      "KnowledgeFilesFolder": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "description": "Its id as a source."
+          },
+          "path": {
+            "type": "string",
+            "description": "Its path, as the system writes it."
+          },
+          "files": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "cloudOnly": {
+            "type": "integer",
+            "description": "Files that are only in a cloud, which are not indexed.",
+            "format": "int32"
+          },
+          "missing": {
+            "type": "boolean",
+            "description": "Whether it is not there now, as on a drive that was taken out. What the index holds of it stays."
+          },
+          "new": {
+            "type": "boolean",
+            "description": "Whether it was not read whole yet."
+          },
+          "looked": {
+            "type": "integer",
+            "description": "How many files were looked at, while it is read.",
+            "format": "int32",
+            "nullable": true
+          },
+          "toLook": {
+            "type": "integer",
+            "description": "How many there are to look at, while it is read.",
+            "format": "int32",
+            "nullable": true
+          }
+        },
+        "description": "One folder of a person\u0027s."
+      },
+      "KnowledgeFilesUnread": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string",
+            "description": "\u0060locked\u0060, \u0060damaged\u0060, \u0060large\u0060 or \u0060refused\u0060."
+          }
+        },
+        "description": "A file whose text could not be read."
+      },
       "KnowledgeFolder": {
         "type": "object",
         "properties": {
@@ -7217,6 +7428,33 @@
         },
         "description": "A folder of a source."
       },
+      "KnowledgeIndexRun": {
+        "type": "object",
+        "properties": {
+          "running": {
+            "type": "boolean"
+          },
+          "of": {
+            "type": "integer",
+            "description": "The passages that waited as it began.",
+            "format": "int32"
+          },
+          "done": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "seconds": {
+            "type": "number",
+            "format": "double"
+          },
+          "problem": {
+            "type": "string",
+            "description": "Why it ended before the end, one of KnowledgeIndexProblems; absent when it did not, or was stopped.",
+            "nullable": true
+          }
+        },
+        "description": "A run that gives every passage that waits its vector."
+      },
       "KnowledgeLabels": {
         "type": "object",
         "properties": {
@@ -7236,6 +7474,18 @@
           }
         },
         "description": "The body of the request that sets labels on a source, a folder or a document."
+      },
+      "KnowledgeMatch": {
+        "type": "object",
+        "properties": {
+          "floor": {
+            "type": "number",
+            "description": "The least likeness, from 0 to 1, in the measure of the model that runs.",
+            "format": "double",
+            "nullable": true
+          }
+        },
+        "description": "How near a passage of a person\u0027s files has to come to a message to stand beside it."
       },
       "KnowledgePassage": {
         "type": "object",

@@ -3,6 +3,15 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness 25.8.0, Agent.Contracts 18.6.0, Llm 43.5.0: a person's own folders
+
+- **`Harness:PersonFiles` says that the directories added to an agent's knowledge are the person's own,** on the computer the harness runs on. A passage of theirs stands beside a message under the path the system knows its file by, and `read` and `glob` take that path. `recall` finds files, by what is in them and by their names, each with its path and the day it was changed.
+- **More than a few passages get their vectors when the person asks for it** (`POST /knowledge/index`, `DELETE` to stop), since the model takes the card while it makes them; `Harness:PersonFilesAtOnce` of them get theirs by themselves. `GET /knowledge/files` says how folders, files and the run stand, and which files could not be read and why.
+- **`PUT /knowledge/match` sets how near a passage has to come** to stand beside a message, while the harness runs.
+- **Such folders are watched** and read when something in them changes.
+- **Any embedding model can be used:** `Llm:Embedding:Width` says how wide the vectors of one are that the engine does not know.
+- **The knowledge reads directories of Windows,** and Office documents everywhere (tks-embedding's engine 0.6.0). The database takes its next schema when it is first opened.
+
 ## Harness 25.7.1: a way that was saved is found where it is needed
 
 - **A line that says how the very thing is done that a message asks for stands beside the message,** though the memory block has it: in a long conversation a small model does its own earlier calls over again. A line for something else of the same place does not stand there.

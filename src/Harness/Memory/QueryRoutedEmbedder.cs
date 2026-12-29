@@ -32,6 +32,9 @@ public sealed class QueryRoutedEmbedder : ITextEmbedder, IAsyncDisposable
     public string? Model => _documents.Model;
 
     /// <inheritdoc />
+    public int? Width => _documents.Width;
+
+    /// <inheritdoc />
     public bool EmbedsPictures => _documents.EmbedsPictures;
 
     /// <inheritdoc />

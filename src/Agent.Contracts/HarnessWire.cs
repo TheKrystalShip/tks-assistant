@@ -170,6 +170,15 @@ public static class HarnessRoutes
     /// <summary><c>POST</c>: a file's bytes into the agent's folder, by <c>?folder=&amp;name=</c>, at most <see cref="KnowledgeUploads.MaxBytes"/>.</summary>
     public const string KnowledgeFolderUpload = "/knowledge/folder/upload";
 
+    /// <summary><c>GET</c>: what the index holds of a person's own folders (<see cref="KnowledgeFiles"/>).</summary>
+    public const string KnowledgeFilesPath = "/knowledge/files";
+
+    /// <summary><c>PUT</c>: how near a passage has to come to stand beside a message (<see cref="KnowledgeMatch"/>), until the harness ends.</summary>
+    public const string KnowledgeMatchPath = "/knowledge/match";
+
+    /// <summary><c>POST</c> begins the run that indexes all that waits, <c>DELETE</c> stops it; both answer as <see cref="KnowledgeFilesPath"/> does.</summary>
+    public const string KnowledgeIndexPath = "/knowledge/index";
+
     /// <summary><c>PUT</c>: writes a draft (<see cref="KnowledgeWrite"/>, <see cref="KnowledgeSection"/>).</summary>
     public static string KnowledgeDraftOf(string key) => $"{KnowledgeDraftList}/{Uri.EscapeDataString(key)}";
 

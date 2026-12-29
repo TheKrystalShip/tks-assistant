@@ -21,6 +21,15 @@ public interface IFileMount
     /// <summary>Whether <c>write</c> and <c>edit</c> may change its files.</summary>
     bool Writable { get; }
 
+    /// <summary>A path of the mount as the model is shown it.</summary>
+    string Shown(string inside) => inside.Length == 0 ? Path : $"{Path}/{inside}";
+
+    /// <summary>
+    /// The path within the mount of a file the system knows by <paramref name="path"/>, which starts with a slash and has no other mount's
+    /// name before it; null when it is none of the mount's. A mount that shows its own paths alone has none.
+    /// </summary>
+    string? InsideOf(string path) => null;
+
     /// <summary>
     /// A file's lines, <paramref name="limit"/> of them from line <paramref name="offset"/> (1-based; a negative offset
     /// counts from the end), or a folder's entries.

@@ -577,3 +577,100 @@ public sealed record KnowledgeDocument
     /// <summary>Whether the document may be edited: a Markdown document of the agent's folder.</summary>
     public bool Editable { get; set; }
 }
+
+/// <summary>What the index holds of the folders a person gave an agent on their own computer, and the run that indexes them.</summary>
+public sealed record KnowledgeFiles
+{
+    /// <summary>The folders, by path.</summary>
+    public IReadOnlyList<KnowledgeFilesFolder> Folders { get; set; } = [];
+
+    /// <summary>The files of them the index knows.</summary>
+    public int Files { get; set; }
+
+    /// <summary>Those whose text is in the index; the others are found by their names.</summary>
+    public int WithText { get; set; }
+
+    /// <summary>Those of them that wait to be found by their meaning.</summary>
+    public int Waiting { get; set; }
+
+    /// <summary>The passages that wait, which is what a run's time is counted in.</summary>
+    public int WaitingPassages { get; set; }
+
+    /// <summary>All the passages of the files.</summary>
+    public int Passages { get; set; }
+
+    /// <summary>Files that should have text and could not be read, by path; the first of them when there are many.</summary>
+    public IReadOnlyList<KnowledgeFilesUnread> Unread { get; set; } = [];
+
+    /// <summary>The run that is at it, or the last of this process; absent before the first.</summary>
+    public KnowledgeIndexRun? Index { get; set; }
+}
+
+/// <summary>One folder of a person's.</summary>
+public sealed record KnowledgeFilesFolder
+{
+    /// <summary>Its id as a source.</summary>
+    public string Source { get; set; } = "";
+
+    /// <summary>Its path, as the system writes it.</summary>
+    public string Path { get; set; } = "";
+
+    public int Files { get; set; }
+
+    /// <summary>Files that are only in a cloud, which are not indexed.</summary>
+    public int CloudOnly { get; set; }
+
+    /// <summary>Whether it is not there now, as on a drive that was taken out. What the index holds of it stays.</summary>
+    public bool Missing { get; set; }
+
+    /// <summary>Whether it was not read whole yet.</summary>
+    public bool New { get; set; }
+
+    /// <summary>How many files were looked at, while it is read.</summary>
+    public int? Looked { get; set; }
+
+    /// <summary>How many there are to look at, while it is read.</summary>
+    public int? ToLook { get; set; }
+}
+
+/// <summary>A file whose text could not be read.</summary>
+public sealed record KnowledgeFilesUnread
+{
+    public string Path { get; set; } = "";
+
+    /// <summary><c>locked</c>, <c>damaged</c>, <c>large</c> or <c>refused</c>.</summary>
+    public string Why { get; set; } = "";
+}
+
+/// <summary>How near a passage of a person's files has to come to a message to stand beside it.</summary>
+public sealed record KnowledgeMatch
+{
+    /// <summary>The least likeness, from 0 to 1, in the measure of the model that runs.</summary>
+    public double? Floor { get; set; }
+}
+
+/// <summary>A run that gives every passage that waits its vector.</summary>
+public sealed record KnowledgeIndexRun
+{
+    public bool Running { get; set; }
+
+    /// <summary>The passages that waited as it began.</summary>
+    public int Of { get; set; }
+
+    public int Done { get; set; }
+
+    public double Seconds { get; set; }
+
+    /// <summary>Why it ended before the end, one of <see cref="KnowledgeIndexProblems"/>; absent when it did not, or was stopped.</summary>
+    public string? Problem { get; set; }
+}
+
+/// <summary>Why a run ended before its end.</summary>
+public static class KnowledgeIndexProblems
+{
+    /// <summary>The embedding model did not answer.</summary>
+    public const string NoModel = "no-model";
+
+    /// <summary>Anything else, which the log says.</summary>
+    public const string Failed = "failed";
+}

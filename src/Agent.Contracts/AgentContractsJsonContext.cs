@@ -101,6 +101,8 @@ namespace TheKrystalShip.Agent.Contracts;
 [JsonSerializable(typeof(KnowledgeDescription))]
 [JsonSerializable(typeof(KnowledgeDocumentWrite))]
 [JsonSerializable(typeof(KnowledgeConfirm))]
+[JsonSerializable(typeof(KnowledgeFiles))]
+[JsonSerializable(typeof(KnowledgeMatch))]
 [JsonSerializable(typeof(PersonField))]
 [JsonSerializable(typeof(PersonProfile))]
 [JsonSerializable(typeof(PersonFact))]

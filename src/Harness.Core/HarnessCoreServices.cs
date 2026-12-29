@@ -128,6 +128,9 @@ public static class HarnessCoreServices
         services.AddSingleton<Knowledge.KnowledgeMarks>();
         services.AddSingleton<Knowledge.PictureDescriber>();
         services.AddSingleton<Knowledge.KnowledgeRunner>();
+        services.AddSingleton(sp => new Knowledge.PersonFiles(
+            sp.GetRequiredService<EmbeddingEngine>(), sp.GetRequiredService<Knowledge.AgentKnowledge>(), sp.GetRequiredService<Knowledge.KnowledgeRunner>(),
+            sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<Knowledge.PersonFiles>>()));
         // The agents' knowledge: the engine's collections and the agent's folder. The confirmed sections of an earlier
         // version move into documents once, before the knowledge is first used.
         services.AddSingleton(sp =>
@@ -135,7 +138,8 @@ public static class HarnessCoreServices
             var host = sp.GetService<Knowledge.IKnowledgeSources>();
             var knowledge = new Knowledge.AgentKnowledge(
                 sp.GetRequiredService<EmbeddingEngine>(), sp.GetRequiredService<HarnessState>(), sp.GetRequiredService<Knowledge.KnowledgeMarks>(),
-                sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<Knowledge.AgentKnowledge>>(), host);
+                sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<Knowledge.AgentKnowledge>>(), host,
+                sp.GetRequiredService<IOptions<HarnessOptions>>().Value.PersonFiles);
             Knowledge.KnowledgeMove.Run(
                 sp.GetRequiredService<HarnessState>().DatabasePath, sp.GetRequiredService<IMemoryStore>(), knowledge,
                 sp.GetRequiredService<Knowledge.KnowledgeMarks>(), sp.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(Knowledge.KnowledgeMove)));

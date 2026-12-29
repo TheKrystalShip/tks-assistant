@@ -110,6 +110,17 @@ public sealed class HarnessOptions
     public int KnowledgeMatchLimit { get; set; } = 2;
 
     /// <summary>
+    /// Whether the directories added to an agent's knowledge are the person's own, on the computer the harness runs on, as in an app for one
+    /// person. They are then shown by the paths the system knows them by, each passage beside a message under its file's; <c>recall</c> finds
+    /// files, by their names too; the folders are watched; and no more than <see cref="PersonFilesAtOnce"/> passages get a vector
+    /// unasked (<see cref="Knowledge.PersonFiles"/>). No picture of them is described.
+    /// </summary>
+    public bool PersonFiles { get; set; }
+
+    /// <summary>The most passages of a person's files that get their vectors by themselves; when more wait, all of them wait for the person.</summary>
+    public int PersonFilesAtOnce { get; set; } = 50;
+
+    /// <summary>
     /// The deployment's own least cosine a passage of the knowledge's vector must reach with a request's to be found by
     /// meaning, whatever the model; none uses the floor tks-embedding ships for the model, and a model with none puts no
     /// passage beside a message.

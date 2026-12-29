@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Routing;
 using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Assistant;
 using TheKrystalShip.Harness.Callers;
+using TheKrystalShip.Harness.Knowledge;
 
 namespace TheKrystalShip.Harness.Memory;
 
@@ -33,6 +34,25 @@ internal static class KnowledgeEndpoints
         knowledge.MapGet("", SourcesAsync)
             .WithName("listKnowledgeSources").WithTags(Tag)
             .Produces<KnowledgeSourceList>();
+
+        knowledge.MapGet("/files", FilesAsync)
+            .WithName("readKnowledgeFiles").WithTags(Tag)
+            .Produces<KnowledgeFiles>();
+
+        knowledge.MapPut("/match", MatchAsync)
+            .WithName("setKnowledgeMatch").WithTags(Tag)
+            .Accepts<KnowledgeMatch>(Json)
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces<HarnessError>(StatusCodes.Status400BadRequest);
+
+        knowledge.MapPost("/index", IndexAsync)
+            .WithName("startKnowledgeIndex").WithTags(Tag)
+            .Produces<KnowledgeFiles>()
+            .Produces<HarnessError>(StatusCodes.Status409Conflict);
+
+        knowledge.MapDelete("/index", StopIndexAsync)
+            .WithName("stopKnowledgeIndex").WithTags(Tag)
+            .Produces<KnowledgeFiles>();
 
         knowledge.MapGet("/browse", BrowseAsync)
             .WithName("browseKnowledgeDirectories").WithTags(Tag)
@@ -174,6 +194,32 @@ internal static class KnowledgeEndpoints
         var agent = Agent(http);
         var title = definitions.All().FirstOrDefault(a => a.Id == agent)?.Name ?? agent;
         return Results.Json(await harness.KnowledgeAsync(agent, title, http.RequestAborted), AgentContractsJsonContext.Default.KnowledgeSourceList);
+    }
+
+    private static async Task<IResult> FilesAsync(HttpContext http, [FromServices] PersonFiles files) =>
+        Results.Json(await files.StandingAsync(Agent(http), http.RequestAborted), AgentContractsJsonContext.Default.KnowledgeFiles);
+
+    private static async Task<IResult> MatchAsync(HttpContext http, [FromServices] PersonFiles files)
+    {
+        if (await HarnessEndpoints.ReadAsync(http, AgentContractsJsonContext.Default.KnowledgeMatch) is not { Floor: >= 0 and <= 1 } request)
+            return NotBody("a likeness from 0 to 1");
+        files.Match(request.Floor.Value);
+        return Results.NoContent();
+    }
+
+    // A host whose directories are nobody's own embeds all that waits by itself.
+    private static async Task<IResult> IndexAsync(HttpContext http, [FromServices] PersonFiles files, [FromServices] AgentKnowledge knowledge)
+    {
+        if (!knowledge.PersonFiles)
+            return HarnessEndpoints.Refusal(StatusCodes.Status409Conflict, HarnessErrors.Conflict, "This host indexes its knowledge by itself.");
+        files.Start();
+        return await FilesAsync(http, files);
+    }
+
+    private static async Task<IResult> StopIndexAsync(HttpContext http, [FromServices] PersonFiles files)
+    {
+        await files.StopAsync();
+        return await FilesAsync(http, files);
     }
 
     private static async Task<IResult> BrowseAsync(HttpContext http, [FromServices] LocalHarness harness) =>

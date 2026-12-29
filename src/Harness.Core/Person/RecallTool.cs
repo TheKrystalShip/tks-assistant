@@ -112,6 +112,22 @@ internal sealed class RecallTool(
         Kind = ToolClasses.Read,
     };
 
+    /// <summary>The definition of <c>recall</c> where the person gave folders of their own (<see cref="HarnessOptions.PersonFiles"/>).</summary>
+    public static LlmToolDefinition FilesDefinition { get; } = new(
+        new Tool(BaseTools.Recall),
+        "Searches everything saved about the person and the files of their folders, by words and by meaning, or reads one entry whole.\n"
+        + "- Use when the request may need something saved, or a file, that <memory> does not show; not for what <person> or <memory> holds.\n"
+        + "- Give words the entry or the file would hold; give an entry's key to read all of it.",
+        [
+            new LlmToolParameter("query", "Words the entry or the file would hold, or an entry's key."),
+            new LlmToolParameter("offset", "For a long entry: the line to read from.", Required: false, Type: "integer"),
+        ])
+    {
+        ResultLimit = 64_000,
+        Title = "Recall \"{query}\"",
+        Kind = ToolClasses.Read,
+    };
+
     /// <summary>The definition of <c>recall</c> for an agent without the person's memory: its reference notes alone.</summary>
     public static LlmToolDefinition KnowledgeDefinition { get; } = new(
         new Tool(BaseTools.Recall),
@@ -150,6 +166,8 @@ internal sealed class RecallTool(
         // The entries holding the query's words and those nearest it by meaning, which finds an entry in other words or
         // another language than the query's.
         var (found, byMeaning) = await search.SearchAsync(new MemoryFind(subject, plugin, query, MemorySearchCallers.Recall, MaxMatches), cancellationToken);
+        if (knowledge.PersonFiles)
+            return await WithFilesAsync(query, found, byMeaning, budget, today, cancellationToken);
         // The agent's own knowledge comes after the person's: its passages, by their words and by meaning.
         var (notes, _) = await FindNotesAsync(query, cancellationToken);
         if (found.Count == 0 && notes.Count == 0)
@@ -166,6 +184,16 @@ internal sealed class RecallTool(
             return others.Count == 0 ? whole : $"{whole}\n{OthersLead}{string.Join("; ", others)}.";
         }
 
+        var listing = Listing(found, budget, today);
+        if (notes.Count == 0)
+            return listing;
+
+        return $"{listing}{(listing.Length == 0 ? "" : "\n")}{Notes(notes, budget - listing.Length)}";
+    }
+
+    // The saved entries that match, a line each with what of them fits; empty when none does.
+    private string Listing(IReadOnlyList<MemoryMatch> found, int budget, DateOnly today)
+    {
         // What holds now before what has expired, each in the search's own order.
         var ordered = found.Where(m => !m.Memory.ExpiredOn(today)).Concat(found.Where(m => m.Memory.ExpiredOn(today))).ToList();
         var text = new StringBuilder();
@@ -180,13 +208,55 @@ internal sealed class RecallTool(
             listed++;
         }
 
-        var listing = listed == 0
+        return listed == 0
             ? ""
             : $"{Matching(listed, found.Count)}; to see all of one, call the 'recall' tool again with its key as the query:\n{text}{Precedence}";
-        if (notes.Count == 0)
-            return listing;
+    }
 
-        return $"{listing}{(listed == 0 ? "" : "\n")}{Notes(notes, budget - listing.Length)}";
+    // The most files a result names, and how many of them say what fits whole; the rest say the beginning of it.
+    private const int MostFiles = 6, FilesWhole = 2, FileExcerpt = 240;
+
+    private const string FilesLead = "Files of the person's that may fit, the likeliest first. Judge by what stands in them; none has to be the one";
+
+    // What is saved, then the person's files. A file is always near something, so the files are a list to judge and never an answer.
+    private async Task<ToolOutput> WithFilesAsync(
+        string query, IReadOnlyList<MemoryMatch> found, bool byMeaning, int budget, DateOnly today, CancellationToken cancellationToken)
+    {
+        var listing = Listing(found, budget, today);
+        await knowledge.FolderAsync(plugin, cancellationToken);
+        var files = (await engine.SearchFilesAsync(new FileSearchRequest(plugin, query, MostFiles), cancellationToken)).Hits;
+        if (files.Count == 0)
+            return listing.Length > 0 ? listing
+                : byMeaning ? $"Nothing saved holds \"{query}\", and no file of the person's folders."
+                : $"Nothing saved holds the words \"{query}\", and no file of the person's folders. {WordsAlone}";
+
+        var text = new StringBuilder(listing).Append(listing.Length == 0 ? "" : "\n").Append(FilesLead).Append(":\n");
+        for (var i = 0; i < files.Count; i++)
+        {
+            var path = knowledge.DisplayPath(plugin, files[i].Collection, files[i].Path);
+            text.Append("- ").Append(path).Append(Changed(files[i].Path)).Append('\n');
+            if (files[i].Text?.Trim() is not { Length: > 0 } passage)
+                continue;
+            var shown = i < FilesWhole && text.Length + passage.Length < budget ? passage : Flat(passage);
+            if (shown != passage && shown.Length > FileExcerpt)
+                shown = shown[..FileExcerpt] + "…";
+            text.Append(FileShape.Quoted(path, string.Join('\n', shown.Split('\n').Where(l => l.Trim().Length > 0).Select(l => l.TrimEnd())))).Append('\n');
+        }
+
+        return text.ToString().TrimEnd('\n');
+    }
+
+    // When a file was changed last: of two that fit the person often means the newer.
+    private string Changed(string path)
+    {
+        try
+        {
+            return File.Exists(path) ? $" (changed {TimeZoneInfo.ConvertTime(File.GetLastWriteTimeUtc(path), TimeZoneInfo.Utc, zone):yyyy-MM-dd})" : "";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return "";
+        }
     }
 
     /// <summary>What follows a page's key in the query that asks to see its pictures.</summary>
@@ -228,7 +298,7 @@ internal sealed class RecallTool(
     private const string NotesLead = "Reference notes of this assistant's knowledge";
 
     /// <summary>Whether <paramref name="result"/>, a result of <c>recall</c>, shows reference notes.</summary>
-    public static bool ShowsNotes(string result) => result.Contains(NotesLead + " match", StringComparison.Ordinal);
+    public static bool ShowsNotes(string result) => result.Contains(NotesLead + " match", StringComparison.Ordinal) || result.Contains(FilesLead, StringComparison.Ordinal);
 
     // The notes that match, best first, each with its passage whole while the characters left to them last; one that does not fit has the
     // words around its match, and a shorter one after it may still stand whole.

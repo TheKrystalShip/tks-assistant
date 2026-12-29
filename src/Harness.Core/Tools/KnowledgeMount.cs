@@ -3,6 +3,7 @@ using TheKrystalShip.Harness.Knowledge;
 using TheKrystalShip.Llm.Files;
 using TheKrystalShip.Llm.Models;
 
+using KnowledgeSourceKinds = TheKrystalShip.Agent.Contracts.KnowledgeSourceKinds;
 using MountText = TheKrystalShip.Llm.Files.TextFile;
 
 namespace TheKrystalShip.Harness.Tools;
@@ -18,7 +19,20 @@ internal sealed class KnowledgeMount(EmbeddingEngine engine, AgentKnowledge know
 {
     public string Path => AgentKnowledge.MountPath;
 
-    public string About => "what you know: the documents of your knowledge, a folder for each source";
+    public string About => knowledge.PersonFiles
+        ? "the person's own files, in the folders they gave you"
+        : "what you know: the documents of your knowledge, a folder for each source";
+
+    // A person's file is shown as the system names it, so that what opens a file takes the path as it stands.
+    public string Shown(string inside)
+    {
+        var slash = inside.IndexOf('/');
+        return knowledge.PersonFiles && slash > 0 && knowledge.Source(agent, inside[..slash]) is { } source && source.Spec.Name != KnowledgeSourceKinds.FolderId
+            ? PathForm.Shown(AgentKnowledge.Join(source.Spec.Root, inside[(slash + 1)..]))
+            : inside.Length == 0 ? Path : $"{Path}/{inside}";
+    }
+
+    public string? InsideOf(string path) => knowledge.InsideOf(agent, path);
 
     public bool Writable => false;
 
@@ -46,6 +60,9 @@ internal sealed class KnowledgeMount(EmbeddingEngine engine, AgentKnowledge know
 
     public async Task<Result<GrepFound>> GrepAsync(GrepQuery query, CancellationToken cancellationToken)
     {
+        // It opens every file, and a person's folders hold thousands.
+        if (knowledge.PersonFiles)
+            return Result.Failure<GrepFound>("The person's files are not searched line by line. The recall tool finds files by what is in them.");
         var inside = query.Inside.Trim('/');
         var prefix = inside.Length == 0 ? "" : inside + "/";
         var texts = new List<MountText>();
@@ -115,5 +132,4 @@ internal sealed class KnowledgeMount(EmbeddingEngine engine, AgentKnowledge know
         _ => "a file that is not text",
     };
 
-    private string Shown(string inside) => inside.Length == 0 ? Path : $"{Path}/{inside}";
 }

@@ -92,6 +92,7 @@ public sealed class BaseToolCatalog
     private readonly LlmToolDefinition _toolSearch;
     private readonly LlmToolDefinition? _shell;
     private readonly bool _past;
+    private readonly bool _files;
     private readonly PersonOptions _person;
     private readonly MemoryOptions _notes;
 
@@ -105,6 +106,7 @@ public sealed class BaseToolCatalog
         _person = person.Value;
         _notes = memory.Value;
         _past = harness.Value.PastConversations.Enabled;
+        _files = harness.Value.PersonFiles;
         _shell = harness.Value.Shell.Offered ? ShellTool.DefinitionFor(harness.Value.Shell) : null;
         var web = search.Value;
         var fetchChars = harness.Value.FetchResultChars;
@@ -218,7 +220,7 @@ public sealed class BaseToolCatalog
         {
             RememberTools.Remember(_notes), RememberTools.Forget,
             // An agent without the person's memory searches its own knowledge alone.
-            profile.Memory == false ? RecallTool.KnowledgeDefinition : RecallTool.Definition,
+            profile.Memory == false ? RecallTool.KnowledgeDefinition : _files ? RecallTool.FilesDefinition : RecallTool.Definition,
         };
         // It has no part in the memory: an agent without one has conversations too.
         if (_past)
