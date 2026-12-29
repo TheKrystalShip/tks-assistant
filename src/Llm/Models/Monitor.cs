@@ -34,7 +34,10 @@ public static class MonitorConditions
     /// <summary>The result differs from the one before it.</summary>
     public const string Change = "change";
 
-    /// <summary>Every condition, in the order the tool's definition lists them.</summary>
+    /// <summary>The tool says that what its result shows is over (<see cref="MonitorRecord.Progress"/>). No condition a model writes.</summary>
+    public const string Over = "over";
+
+    /// <summary>Every condition a model may write, in the order the tool's definition lists them.</summary>
     public static IReadOnlyList<string> All { get; } = [Match, NoMatch, Change];
 }
 
@@ -70,6 +73,15 @@ public sealed record MonitorRun(DateTimeOffset At, string Outcome, string? Detai
 /// <param name="Tell">Whether it is news the person is to hear.</param>
 /// <param name="Over">Whether the work has ended with it.</param>
 public sealed record WorkShown(string MessageId, string Tool, JsonElement Arguments, bool Tell, bool Over);
+
+/// <summary>How far what a poll reads is, as its tool said it.</summary>
+/// <param name="Name">What it is, as a person knows it.</param>
+/// <param name="Kind">What sort of thing it is.</param>
+/// <param name="Detail">How it stands, in a few words.</param>
+/// <param name="Percent">How much of it is done, of a hundred; null where the whole is not known.</param>
+/// <param name="State">Whether it goes on, stands still, is over or lost.</param>
+/// <param name="Place">Where what came of it is; null where there is none.</param>
+public sealed record MonitorProgress(string Name, string Kind, string Detail, int? Percent, string State, string? Place);
 
 /// <summary>One occurrence of an event, as a wake quotes it.</summary>
 /// <param name="At">When it happened.</param>
@@ -122,6 +134,9 @@ public sealed record MonitorRecord
     /// <summary>The person's message it was made for, cut to <see cref="AskedChars"/>; empty when none is known.</summary>
     public string Asked { get; init; } = "";
 
+    /// <summary>When the person asked for it; null for a record kept without.</summary>
+    public DateTimeOffset? AskedAt { get; init; }
+
     /// <summary>One of <see cref="MonitorSources"/>.</summary>
     public required string Source { get; init; }
 
@@ -165,6 +180,9 @@ public sealed record MonitorRecord
 
     /// <summary>The last result a poll read, cut to <see cref="KeptChars"/>.</summary>
     public string? LastResult { get; init; }
+
+    /// <summary>How far what it waits for was then; null for a tool that does not say.</summary>
+    public MonitorProgress? Progress { get; init; }
 
     /// <summary>When a poll last read its tool.</summary>
     public DateTimeOffset? LastCheckAt { get; init; }

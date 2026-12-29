@@ -1,3 +1,5 @@
+using TheKrystalShip.Agent.Contracts;
+
 namespace TheKrystalShip.Agent.Mcp.Sample;
 
 /// <summary>The recipe book the sample's tools work on, and a record of what they changed.</summary>
@@ -5,6 +7,12 @@ public sealed class SampleWorld(AgentEventHub events)
 {
     /// <summary>How soon a copying of recipes into the book is over, while one runs.</summary>
     public TimeSpan? Copying { get; set; }
+
+    /// <summary>How far the dish in the oven is, while one is.</summary>
+    public WatchedProgress? Oven { get; set; }
+
+    /// <summary>What the last count was called with.</summary>
+    public CallMeta? CountedFor { get; set; }
 
     private readonly object _gate = new();
     private readonly List<(long Seq, string Recipe, string Cook)> _kitchenLog = [];

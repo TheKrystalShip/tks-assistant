@@ -44,6 +44,11 @@ internal static class PermissionEndpoints
             .Produces(StatusCodes.Status204NoContent)
             .Produces<HarnessError>(StatusCodes.Status404NotFound);
 
+        routes.MapPost("/people/{subject}/monitors/{monitorId}/resume", ResumeMonitorAsync)
+            .WithName("resumeMonitor").WithTags("monitors")
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces<HarnessError>(StatusCodes.Status404NotFound);
+
         routes.MapDelete("/people/{subject}/permissions/{id}", RemoveAsync)
             .WithName("removeApproval").WithTags(Tag)
             .Produces(StatusCodes.Status204NoContent)
@@ -77,6 +82,10 @@ internal static class PermissionEndpoints
     private static async Task<IResult> StopMonitorAsync(
         string subject, string monitorId, HttpContext http, [FromServices] LocalHarness harness) =>
         HarnessEndpoints.NoContentOr(await harness.StopMonitorAsync(AgentScope.AgentOf(http), subject, monitorId, http.RequestAborted));
+
+    private static async Task<IResult> ResumeMonitorAsync(
+        string subject, string monitorId, HttpContext http, [FromServices] LocalHarness harness) =>
+        HarnessEndpoints.NoContentOr(await harness.ResumeMonitorAsync(AgentScope.AgentOf(http), subject, monitorId, http.RequestAborted));
 
     private static async Task<IResult> RemoveAsync(string subject, string id, HttpContext http, [FromServices] LocalHarness harness) =>
         HarnessEndpoints.NoContentOr(await harness.RemoveApprovalAsync(AgentScope.AgentOf(http), subject, id, http.RequestAborted));

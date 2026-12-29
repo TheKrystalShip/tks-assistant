@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Sample::TheKrystalShip.Agent.Mcp.Sample;
 
 using TheKrystalShip.Agent.Contracts;
+using TheKrystalShip.Agent.Mcp;
 using TheKrystalShip.Harness.Assistant;
 using TheKrystalShip.Harness.Monitors;
 using TheKrystalShip.Harness.Profiles;
@@ -79,6 +80,114 @@ public class McpMonitorTests
         woke.Should().Contain("fired").And.Contain("The book holds 2 recipes.").And.Contain("Tell me what is left.");
         var ended = await TheMonitorAsync(world);
         (ended.EndedBecause, ended.NextAt).Should().Be(("woke", null));
+    }
+
+    private static WatchedProgress Bread(string state, int percent) =>
+        new() { Name = "The bread", Kind = "file", Detail = $"in the oven, {percent}%", Percent = percent, State = state, Again = new() { ["dish"] = "bread-7" } };
+
+    // The next round, and the turn of the wake it may have put in the inbox.
+    private static async Task<string> WokenAsync(McpWorld world, string says, TimeSpan? after = null)
+    {
+        var before = world.Harness.Scheduler.Requests.Count;
+        world.Harness.Scheduler.Enqueue(Steps.Say(says));
+        world.Harness.Clock.Advance(after ?? TimeSpan.FromMinutes(1));
+        await PassAsync(world);
+        await StartWorkAsync(world);
+        await world.Harness.Scheduler.WaitForRequestsAsync(before + 1);
+        return world.Harness.Scheduler.Requests.Last().Messages.Last(m => m.Role == LlmRole.User).Content;
+    }
+
+    [Fact]
+    public async Task A_tool_that_says_how_far_something_is_needs_no_pattern_and_wakes_once_it_is_over()
+    {
+        await using var world = World();
+        world.Recipes.Oven = Bread(ProgressStates.Going, 40);
+        var hash = await world.ReadyAsync();
+
+        await MonitorAsync(world, hash, """{"description":"The bread is done","watch":"recipe_count()","until":"oven","repeat":true}""");
+
+        var made = await TheMonitorAsync(world);
+        (made.On, made.Matches, made.Once, made.Arguments.GetRawText()).Should().Be((MonitorConditions.Over, null, true, """{"dish":"bread-7"}"""),
+            "the tool knows itself when it is over, and which one it is");
+
+        world.Recipes.Oven = Bread(ProgressStates.Still, 60);
+        (await WokenAsync(world, "It stands still.")).Should().Contain("has stopped moving").And.Contain("watches on").And.NotContain("has ended");
+        world.Harness.Clock.Advance(TimeSpan.FromMinutes(1));
+        await PassAsync(world);
+        var still = await TheMonitorAsync(world);
+        (still.Wakes, still.EndedAt, MonitorBook.InfoOf(still, TimeZoneInfo.Utc).Progress!.Percent).Should().Be((1, null, 60), "that it stands still is told once");
+
+        world.Recipes.Oven = Bread(ProgressStates.Over, 100);
+        (await WokenAsync(world, "The bread is done.")).Should().Contain("The bread is over").And.Contain("has ended");
+        (await TheMonitorAsync(world)).EndedBecause.Should().Be("woke");
+    }
+
+    [Fact]
+    public async Task A_wake_is_spoken_to_somebody_who_talks_with_the_assistant_there_and_nowhere_else()
+    {
+        await using var world = World();
+        var hash = await world.ReadyAsync();
+        await MonitorAsync(world, hash, """{"description":"First","watch":"in 10m","repeat":false}""");
+        await WokenAsync(world, "Not yet.", TimeSpan.FromMinutes(11));
+        await MonitorAsync(world, hash, """{"description":"Second","watch":"in 10m","repeat":false}""", "m2");
+        await using var page = await world.Harness.PageAsync(Una, "sample");
+        await page.Surface.OpenVoiceAsync(new VoiceOpen { ConversationId = "c1", Opener = VoiceOpeners.Button, Speak = true }, CancellationToken.None);
+        await WokenAsync(world, "Now.", TimeSpan.FromMinutes(11));
+
+        var turns = world.Harness.Services.GetRequiredService<TurnManager>();
+        var spoken = (await Store(world).ListAsync("sample", Una)).OrderBy(m => m.CreatedAt)
+            .Select(m => turns.FindByMessage("sample", Una, MonitorBook.WakeMessageId(m.Id, 1))!.Request).ToList();
+        spoken.Select(r => (r.Speak, r.Switches?.VoiceStyle)).Should().Equal((false, null), (true, true));
+    }
+
+    [Fact]
+    public async Task What_is_over_already_makes_no_monitor()
+    {
+        await using var world = World();
+        world.Recipes.Oven = Bread(ProgressStates.Over, 100);
+        var hash = await world.ReadyAsync();
+
+        await MonitorAsync(world, hash, """{"description":"The bread is done","watch":"recipe_count()","repeat":false}""");
+
+        (await Store(world).ListAsync("sample", Una)).Should().BeEmpty();
+        LastToolResult(world).Should().Contain("over already");
+    }
+
+    [Fact]
+    public async Task A_stopped_monitor_is_taken_up_again_and_wakes_as_before()
+    {
+        await using var world = World();
+        world.Recipes.Oven = Bread(ProgressStates.Going, 40);
+        var hash = await world.ReadyAsync();
+        await MonitorAsync(world, hash, """{"description":"The bread is done","watch":"recipe_count()","repeat":false}""");
+        var id = (await TheMonitorAsync(world)).Id;
+        var harness = world.Harness.Services.GetRequiredService<LocalHarness>();
+
+        (await harness.ResumeMonitorAsync("sample", Una, id, CancellationToken.None))!.Error.Should().Be(HarnessErrors.NotFound, "it stands");
+        await harness.StopMonitorAsync("sample", Una, id, CancellationToken.None);
+        (await harness.ResumeMonitorAsync("sample", "somebody-else", id, CancellationToken.None))!.Error.Should().Be(HarnessErrors.NotFound);
+        (await harness.ResumeMonitorAsync("sample", Una, id, CancellationToken.None)).Should().BeNull();
+
+        world.Recipes.Oven = Bread(ProgressStates.Lost, 60);
+        (await WokenAsync(world, "It burned.")).Should().Contain("ended another way");
+    }
+
+    [Fact]
+    public async Task A_call_of_a_woken_turn_says_when_the_person_asked_for_it()
+    {
+        await using var world = World();
+        var hash = await world.ReadyAsync();
+        var asked = world.Harness.Clock.GetUtcNow();
+        await MonitorAsync(world, hash, """{"description":"Count again","watch":"in 30m","repeat":false}""");
+        var before = world.Harness.Scheduler.Requests.Count;
+
+        world.Harness.Scheduler.Enqueue(Steps.Call(("recipe_count", "{}")), Steps.Say("Three."));
+        world.Harness.Clock.Advance(TimeSpan.FromMinutes(31));
+        await PassAsync(world);
+        await StartWorkAsync(world);
+        await world.Harness.Scheduler.WaitForRequestsAsync(before + 2);
+
+        world.Recipes.CountedFor.Should().Match<CallMeta>(c => !c.Attended && c.AskedAt == asked && c.TurnStartedAt > asked);
     }
 
     [Fact]

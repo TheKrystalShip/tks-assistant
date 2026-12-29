@@ -731,7 +731,7 @@ of that conversation alone. An ask a rule now allows goes on. A recorded call th
 
 `GET /monitors` answers `{ monitors }`, every standing monitor of the person's, soonest first, then those that ended in
 the last day; `GET /conversations/{id}/monitors` a conversation's, ended ones included; `DELETE /monitors/{monitorId}`
-stops one (`204`; `404` for none standing). A monitor is `{ id, conversationId, description, prompt, source, watches,
+stops one (`204`; `POST /monitors/{monitorId}/resume` takes one up again that was stopped or whose time ran out. `404` for none standing). A monitor is `{ id, conversationId, description, prompt, source, watches,
 target?, arguments?, until?, on?, when?, once, endsAt?, nextAt?, createdAt, endedAt?, endedBecause?, checks,
 lastCheck?, runs }` (`harness-protocol.md` §5.8): `source` is `clock`, `poll`, `event` or `work`
 (work a tool began, which the harness follows unasked: it has no `target` and no `arguments`, and its `watches` names it); `target` the read tool or

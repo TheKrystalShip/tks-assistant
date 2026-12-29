@@ -271,6 +271,10 @@ public sealed partial class LocalHarness
                 queued = queued with { Source = WaitingReports.SourceOf(taking) };
             }
 
+            // What comes by itself is said to somebody who talks with the assistant in that conversation.
+            if (queued.Source is { Attended: not true } && Voice?.SpokenIn(plugin, queued.Subject, queued.ConversationId) is { } aloud)
+                request = request with { Speak = true, SpeechFormat = aloud, Switches = (request.Switches ?? new TurnSwitches()) with { VoiceStyle = true } };
+
             // A message steered into the turn is answered there as in a turn of its own.
             if (steered is not null)
                 request = request with
@@ -1815,6 +1819,12 @@ public sealed partial class LocalHarness
     public async Task<HarnessError?> StopMonitorAsync(string plugin, string subject, string monitorId, CancellationToken cancellationToken) =>
         _turns.Monitors is { } monitors
         && await monitors.StopAsync(plugin, subject, monitorId, Monitors.MonitorBook.StoppedByThePerson, cancellationToken) is not null
+            ? null
+            : Error(HarnessErrors.NotFound);
+
+    /// <summary>The person takes up again a monitor they stopped or whose time ran out; <c>404</c> when there is none of that id to take up.</summary>
+    public async Task<HarnessError?> ResumeMonitorAsync(string plugin, string subject, string monitorId, CancellationToken cancellationToken) =>
+        _turns.Monitors is { } monitors && await monitors.ResumeAsync(plugin, subject, monitorId, cancellationToken) is not null
             ? null
             : Error(HarnessErrors.NotFound);
 

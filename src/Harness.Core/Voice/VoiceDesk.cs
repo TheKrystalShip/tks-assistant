@@ -122,6 +122,10 @@ public sealed class VoiceDesk
     /// <summary>The person's session; null when none is open.</summary>
     public VoiceSession? Get(string plugin, string subject) => _sessions.Reach(plugin, subject)?.Info;
 
+    /// <summary>The format answers are spoken in where the person's session stands on the conversation and speaks; null anywhere else.</summary>
+    internal string? SpokenIn(string plugin, string subject, string conversationId) =>
+        Get(plugin, subject) is { Speak: true } session && session.ConversationId == conversationId ? session.SpeechFormat : null;
+
     /// <summary>Closes the person's session with <paramref name="reason"/>; false when none was open.</summary>
     public bool Close(string plugin, string subject, string reason = VoiceCloseReasons.Button) => _sessions.Close(plugin, subject, reason);
 

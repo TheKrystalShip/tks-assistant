@@ -137,6 +137,7 @@ The front acts on `error`; `message` and `problems` are for a log.
 | `GET /people/{subject}/monitors` | the person's standing monitors, then those ended in the last day (§5.8) |
 | `GET /people/{subject}/conversations/{id}/monitors` | a conversation's monitors (§5.8) |
 | `DELETE /people/{subject}/monitors/{monitorId}` | stop a monitor; `204` (§5.8) |
+| `POST /people/{subject}/monitors/{monitorId}/resume` | take a stopped monitor up again; `204` (§5.8) |
 | `GET /review/people` | who has talked to the agent (§9.3) |
 | `GET /review/conversations` | the agent's conversations across people, filterable and paged (§9.3) |
 | `GET /review/people/{subject}/conversations/{id}` | one conversation in full, hidden or not (§9.3) |
@@ -998,6 +999,9 @@ and the person's time zone, so the product's own journal records them. A result 
   count as a failure of the tool. A server sets it by refusing with `ToolRefusal`.
 - **`overWithin`**, in seconds, says that the result shows something under way that is over, or has gone wrong, by then: a
   server that is starting. A monitor of the call that was given no length ends then and tells the person so (§5.8).
+- **`progress`** says how far something is that goes on by itself: `{ name, kind, detail, percent?, state, place?, again? }`, `state` one of
+  `going`, `still`, `over` and `lost`. `place` is where what came of it is, for the surface; `again` the call's arguments for every later look. A
+  monitor of the call needs no pattern (§5.8).
 - **`work`**, `{ id, title, read: { tool, arguments }, news?, over?, nextSeconds? }`, names work the call began that goes on: the
   harness follows it (§5.8, "Followed work") and ends the result's text with a line that says so.
 - **`terminate`** ends the turn after the round the call belongs to, once every result of the round sets
@@ -1047,12 +1051,17 @@ permission `monitor`, its pattern the source (`clock`, `poll`, `event`), with `a
   assistant checks when it is woken.
 - **A call's first look** is made inside the call, as the person, refusing any ask; when `until` already matches, no
   monitor is made.
-- **A wake** is held in the conversation's inbox, queued, with `source: { kind: "monitor", id, title, times?, unread? }` (`title` the
-  monitor's description; `times` how many occurrences it tells, when it tells more than one, and `unread` how many of those it
+- **A wake** is held in the conversation's inbox, queued, with `source: { kind: "monitor", id, title, askedAt?, times?, unread? }` (`title` the
+  monitor's description; `askedAt` when the person asked for what it waited for; `times` how many occurrences it tells, when it tells more than one, and `unread` how many of those it
   only counts, §5.9); its turn is unattended and its message id names the monitor and the wake's count. It carries
   the silence note only for a wake on any change of a result, and a wake answered with `[SILENT]` watches on, still
   counted as the one wake it was. A length of time in a result (`20 minutes left`) is no change. It carries the person's
   message the monitor was made for and quotes what was reported, a poll's changed lines (`+` new, `-` gone) quoted apart before it.
+- **A tool that says how far something is** (`progress`, §6) needs no `until`, and one that is given is set aside. `on` is `over`: it wakes once
+  its state is `over` or `lost`, and ends; once when it is `still`, and watches on. Later looks are made with the `again` of its first result, and
+  something that is over at the first look makes no monitor. `MonitorInfo.progress` is what the last look said.
+- **A wake is spoken** where a voice session that speaks stands on its conversation (§5.7), and read by nobody aloud anywhere else.
+- **A wake at a time** tells the person what they asked to be reminded of. With `Harness:Monitor:Acts` it also does what they asked to be done then.
 - **A time that passed while nothing could fire it** fires once, late, and the wake says when it was due; the times a
   repeating one missed collapse into that wake. A monitor whose agent has no profile yet, or whose person the agent's header
   source refuses (§3.3), waits the same way, and nothing is recorded meanwhile.
@@ -1071,9 +1080,10 @@ permission `monitor`, its pattern the source (`clock`, `poll`, `event`), with `a
 - **The person's routes**: `GET /people/{subject}/monitors` answers `{ monitors }`, every standing monitor of theirs
   under the agent, soonest first, then those that ended in the last day, latest first; `GET
   /people/{subject}/conversations/{id}/monitors` a conversation's, ended ones included; `DELETE
-  /people/{subject}/monitors/{monitorId}` stops one (`204`, `404` for none standing), ending it `stopped by the person`.
+  /people/{subject}/monitors/{monitorId}` stops one (`204`, `404` for none standing), ending it `stopped by the person`; `POST .../{monitorId}/resume` takes one up again that was stopped or
+  whose time ran out (`204`, `404` for none, and for a single time that has passed), until the time it had, or for as long again once that is over.
   A monitor is `MonitorInfo`: `{ id, conversationId, description, prompt, source, watches, target?, arguments?, until?,
-  on?, when?, once, endsAt?, nextAt?, createdAt, endedAt?, endedBecause?, checks, lastCheck?, runs }`; `lastCheck` is `{
+  on?, when?, once, endsAt?, nextAt?, createdAt, endedAt?, endedBecause?, checks, lastCheck?, progress?, runs }`; `lastCheck` is `{
   at, saw, failed }`, the first line of what the tool last answered or of why the call failed. `monitor`'s result
   carries it as its `card`. Every change of a monitor (made, handed out, looked, woke, ended, stopped) is told on the
   person's events as `monitors.updated` (`conversationId`, `monitors`).

@@ -35,6 +35,9 @@ public sealed record MonitorRead(string Text, bool IsError)
 {
     /// <summary>How soon what the look shows under way is over, or has gone wrong, when the tool says.</summary>
     public TimeSpan? OverWithin { get; init; }
+
+    /// <summary>How far what the look shows is, when the tool says.</summary>
+    public WatchedProgress? Progress { get; init; }
 }
 
 /// <summary>A poll that is due: the read tool a host calls as the person, and the monitor its answer goes back to.</summary>
@@ -272,6 +275,7 @@ public sealed partial class MonitorBook
         if (standing.Count >= _options.MaxPerPerson)
             return AgentCallResult.Failure($"The person has {_options.MaxPerPerson} monitors standing; stop one first.");
 
+        var waker = scope.WokenBy is { } by ? await _store.GetAsync(scope.Plugin, by, cancellationToken) : null;
         var record = new MonitorRecord
         {
             Id = "m_" + Guid.NewGuid().ToString("N")[..10],
@@ -282,8 +286,9 @@ public sealed partial class MonitorBook
             Zone = scope.Zone.Id,
             Description = description,
             Prompt = prompt,
-            Asked = Cut((scope.WokenBy is { } waker ? (await _store.GetAsync(scope.Plugin, waker, cancellationToken))?.Asked : scope.Asked)?.Trim() ?? "",
-                MonitorRecord.AskedChars),
+            Asked = Cut((waker is not null ? waker.Asked : scope.Asked)?.Trim() ?? "", MonitorRecord.AskedChars),
+            // One made as another woke is still what the person asked for then.
+            AskedAt = scope.WokenBy is null ? now : waker?.AskedAt,
             Source = MonitorSources.Clock,
             Arguments = Empty,
             CreatedAt = now,
@@ -349,6 +354,20 @@ public sealed partial class MonitorBook
             var first = await check(tool, arguments, cancellationToken);
             if (first.IsError)
                 return AgentCallResult.Failure($"The first call of {tool} failed, so nothing is watched:\n{Cut(first.Text, 600)}");
+            if (first.Progress is { } shown)
+            {
+                // The tool knows itself when that is over: what the model wrote for the text to wait for is a guess at one it has not seen.
+                if (ProgressStates.Ends(shown.State))
+                    return new AgentCallResult
+                    {
+                        Text = $"That is over already, so no monitor was made. {tool} returned now:\n{Cut(first.Text, 1500)}\nTell the person, and do now what they asked to be done once it is over.",
+                        Outcome = "already over",
+                    };
+                (on, matches, onceGiven) = (MonitorConditions.Over, null, true);
+                if (shown.Again is { Count: > 0 } same)
+                    arguments = JsonSerializer.SerializeToElement(same, MonitorJson.Default.DictionaryStringString);
+            }
+
             // A tool that shows something under way knows when it ought to be over: a server that has not started by then will not.
             var watchFor = forSpan ?? (first.OverWithin is { } over && over < _options.DefaultPollFor ? over : _options.DefaultPollFor);
 
@@ -362,12 +381,13 @@ public sealed partial class MonitorBook
                 Once = onceGiven ?? true,
                 EndsAt = now + watchFor,
                 LastResult = Cut(first.Text, MonitorRecord.KeptChars),
+                Progress = Kept(first.Progress),
                 LastCheckAt = now,
                 Checks = 1,
                 NextAt = now + _options.MinimumPoll,
             };
 
-            if (on != MonitorConditions.Change && Holds(record, first.Text, null))
+            if (on is MonitorConditions.Match or MonitorConditions.NoMatch && Holds(record, first.Text, null))
                 return new AgentCallResult
                 {
                     Text = $"The condition already holds, so no monitor was made. {tool} returned now:\n{Cut(first.Text, 1500)}\n"
@@ -378,7 +398,8 @@ public sealed partial class MonitorBook
                         + " If it is what you were waiting for, act on it now.",
                     Outcome = "already true",
                 };
-            stillToCome = on == MonitorConditions.Change
+            stillToCome = on == MonitorConditions.Over ? " Now: " + FirstLine(first.Text)
+                : on == MonitorConditions.Change
                 ? " It fires on any change of the result; a change that is not yet what you wait for does not end it."
                 : $" It does not match \"{matches}\" yet.";
         }
@@ -656,6 +677,31 @@ public sealed partial class MonitorBook
         return stopped;
     }
 
+    /// <summary>
+    /// Takes up again a monitor the person stopped, or whose time ran out: until the time it had, or for as long again once that has passed.
+    /// Null when the person has none of that id to take up, and for a single time that has passed.
+    /// </summary>
+    public async Task<MonitorRecord?> ResumeAsync(string plugin, string subject, string id, CancellationToken cancellationToken)
+    {
+        MonitorRecord standing;
+        using (await GateAsync(plugin, id, cancellationToken))
+        {
+            if (await _store.GetAsync(plugin, id, cancellationToken) is not { EndedAt: not null, Source: not MonitorSources.Work } m || m.Subject != subject
+                || m.EndedBecause is not (StoppedByThePerson or "stopped by the assistant" or "expired"))
+                return null;
+            var now = _clock.GetUtcNow();
+            var ends = m.EndsAt is { } end && end <= now ? now + (end - m.CreatedAt) : m.EndsAt;
+            var next = m.Source == MonitorSources.Clock ? ClockNext(m, now >= (m.ClockAt ?? now) ? LatestDue(m, m.ClockAt ?? m.CreatedAt, now) : null) : now;
+            if (next is null)
+                return null;
+            standing = m with { EndedAt = null, EndedBecause = null, EndsAt = ends, NextAt = next };
+            await SaveAsync(standing, cancellationToken);
+        }
+
+        Changed?.Invoke();
+        return standing;
+    }
+
     // The times that were questioned once, by the conversation and what the person said there.
     private readonly ConcurrentDictionary<string, bool> _questioned = new(StringComparer.Ordinal);
 
@@ -792,6 +838,8 @@ public sealed partial class MonitorBook
             EndedAt = m.EndedAt,
             EndedBecause = m.EndedBecause,
             Checks = m.Checks,
+            Progress = m.Progress is not { } far ? null
+                : new WatchedProgress { Name = far.Name, Kind = far.Kind, Detail = far.Detail, Percent = far.Percent, State = far.State, Place = far.Place },
             LastCheck = m.LastCheckAt is not { } at
                 ? null
                 : failed is not null
@@ -828,6 +876,7 @@ public sealed partial class MonitorBook
             case MonitorSources.Poll:
                 var condition = m.On switch
                 {
+                    MonitorConditions.Over => "until that is over",
                     MonitorConditions.Change => "until its result changes",
                     MonitorConditions.NoMatch => $"until its result stops matching \"{m.Matches}\"",
                     _ => $"until its result matches \"{m.Matches}\"",
@@ -1003,9 +1052,12 @@ public sealed partial class MonitorBook
                 return true;
             }
 
-            var woke = Holds(m, read.Text, m.LastResult);
+            // What stands still is told once, and watched on: it may move again.
+            var stuck = m.On == MonitorConditions.Over && read.Progress?.State == ProgressStates.Still && m.Progress?.State != ProgressStates.Still;
+            var woke = stuck || (m.On == MonitorConditions.Over ? read.Progress is { } far && ProgressStates.Ends(far.State) : Holds(m, read.Text, m.LastResult));
             var updated = m with
             {
+                Progress = Kept(read.Progress) ?? m.Progress,
                 PollingUntil = null,
                 NextAt = next,
                 LastResult = Cut(read.Text, MonitorRecord.KeptChars),
@@ -1024,8 +1076,9 @@ public sealed partial class MonitorBook
 
             if (woke)
             {
-                updated = await WakeAsync(updated, WhyPolled(m), read.Text, now, cancellationToken, previous: m.LastResult);
-                if (m.Once)
+                updated = await WakeAsync(updated, m.On == MonitorConditions.Over ? WhyOver(read.Progress!) : WhyPolled(m), read.Text, now, cancellationToken,
+                    previous: m.LastResult, goesOn: stuck);
+                if (m.Once && !stuck)
                     updated = updated with { EndedAt = now, EndedBecause = "woke", NextAt = null };
             }
 
@@ -1104,6 +1157,15 @@ public sealed partial class MonitorBook
     // A result as it is compared with the one before it: spacing and the lengths of time that count by themselves are no change.
     private static string Normalized(string text) =>
         Counting.Replace(string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)), "~").Trim();
+
+    private static MonitorProgress? Kept(WatchedProgress? p) => p is null ? null : new(p.Name, p.Kind, p.Detail, p.Percent, p.State, p.Place);
+
+    private static string WhyOver(WatchedProgress p) => p.State switch
+    {
+        ProgressStates.Still => $"{p.Name} has stopped moving, and is not over",
+        ProgressStates.Lost => $"{p.Name} ended another way than it should have",
+        _ => $"{p.Name} is over",
+    };
 
     private static string WhyPolled(MonitorRecord m) => m.On switch
     {
@@ -1221,11 +1283,11 @@ public sealed partial class MonitorBook
     // Puts the monitor's wake in its conversation's inbox, and records it.
     private Task<MonitorRecord> WakeAsync(
         MonitorRecord m, string why, string? reported, DateTimeOffset now, CancellationToken cancellationToken, bool expired = false,
-        string? previous = null)
+        string? previous = null, bool goesOn = false)
     {
         var registered = _registry.Current(m.Plugin)!;
         var n = WakeNumber(m);
-        _turns.HoldMonitorWake(m.Plugin, registered.Hash, m, WakeMessageId(m.Id, n), WakeText(m, why, reported, expired, previous));
+        _turns.HoldMonitorWake(m.Plugin, registered.Hash, m, WakeMessageId(m.Id, n), WakeText(m, why, reported, expired, previous, acts: _options.Acts, goesOn: goesOn));
         var detail = expired ? why : FirstLine(why);
         return Task.FromResult(m with { Wakes = n, Runs = Kept(m.Runs, new MonitorRun(now, expired ? MonitorOutcomes.Expired : MonitorOutcomes.Woke, detail)) });
     }
@@ -1268,8 +1330,11 @@ public sealed partial class MonitorBook
     public static int WakesOf(IReadOnlyList<MonitorRun> runs) => runs.Count(r => r.Outcome is MonitorOutcomes.Woke or MonitorOutcomes.Expired);
 
     /// <summary>What a wake says to the model: what fired and why, what was reported as quoted data, and what to do.</summary>
+    /// <param name="acts">Whether a wake at a time does what was asked for then (<see cref="MonitorOptions.Acts"/>).</param>
+    /// <param name="goesOn">Whether it watches on after this wake, though it is made for one.</param>
     /// <param name="previous">The result a poll read before this one, for the lines that changed since; null when there is none, or nothing changed.</param>
-    internal static string WakeText(MonitorRecord m, string why, string? reported, bool expired, string? previous = null, int? unread = null)
+    internal static string WakeText(MonitorRecord m, string why, string? reported, bool expired, string? previous = null, int? unread = null,
+        bool acts = false, bool goesOn = false)
     {
         var text = new StringBuilder();
         text.Append(expired ? $"Your monitor \"{m.Description}\" ({m.Id}) ended {(previous is null ? "without firing: " : "because ")}{why}."
@@ -1295,10 +1360,13 @@ public sealed partial class MonitorBook
             text.Append("\nYour note for this, written before it happened: ").Append(m.Prompt);
         text.Append(reported is not null
             ? "\nTell the person what the quote shows, with its names and figures"
-                + (m.Prompt.Length > 0 ? ", and do what the note asks only as far as that is so." : ".")
+                + (goesOn ? ". What they asked for once it is over has to wait." : m.Prompt.Length > 0 ? ", and do what the note asks only as far as that is so." : ".")
             : expired || (m.Prompt.Length == 0 && m.Asked.Length == 0) ? "\nTell the person what is true now."
+            : acts ? "\nWhat they asked you to do then, do now. What they asked to be reminded of, tell them, and do not do it for them."
             : "\nIf that is something to remind them of, tell them; do not do it for them.");
-        if (m.Once || expired)
+        if (goesOn)
+            text.Append("\nThis monitor watches on, and wakes you once that is over.");
+        else if (m.Once || expired)
             text.Append("\nThis monitor has ended. If what it waits for has not happened yet and you tell the person you will keep "
                 + "watching, make a new monitor first: nothing else brings you back.");
         return text.ToString();

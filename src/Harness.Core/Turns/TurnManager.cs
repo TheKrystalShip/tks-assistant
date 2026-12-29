@@ -437,7 +437,7 @@ internal sealed class TurnManager : IDisposable
                 Attachments = 0,
                 Request = JsonSerializer.Serialize(request, AgentContractsJsonContext.Default.TurnRequest),
                 CreatedAt = _clock.GetUtcNow(),
-                Source = new InputSource { Kind = InputSources.Monitor, Id = monitor.Id, Title = monitor.Description, Times = times, Unread = unread },
+                Source = new InputSource { Kind = InputSources.Monitor, Id = monitor.Id, Title = monitor.Description, Times = times, Unread = unread, AskedAt = monitor.AskedAt },
             });
             if (added)
                 InboxChanged(plugin, monitor.Subject, monitor.ConversationId, key);

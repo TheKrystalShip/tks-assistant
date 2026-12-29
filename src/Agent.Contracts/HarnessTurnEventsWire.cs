@@ -209,6 +209,9 @@ public sealed record InputSource
     /// </summary>
     public bool? Attended { get; set; }
 
+    /// <summary>On a monitor's wake: when the person asked for what it waited for. Absent on every other source.</summary>
+    public DateTimeOffset? AskedAt { get; set; }
+
     /// <summary>
     /// On a sub-agent's task: the prompt its parent gave it, apart from the text the model reads. Absent on every other
     /// source.

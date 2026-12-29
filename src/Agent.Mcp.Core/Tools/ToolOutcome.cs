@@ -1,5 +1,7 @@
 using System.Text.Json;
 
+using TheKrystalShip.Agent.Contracts;
+
 namespace TheKrystalShip.Agent.Mcp;
 
 /// <summary>
@@ -82,6 +84,15 @@ public sealed record ToolOutcome
     /// </summary>
     public ToolOutcome UnderWayFor(TimeSpan time) => this with { OverWithin = time };
 
+    /// <summary>How far what the result shows is.</summary>
+    public WatchedProgress? Progress { get; private init; }
+
+    /// <summary>
+    /// A result that shows how far something is which goes on by itself. A monitor of the call needs no pattern: it wakes the
+    /// conversation once <paramref name="progress"/> says that it is over or lost, and once when it stands still.
+    /// </summary>
+    public ToolOutcome WithProgress(WatchedProgress progress) => this with { Progress = progress };
+
     /// <summary>The work that goes on after the call.</summary>
     public OngoingWork? Work { get; private init; }
 
@@ -109,12 +120,13 @@ public sealed record ToolOutcome
     internal ToolOutcome WithChange(Change change) => this with { Change = change };
 
     internal ResultMeta? ToMeta() =>
-        Card is null && Outcome is null && !Terminate && Change is null && Knowledge is null && !Refused && OverWithin is null && Work is null && Helper is null
+        Card is null && Outcome is null && !Terminate && Change is null && Knowledge is null && !Refused && OverWithin is null && Progress is null && Work is null && Helper is null
             ? null
             : new ResultMeta
             {
                 Card = Card, Outcome = Outcome, Terminate = Terminate ? true : null, Change = Change, Knowledge = Knowledge,
                 Refused = Refused ? true : null, OverWithin = OverWithin is { } over ? (int)over.TotalSeconds : null,
+                Progress = Progress,
                 Work = Work,
                 Helper = Helper,
             };

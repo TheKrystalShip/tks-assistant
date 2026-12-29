@@ -33,7 +33,7 @@ public sealed record MonitorInfo
     /// <summary>The text it waits for in the result or the event, as the assistant wrote it; absent when any change wakes it.</summary>
     public string? Until { get; set; }
 
-    /// <summary>For a poll: <c>match</c>, <c>no-match</c> or <c>change</c>; absent otherwise.</summary>
+    /// <summary>For a poll: <c>match</c>, <c>no-match</c>, <c>change</c>, or <c>over</c> for a tool that says itself when what it shows is over; absent otherwise.</summary>
     public string? On { get; set; }
 
     /// <summary>For a time: when it comes, in words, in its time zone (<c>Once, at 7:35 PM</c>); absent otherwise.</summary>
@@ -65,8 +65,59 @@ public sealed record MonitorInfo
     /// <summary>The last time a poll called its tool, and what it showed; absent before the first.</summary>
     public MonitorCheckInfo? LastCheck { get; set; }
 
+    /// <summary>How far what it waits for is, as its tool last said; absent for a tool that does not say.</summary>
+    public WatchedProgress? Progress { get; set; }
+
     /// <summary>What came of its wakes, ends and failed reads, oldest first; the latest twenty.</summary>
     public IReadOnlyList<MonitorRunInfo> Runs { get; set; } = [];
+}
+
+/// <summary>
+/// How far something that goes on by itself is, as a read tool's result says it beside its text: a download, a render. A monitor of
+/// such a call needs no pattern. It wakes the conversation once that is over, lost, or stands still.
+/// </summary>
+public sealed record WatchedProgress
+{
+    /// <summary>What it is, as a person knows it: a file's name, a game's.</summary>
+    public string Name { get; set; } = "";
+
+    /// <summary>What sort of thing it is, for the surface's icon: <c>download</c>, <c>game</c>, <c>file</c>, <c>program</c>.</summary>
+    public string Kind { get; set; } = "";
+
+    /// <summary>How it stands, in a few words: <c>Steam · 18.4 of 29.6 GB</c>.</summary>
+    public string Detail { get; set; } = "";
+
+    /// <summary>How much of it is done, of a hundred; absent where the whole is not known.</summary>
+    public int? Percent { get; set; }
+
+    /// <summary>One of <see cref="ProgressStates"/>.</summary>
+    public string State { get; set; } = ProgressStates.Going;
+
+    /// <summary>Where what came of it is, a path or an address the surface can open; absent where there is none.</summary>
+    public string? Place { get; set; }
+
+    /// <summary>
+    /// The call's arguments for every look after this one, so that it stays the same thing whatever else begins or ends; absent when
+    /// the call's own say that. Only in a tool's result.
+    /// </summary>
+    public Dictionary<string, string>? Again { get; set; }
+}
+
+/// <summary>How something that goes on stands, as <see cref="WatchedProgress.State"/> names it.</summary>
+public static class ProgressStates
+{
+    public const string Going = "going";
+
+    /// <summary>It has not moved for longer than it should.</summary>
+    public const string Still = "still";
+
+    public const string Over = "over";
+
+    /// <summary>It ended another way: it was cancelled, or its program is gone.</summary>
+    public const string Lost = "lost";
+
+    /// <summary>Whether nothing more comes of it.</summary>
+    public static bool Ends(string state) => state is Over or Lost;
 }
 
 /// <summary>A poll's last call of its tool.</summary>

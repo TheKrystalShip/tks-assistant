@@ -63,6 +63,9 @@ public sealed record AgentCall
     /// <summary>When the turn began (<see cref="Turns.HarnessTurn.BeganAt"/>).</summary>
     public required DateTimeOffset TurnStartedAt { get; init; }
 
+    /// <summary>On a turn a monitor woke, when the person asked for what it waited for.</summary>
+    public DateTimeOffset? AskedAt { get; init; }
+
     /// <summary>
     /// What a question the tool put on an earlier turn left to resume it with, and the person's answers to it; null for
     /// a call that is not the answer to one.
@@ -144,6 +147,9 @@ public sealed record AgentCallResult
 
     /// <summary>How soon what the result shows under way is over, or has gone wrong; null when nothing is, or the server does not say.</summary>
     public TimeSpan? OverWithin { get; init; }
+
+    /// <summary>How far what the result shows is; null when the server does not say.</summary>
+    public WatchedProgress? Progress { get; init; }
 
     /// <summary>Work the call began that goes on after it; on the answer of that work's own read, how it stands.</summary>
     public AgentWork? Work { get; init; }

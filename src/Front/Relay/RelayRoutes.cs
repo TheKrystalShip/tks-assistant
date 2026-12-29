@@ -110,6 +110,7 @@ internal static class RelayRoutes
         new("GET", "/conversations/{id}/shell/{commandId}", Conversation + "/shell/{commandId}"),
         new("GET", "/monitors", "/people/{me}/monitors"),
         new("DELETE", "/monitors/{monitorId}", "/people/{me}/monitors/{monitorId}"),
+        new("POST", "/monitors/{monitorId}/resume", "/people/{me}/monitors/{monitorId}/resume", Shape: Shape.JsonOrEmpty),
 
         new("GET", "/permissions", "/people/{me}/permissions"),
         new("DELETE", "/permissions/{id}", "/people/{me}/permissions/{id}"),

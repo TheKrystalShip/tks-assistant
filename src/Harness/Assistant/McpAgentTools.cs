@@ -63,6 +63,7 @@ internal sealed class McpAgentTools(
             Attended = call.Attended,
             TimeZone = call.TimeZone,
             TurnStartedAt = call.TurnStartedAt,
+            AskedAt = call.AskedAt,
         };
         if (options.Value.Agents[call.Agent].IsProgram)
             _called.TryAdd(call.TurnId, 0);
@@ -390,6 +391,7 @@ internal sealed class McpAgentTools(
             Outcome = meta?.Outcome,
             Terminate = meta?.Terminate == true,
             OverWithin = meta?.OverWithin is > 0 and var over && result.IsError != true ? TimeSpan.FromSeconds(over) : null,
+            Progress = result.IsError == true ? null : meta?.Progress,
             Work = meta?.Work is { Id.Length: > 0, Read.Tool.Length: > 0 } work && result.IsError != true
                 ? new AgentWork(
                     work.Id, work.Title, work.Read.Tool,

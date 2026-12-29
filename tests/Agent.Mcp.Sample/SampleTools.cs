@@ -34,6 +34,9 @@ public sealed partial class RecipeCountTool : AgentTool<RecipeCountArgs>
     {
         var world = context.Services.GetRequiredService<SampleWorld>();
         var count = ToolOutcome.Text($"The book holds {world.Count()} recipes.");
+        world.CountedFor = context.Call;
+        if (world.Oven is { } dish)
+            return ValueTask.FromResult(ToolOutcome.Text($"{dish.Name}: {dish.Detail}.").WithProgress(dish));
         return ValueTask.FromResult(world.Copying is { } time ? count.UnderWayFor(time) : count);
     }
 }

@@ -130,7 +130,7 @@ public sealed class MonitorDriver : BackgroundService
             },
             new NoSession(),
             cancellationToken);
-        return new MonitorRead(result.Text, result.IsError || result.Suspended);
+        return new MonitorRead(result.Text, result.IsError || result.Suspended) { Progress = result.Progress };
     }
 
     // A poll asks nobody anything: a read tool that wants a permission is refused.

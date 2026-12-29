@@ -34,6 +34,12 @@ public sealed class MonitorOptions
     public int MaxPerPerson { get; set; } = 20;
 
     /// <summary>
+    /// Whether a wake at a time does what the person asked to be done then, and does not only tell them. For an agent whose person said
+    /// that it may act by itself on what they asked for in advance.
+    /// </summary>
+    public bool Acts { get; set; }
+
+    /// <summary>
     /// The most pieces of work, begun by the agent's tools, followed for one person at once under one agent. They count toward no
     /// limit of the monitors.
     /// </summary>

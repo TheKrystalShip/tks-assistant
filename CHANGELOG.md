@@ -3,6 +3,15 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness 25.10.0, Front 6.4.0, Agent.Contracts 18.7.0, Agent.Mcp.Core 1.14.0, Llm 43.7.0: a wait that knows when it is over
+
+- **A read tool can say how far something is** (`ToolOutcome.WithProgress`): what it is, how it stands, how much of it is done, and whether it goes on, stands still, is over or lost. A monitor of such a call takes no pattern. It wakes the conversation once that is over or lost, and once when it stands still. A small model wrote the pattern for a text it had not seen.
+- **`MonitorInfo.progress` tells the surfaces how far it is.**
+- **A stopped monitor, or one whose time ran out, is taken up again** (`POST /people/{subject}/monitors/{id}/resume`, the front's `POST /monitors/{id}/resume`).
+- **A wake is spoken where a voice session that speaks stands on its conversation,** in the voice's style.
+- **A call of a woken turn says when the person asked for what it waited for** (`askedAt`), for an agent that acts by itself on nothing else.
+- **`Harness:Monitor:Acts`** has a wake at a time do what the person asked to be done then.
+
 ## Harness 25.9.0, Llm 43.6.0
 
 - **`Llm:Scheduler:LastSlotAlone` keeps the harness to the model server's last slot,** for a server that another harness uses too. Both filled the slots from the first on, and pushed each other's conversation out of it.

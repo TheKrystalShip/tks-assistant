@@ -222,6 +222,7 @@ internal sealed class AgentToolDispatcher(
                     Attended = turn.Attended,
                     TimeZone = timeZone,
                     TurnStartedAt = turn.BeganAt,
+                    AskedAt = turn.Source?.AskedAt,
                 }, new CallSession(turn, pending, turns));
                 mounts.Add(agentMount);
             }
@@ -403,10 +404,11 @@ internal sealed class AgentToolDispatcher(
                         Attended = false,
                         TimeZone = timeZone,
                         TurnStartedAt = turn.BeganAt,
+                        AskedAt = turn.Source?.AskedAt,
                     },
                     new NobodyAsked(),
                     limit.Token);
-                return new MonitorRead(result.Text, result.IsError || result.Suspended) { OverWithin = result.OverWithin };
+                return new MonitorRead(result.Text, result.IsError || result.Suspended) { OverWithin = result.OverWithin, Progress = result.Progress };
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
@@ -450,6 +452,7 @@ internal sealed class AgentToolDispatcher(
                     Attended = turn.Attended,
                     TimeZone = timeZone,
                     TurnStartedAt = turn.BeganAt,
+                    AskedAt = turn.Source?.AskedAt,
                     Resume = delivers is null ? null : new AgentResume(delivers.Payload, delivers.Answers),
                 },
                 session,

@@ -2778,6 +2778,47 @@
         }
       }
     },
+    "/people/{subject}/monitors/{monitorId}/resume": {
+      "post": {
+        "tags": [
+          "monitors"
+        ],
+        "operationId": "resumeMonitor",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "monitorId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/people/{subject}/permissions/{id}": {
       "delete": {
         "tags": [
@@ -6754,6 +6795,12 @@
                       "description": "True when a person follows the work this input starts, set by a sub-agent\u0027s task and report, whose run is attended or not as the run that started the sub-agent was. Absent on every other source, whose turn runs unattended.",
                       "nullable": true
                     },
+                    "askedAt": {
+                      "type": "string",
+                      "description": "On a monitor\u0027s wake: when the person asked for what it waited for. Absent on every other source.",
+                      "format": "date-time",
+                      "nullable": true
+                    },
                     "text": {
                       "type": "string",
                       "description": "On a sub-agent\u0027s task: the prompt its parent gave it, apart from the text the model reads. Absent on every other source.",
@@ -6858,6 +6905,12 @@
           "attended": {
             "type": "boolean",
             "description": "True when a person follows the work this input starts, set by a sub-agent\u0027s task and report, whose run is attended or not as the run that started the sub-agent was. Absent on every other source, whose turn runs unattended.",
+            "nullable": true
+          },
+          "askedAt": {
+            "type": "string",
+            "description": "On a monitor\u0027s wake: when the person asked for what it waited for. Absent on every other source.",
+            "format": "date-time",
             "nullable": true
           },
           "text": {
@@ -8297,7 +8350,7 @@
           },
           "on": {
             "type": "string",
-            "description": "For a poll: \u0060match\u0060, \u0060no-match\u0060 or \u0060change\u0060; absent otherwise.",
+            "description": "For a poll: \u0060match\u0060, \u0060no-match\u0060, \u0060change\u0060, or \u0060over\u0060 for a tool that says itself when what it shows is over; absent otherwise.",
             "nullable": true
           },
           "when": {
@@ -8346,6 +8399,15 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/MonitorCheckInfo"
+              }
+            ],
+            "nullable": true
+          },
+          "progress": {
+            "type": "object",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WatchedProgress"
               }
             ],
             "nullable": true
@@ -8445,7 +8507,7 @@
                 },
                 "on": {
                   "type": "string",
-                  "description": "For a poll: \u0060match\u0060, \u0060no-match\u0060 or \u0060change\u0060; absent otherwise.",
+                  "description": "For a poll: \u0060match\u0060, \u0060no-match\u0060, \u0060change\u0060, or \u0060over\u0060 for a tool that says itself when what it shows is over; absent otherwise.",
                   "nullable": true
                 },
                 "when": {
@@ -8506,6 +8568,47 @@
                     }
                   },
                   "description": "A poll\u0027s last call of its tool."
+                },
+                "progress": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "What it is, as a person knows it: a file\u0027s name, a game\u0027s."
+                    },
+                    "kind": {
+                      "type": "string",
+                      "description": "What sort of thing it is, for the surface\u0027s icon: \u0060download\u0060, \u0060game\u0060, \u0060file\u0060, \u0060program\u0060."
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "How it stands, in a few words: \u0060Steam \u00B7 18.4 of 29.6 GB\u0060."
+                    },
+                    "percent": {
+                      "type": "integer",
+                      "description": "How much of it is done, of a hundred; absent where the whole is not known.",
+                      "format": "int32",
+                      "nullable": true
+                    },
+                    "state": {
+                      "type": "string",
+                      "description": "One of ProgressStates."
+                    },
+                    "place": {
+                      "type": "string",
+                      "description": "Where what came of it is, a path or an address the surface can open; absent where there is none.",
+                      "nullable": true
+                    },
+                    "again": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      },
+                      "description": "The call\u0027s arguments for every look after this one, so that it stays the same thing whatever else begins or ends; absent when the call\u0027s own say that. Only in a tool\u0027s result.",
+                      "nullable": true
+                    }
+                  },
+                  "description": "How far something that goes on by itself is, as a read tool\u0027s result says it beside its text: a download, a render. A monitor of such a call needs no pattern. It wakes the conversation once that is over, lost, or stands still."
                 },
                 "runs": {
                   "type": "array",
@@ -9538,6 +9641,12 @@
                     "attended": {
                       "type": "boolean",
                       "description": "True when a person follows the work this input starts, set by a sub-agent\u0027s task and report, whose run is attended or not as the run that started the sub-agent was. Absent on every other source, whose turn runs unattended.",
+                      "nullable": true
+                    },
+                    "askedAt": {
+                      "type": "string",
+                      "description": "On a monitor\u0027s wake: when the person asked for what it waited for. Absent on every other source.",
+                      "format": "date-time",
                       "nullable": true
                     },
                     "text": {
@@ -11387,6 +11496,12 @@
                 "description": "True when a person follows the work this input starts, set by a sub-agent\u0027s task and report, whose run is attended or not as the run that started the sub-agent was. Absent on every other source, whose turn runs unattended.",
                 "nullable": true
               },
+              "askedAt": {
+                "type": "string",
+                "description": "On a monitor\u0027s wake: when the person asked for what it waited for. Absent on every other source.",
+                "format": "date-time",
+                "nullable": true
+              },
               "text": {
                 "type": "string",
                 "description": "On a sub-agent\u0027s task: the prompt its parent gave it, apart from the text the model reads. Absent on every other source.",
@@ -11901,6 +12016,47 @@
           }
         },
         "description": "The parameters of voiceHear: something said in the session, as its recording or as text from an on-device recogniser or a client that already holds a transcript. Text with no \u0060endOfTurn\u0060 is typed, and always a complete utterance; text with one is a spoken segment the client judged, in a session opened with \u0060client-verdict\u0060; \u0060unheard\u0060 with no text is speech the client\u0027s recogniser put into no words."
+      },
+      "WatchedProgress": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "What it is, as a person knows it: a file\u0027s name, a game\u0027s."
+          },
+          "kind": {
+            "type": "string",
+            "description": "What sort of thing it is, for the surface\u0027s icon: \u0060download\u0060, \u0060game\u0060, \u0060file\u0060, \u0060program\u0060."
+          },
+          "detail": {
+            "type": "string",
+            "description": "How it stands, in a few words: \u0060Steam \u00B7 18.4 of 29.6 GB\u0060."
+          },
+          "percent": {
+            "type": "integer",
+            "description": "How much of it is done, of a hundred; absent where the whole is not known.",
+            "format": "int32",
+            "nullable": true
+          },
+          "state": {
+            "type": "string",
+            "description": "One of ProgressStates."
+          },
+          "place": {
+            "type": "string",
+            "description": "Where what came of it is, a path or an address the surface can open; absent where there is none.",
+            "nullable": true
+          },
+          "again": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The call\u0027s arguments for every look after this one, so that it stays the same thing whatever else begins or ends; absent when the call\u0027s own say that. Only in a tool\u0027s result.",
+            "nullable": true
+          }
+        },
+        "description": "How far something that goes on by itself is, as a read tool\u0027s result says it beside its text: a download, a render. A monitor of such a call needs no pattern. It wakes the conversation once that is over, lost, or stands still."
       }
     }
   },

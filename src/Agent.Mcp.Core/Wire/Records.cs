@@ -75,6 +75,12 @@ public sealed record CallMeta
     /// Null from a client that does not say.
     /// </summary>
     public DateTimeOffset? TurnStartedAt { get; init; }
+
+    /// <summary>
+    /// On a turn nobody started, when the person asked for what woke it: the message their monitor was made for. Null when no person
+    /// asked, and on a turn they started.
+    /// </summary>
+    public DateTimeOffset? AskedAt { get; init; }
 }
 
 /// <summary>A turn that called an agent of this machine has ended, however it did: what <see cref="McpKeys.TurnEnded"/> carries.</summary>
@@ -113,6 +119,9 @@ public sealed record ResultMeta
     /// that was given no length watches so long.
     /// </summary>
     public int? OverWithin { get; init; }
+
+    /// <summary>How far what the result shows is. A monitor of the call wakes the conversation once it is over, with no pattern.</summary>
+    public WatchedProgress? Progress { get; init; }
 
     /// <summary>
     /// Work the call began that goes on after it, which the harness follows and reports to the conversation. On the answer of

@@ -19,6 +19,7 @@ namespace TheKrystalShip.Agent.Mcp;
 [JsonSerializable(typeof(Change))]
 [JsonSerializable(typeof(UndoCall))]
 [JsonSerializable(typeof(OngoingWork))]
+[JsonSerializable(typeof(WatchedProgress))]
 [JsonSerializable(typeof(HelperStart))]
 [JsonSerializable(typeof(RequestState))]
 [JsonSerializable(typeof(AskContent))]
