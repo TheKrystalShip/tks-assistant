@@ -10,7 +10,6 @@ namespace TheKrystalShip.Harness.Outside.Vendors;
 /// <remarks>
 /// It runs an agent of ours in place of its own, and its rules deny every action but the tools of the <see cref="Door"/>: a tool that is denied is not told to its model, and does nothing when it is
 /// called all the same. A tool a later version brings is denied with the rest.
-/// Its free models are left out: its maker keeps them for OpenCode as it comes, and they refuse one that is set up like this.
 /// </remarks>
 internal sealed class OpenCode : IVendor
 {
@@ -70,7 +69,6 @@ internal sealed class OpenCode : IVendor
         // Instructions and settings that stand above the folder are the person's, for other work.
         ["OPENCODE_DISABLE_PROJECT_CONFIG"] = "1",
         ["OPENCODE_DISABLE_CLAUDE_CODE"] = "1",
-        ["OPENCODE_DISABLE_FREE_MODELS"] = "1",
     });
 
     public byte[] Open(long id, SessionWish wish) => JsonSerializer.SerializeToUtf8Bytes(
@@ -79,9 +77,9 @@ internal sealed class OpenCode : IVendor
     public VendorTrouble Read(VendorError error) => error switch
     {
         { Code: -32000 } or { Data.ErrorName: "provider.auth" } => VendorTrouble.SignedOut,
-        // It says so of an account without a plan as of none at all. Whoever has it answer finds out first whether somebody is signed in.
         { Data.ErrorName: "CatalogNotReady" } => VendorTrouble.NoModels,
-        { Data.ErrorName: "provider.go-limit" or "provider.quota" or "provider.budget-limit" or "provider.model-budget-limit" or "provider.free-limit" } => VendorTrouble.OutOfUsage,
+        { Data.ErrorName: "provider.go-limit" or "provider.quota" or "provider.budget-limit" or "provider.model-budget-limit" } => VendorTrouble.OutOfUsage,
+        { Data.ErrorName: "provider.free-limit" } => VendorTrouble.OutOfFree,
         _ => VendorTrouble.Other,
     };
 }

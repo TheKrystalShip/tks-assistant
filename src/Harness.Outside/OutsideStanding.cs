@@ -95,6 +95,8 @@ internal sealed class OutsideStanding(
                     if (meters.Count > 0 && full.Count == 0 || meters.Count == 0 && _last.Until <= now)
                         break;
                     return status with { State = OutsideStates.Spent, Until = full.Max(m => m.ResetsAt) ?? _last.Until };
+                case VendorTrouble.OutOfFree when _last.Until is null || _last.Until > now:
+                    return status with { State = OutsideStates.Spent, Lacks = OutsideLacks.FreeRequests, Until = _last.Until };
                 case VendorTrouble.Unreachable when !await process.ReachesAsync(cancellationToken):
                     return status with { State = OutsideStates.Unreachable };
             }

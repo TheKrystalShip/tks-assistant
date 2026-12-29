@@ -97,6 +97,9 @@ internal enum VendorTrouble
     /// <summary>The account has nothing left for now.</summary>
     OutOfUsage,
 
+    /// <summary>What costs nothing is used up for now, or is not given to this program. A model that is paid for may answer.</summary>
+    OutOfFree,
+
     /// <summary>The account has no model that can answer here.</summary>
     NoModels,
 

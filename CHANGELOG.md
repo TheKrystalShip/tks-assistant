@@ -5,7 +5,8 @@ a heading names the package it belongs to.
 
 ## Harness 25.5.0, Agent.Contracts 18.3.0: an account without a model
 
-- **`GET /outside` says `no-models`** of an OpenCode account without a plan or credits. It was told as `signed-out`, however often the person signed in.
+- **`GET /outside` says `no-models`** of an agent that has none to answer with. It was told as `signed-out`, however often the person signed in.
+- **OpenCode's free models are in the list as all others.** Whether they answer is OpenCode's to say: a refusal is told as `spent`, with `free-requests` for what is lacking.
 
 ## Harness 25.4.0, Agent.Contracts 18.2.0: a model of OpenRouter in the place of the language model
 
