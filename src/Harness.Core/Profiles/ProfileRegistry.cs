@@ -49,6 +49,7 @@ public sealed class ProfileRegistry(
     private readonly Dictionary<string, PluginProfile> _given = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IReadOnlyList<VoiceCommand>> _voice = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string?> _beside = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int?> _learns = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IReadOnlyList<Permissions.ConversationMode>> _modes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ProfileKnowledge> _knowledge = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IReadOnlyList<string>> _floorNotes = new(StringComparer.Ordinal);
@@ -105,6 +106,7 @@ public sealed class ProfileRegistry(
             // agent's latest.
             _voice[plugin] = voice;
             _beside[plugin] = profile.Beside;
+            _learns[plugin] = profile.Memory == false || profile.LearnsAfter is not > 0 ? null : profile.LearnsAfter;
             KeepHelpers(plugin, helpers);
             _modes[plugin] = modes;
             if (knowledge is null)
@@ -204,6 +206,13 @@ public sealed class ProfileRegistry(
     {
         lock (_gate)
             return _beside.GetValueOrDefault(plugin);
+    }
+
+    /// <summary>From how many calls on a turn is learned from (<see cref="PluginProfile.LearnsAfter"/>), as the definition registered last says; null for never.</summary>
+    public int? LearnsAfter(string plugin)
+    {
+        lock (_gate)
+            return _learns.GetValueOrDefault(plugin);
     }
 
     /// <summary>

@@ -149,6 +149,7 @@ public static class HarnessCoreServices
         services.AddSingleton<NoticeBook>();
         services.AddSingleton<OutdatedLines>();
         services.AddSingleton<MemoryReview>();
+        services.AddSingleton<WayReview>();
         services.AddSingleton<TurnManager>();
         services.AddSingleton(sp => new SubagentBook(
             sp.GetRequiredService<IConversationStore>(),

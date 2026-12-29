@@ -8413,6 +8413,23 @@
           },
           "name": {
             "type": "string"
+          },
+          "priceIn": {
+            "type": "number",
+            "description": "What a million tokens read cost, in dollars: 0 for what costs nothing, absent where that is not known or not asked for.",
+            "format": "double",
+            "nullable": true
+          },
+          "priceOut": {
+            "type": "number",
+            "description": "The same for a million tokens written.",
+            "format": "double",
+            "nullable": true
+          },
+          "unfit": {
+            "type": "string",
+            "description": "Why it cannot be chosen, one of OutsideUnfit; absent when it can.",
+            "nullable": true
           }
         },
         "description": "A choice of an OutsideOption."
@@ -8468,6 +8485,17 @@
             "format": "date-time",
             "nullable": true
           },
+          "lacks": {
+            "type": "string",
+            "description": "With spent, what of it is used up, one of OutsideLacks; absent where there is one allowance for all.",
+            "nullable": true
+          },
+          "credits": {
+            "type": "number",
+            "description": "What is left to spend, in dollars; absent for an account that is not paid by what it uses.",
+            "format": "double",
+            "nullable": true
+          },
           "account": {
             "type": "string",
             "description": "The kind of account, in the vendor\u0027s words; absent when nobody is signed in or it does not say.",
@@ -8506,6 +8534,23 @@
             "type": "number",
             "description": "How much of it is used, 0 to 100.",
             "format": "double"
+          },
+          "what": {
+            "type": "string",
+            "description": "What is counted, one of OutsideLacks; absent for all that is used.",
+            "nullable": true
+          },
+          "count": {
+            "type": "integer",
+            "description": "How many of them are used, where they are counted.",
+            "format": "int32",
+            "nullable": true
+          },
+          "most": {
+            "type": "integer",
+            "description": "Of how many.",
+            "format": "int32",
+            "nullable": true
           },
           "until": {
             "type": "string",
@@ -11327,6 +11372,17 @@
           "endpointing": {
             "type": "string",
             "description": "One of VoiceEndpointing: the client sends segments and settles, and the harness judges where a turn ends, on its speech daemon\u0027s verdict or on the client\u0027s. Absent: the client cuts whole utterances. The session answers VoiceEndpointingSettings? VoiceSession.Endpointing when the harness does judge.",
+            "nullable": true
+          },
+          "words": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "What the person says for a common command, by the command\u0027s name, in place of the harness\u0027s own phrases for it. quiet and speak are commands of a session that names phrases for them, and of no other: they are the client\u0027s to carry out, which has the voice. A phrase that cannot be matched is passed over, and a name the harness does not know is.",
             "nullable": true
           }
         },

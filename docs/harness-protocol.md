@@ -246,7 +246,8 @@ checks need. A profile is static between turns.
   the agent, the command and why; the other commands and the profile stand.
 - `beside` names the hidden tool whose text stands beside a person's message, in its reminder. The harness calls it before a
   turn a message starts, for an agent whose tools it runs itself, and waits a second at most. The model never reads the name.
-- It is stored in memory under its **content hash**: a SHA-256 of its canonical JSON without `voiceCommands`, `knowledge`, `beside` and `modes`, the same
+- `learnsAfter` says from how many calls that change something on a turn is learned from (§10.2, "The way there").
+- It is stored in memory under its **content hash**: a SHA-256 of its canonical JSON without `voiceCommands`, `knowledge`, `beside`, `learnsAfter` and `modes`, the same
   for the same profile whatever the property order or spacing. A definition that has not changed has the hash it had.
 - The agent keeps its most recently used profiles (`Harness:MaxProfilesPerAgent`); the one registered last is its
   current profile. A turn, a completion or a compaction names a hash, or names none and runs under the current
@@ -2019,6 +2020,13 @@ past conversations (§10.5). After anything else, no answer included, it counts 
 A review is recorded in the conversation's log whether it wrote or not, which marks where the next count starts; one that
 remembered or forgot something shows in the history as a `review` entry (§9.5) and in a `conversation.updated` event with
 `change: "reviewed"`. A host may withhold a conversation (`IReviewableConversations`), as a sub-agent's is.
+
+**The way there.** An agent that sets `learnsAfter` has a turn learned from: one a person started that ended with a reply and made at least that many calls of its
+own tools that change something, failed and refused ones aside. Once the answer is delivered, whoever answered, the language model or another company's agent, is asked for the
+shortest way to what the person wanted, on the turn's prompt and tools, in at most 5 model requests. Nothing of it is written to the conversation, and it leaves no `review` entry. Only `remember` and
+`forget` run. The line is one of the person's memory as any other, with the turn's message as its source. It is refused, with the reason for the model to put it right, when it holds a position on the
+screen, an address or a name in double quotes that neither the person said nor a call used (an address may also be one a field of a result held), or a text that was typed and the person did not say.
+The next turn of the conversation stops it before it asks anything. A model that is asked for the person alone, as OpenRouter's are, is not asked.
 
 **What a new line makes untrue.** With `Harness:MemoryChanges` on (off by default), each line `remember` saves, in a turn or in a review, is held in the
 background against the saved lines nearest to it, eight at most: those the search finds, then the newest. The model is asked, in a request of its own in a slot

@@ -64,6 +64,13 @@ public sealed record AgentSettings
     public string? Beside { get; init; }
 
     /// <summary>
+    /// From how many calls that change something on the harness asks, after the answer, for the shortest way to what the person
+    /// wanted, and saves it as a line of their memory. For an agent whose requests come again and whose way there is found by trying. It needs
+    /// <see cref="Memory"/>. Absent: never.
+    /// </summary>
+    public int? LearnsAfter { get; init; }
+
+    /// <summary>
     /// Sub-agents of a kind of their own, each for one job, which a tool's result starts (<see cref="ToolOutcome.WithHelper"/>). Absent: none.
     /// </summary>
     public AgentHelper[]? Helpers { get; init; }

@@ -29,3 +29,4 @@ other program.
 - **`tests/Harness.Outside.Tests` holds what every vendor has to pass,** with a scripted one that comes in by the real door. What a real one does is not in
   it: try a new vendor, or a new version of an adapter, on a real account with a picture, a stop in the middle of a call, a call of more than a
   minute, a restart in between and nobody signed in.
+- **A turn that is `Ephemeral` is held in the conversation's own session** (`WayReview`), so the vendor's copy has it and ours has not. The session holds one turn at a time: whoever starts one stops what is asked in the background first.

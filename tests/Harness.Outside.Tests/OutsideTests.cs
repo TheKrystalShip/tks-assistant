@@ -141,6 +141,22 @@ public sealed class OutsideTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task What_it_is_asked_beside_the_conversation_is_asked_in_its_session_and_leaves_nothing_there()
+    {
+        await RunAsync(Turn());
+        var saved = new Tools();
+        _program.Script = async (acting, _) => { await acting.CallAsync("click", """{"target":"a line"}"""); acting.Say("Saved."); return null; };
+
+        await RunAsync(Turn("Save the way.") with { Ephemeral = true, Dispatcher = saved, Reminder = null });
+        _program.Script = (acting, _) => { acting.Say("Yes?"); return Nothing; };
+        await RunAsync(Turn("And now?"));
+
+        saved.Ran.Should().ContainSingle();
+        (await _store.GetHistoryAsync("desktop", "una:c1")).Select(e => e.Turn!.UserPrompt).Should().Equal("click Save", "And now?");
+        _program.Prompts.Last().Should().StartWith("And now?", "the session goes on, and is not told the conversation anew");
+    }
+
+    [Fact]
     public async Task Calls_made_at_once_run_one_after_another()
     {
         var (now, most) = (0, 0);

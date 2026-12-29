@@ -100,6 +100,13 @@ public sealed record PluginProfile
     public string? Beside { get; set; }
 
     /// <summary>
+    /// From how many calls that change something on a turn is worth learning from: whoever answered is then asked, once the answer
+    /// is given, for the shortest way to what the person wanted, which is saved as a line of their memory. Null asks for none. The model reads nothing of it
+    /// before the conversation, so it is no part of <see cref="ContentHash"/>.
+    /// </summary>
+    public int? LearnsAfter { get; set; }
+
+    /// <summary>
     /// The modes a conversation with the agent may be set to (<see cref="ConversationModes"/>), the first of them the one it
     /// begins in; null offers none. The model reads the mode beside a message, never before the conversation, so it is no
     /// part of <see cref="ContentHash"/>.
@@ -160,7 +167,7 @@ public sealed record PluginProfile
     /// </summary>
     public string ContentHash()
     {
-        var element = JsonSerializer.SerializeToElement(this with { VoiceCommands = null, Knowledge = null, Beside = null, Modes = null, Helpers = null }, AgentContractsJsonContext.Default.PluginProfile);
+        var element = JsonSerializer.SerializeToElement(this with { VoiceCommands = null, Knowledge = null, Beside = null, LearnsAfter = null, Modes = null, Helpers = null }, AgentContractsJsonContext.Default.PluginProfile);
         return Convert.ToHexStringLower(TheKrystalShip.Hashing.Sha256.HashData(Encoding.UTF8.GetBytes(CanonicalJson.Write(element))));
     }
 

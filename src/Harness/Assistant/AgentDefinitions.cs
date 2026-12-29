@@ -254,6 +254,7 @@ internal sealed class AgentDefinitions(
             Knowledge = settings?.Knowledge,
             Memory = settings?.Memory,
             Beside = beside,
+            LearnsAfter = settings?.LearnsAfter,
             Modes = settings?.Modes,
             Helpers = settings?.Helpers is { Length: > 0 } helpers ? [.. helpers.Select(h => HelperOf(h, [.. tools, .. hidden]))] : null,
         }, ttl);

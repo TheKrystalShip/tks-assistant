@@ -3,6 +3,11 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness 25.7.0, Agent.Contracts 18.5.0, Agent.Mcp.Core 1.13.0: the way there is remembered
+
+- **An agent may have its long turns learned from** (`learnsAfter`, a number of calls that change something). After the answer, whoever answered, the language model or another company's agent, is asked for the shortest way to what the person wanted, which is saved as a line of their memory. Nothing of it is written to the conversation, and the person's next message stops it.
+- **Such a line is held to the turn:** no positions on the screen, no address or name that was not used, and no text that was typed and the person did not say.
+
 ## Harness 25.6.0, Agent.Contracts 18.4.0: a person's own words for the voice
 
 - **A voice session may be opened with `words`,** what the person says for a common command in place of the harness's phrases.

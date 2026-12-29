@@ -106,6 +106,7 @@ internal sealed class TurnManager : IDisposable
     private readonly IAgentTools? _agents;
     private readonly IAttachmentStore? _attachments;
     private readonly MemoryReview? _review;
+    private readonly WayReview? _ways;
     private readonly OutdatedLines? _outdated;
     private readonly Hooks.HookBook? _hooks;
     private readonly IBackendPresence _presence;
@@ -149,6 +150,7 @@ internal sealed class TurnManager : IDisposable
         ILogger<HarnessTurn> turnLogger,
         IAgentTools? agents = null,
         MemoryReview? review = null,
+        WayReview? ways = null,
         OutdatedLines? outdated = null,
         IAttachmentStore? attachments = null,
         Profiles.ProfileRegistry? profiles = null,
@@ -168,6 +170,7 @@ internal sealed class TurnManager : IDisposable
         _profiles = profiles;
         _attachments = attachments;
         _review = review;
+        _ways = ways;
         _outdated = outdated;
         _agents = agents;
         _approvals = approvals;
@@ -926,10 +929,12 @@ internal sealed class TurnManager : IDisposable
 
         if (_review is { } review)
             await review.StopAsync(plugin, key => ConversationKeys.Split(key) is { } split && split.Subject == subject && which(split.ConversationId)).WaitAsync(cancellationToken);
+        if (_ways is { } ways)
+            await ways.StopAsync(plugin, key => ConversationKeys.Split(key) is { } split && split.Subject == subject && which(split.ConversationId)).WaitAsync(cancellationToken);
     }
 
     /// <summary>Completes when no memory review is running or due to start.</summary>
-    public Task ReviewsIdleAsync() => _review?.IdleAsync() ?? Task.CompletedTask;
+    public Task ReviewsIdleAsync() => Task.WhenAll(_review?.IdleAsync() ?? Task.CompletedTask, _ways?.IdleAsync() ?? Task.CompletedTask);
 
     // Each admitted turn's run and each settle its end starts, until they complete.
     private readonly Lock _runsGate = new();
@@ -1065,6 +1070,9 @@ internal sealed class TurnManager : IDisposable
         {
             await lane.Gate.WaitAsync(turn.Token);
             holdsLane = true;
+            // What is asked in the background of the turn before gives way to the person.
+            if (_ways is { } ways)
+                await ways.StopAsync(turn.Plugin, key => key == turn.ConversationKey);
             turn.Running = true;
             // The model is brought back, if it is away, before the turn reads or writes anything: what follows counts tokens
             // and measures the window. It stays for the turn, and for a while after it.
@@ -1130,6 +1138,8 @@ internal sealed class TurnManager : IDisposable
                 lane.Gate.Release();
             // Registered before the turn is finished, so whoever waits on the turn's end finds the review.
             var reviewed = turn.ReviewBasis is { } asked && _review is { } review ? review.Start(turn, asked) : Task.CompletedTask;
+            if (turn.ReviewBasis is { } basis)
+                _ways?.Start(turn, basis);
             Subagents?.Ending(turn);
             turn.Finish();
             ReleaseLane(turn, lane);
