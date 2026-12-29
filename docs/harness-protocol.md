@@ -1059,7 +1059,8 @@ permission `monitor`, its pattern the source (`clock`, `poll`, `event`), with `a
   message the monitor was made for and quotes what was reported, a poll's changed lines (`+` new, `-` gone) quoted apart before it.
 - **A tool that says how far something is** (`progress`, §6) needs no `until`, and one that is given is set aside. `on` is `over`: it wakes once
   its state is `over` or `lost`, and ends; once when it is `still`, and watches on. Later looks are made with the `again` of its first result, and
-  something that is over at the first look makes no monitor. `MonitorInfo.progress` is what the last look said.
+  something that is over at the first look makes no monitor. `MonitorInfo.progress` is what the last look said. An agent that is a program says with
+  `notifications/com.thekrystalship/look-again` that something has changed, and such monitors of it look at once.
 - **A wake is spoken** where a voice session that speaks stands on its conversation (§5.7), and read by nobody aloud anywhere else.
 - **A wake at a time** tells the person what they asked to be reminded of. With `Harness:Monitor:Acts` it also does what they asked to be done then.
 - **A time that passed while nothing could fire it** fires once, late, and the wake says when it was due; the times a

@@ -209,6 +209,7 @@ internal static class AssistantServices
         services.AddSingleton(provider => new MonitorDriver(
             provider.GetRequiredService<Monitors.MonitorBook>(),
             provider.GetRequiredService<IAgentTools>(),
+            provider.GetRequiredService<AgentLinks>(),
             provider.GetRequiredService<AgentHeaders>(),
             provider.GetRequiredService<IOptions<AssistantOptions>>(),
             provider.GetRequiredService<TimeProvider>(),

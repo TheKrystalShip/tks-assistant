@@ -33,6 +33,12 @@ public static class McpKeys
     /// <summary>The method of the notification that a turn which called the agent has ended (<see cref="Mcp.TurnEnded"/>).</summary>
     public const string TurnEnded = "notifications/" + Prefix + "turn-ended";
 
+    /// <summary>
+    /// The method of the notification by which an agent that is a program says that something it told the progress of has changed, so that a
+    /// monitor of it looks now and not when it is due.
+    /// </summary>
+    public const string LookAgain = "notifications/" + Prefix + "look-again";
+
     /// <summary>The property of an ask's requested schema the harness answers in.</summary>
     public const string ReplyProperty = "reply";
 

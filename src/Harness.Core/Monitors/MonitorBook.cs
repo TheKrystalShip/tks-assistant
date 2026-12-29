@@ -702,6 +702,23 @@ public sealed partial class MonitorBook
         return standing;
     }
 
+    /// <summary>
+    /// The agent says that something it told the progress of has changed: its monitors that wait for one to be over look now. The time between two
+    /// looks is then only for how far it is, and for an agent that says nothing.
+    /// </summary>
+    public async Task LookNowAsync(string plugin, CancellationToken cancellationToken)
+    {
+        var now = _clock.GetUtcNow();
+        foreach (var listed in (await _store.ListAsync(plugin, null, cancellationToken)).Where(m => m is { EndedAt: null, On: MonitorConditions.Over }))
+        {
+            using var held = await GateAsync(plugin, listed.Id, cancellationToken);
+            if (await _store.GetAsync(plugin, listed.Id, cancellationToken) is { EndedAt: null } m)
+                await _store.SaveAsync(m with { NextAt = now, PollingUntil = null }, cancellationToken);
+        }
+
+        Changed?.Invoke();
+    }
+
     // The times that were questioned once, by the conversation and what the person said there.
     private readonly ConcurrentDictionary<string, bool> _questioned = new(StringComparer.Ordinal);
 

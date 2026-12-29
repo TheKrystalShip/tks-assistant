@@ -110,7 +110,7 @@ internal sealed class AgentLink : IAsyncDisposable
     /// </summary>
     public static async Task<AgentLink> ConnectAsync(
         AgentHttp agentHttp, string id, AgentOptions agent, IReadOnlyDictionary<string, string> headers, TimeSpan timeout,
-        ILogger logger, CancellationToken cancellationToken)
+        ILogger logger, CancellationToken cancellationToken, Action<string>? lookAgain = null)
     {
         var http = new HttpClient(new HeadersHandler(agentHttp.Client), disposeHandler: false);
         var transport = new QuestionEndsCallTransport(agent.IsProgram
@@ -140,6 +140,14 @@ internal sealed class AgentLink : IAsyncDisposable
                     Handlers = new McpClientHandlers
                     {
                         ElicitationHandler = (request, ct) => AnswerAsync(request, Ambient.Value?.Session, ct),
+                        NotificationHandlers =
+                        [
+                            new(McpKeys.LookAgain, (_, _) =>
+                            {
+                                lookAgain?.Invoke(id);
+                                return default;
+                            }),
+                        ],
                     },
                 },
                 cancellationToken: bounded.Token);
@@ -297,6 +305,9 @@ internal sealed class AgentLinks(
     // One gate for each agent, so an agent slow to answer holds up only the calls that need it.
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _opening = new(StringComparer.Ordinal);
 
+    /// <summary>Raised with an agent's id when its program says that something it told the progress of has changed.</summary>
+    public event Action<string>? LookAgain;
+
     /// <summary>
     /// The agent's shared connection, connected with the headers of a call that acts for nobody when there is none open.
     /// </summary>
@@ -341,7 +352,7 @@ internal sealed class AgentLinks(
 
     /// <summary>A connection of its own, for reading a definition: its capabilities are those the server has now.</summary>
     public Task<AgentLink> ConnectAsync(string agent, IReadOnlyDictionary<string, string> agentHeaders, CancellationToken cancellationToken) =>
-        AgentLink.ConnectAsync(http, agent, options.Value.Agents[agent], agentHeaders, options.Value.ConnectTimeout, logger, cancellationToken);
+        AgentLink.ConnectAsync(http, agent, options.Value.Agents[agent], agentHeaders, options.Value.ConnectTimeout, logger, cancellationToken, who => LookAgain?.Invoke(who));
 
     public async ValueTask DisposeAsync()
     {

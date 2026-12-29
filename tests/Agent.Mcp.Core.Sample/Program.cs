@@ -19,6 +19,10 @@ if (args is ["--beside", var beside])
 if (Environment.GetEnvironmentVariable("ENDED") is { } written)
     options.OnTurnEnded(ended => File.AppendAllText(written, $"{ended.ConversationId} {ended.TurnId}\n"));
 await using var server = McpServer.Create(new StdioServerTransport("agent-mcp-core-sample"), options, serviceProvider: services);
+// The dish in the oven, which a file says: the harness is told when that changes.
+using var kitchen = OvenTool.File is { } oven ? new FileSystemWatcher(Path.GetDirectoryName(oven)!, Path.GetFileName(oven)) { EnableRaisingEvents = true } : null;
+if (kitchen is not null)
+    kitchen.Renamed += (_, _) => _ = server.LookAgainAsync();
 await server.RunAsync();
 
 public sealed record WhatTimeArgs(string? Zone = null);
@@ -32,6 +36,7 @@ public sealed record ShowPictureArgs(string Path);
 [JsonSerializable(typeof(WhatTime))]
 [JsonSerializable(typeof(ShowPictureArgs))]
 [JsonSerializable(typeof(BesideMessageArgs))]
+[JsonSerializable(typeof(OvenArgs))]
 internal sealed partial class ClockJson : JsonSerializerContext;
 
 [AgentTool("what_time", ToolClass.Read)]
@@ -54,6 +59,21 @@ internal sealed partial class ShowPictureTool : AgentTool<ShowPictureArgs>
         var bytes = await File.ReadAllBytesAsync(args.Path, context.CancellationToken);
         var mime = Path.GetExtension(args.Path).ToLowerInvariant() is ".jpg" or ".jpeg" ? "image/jpeg" : "image/png";
         return ToolOutcome.Text($"The picture at {args.Path}.").WithPicture(bytes, mime);
+    }
+}
+
+public sealed record OvenArgs(string? Dish = null);
+
+[AgentTool("oven", ToolClass.Read)]
+[Description("Says how far the dish in the oven is.")]
+internal sealed partial class OvenTool : AgentTool<OvenArgs>
+{
+    public static string? File { get; } = Environment.GetEnvironmentVariable("OVEN");
+
+    protected override ValueTask<ToolOutcome> RunAsync(OvenArgs args, ToolContext context)
+    {
+        var state = System.IO.File.ReadAllText(File!).Trim();
+        return ValueTask.FromResult(ToolOutcome.Text($"The bread: {state}.").WithProgress(new() { Name = "The bread", Kind = "dish", Detail = state, State = state }));
     }
 }
 

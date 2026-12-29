@@ -157,6 +157,16 @@ public static class AgentSettingsServer
         return server;
     }
 
+    /// <summary>
+    /// Tells the harness that something this server told the progress of (<see cref="ToolOutcome.WithProgress"/>) is over or has changed: the
+    /// monitors of it look now. For an agent that is a program of the harness's machine; a server over HTTP is not heard.
+    /// </summary>
+    public static Task LookAgainAsync(this McpServer server, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(server);
+        return server.SendNotificationAsync(McpKeys.LookAgain, cancellationToken);
+    }
+
     private static void Describe(MessageContext context, AgentSettings settings)
     {
         if (context.JsonRpcMessage is not JsonRpcResponse { Result: JsonObject result } || !result.ContainsKey("supportedVersions"))

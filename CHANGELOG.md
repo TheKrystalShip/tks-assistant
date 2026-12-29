@@ -3,6 +3,10 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness 25.11.0, Agent.Mcp.Core 1.15.0: a wait ends as the thing does
+
+- **An agent that is a program says when something it told the progress of has changed** (`notifications/com.thekrystalship/look-again`, `McpServer.LookAgainAsync`), and the monitors of it look at once. The time between two looks is then for how far it is.
+
 ## Harness 25.10.0, Front 6.4.0, Agent.Contracts 18.7.0, Agent.Mcp.Core 1.14.0, Llm 43.7.0: a wait that knows when it is over
 
 - **A read tool can say how far something is** (`ToolOutcome.WithProgress`): what it is, how it stands, how much of it is done, and whether it goes on, stands still, is over or lost. A monitor of such a call takes no pattern. It wakes the conversation once that is over or lost, and once when it stands still. A small model wrote the pattern for a text it had not seen.

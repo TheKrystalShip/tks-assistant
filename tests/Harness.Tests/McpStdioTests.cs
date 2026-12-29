@@ -3,7 +3,10 @@ using System.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
+using TheKrystalShip.Agent.Contracts;
 using TheKrystalShip.Harness.Assistant;
+using TheKrystalShip.Harness.Monitors;
+using TheKrystalShip.Llm.Interfaces;
 using TheKrystalShip.Llm.Models;
 using TheKrystalShip.Testing;
 
@@ -80,6 +83,34 @@ public class McpStdioTests
         {
             return "";
         }
+    }
+
+    [Fact]
+    public async Task What_it_waits_for_wakes_it_as_the_program_says_so_and_not_when_the_next_look_is_due()
+    {
+        var oven = Path.Combine(Directory.CreateTempSubdirectory("oven-").FullName, "oven");
+        void Is(string state)
+        {
+            File.WriteAllText(oven + ".new", state);
+            File.Move(oven + ".new", oven, overwrite: true);
+        }
+
+        Is("going");
+        await using var harness = Harness(s => s[$"Assistant:Agents:{Agent}:Environment:OVEN"] = oven);
+        var hash = await ReadyAsync(harness);
+        harness.Scheduler.Enqueue(Steps.Call((MonitorTool.Name, """{"description":"The bread is done","watch":"oven()","repeat":false}""")), Steps.Say("Watching it."));
+        await using var stream = await harness.OpenTurnAsync(hash, "m1", "tell me when", "c1", agent: Agent);
+        await stream.EndedAsync(PermissionReplies.Once);
+        var store = harness.Services.GetRequiredService<IMonitorStore>();
+        var driver = harness.Services.GetRequiredService<MonitorDriver>();
+        async Task<MonitorRecord> NowAsync() => (await store.ListAsync(Agent, null)).Single();
+        (await NowAsync()).NextAt.Should().BeAfter(harness.Clock.GetUtcNow(), "the next look is due later");
+
+        Is("over");
+        await Eventually.Holds(() => NowAsync().GetAwaiter().GetResult().NextAt <= harness.Clock.GetUtcNow());
+        await driver.PassAsync(harness.Clock.GetUtcNow(), CancellationToken.None);
+
+        (await NowAsync()).EndedBecause.Should().Be("woke", "no time has passed on the clock");
     }
 
     [Fact]

@@ -28,7 +28,7 @@ public sealed class MonitorDriver : BackgroundService
     private readonly SemaphoreSlim _pass = new(1, 1);
 
     internal MonitorDriver(
-        MonitorBook book, IAgentTools tools, AgentHeaders headers, IOptions<AssistantOptions> options, TimeProvider clock,
+        MonitorBook book, IAgentTools tools, AgentLinks links, AgentHeaders headers, IOptions<AssistantOptions> options, TimeProvider clock,
         ILogger<MonitorDriver> logger)
     {
         _book = book;
@@ -37,6 +37,19 @@ public sealed class MonitorDriver : BackgroundService
         _options = options;
         _clock = clock;
         _logger = logger;
+        links.LookAgain += agent => _ = LookNowAsync(agent);
+    }
+
+    private async Task LookNowAsync(string agent)
+    {
+        try
+        {
+            await _book.LookNowAsync(agent, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "The monitors of {Agent} could not be had to look", agent);
+        }
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
