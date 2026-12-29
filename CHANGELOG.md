@@ -3,6 +3,11 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness 25.6.0, Agent.Contracts 18.4.0: a person's own words for the voice
+
+- **A voice session may be opened with `words`,** what the person says for a common command in place of the harness's phrases.
+- **`quiet` and `speak`** are commands of a session that names phrases for them: the voice goes and comes back while the answer goes on. The client carries them out.
+
 ## Harness 25.5.0, Agent.Contracts 18.3.0: an account without a model
 
 - **`GET /outside` says `no-models`** of an agent that has none to answer with. It was told as `signed-out`, however often the person signed in.

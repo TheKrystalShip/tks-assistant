@@ -55,6 +55,9 @@ internal sealed class LiveVoice(VoiceSession info, VoiceOpen opened, IVoiceHolde
 
     public VoiceOpen Opened { get; } = opened;
 
+    /// <summary>What reads the session's own words; null until it is needed, and for a session without any.</summary>
+    public VoiceMatcher? Matcher { get; set; }
+
     /// <summary>The surface that has the microphone.</summary>
     public IVoiceHolder Holder { get; private set; } = holder;
 

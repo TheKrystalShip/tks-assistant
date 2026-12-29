@@ -284,4 +284,23 @@ public class VoiceMeaningTests
         }).Should().Equal(
             $"opened {first.SessionId}", $"closed {first.SessionId} moved", $"opened {second.SessionId}", $"closed {second.SessionId} spoken");
     }
+
+    [Fact]
+    public void A_person_s_own_words_stand_in_place_of_the_harness_s_for_that_command_alone()
+    {
+        var own = new VoiceMatcher(null, new Dictionary<string, IReadOnlyList<string>>
+        {
+            ["mute"] = ["Cover your ears"], ["quiet"] = ["quiet", "be quiet"], ["speak"] = ["Talk to me"], ["stop"] = ["{x:text}", " "], ["made-up"] = ["hello"],
+        });
+
+        own.Match("Cover your ears.")!.Kind.Should().Be(VoiceBecame.Mute);
+        own.Match("Mute.").Should().BeNull();
+        own.Match("Unmute.")!.Kind.Should().Be(VoiceBecame.Unmute);
+        own.Match("Be quiet!")!.Kind.Should().Be(VoiceBecame.Quiet);
+        own.Match("talk to me")!.Kind.Should().Be(VoiceBecame.Speak);
+        own.Match("Please talk to me about it.").Should().BeNull();
+        own.Match("Stop.")!.Kind.Should().Be("stop", "what cannot be matched leaves the harness's own");
+        own.Match("hello").Should().BeNull();
+        new VoiceMatcher(null).Match("Quiet.").Should().BeNull("a client that does not carry it out never asked for it");
+    }
 }

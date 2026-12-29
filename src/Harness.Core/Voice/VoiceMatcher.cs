@@ -15,7 +15,7 @@ internal sealed record VoiceMatch(string Kind, VoiceCommandCall? Call = null);
 internal sealed class VoiceMatcher
 {
     /// <summary>The names of the common commands, which an agent's may not take.</summary>
-    public static readonly IReadOnlyList<string> CommonNames = ["close", "stop", "repeat", "cancel", "mute", "unmute"];
+    public static readonly IReadOnlyList<string> CommonNames = ["close", "stop", "repeat", "cancel", "mute", "unmute", "quiet", "speak"];
 
     /// <summary>
     /// The common set. <c>close</c> ends the session; the matcher reads
@@ -44,9 +44,13 @@ internal sealed class VoiceMatcher
     private readonly List<(string Name, List<Pattern> Patterns)> _agent = [];
 
     /// <summary>A matcher for the common set and <paramref name="agent"/>'s commands; a phrase that does not parse is left out.</summary>
-    public VoiceMatcher(IReadOnlyList<VoiceCommand>? agent)
+    /// <param name="words">What the person says for some of the common set (<see cref="VoiceOpen.Words"/>).</param>
+    public VoiceMatcher(IReadOnlyList<VoiceCommand>? agent, IReadOnlyDictionary<string, IReadOnlyList<string>>? words = null)
     {
-        foreach (var command in Common)
+        var own = CommandsOf(words);
+        foreach (var command in own)
+            _common.Add((command.Name, command.Phrases.Select(Pattern.Parse).OfType<Pattern>().ToList()));
+        foreach (var command in Common.Where(c => own.All(o => o.Name != c.Name)))
         {
             var patterns = command.Phrases.Select(Pattern.Parse).OfType<Pattern>().ToList();
             if (Misheard.TryGetValue(command.Name, out var forms))
@@ -58,6 +62,14 @@ internal sealed class VoiceMatcher
             if (!CommonNames.Contains(command.Name, StringComparer.Ordinal))
                 _agent.Add((command.Name, command.Phrases.Select(Pattern.Parse).OfType<Pattern>().ToList()));
     }
+
+    /// <summary>The common commands with the person's own words, those alone that can be matched.</summary>
+    public static IReadOnlyList<VoiceCommand> CommandsOf(IReadOnlyDictionary<string, IReadOnlyList<string>>? words) =>
+    [
+        .. (words ?? new Dictionary<string, IReadOnlyList<string>>()).Where(w => CommonNames.Contains(w.Key, StringComparer.Ordinal))
+            .Select(w => new VoiceCommand { Name = w.Key, Phrases = [.. (w.Value ?? []).Where(p => Pattern.Fault(p) is null && !p.Contains('{', StringComparison.Ordinal))] })
+            .Where(c => c.Phrases.Count > 0),
+    ];
 
     /// <summary>
     /// The commands of <paramref name="commands"/> that can be matched, and for each one that cannot, its name and why. A

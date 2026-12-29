@@ -83,6 +83,12 @@ public static class VoiceBecame
     /// <summary><c>unmute</c>: the client is muted no longer. In a session that was not muted it changes nothing.</summary>
     public const string Unmute = "unmute";
 
+    /// <summary>The person wants no voice, and what is written goes on (<see cref="VoiceOpen.Words"/>). The client's to act on.</summary>
+    public const string Quiet = "quiet";
+
+    /// <summary>They want the voice back. The client's to act on.</summary>
+    public const string Speak = "speak";
+
     /// <summary>
     /// Something else than <c>unmute</c> was said while the client was muted. It was read and thrown away:
     /// <see cref="VoiceOutcome.Heard"/> is empty and no other surface is told.
@@ -170,6 +176,13 @@ public sealed record VoiceOpen
     /// <see cref="VoiceSession.Endpointing"/> when the harness does judge.
     /// </summary>
     public string? Endpointing { get; set; }
+
+    /// <summary>
+    /// What the person says for a common command, by the command's name, in place of the harness's own phrases for it. <see cref="VoiceBecame.Quiet"/> and
+    /// <see cref="VoiceBecame.Speak"/> are commands of a session that names phrases for them, and of no other: they are the client's to carry out, which has the voice.
+    /// A phrase that cannot be matched is passed over, and a name the harness does not know is.
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>>? Words { get; set; }
 }
 
 /// <summary>

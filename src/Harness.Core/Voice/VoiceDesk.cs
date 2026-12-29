@@ -110,7 +110,13 @@ public sealed class VoiceDesk
         var settings = judges
             ? new VoiceEndpointingSettings { StopMs = _options.VoiceStopMs, FallbackMs = _options.VoiceFallbackMs }
             : null;
-        return Answer<VoiceSession>.Of(_sessions.Open(plugin, subject, body, holder, [.. VoiceMatcher.Common, .. _registry.VoiceCommands(plugin)], settings));
+        return Answer<VoiceSession>.Of(_sessions.Open(plugin, subject, body, holder, Commands(), settings));
+
+        IReadOnlyList<VoiceCommand> Commands()
+        {
+            var own = VoiceMatcher.CommandsOf(body.Words);
+            return [.. VoiceMatcher.Common.Where(c => own.All(o => o.Name != c.Name)), .. own, .. _registry.VoiceCommands(plugin)];
+        }
     }
 
     /// <summary>The person's session; null when none is open.</summary>
@@ -311,7 +317,7 @@ public sealed class VoiceDesk
             words = read.Value.Text;
         }
 
-        if (MatcherOf(plugin).Unmute(words) is not { } unmute)
+        if (MatcherOf(plugin, live).Unmute(words) is not { } unmute)
             return Told(new VoiceOutcome { UtteranceId = NewId(), Became = VoiceBecame.Muted });
 
         var outcome = new VoiceOutcome { UtteranceId = NewId(), Became = VoiceBecame.Unmute, Heard = unmute };
@@ -648,7 +654,7 @@ public sealed class VoiceDesk
         string plugin, string subject, LiveVoice live, VoiceOutcome outcome, string heard, CancellationToken cancellationToken)
     {
         var conversationId = live.Info.ConversationId;
-        var match = MatcherOf(plugin).Match(heard);
+        var match = MatcherOf(plugin, live).Match(heard);
         switch (match?.Kind)
         {
             case "close":
@@ -687,6 +693,8 @@ public sealed class VoiceDesk
             // The client's to act on: what the session holds stays open, and the client settles it as it does when Mute is pressed.
             case VoiceBecame.Mute:
             case VoiceBecame.Unmute:
+            case VoiceBecame.Quiet:
+            case VoiceBecame.Speak:
                 return outcome with { Became = match.Kind };
 
             case VoiceBecame.Command:
@@ -831,9 +839,11 @@ public sealed class VoiceDesk
             : null;
     }
 
-    private VoiceMatcher MatcherOf(string plugin)
+    private VoiceMatcher MatcherOf(string plugin, LiveVoice live)
     {
         var commands = _registry.VoiceCommands(plugin);
+        if (live.Opened.Words is { Count: > 0 } words)
+            return live.Matcher ??= new VoiceMatcher(commands, words);
         lock (_gate)
         {
             if (_matchers.TryGetValue(plugin, out var known) && ReferenceEquals(known.Commands, commands))
