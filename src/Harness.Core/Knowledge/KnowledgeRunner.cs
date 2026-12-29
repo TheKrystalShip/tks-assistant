@@ -31,6 +31,9 @@ internal sealed class KnowledgeRunner(
     public IReadOnlyList<string> Agents =>
         [.. registry.All().Select(p => p.Plugin).Concat(knowledge.Agents).Distinct(StringComparer.Ordinal)];
 
+    /// <summary>Asks for a pass soon: an agent's sources are read from when its profile is there, which may be after the harness started.</summary>
+    public void Wake() => knowledge.Wake();
+
     /// <summary>
     /// One pass over <paramref name="agent"/>'s knowledge, or every agent's. <paramref name="describe"/> reads at most
     /// <paramref name="pictures"/> pictures, and only while <paramref name="mayDescribe"/> (when given) says the model is free.

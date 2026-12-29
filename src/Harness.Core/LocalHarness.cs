@@ -182,6 +182,7 @@ public sealed partial class LocalHarness
         {
             _logger.LogInformation("Registered the profile of {Plugin} as {Hash}", plugin, registration.Profile!.Hash);
             _warmer.Warm(registration.Profile);
+            _knowledgeRunner.Wake();
         }
 
         return Answer<string>.Of(registration.Profile!.Hash);

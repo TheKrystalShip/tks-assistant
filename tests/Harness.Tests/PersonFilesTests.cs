@@ -198,6 +198,20 @@ public sealed class PersonFilesTests : IDisposable
     }
 
     [Fact]
+    public async Task The_folders_are_read_as_soon_as_their_agent_is_there()
+    {
+        await using var fx = new HarnessFixture(new Dictionary<string, string?> { ["Harness:PersonFiles"] = "true", ["Harness:KnowledgeReadInterval"] = "0" });
+        var knowledge = fx.Services.GetRequiredService<AgentKnowledge>();
+        while (await knowledge.WaitAsync(TimeSpan.Zero, CancellationToken.None))
+        {
+        }
+
+        await fx.RegisterAsync(Profiles.Kgsm(Profiles.Tool("get_status")));
+
+        (await knowledge.WaitAsync(TimeSpan.Zero, CancellationToken.None)).Should().BeTrue();
+    }
+
+    [Fact]
     public async Task A_folder_is_watched_from_the_first_pass_until_it_is_taken_away()
     {
         await using var fx = Harness(new Topics("insurance"));

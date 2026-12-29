@@ -3,6 +3,10 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness 25.8.1
+
+- **An agent's knowledge is read as soon as its profile is registered.** After a restart it waited for the next pass, up to `Harness:KnowledgeReadInterval`, and a person's folders were not watched until then.
+
 ## Harness 25.8.0, Agent.Contracts 18.6.0, Llm 43.5.0: a person's own folders
 
 - **`Harness:PersonFiles` says that the directories added to an agent's knowledge are the person's own,** on the computer the harness runs on. A passage of theirs stands beside a message under the path the system knows its file by, and `read` and `glob` take that path. `recall` finds files, by what is in them and by their names, each with its path and the day it was changed.
