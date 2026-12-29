@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 
 using Microsoft.Extensions.Logging;
 
@@ -36,7 +37,7 @@ namespace TheKrystalShip.Harness.Person;
 /// newest message never changes (<c>kgsm-docs/decisions/0152</c>).
 /// </para>
 /// </remarks>
-public sealed class MemoryMatches(
+public sealed partial class MemoryMatches(
     IMemoryStore memories, MemorySearch search, EmbeddingEngine engine, AgentKnowledge knowledge, ILogger<MemoryMatches> logger)
 {
     /// <summary>
@@ -50,7 +51,7 @@ public sealed class MemoryMatches(
     /// on <paramref name="message"/>, at most <paramref name="limit"/>, best first, with each entry and how it was found; no
     /// section and no entries when none does. The agent's knowledge follows them under a limit of its own, without the
     /// sections in <paramref name="knowledgeAbove"/>, which stand beside an earlier message, placed by the agent's
-    /// <paramref name="cut"/> when it gives one. An agent without <paramref name="memory"/> gets its knowledge alone. A message
+    /// <paramref name="cut"/> when it gives one. With <paramref name="again"/> a line the block shows is one of them too, when it says how the very thing is done that the message asks for (<see cref="AsksTheSame"/>). An agent without <paramref name="memory"/> gets its knowledge alone. A message
     /// that follows up on <paramref name="before"/> is searched together with it; null: no message is. A search that goes wrong finds
     /// nothing: the message is answered without it.
     /// </summary>
@@ -58,10 +59,10 @@ public sealed class MemoryMatches(
         string subject, string plugin, string message, int limit, TimeZoneInfo zone, DateOnly today,
         CancellationToken cancellationToken, int knowledgeLimit = 0,
         IReadOnlyDictionary<string, DateTimeOffset>? knowledgeAbove = null, ProfileKnowledge? cut = null, bool memory = true,
-        EarlierMessage? before = null)
+        EarlierMessage? before = null, bool again = false)
     {
         var person = memory
-            ? await FoundAsync("saved entries", plugin, () => PersonAsync(subject, plugin, message, before, limit, zone, today, cancellationToken), cancellationToken)
+            ? await FoundAsync("saved entries", plugin, () => PersonAsync(subject, plugin, message, before, limit, zone, today, again, cancellationToken), cancellationToken)
             : MemoryMatchResult.None;
         var known = await FoundAsync(
             "knowledge", plugin, () => KnowledgeAsync(plugin, message, knowledgeLimit, knowledgeAbove, cut, cancellationToken), cancellationToken);
@@ -182,15 +183,16 @@ public sealed class MemoryMatches(
     internal const string FilesLead = "Files of this assistant's knowledge that may bear on this message; open one with the read tool.";
 
     private async Task<MemoryMatchResult> PersonAsync(
-        string subject, string plugin, string message, EarlierMessage? before, int limit, TimeZoneInfo zone, DateOnly today,
+        string subject, string plugin, string message, EarlierMessage? before, int limit, TimeZoneInfo zone, DateOnly today, bool again,
         CancellationToken cancellationToken)
     {
         if (limit <= 0 || string.IsNullOrEmpty(subject) || string.IsNullOrWhiteSpace(message))
             return MemoryMatchResult.None;
 
-        // A line the block shows is in front of the model already.
+        // A line the block shows is in front of the model already. One that says how this very thing is done has the conversation's own calls
+        // after it, which a small model does over again: it stands beside the message as well.
         var block = (await memories.ListAsync(subject, plugin, cancellationToken))
-            .Where(m => m.Always && !m.Private && !m.ExpiredOn(today)).Select(m => m.Key).ToList();
+            .Where(m => m.Always && !m.Private && !m.ExpiredOn(today) && !(again && AsksTheSame(message, m.Summary))).Select(m => m.Key).ToList();
         var shown = await search.FindAsync(
             new MemoryFind(subject, plugin, message, MemorySearchCallers.Message, limit) { Shown = block }, cancellationToken);
         // Whatever so short a message found alone, by a word or by its meaning, says little of what it is about.
@@ -292,6 +294,24 @@ public sealed class MemoryMatches(
         var words = Words(message);
         return !words.Any(AnswerWords.Contains) || words.Any(w => !AnswerWords.Contains(w) && !AnswerFillers.Contains(w) && !FunctionWords.Contains(w));
     }
+
+    /// <summary>
+    /// Whether a message asks for what a line says how to do ("Play the liked songs: open ..."): one of the two says nothing that the other does not. Where each
+    /// names something of its own, as "liked songs" and "jazz" of one place for music, they are two things, and a small model that reads the way
+    /// to the one beside a message about the other goes it.
+    /// </summary>
+    internal static bool AsksTheSame(string message, string line)
+    {
+        if (line.IndexOf(": ", StringComparison.Ordinal) is not (> 0 and var end))
+            return false;
+        var asked = ContentWords(message).ToHashSet(StringComparer.Ordinal);
+        var done = ContentWords(Placeholder().Replace(line[..end], " ")).ToHashSet(StringComparer.Ordinal);
+        return asked.Count > 0 && done.Count > 0 && (asked.IsSubsetOf(done) || done.IsSubsetOf(asked));
+    }
+
+    // What stands in a way for what differs each time: <text>.
+    [GeneratedRegex("<[^>]*>")]
+    private static partial Regex Placeholder();
 
     /// <summary>
     /// The words an answer to the assistant is made of, accents folded: thanks, a yes or a no, that

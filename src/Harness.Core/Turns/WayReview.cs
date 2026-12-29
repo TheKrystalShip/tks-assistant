@@ -50,21 +50,24 @@ internal sealed class WayReview(
     private readonly Dictionary<(string Plugin, string Conversation), (CancellationTokenSource Stop, Task Run)> _running = [];
     private readonly CancellationTokenSource _shutdown = new();
 
-    /// <summary>Starts the review of the turn that ended, if its agent wants one and it took that many calls. It is registered before this returns.</summary>
+    /// <summary>
+    /// Starts the review of the turn that ended, if its agent wants one and it took that many calls. It is registered before this returns. The answer
+    /// completes when it ends, at once when none started: a line it saves changes what the next request begins with.
+    /// </summary>
     /// <param name="basis">What the turn asked with; the review asks with the same prompt and tools.</param>
-    public void Start(HarnessTurn turn, AgentTurn basis)
+    public Task Start(HarnessTurn turn, AgentTurn basis)
     {
         if (profiles.LearnsAfter(turn.Plugin) is not { } least || !turn.Attended || turn.Source is not null || turn.Outcome != TurnEndOutcomes.Ok || !runner.Ready)
-            return;
+            return Task.CompletedTask;
 
         var key = (turn.Plugin, turn.ConversationKey);
         lock (_gate)
         {
             if (_running.ContainsKey(key) || _shutdown.IsCancellationRequested)
-                return;
+                return Task.CompletedTask;
             var stop = CancellationTokenSource.CreateLinkedTokenSource(_shutdown.Token);
             var token = stop.Token;
-            _running[key] = (stop, Task.Run(async () =>
+            var run = Task.Run(async () =>
             {
                 try
                 {
@@ -83,7 +86,9 @@ internal sealed class WayReview(
                         _running.Remove(key);
                     stop.Dispose();
                 }
-            }));
+            });
+            _running[key] = (stop, run);
+            return run;
         }
     }
 
@@ -127,7 +132,7 @@ internal sealed class WayReview(
             UserPrompt = Prompt,
             Dispatcher = new Saving(
                 new MemoryTools(memories, finder, memoryOptions.Value, turn.Plugin, clock, turn.ConversationKey), turn.Request.Person.Subject, source,
-                new WayLine(said, acts)),
+                new WayLine(said, acts), logger),
             Ephemeral = true,
             Steps = MaxModelCalls,
             BudgetWarningRatio = null,
@@ -154,15 +159,14 @@ internal sealed class WayReview(
     /// <summary>What the model is asked, after the turn's answer.</summary>
     internal const string Prompt =
         "What the person asked is done. They may ask for it again, and a line in memory then saves you finding the way anew.\n\n"
-        + "Save the shortest way with one call of remember, as one line: what was asked for, a colon, then the steps in order. For example: "
-        + "Play the liked songs: open music.example/liked, press \"Play\".\n\n"
-        + "- Write the way you would go now, without the detours and what turned out not to be needed. An address, a program's name or a "
+        + "Save the shortest way with one call of remember, as one line: what was asked for, a colon and a space, then the steps in order, with commas between them.\n\n"
+        + "- Write the way you would go now, without the detours and what turned out not to be needed. An address, a path, a program's name or a "
         + "keyboard shortcut that leads straight there is better than the clicks on the way.\n"
-        + "- Put the name of a button or a link in double quotes, exactly as you used it.\n"
+        + "- Put the name of anything you pressed or chose in double quotes, exactly as you used it.\n"
         + "- Never write positions, coordinates or which tab or window something was in: they change.\n"
-        + "- What was meant for this once (a name, a text, a search) is written as what it is, such as <song>, and never as it was.\n"
+        + "- What was meant for this once (a name, a text, a search) is written as what it is, in angle brackets, and never as it was.\n"
         + "- If memory holds a line for this already and it is right, save nothing. If it led wrong, forget it and save the right one.\n"
-        + "- If it is nothing a person asks for twice, save nothing.\n\n"
+        + "- If it is nothing a person asks for twice, or it did not work, save nothing.\n\n"
         + "You can only call remember and forget now. Do nothing else, and answer with one word when you are done.";
 
     public void Dispose()
@@ -172,14 +176,20 @@ internal sealed class WayReview(
     }
 
     /// <summary>Runs the two memory tools, a line only when the turn bears it out, and refuses everything else.</summary>
-    private sealed class Saving(MemoryTools memory, string subject, MemorySource source, WayLine way) : IToolDispatcher
+    private sealed class Saving(MemoryTools memory, string subject, MemorySource source, WayLine way, ILogger logger) : IToolDispatcher
     {
         public async Task<ToolOutput> ExecuteAsync(LlmToolCall call, CancellationToken cancellationToken = default)
         {
             if (call.Name.Name is not (BaseTools.Remember or BaseTools.Forget))
                 return ToolOutput.Failure($"{call.Name.Name} was not done: only {BaseTools.Remember} and {BaseTools.Forget} can be called now.");
+            if (call.Name.Name == BaseTools.Remember && call.Arg("text") is { } line)
+                call = call with { Arguments = ToolArguments.Of(("text", way.Again(line))) };
             if (call.Name.Name == BaseTools.Remember && way.Fault(call.Arg("text")) is { } fault)
+            {
+                logger.LogInformation("A way was not saved, for the model to put right: {Fault}", fault[..Math.Min(fault.Length, 40)]);
                 return ToolOutput.Failure(fault);
+            }
+
             using (MemoryOwner.BeginTurn(subject))
                 return call.Name.Name == BaseTools.Remember
                     ? await memory.RememberAsync(call, Names, source, null, cancellationToken)
@@ -201,8 +211,12 @@ internal sealed partial class WayLine(string said, IReadOnlyList<RecordedToolCal
     // An address the way led to was opened by a click, and stands in a field the result tells of.
     private readonly string _fields = Folded(string.Join('\n', acts.SelectMany(a => Field().Matches(a.Summary).Select(m => m.Groups[1].Value))));
 
-    // What was typed and the person did not say is theirs or of this once.
-    private readonly IReadOnlyList<string> _typed = [.. acts.SelectMany(a => Typed(a.Arguments)).Select(Folded).Where(t => t.Length > 3 && !Folded(said).Contains(t, StringComparison.Ordinal))];
+    // What was typed is of this once, or the person's own. An address is a way.
+    private readonly IReadOnlyList<string> _typed = [.. acts.SelectMany(a => Typed(a.Arguments)).Where(t => !IsAddress(t)).Select(Folded).Where(t => t.Length > 3)];
+
+    /// <summary>The line for another time: <c>&lt;text&gt;</c> in the place of what was typed this once.</summary>
+    public string Again(string line) => _typed.OrderByDescending(t => t.Length).Aggregate(
+        line, (l, typed) => Regex.Replace(l, string.Join(@"\s+", typed.Split(' ').Select(Regex.Escape)), "<text>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant));
 
     /// <summary>Why a line is not saved, for the model to put right; null for one that may be.</summary>
     public string? Fault(string? line)
@@ -215,13 +229,15 @@ internal sealed partial class WayLine(string said, IReadOnlyList<RecordedToolCal
             if (Folded(address.Value.TrimEnd('.', ',', ';', ')')) is var wanted && !_known.Contains(wanted, StringComparison.Ordinal) && !_fields.Contains(wanted, StringComparison.Ordinal))
                 return $"Not saved: {address.Value} is no address you used. Write one that you opened or were on, or none.";
         foreach (Match name in Quoted().Matches(line))
-            if (!_known.Contains(Folded(name.Groups[1].Value), StringComparison.Ordinal))
+            if (name.Groups[1].Value != "<text>" && !_known.Contains(Folded(name.Groups[1].Value), StringComparison.Ordinal))
                 return $"Not saved: \"{name.Groups[1].Value}\" is nothing you used. Write the names exactly as you used them.";
         var folded = Folded(line);
-        return _typed.Any(t => !_fields.Contains(t, StringComparison.Ordinal) && folded.Contains(t, StringComparison.Ordinal))
+        return _typed.Any(t => folded.Contains(t, StringComparison.Ordinal))
             ? "Not saved: it holds a text that was typed this once. Write what it is in its place, such as <text>."
             : null;
     }
+
+    private static bool IsAddress(string text) => Address().Match(text.Trim()) is { Success: true } match && match.Length == text.Trim().Length;
 
     private static string Folded(string text)
     {

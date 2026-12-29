@@ -2025,8 +2025,8 @@ remembered or forgot something shows in the history as a `review` entry (§9.5) 
 own tools that change something, failed and refused ones aside. Once the answer is delivered, whoever answered, the language model or another company's agent, is asked for the
 shortest way to what the person wanted, on the turn's prompt and tools, in at most 5 model requests. Nothing of it is written to the conversation, and it leaves no `review` entry. Only `remember` and
 `forget` run. The line is one of the person's memory as any other, with the turn's message as its source. It is refused, with the reason for the model to put it right, when it holds a position on the
-screen, an address or a name in double quotes that neither the person said nor a call used (an address may also be one a field of a result held), or a text that was typed and the person did not say.
-The next turn of the conversation stops it before it asks anything. A model that is asked for the person alone, as OpenRouter's are, is not asked.
+screen, or an address or a name in double quotes that neither the person said nor a call used (an address may also be one a field of a result held). What was typed, addresses aside, stands in it as `<text>`.
+The next turn of the conversation stops it before it asks anything. For such an agent a line that says how the very thing is done that a message asks for stands beside the message though the `<memory>` block has it. A model that is asked for the person alone, as OpenRouter's are, is not asked.
 
 **What a new line makes untrue.** With `Harness:MemoryChanges` on (off by default), each line `remember` saves, in a turn or in a review, is held in the
 background against the saved lines nearest to it, eight at most: those the search finds, then the newest. The model is asked, in a request of its own in a slot

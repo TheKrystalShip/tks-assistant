@@ -3,10 +3,16 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness 25.7.1: a way that was saved is found where it is needed
+
+- **A line that says how the very thing is done that a message asks for stands beside the message,** though the memory block has it: in a long conversation a small model does its own earlier calls over again. A line for something else of the same place does not stand there.
+- **What was typed for this once is `<text>` in the line,** put there by the harness.
+- **The conversation is read again once a line was saved,** and not before, so the next answer does not wait for it.
+
 ## Harness 25.7.0, Agent.Contracts 18.5.0, Agent.Mcp.Core 1.13.0: the way there is remembered
 
 - **An agent may have its long turns learned from** (`learnsAfter`, a number of calls that change something). After the answer, whoever answered, the language model or another company's agent, is asked for the shortest way to what the person wanted, which is saved as a line of their memory. Nothing of it is written to the conversation, and the person's next message stops it.
-- **Such a line is held to the turn:** no positions on the screen, no address or name that was not used, and no text that was typed and the person did not say.
+- **Such a line is held to the turn:** no positions on the screen, no address or name that was not used, and no text that was typed.
 
 ## Harness 25.6.0, Agent.Contracts 18.4.0: a person's own words for the voice
 

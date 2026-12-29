@@ -933,8 +933,13 @@ internal sealed class TurnManager : IDisposable
             await ways.StopAsync(plugin, key => ConversationKeys.Split(key) is { } split && split.Subject == subject && which(split.ConversationId)).WaitAsync(cancellationToken);
     }
 
-    /// <summary>Completes when no memory review is running or due to start.</summary>
-    public Task ReviewsIdleAsync() => Task.WhenAll(_review?.IdleAsync() ?? Task.CompletedTask, _ways?.IdleAsync() ?? Task.CompletedTask);
+    /// <summary>Completes when nothing is asked of the model about a turn that has ended, nor is due to be.</summary>
+    /// <remarks>A turn's end is told before what is asked of it is registered, so a turn that has its outcome is waited for first.</remarks>
+    public async Task ReviewsIdleAsync()
+    {
+        await Task.WhenAll(_byId.Values.Where(t => t.Outcome is not null && !t.Finished).Select(t => _runOf.GetValueOrDefault(t.Id)).OfType<Task>());
+        await Task.WhenAll(_review?.IdleAsync() ?? Task.CompletedTask, _ways?.IdleAsync() ?? Task.CompletedTask);
+    }
 
     // Each admitted turn's run and each settle its end starts, until they complete.
     private readonly Lock _runsGate = new();
@@ -1138,8 +1143,8 @@ internal sealed class TurnManager : IDisposable
                 lane.Gate.Release();
             // Registered before the turn is finished, so whoever waits on the turn's end finds the review.
             var reviewed = turn.ReviewBasis is { } asked && _review is { } review ? review.Start(turn, asked) : Task.CompletedTask;
-            if (turn.ReviewBasis is { } basis)
-                _ways?.Start(turn, basis);
+            if (turn.ReviewBasis is { } basis && _ways is { } learning)
+                reviewed = Task.WhenAll(reviewed, learning.Start(turn, basis));
             Subagents?.Ending(turn);
             turn.Finish();
             ReleaseLane(turn, lane);
@@ -1396,7 +1401,7 @@ internal sealed class TurnManager : IDisposable
         var composed = await _reminder.ComposeAsync(
             new ReminderRequest(
                 turn.Plugin, request, zone, knowledgeAbove, _profiles?.Knowledge(turn.Plugin), registered.Profile.Memory != false,
-                turn.Source is null ? replayed : null),
+                turn.Source is null ? replayed : null, _profiles?.LearnsAfter(turn.Plugin) is not null),
             token);
         var reminder = composed.Text;
         // The entries put beside the message, for the person to see what the answer drew on.

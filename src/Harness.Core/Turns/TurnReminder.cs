@@ -24,9 +24,10 @@ namespace TheKrystalShip.Harness.Turns;
 /// The turns the conversation replays before a message of the person's, oldest first, for a message that only makes sense after the one
 /// before it; null on a turn the person did not start.
 /// </param>
+/// <param name="Ways">Whether the agent's memory says how things are done (<see cref="PluginProfile.LearnsAfter"/>): a line that bears on the message stands beside it though the memory block has it.</param>
 public sealed record ReminderRequest(
     string Plugin, TurnRequest Request, TimeZoneInfo Zone, IReadOnlyDictionary<string, DateTimeOffset>? KnowledgeAbove = null,
-    ProfileKnowledge? Knowledge = null, bool Memory = true, IReadOnlyList<ConversationTurnRecord>? Conversation = null);
+    ProfileKnowledge? Knowledge = null, bool Memory = true, IReadOnlyList<ConversationTurnRecord>? Conversation = null, bool Ways = false);
 
 /// <summary>
 /// The text appended to the latest user message of a turn: what is true now, and the saved entries that bear on the
@@ -69,7 +70,7 @@ public sealed class TurnReminder(
             turn.Request.Person.Subject, turn.Plugin, turn.Request.Prompt, options.Value.MemoryMatchLimit, turn.Zone,
             DateOnly.FromDateTime(now.DateTime), cancellationToken,
             options.Value.KnowledgeMatchLimit, turn.KnowledgeAbove, turn.Knowledge, turn.Memory,
-            options.Value.MemoryFollowUps ? Before(turn.Conversation) : null);
+            options.Value.MemoryFollowUps ? Before(turn.Conversation) : null, turn.Ways);
         if (found.Section is { } section)
             text.Append(Enclosed.In("system-reminder", section)).Append('\n');
 
