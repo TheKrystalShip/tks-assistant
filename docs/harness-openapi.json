@@ -8578,7 +8578,7 @@
                     },
                     "kind": {
                       "type": "string",
-                      "description": "What sort of thing it is, for the surface\u0027s icon: \u0060download\u0060, \u0060game\u0060, \u0060file\u0060, \u0060program\u0060."
+                      "description": "What sort of thing it is, for the surface\u0027s icon: \u0060download\u0060, \u0060game\u0060, \u0060message\u0060."
                     },
                     "detail": {
                       "type": "string",
@@ -8605,6 +8605,14 @@
                         "type": "string"
                       },
                       "description": "The call\u0027s arguments for every look after this one, so that it stays the same thing whatever else begins or ends; absent when the call\u0027s own say that. Only in a tool\u0027s result.",
+                      "nullable": true
+                    },
+                    "next": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      },
+                      "description": "For something that happens and may happen again, a message that comes: the call\u0027s arguments for the next one after what this result told. A monitor that is to wake each time goes on with them. Absent for what is over once and for all. Only in a tool\u0027s result.",
                       "nullable": true
                     }
                   },
@@ -12026,7 +12034,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "What sort of thing it is, for the surface\u0027s icon: \u0060download\u0060, \u0060game\u0060, \u0060file\u0060, \u0060program\u0060."
+            "description": "What sort of thing it is, for the surface\u0027s icon: \u0060download\u0060, \u0060game\u0060, \u0060message\u0060."
           },
           "detail": {
             "type": "string",
@@ -12053,6 +12061,14 @@
               "type": "string"
             },
             "description": "The call\u0027s arguments for every look after this one, so that it stays the same thing whatever else begins or ends; absent when the call\u0027s own say that. Only in a tool\u0027s result.",
+            "nullable": true
+          },
+          "next": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "For something that happens and may happen again, a message that comes: the call\u0027s arguments for the next one after what this result told. A monitor that is to wake each time goes on with them. Absent for what is over once and for all. Only in a tool\u0027s result.",
             "nullable": true
           }
         },
