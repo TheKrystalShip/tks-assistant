@@ -3,6 +3,10 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness 25.11.1
+
+- **What is to be done once something is over is not done before.** With `Harness:Monitor:Acts`, a monitor's result says that it is done when the assistant is woken, and the wake says to do it now, or not at all where the thing did not finish. The model had opened a file at once that was to be opened after a download, and made the monitor seven times over.
+
 ## Harness 25.11.0, Agent.Mcp.Core 1.15.0: a wait ends as the thing does
 
 - **An agent that is a program says when something it told the progress of has changed** (`notifications/com.thekrystalship/look-again`, `McpServer.LookAgainAsync`), and the monitors of it look at once. The time between two looks is then for how far it is.

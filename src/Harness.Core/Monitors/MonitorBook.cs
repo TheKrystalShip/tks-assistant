@@ -446,7 +446,7 @@ public sealed partial class MonitorBook
             {
                 Text = $"This is watched already ({already.Id}): {InfoOf(already, scope.Zone).Watches}"
                     + (already.EndsAt is { } stands ? $"; until {Local(stands, scope.Zone)}" : "")
-                    + ". Nothing more was made, and nothing more is needed: tell the person what is watched.",
+                    + ". Nothing more was made, and nothing more is needed: tell the person what is watched." + Now(already),
                 Outcome = "watched already",
             };
 
@@ -471,8 +471,8 @@ public sealed partial class MonitorBook
         {
             Text = $"Watching ({record.Id}): {info.Watches}"
                 + (record.EndsAt is { } end ? $"; until {Local(end, scope.Zone)}" : "")
-                + ". You are woken in this conversation when it fires." + stillToCome
-                + (forSpan is null && record.EndsAt is { } unasked && record.Source != MonitorSources.Clock
+                + ". You are woken in this conversation when it fires." + stillToCome + Now(record)
+                + (forSpan is null && record.EndsAt is { } unasked && record.Source != MonitorSources.Clock && record.On != MonitorConditions.Over
                     ? $" No for was given, so it watches for {ClockTimes.Length(unasked - now)} and then ends: tell the person until when."
                     : "")
                 + (ignored.Count > 0 ? "\nSet aside: " + string.Join("; ", ignored) + "." : ""),
@@ -718,6 +718,11 @@ public sealed partial class MonitorBook
 
         Changed?.Invoke();
     }
+
+    // A small model asked to do something once a thing is over does it at once, or makes the monitor again until something seems to come of it.
+    private string Now(MonitorRecord m) => !_options.Acts || !m.Once ? ""
+        : " Do not call monitor again for this. What the person wants done " + (m.Source == MonitorSources.Clock ? "at that time" : "once that is over")
+            + " you do when you are woken, and not now: now only tell them in one sentence what you wait for.";
 
     // The times that were questioned once, by the conversation and what the person said there.
     private readonly ConcurrentDictionary<string, bool> _questioned = new(StringComparer.Ordinal);
@@ -1375,7 +1380,13 @@ public sealed partial class MonitorBook
             text.Append("\nThe person's words you made it for: \"").Append(m.Asked).Append('"');
         if (m.Prompt.Length > 0)
             text.Append("\nYour note for this, written before it happened: ").Append(m.Prompt);
-        text.Append(reported is not null
+        // What it does by itself, the person hears first.
+        if (acts && reported is not null && !expired && !goesOn)
+            text.Append(m.Progress?.State == ProgressStates.Lost
+                ? "\nIt did not finish, so do not do what the person wanted done after it. Tell them that it did not finish, and what they had wanted done."
+                : "\nIf their words ask for something to be done once this has happened, say in one sentence that it has happened and what you do now, and then do it. "
+                    + "If they only wanted to hear of it, tell them in one sentence.");
+        else text.Append(reported is not null
             ? "\nTell the person what the quote shows, with its names and figures"
                 + (goesOn ? ". What they asked for once it is over has to wait." : m.Prompt.Length > 0 ? ", and do what the note asks only as far as that is so." : ".")
             : expired || (m.Prompt.Length == 0 && m.Asked.Length == 0) ? "\nTell the person what is true now."

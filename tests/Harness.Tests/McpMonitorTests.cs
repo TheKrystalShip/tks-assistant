@@ -140,6 +140,22 @@ public class McpMonitorTests
         spoken.Select(r => (r.Speak, r.Switches?.VoiceStyle)).Should().Equal((false, null), (true, true));
     }
 
+    [Theory]
+    [InlineData(ProgressStates.Over, "then do it")]
+    [InlineData(ProgressStates.Lost, "do not do what the person wanted done after it")]
+    public async Task An_agent_that_acts_by_itself_does_what_is_to_follow_when_it_is_woken_and_not_before(string ended, string told)
+    {
+        await using var world = new McpWorld(settings: new Dictionary<string, string?> { ["Harness:Monitor:Acts"] = "true" });
+        world.Recipes.Oven = Bread(ProgressStates.Going, 40);
+        var hash = await world.ReadyAsync();
+
+        await MonitorAsync(world, hash, """{"description":"The bread is done","watch":"recipe_count()","repeat":false}""");
+        LastToolResult(world).Should().Contain("when you are woken, and not now").And.Contain("Do not call monitor again");
+
+        world.Recipes.Oven = Bread(ended, 100);
+        (await WokenAsync(world, "I open the window.")).Should().Contain(told);
+    }
+
     [Fact]
     public async Task What_is_over_already_makes_no_monitor()
     {
