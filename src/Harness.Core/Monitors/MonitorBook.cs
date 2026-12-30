@@ -895,10 +895,12 @@ public sealed partial class MonitorBook
                 return "the time: " + ClockTimes.Words(ClockOf(m));
             case MonitorSources.Work:
                 return "work that goes on: " + m.Description;
+            // What it is kept by may be a file's name or a number, which no person knows it by.
+            case MonitorSources.Poll when m is { On: MonitorConditions.Over, Progress: { } far }:
+                return $"{far.Name}, until that is over";
             case MonitorSources.Poll:
                 var condition = m.On switch
                 {
-                    MonitorConditions.Over => "until that is over",
                     MonitorConditions.Change => "until its result changes",
                     MonitorConditions.NoMatch => $"until its result stops matching \"{m.Matches}\"",
                     _ => $"until its result matches \"{m.Matches}\"",

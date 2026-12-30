@@ -3,6 +3,10 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness 25.11.2
+
+- **What is waited for is called by its name,** and not by what its tool keeps it by. The desktop's assistant told the person of "Unconfirmed 343492.crdownload".
+
 ## Harness 25.11.1
 
 - **What is to be done once something is over is not done before.** With `Harness:Monitor:Acts`, a monitor's result says that it is done when the assistant is woken, and the wake says to do it now, or not at all where the thing did not finish. The model had opened a file at once that was to be opened after a download, and made the monitor seven times over.

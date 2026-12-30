@@ -109,6 +109,7 @@ public class McpMonitorTests
         var made = await TheMonitorAsync(world);
         (made.On, made.Matches, made.Once, made.Arguments.GetRawText()).Should().Be((MonitorConditions.Over, null, true, """{"dish":"bread-7"}"""),
             "the tool knows itself when it is over, and which one it is");
+        LastToolResult(world).Should().Contain("The bread, until that is over").And.NotContain("bread-7", "that is no name a person knows it by");
 
         world.Recipes.Oven = Bread(ProgressStates.Still, 60);
         (await WokenAsync(world, "It stands still.")).Should().Contain("has stopped moving").And.Contain("watches on").And.NotContain("has ended");
