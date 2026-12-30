@@ -3,6 +3,11 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness 25.12.0, Agent.Contracts 18.8.0, Agent.Mcp.Core 1.16.0, Llm 43.8.0: a wait for what happens
+
+- **A read tool can say that what it tells of may happen again** (`WatchedProgress.Next`), such as a message that comes. A monitor of it may then wake each time, and goes on after what it told last. It stands for a week unless `for` says otherwise.
+- **What happens is worded as that:** "until this happens: Alex writes", where a download is waited for until it is over.
+
 ## Harness 25.11.2
 
 - **What is waited for is called by its name,** and not by what its tool keeps it by. The desktop's assistant told the person of "Unconfirmed 343492.crdownload".

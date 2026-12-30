@@ -124,6 +124,31 @@ public class McpMonitorTests
     }
 
     [Fact]
+    public async Task What_happens_again_wakes_each_time_and_what_was_told_is_not_told_twice()
+    {
+        static WatchedProgress Bell(string state, int last) =>
+            new() { Name = "The bell rings", Kind = "message", Detail = "Nothing yet", State = state, Again = new() { ["dish"] = $"bell-{last}" }, Next = new() { ["dish"] = $"bell-{last}" } };
+
+        await using var world = World();
+        world.Recipes.Oven = Bell(ProgressStates.Going, 0);
+        var hash = await world.ReadyAsync();
+        await MonitorAsync(world, hash, """{"description":"The bell rings","watch":"recipe_count()","repeat":true}""");
+
+        var made = await TheMonitorAsync(world);
+        made.Once.Should().BeFalse();
+        (made.EndsAt - made.CreatedAt).Should().Be(TimeSpan.FromDays(7));
+        LastToolResult(world).Should().Contain("until this happens: The bell rings, every time");
+
+        world.Recipes.Oven = Bell(ProgressStates.Over, 1);
+        (await WokenAsync(world, "It rang.")).Should().Contain("it happened: The bell rings").And.NotContain("has ended");
+        (await TheMonitorAsync(world)).Should().Match<MonitorRecord>(m => m.EndedAt == null && m.Arguments.GetRawText() == """{"dish":"bell-1"}""" && m.Progress!.State == ProgressStates.Going);
+
+        world.Recipes.Oven = Bell(ProgressStates.Over, 2);
+        await WokenAsync(world, "It rang again.");
+        (await TheMonitorAsync(world)).Should().Match<MonitorRecord>(m => m.EndedAt == null && m.Wakes == 2);
+    }
+
+    [Fact]
     public async Task A_wake_is_spoken_to_somebody_who_talks_with_the_assistant_there_and_nowhere_else()
     {
         await using var world = World();

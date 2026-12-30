@@ -81,7 +81,7 @@ public sealed record WatchedProgress
     /// <summary>What it is, as a person knows it: a file's name, a game's.</summary>
     public string Name { get; set; } = "";
 
-    /// <summary>What sort of thing it is, for the surface's icon: <c>download</c>, <c>game</c>, <c>file</c>, <c>program</c>.</summary>
+    /// <summary>What sort of thing it is, for the surface's icon: <c>download</c>, <c>game</c>, <c>message</c>.</summary>
     public string Kind { get; set; } = "";
 
     /// <summary>How it stands, in a few words: <c>Steam · 18.4 of 29.6 GB</c>.</summary>
@@ -101,6 +101,12 @@ public sealed record WatchedProgress
     /// the call's own say that. Only in a tool's result.
     /// </summary>
     public Dictionary<string, string>? Again { get; set; }
+
+    /// <summary>
+    /// For something that happens and may happen again, a message that comes: the call's arguments for the next one after what this result told. A
+    /// monitor that is to wake each time goes on with them. Absent for what is over once and for all. Only in a tool's result.
+    /// </summary>
+    public Dictionary<string, string>? Next { get; set; }
 }
 
 /// <summary>How something that goes on stands, as <see cref="WatchedProgress.State"/> names it.</summary>

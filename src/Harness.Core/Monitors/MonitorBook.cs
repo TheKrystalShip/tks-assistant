@@ -363,13 +363,17 @@ public sealed partial class MonitorBook
                         Text = $"That is over already, so no monitor was made. {tool} returned now:\n{Cut(first.Text, 1500)}\nTell the person, and do now what they asked to be done once it is over.",
                         Outcome = "already over",
                     };
-                (on, matches, onceGiven) = (MonitorConditions.Over, null, true);
+                // What is over once and for all has no next time.
+                (on, matches) = (MonitorConditions.Over, null);
+                if (shown.Next is null)
+                    onceGiven = true;
                 if (shown.Again is { Count: > 0 } same)
                     arguments = JsonSerializer.SerializeToElement(same, MonitorJson.Default.DictionaryStringString);
             }
 
             // A tool that shows something under way knows when it ought to be over: a server that has not started by then will not.
-            var watchFor = forSpan ?? (first.OverWithin is { } over && over < _options.DefaultPollFor ? over : _options.DefaultPollFor);
+            // One that wakes each time is wanted until it is stopped.
+            var watchFor = forSpan ?? (on == MonitorConditions.Over && onceGiven == false ? _options.LongestPollFor : first.OverWithin is { } over && over < _options.DefaultPollFor ? over : _options.DefaultPollFor);
 
             record = record with
             {
@@ -896,6 +900,8 @@ public sealed partial class MonitorBook
             case MonitorSources.Work:
                 return "work that goes on: " + m.Description;
             // What it is kept by may be a file's name or a number, which no person knows it by.
+            case MonitorSources.Poll when m is { On: MonitorConditions.Over, Progress: { Happens: true } next }:
+                return $"until this happens: {next.Name}" + (m.Once ? "" : ", every time");
             case MonitorSources.Poll when m is { On: MonitorConditions.Over, Progress: { } far }:
                 return $"{far.Name}, until that is over";
             case MonitorSources.Poll:
@@ -1102,7 +1108,13 @@ public sealed partial class MonitorBook
             {
                 updated = await WakeAsync(updated, m.On == MonitorConditions.Over ? WhyOver(read.Progress!) : WhyPolled(m), read.Text, now, cancellationToken,
                     previous: m.LastResult, goesOn: stuck);
-                if (m.Once && !stuck)
+                if (m.On == MonitorConditions.Over && !m.Once && !stuck && read.Progress!.Next is { } following)
+                    updated = updated with
+                    {
+                        Arguments = JsonSerializer.SerializeToElement(following, MonitorJson.Default.DictionaryStringString),
+                        Progress = updated.Progress! with { State = ProgressStates.Going },
+                    };
+                else if ((m.Once || m.On == MonitorConditions.Over) && !stuck)
                     updated = updated with { EndedAt = now, EndedBecause = "woke", NextAt = null };
             }
 
@@ -1182,12 +1194,13 @@ public sealed partial class MonitorBook
     private static string Normalized(string text) =>
         Counting.Replace(string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)), "~").Trim();
 
-    private static MonitorProgress? Kept(WatchedProgress? p) => p is null ? null : new(p.Name, p.Kind, p.Detail, p.Percent, p.State, p.Place);
+    private static MonitorProgress? Kept(WatchedProgress? p) => p is null ? null : new(p.Name, p.Kind, p.Detail, p.Percent, p.State, p.Place, p.Next is not null);
 
     private static string WhyOver(WatchedProgress p) => p.State switch
     {
         ProgressStates.Still => $"{p.Name} has stopped moving, and is not over",
         ProgressStates.Lost => $"{p.Name} ended another way than it should have",
+        _ when p.Next is not null => $"it happened: {p.Name}",
         _ => $"{p.Name} is over",
     };
 

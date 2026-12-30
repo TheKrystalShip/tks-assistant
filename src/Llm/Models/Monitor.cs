@@ -81,7 +81,8 @@ public sealed record WorkShown(string MessageId, string Tool, JsonElement Argume
 /// <param name="Percent">How much of it is done, of a hundred; null where the whole is not known.</param>
 /// <param name="State">Whether it goes on, stands still, is over or lost.</param>
 /// <param name="Place">Where what came of it is; null where there is none.</param>
-public sealed record MonitorProgress(string Name, string Kind, string Detail, int? Percent, string State, string? Place);
+/// <param name="Happens">It is something that happens, and nothing that goes on until it is over.</param>
+public sealed record MonitorProgress(string Name, string Kind, string Detail, int? Percent, string State, string? Place, bool Happens = false);
 
 /// <summary>One occurrence of an event, as a wake quotes it.</summary>
 /// <param name="At">When it happened.</param>
