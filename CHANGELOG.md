@@ -3,6 +3,10 @@
 All notable changes to this repository are documented here. Each package carries its own version;
 a heading names the package it belongs to.
 
+## Harness 25.12.1
+
+- **Claude Code tells what it thinks,** in the summary Anthropic makes of it. A session that does not ask for it gets not a word, and a client had nothing to show.
+
 ## Harness 25.12.0, Agent.Contracts 18.8.0, Agent.Mcp.Core 1.16.0, Llm 43.8.0: a wait for what happens
 
 - **A read tool can say that what it tells of may happen again** (`WatchedProgress.Next`), such as a message that comes. A monitor of it may then wake each time, and goes on after what it told last. It stands for a week unless `for` says otherwise.

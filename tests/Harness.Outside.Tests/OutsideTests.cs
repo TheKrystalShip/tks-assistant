@@ -635,11 +635,11 @@ public sealed class OutsideTests : IAsyncLifetime
     }
 
     [Fact]
-    public void Claude_Code_is_opened_with_none_of_its_own_tools_and_none_of_the_persons_settings()
+    public void Claude_Code_is_opened_with_none_of_its_own_tools_and_none_of_the_persons_settings_and_tells_what_it_thinks()
     {
         var sent = System.Text.Encoding.UTF8.GetString(new ClaudeCode().Open(7, new SessionWish(null, "/f", "Work.", new DoorAddress("http://127.0.0.1:1/mcp", "k"), [OptionSet.Of("model", "sonnet"), OptionSet.Of("quick", "true")])));
 
         sent.Should().Be(
-            """{"id":7,"method":"session/new","params":{"cwd":"/f","systemPrompt":{"mode":"override","content":[{"text":"Work.","type":"text"}]},"mcpServers":[{"name":"assistant","url":"http://127.0.0.1:1/mcp","headers":[{"name":"Authorization","value":"Bearer k"}],"type":"http"}],"configOptions":[{"configId":"model","type":"id","value":"sonnet"},{"configId":"quick","type":"boolean","value":true}],"_meta":{"claudeCode":{"options":{"tools":[],"allowedTools":["mcp__assistant"],"settingSources":[]}}}},"jsonrpc":"2.0"}""");
+            """{"id":7,"method":"session/new","params":{"cwd":"/f","systemPrompt":{"mode":"override","content":[{"text":"Work.","type":"text"}]},"mcpServers":[{"name":"assistant","url":"http://127.0.0.1:1/mcp","headers":[{"name":"Authorization","value":"Bearer k"}],"type":"http"}],"configOptions":[{"configId":"model","type":"id","value":"sonnet"},{"configId":"quick","type":"boolean","value":true}],"_meta":{"claudeCode":{"options":{"tools":[],"allowedTools":["mcp__assistant"],"settingSources":[],"settings":{"showThinkingSummaries":true}}}}},"jsonrpc":"2.0"}""");
     }
 }

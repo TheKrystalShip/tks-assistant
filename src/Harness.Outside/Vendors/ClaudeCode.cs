@@ -47,7 +47,9 @@ internal sealed class ClaudeCode : IVendor
             Tools: [],
             AllowedTools: ["mcp__" + Tools],
             // Nothing of what the person set for Claude Code itself: no hooks, no rules, no CLAUDE.md.
-            SettingSources: [])))),
+            SettingSources: [],
+            // What it thinks is told in summary. Left out, not a word of it comes. Whether and how much it thinks is not touched.
+            Settings: new ClaudeSettings(ShowThinkingSummaries: true))))),
         VendorsJson.Default.SessionRequestClaudeMeta);
 
     public VendorTrouble Read(VendorError error) => error.Code switch
@@ -63,4 +65,6 @@ internal sealed record ClaudeMeta(ClaudeOf ClaudeCode);
 internal sealed record ClaudeOf(ClaudeOptions Options);
 
 internal sealed record ClaudeOptions(
-    IReadOnlyList<string> Tools, IReadOnlyList<string> AllowedTools, IReadOnlyList<string> SettingSources);
+    IReadOnlyList<string> Tools, IReadOnlyList<string> AllowedTools, IReadOnlyList<string> SettingSources, ClaudeSettings Settings);
+
+internal sealed record ClaudeSettings(bool ShowThinkingSummaries);
